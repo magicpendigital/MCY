@@ -16,6 +16,7 @@ async function openOwner(page: Page, handler: (route: Route, body: Record<string
   await page.route(ownerEndpoint, route => reply(route, 200, ownerPayload));
   await page.route(teacherEndpoint, route => handler(route, route.request().postDataJSON()));
   await page.goto("/?workspace=owner");
+  await page.getByRole("button", { name: "Giảng viên", exact: true }).click();   // W2: the invite box lives with the teacher list
   await expect(page.getByRole("heading", { name: "Mời giáo viên" })).toBeVisible();
 }
 
@@ -102,4 +103,46 @@ test("an invalid address is refused in the browser without calling the server", 
   await page.getByRole("button", { name: "Gửi lời mời" }).click();
   await expect(page.getByRole("alert")).toContainText("Email chưa hợp lệ");
   expect(calls).toBe(0);
+});
+
+// W2 (Owner 28/11, Q5): the "Giảng viên" tab holds the invite box and the teacher list with masked emails only.
+test("the Giảng viên tab lists teachers with masked emails and pending invitations without any address", async ({ page }) => {
+  const calls: string[] = [];
+  await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), auth);
+  await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
+  await page.route(ownerEndpoint, route => {
+    const body = route.request().postDataJSON();
+    calls.push(body.action);
+    if (body.action === "teacher_roster") return reply(route, 200, {
+      teachers: [
+        { user_id: "33333333-3333-4333-8333-333333333333", label: "Giảng viên Thử", email_masked: "t***@example.test", verified: true, profile_active: true, role_active: true, since: "2026-11-20T03:00:00Z", lessons: 2, courses: 1, waiting: 1 },
+        { user_id: "44444444-4444-4444-8444-444444444444", label: null, email_masked: "e***@example.test", verified: false, profile_active: false, role_active: false, since: null, lessons: 0, courses: 0, waiting: 0 },
+      ],
+      invites: [{ created_at: "2026-11-27T03:00:00Z", expires_at: "2026-11-30T03:00:00Z", expired: false, delivery_state: "sent" }, { created_at: "2026-11-01T03:00:00Z", expires_at: "2026-11-04T03:00:00Z", expired: true, delivery_state: "uncertain" }],
+    });
+    if (body.action === "read_ai") return reply(route, 200, ownerPayload);
+    return reply(route, 400, { error: "invalid_request" });
+  });
+  await page.goto("/?workspace=owner");
+  await page.getByRole("button", { name: "Giảng viên", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Mời giáo viên" })).toBeVisible();
+  const roster = page.getByRole("region", { name: "Danh sách giảng viên" });
+  const teachers = roster.getByRole("list", { name: "Giảng viên" });
+  await expect(teachers.getByRole("listitem")).toHaveCount(2);
+  await expect(teachers.getByRole("listitem").first()).toContainText("Giảng viên Thử");
+  await expect(teachers.getByRole("listitem").first()).toContainText("t***@example.test · Đang hoạt động · từ 20/11/2026");
+  await expect(teachers.getByRole("listitem").first()).toContainText("2 bài · 1 khóa · 1 chờ duyệt");
+  await expect(teachers.getByRole("listitem").nth(1)).toContainText("Chưa đặt tên hiển thị");
+  await expect(teachers.getByRole("listitem").nth(1)).toContainText("email chưa xác minh · Đã kết thúc hoặc chưa có quyền");
+  await expect(roster.getByRole("heading", { name: "Lời mời đang chờ (1)" })).toBeVisible();
+  const invites = roster.getByRole("list", { name: "Lời mời trong 30 ngày" });
+  await expect(invites).toContainText("Mời ngày 27/11/2026 · hạn đến 30/11/2026 · đã gửi thư");
+  await expect(invites).toContainText("đã hết hạn · chưa rõ thư đã đi hay chưa");
+  expect(calls.every(c => c === "read_ai" || c === "list_content" || c === "teacher_roster")).toBe(true);   // reads only; nothing is written
+});
+
+test("an older server without teacher_roster shows a quiet note and keeps the invite box", async ({ page }) => {
+  await openOwner(page, route => reply(route, 200, { status: "sent" }));
+  await expect(page.getByRole("region", { name: "Danh sách giảng viên" })).toContainText("chưa có trên máy chủ này");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

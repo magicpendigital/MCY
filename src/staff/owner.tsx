@@ -10,6 +10,14 @@ const ContentReviewPanel = lazy(() => import("./ContentReviewPanel"));
 const ContentHubPanel = lazy(() => import("./ContentHubPanel"));
 const DisplayConfigPanel = lazy(() => import("./DisplayConfigPanel"));
 const TeacherInvitePanel = lazy(() => import("./TeacherInvitePanel"));
+const TeacherRosterPanel = lazy(() => import("./TeacherRosterPanel"));
+
+// W2 (Owner 28/11, Q5): the page opens on Nội dung; the invite box lives with the teacher list.
+type OwnerTab = "content" | "teachers" | "display" | "review" | "ai";
+const ownerTabs: { id: OwnerTab; label: string }[] = [
+  { id: "content", label: "Nội dung" }, { id: "teachers", label: "Giảng viên" }, { id: "display", label: "Hiển thị" },
+  { id: "review", label: "Duyệt nội dung" }, { id: "ai", label: "Cấu hình AI" },
+];
 
 type ModelOption = {
   id: string;
@@ -89,9 +97,7 @@ export function OwnerWorkspace() {
   const [error, setError] = useState("");
   const [configUserId, setConfigUserId] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const [contentReviewOpen, setContentReviewOpen] = useState(false);
-  const [contentHubOpen, setContentHubOpen] = useState(false);
-  const [displayOpen, setDisplayOpen] = useState(false);
+  const [tab, setTab] = useState<OwnerTab>("content");
   const sessionUserId = session?.user.id ?? null;
   const currentSessionUserId = useRef(sessionUserId);
   const requestGeneration = useRef(0);
@@ -277,8 +283,11 @@ export function OwnerWorkspace() {
       {loadingConfig && <section className="owner-state-card"><h2>Đang tải cấu hình Owner…</h2></section>}
       {!loadingConfig && error && !hasCurrentConfig && <section className="owner-state-card"><span className="owner-kicker">KHÔNG CÓ QUYỀN HOẶC DỊCH VỤ</span><h2>Không thể mở cấu hình.</h2><p>{error}</p><p>Không hiển thị vai trò, cấu hình hay dữ liệu nếu server chưa xác nhận quyền Owner.</p></section>}
       {!loadingConfig && hasCurrentConfig && config && <>
-        <nav className="owner-workspace-tabs" aria-label="Các phần quản trị"><button type="button" aria-pressed={!contentReviewOpen && !contentHubOpen && !displayOpen} onClick={() => { setContentReviewOpen(false); setContentHubOpen(false); setDisplayOpen(false); }}>Cấu hình AI</button><button type="button" aria-pressed={contentHubOpen} onClick={() => { setContentReviewOpen(false); setDisplayOpen(false); setContentHubOpen(true); }}>Nội dung</button><button type="button" aria-pressed={displayOpen} onClick={() => { setContentReviewOpen(false); setContentHubOpen(false); setDisplayOpen(true); }}>Hiển thị</button><button type="button" aria-pressed={contentReviewOpen} onClick={() => { setContentHubOpen(false); setDisplayOpen(false); setContentReviewOpen(true); }}>Duyệt nội dung</button></nav>
-        {displayOpen ? <Suspense fallback={<p role="status">Đang mở cấu hình hiển thị…</p>}><DisplayConfigPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : contentHubOpen ? <Suspense fallback={<p role="status">Đang mở nội dung…</p>}><ContentHubPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : contentReviewOpen ? <Suspense fallback={<p role="status">Đang mở phiếu duyệt…</p>}><ContentReviewPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
+        <nav className="owner-workspace-tabs" aria-label="Các phần quản trị">{ownerTabs.map(t => <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}</nav>
+        {tab === "display" ? <Suspense fallback={<p role="status">Đang mở cấu hình hiển thị…</p>}><DisplayConfigPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
+        : tab === "content" ? <Suspense fallback={<p role="status">Đang mở nội dung…</p>}><ContentHubPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
+        : tab === "review" ? <Suspense fallback={<p role="status">Đang mở phiếu duyệt…</p>}><ContentReviewPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
+        : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
         <section className="owner-status-grid" aria-label="Trạng thái AI staging">
           <article className={providerKeyConfigured ? "owner-status-card is-ready" : "owner-status-card"}><span className="owner-status-dot"/><div><strong>Kết nối OpenRouter</strong><small>{providerKeyConfigured ? "Đã cấu hình khóa phía server" : "Chưa được máy chủ xác nhận"}</small></div></article>
           <article className={spendControlApproved ? "owner-status-card is-ready" : "owner-status-card"}><span className="owner-status-dot"/><div><strong>Xác nhận vận hành AI</strong><small>{spendControlApproved ? "Đã xác nhận phía server · ngân sách quản lý trên OpenRouter" : "Chưa xác nhận · không cần nhập hạn mức USD tại đây"}</small></div></article>
@@ -318,7 +327,6 @@ export function OwnerWorkspace() {
           {notice && <p className="owner-success" role="status">{notice}</p>}{error && config && <p className="owner-error" role="alert">{error}</p>}
         </form>
 
-        <Suspense fallback={<p role="status">Đang mở ô mời giáo viên…</p>}><TeacherInvitePanel /></Suspense>
         </>}
       </>}
     </main>}

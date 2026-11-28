@@ -53,6 +53,27 @@ const errorText: Record<string, string> = {
   content_not_submitted: "Tác giả chưa gửi duyệt phiên bản này.",
   content_item_not_found: "Không tìm thấy nội dung.",
 };
+// W2 (Owner 28/11, Q5): what still waits for the Owner. "Shown" comes from read_tracking; without it only the review queue is known.
+type Track = { shown_seq: number | null; on_app: boolean };
+type StatusFilter = "all" | "attention" | "waiting" | "fix" | "approved" | "draft";
+type Attention = "waiting" | "approved_not_shown" | "shown_not_on_app";
+const statusFilterLabel: Record<StatusFilter, string> = { all: "Tất cả", attention: "Cần Owner xử lý", waiting: "Chờ duyệt", fix: "Cần tác giả sửa", approved: "Đã duyệt", draft: "Nháp chưa gửi" };
+const attentionLabel: Record<Attention, string> = { waiting: "Chờ duyệt", approved_not_shown: "Đã duyệt nhưng chưa bật hiển thị", shown_not_on_app: "Đang bật nhưng chưa tới app" };
+function attentionOf(r: Row, track: Map<string, Track> | null): Attention | null {
+  if (r.status === "submitted" && r.review.decision === "pending") return "waiting";
+  if (!track || (r.kind !== "video_lesson" && r.kind !== "course_group")) return null;
+  const t = track.get(r.item_id);
+  if (!t) return null;
+  if (r.approved_seq && t.shown_seq !== r.approved_seq) return "approved_not_shown";
+  if (t.shown_seq && !t.on_app) return "shown_not_on_app";
+  return null;
+}
+function matchesStatus(r: Row, f: StatusFilter, track: Map<string, Track> | null) {
+  if (f === "all") return true;
+  if (f === "attention") return attentionOf(r, track) !== null;
+  if (f === "draft") return r.status === "draft";
+  return r.status === "submitted" && r.review.decision === (f === "waiting" ? "pending" : f === "fix" ? "changes_requested" : "approved");
+}
 const statusOf = (r: Pick<Row, "status" | "review">) => r.status === "draft" ? "Nháp chưa gửi" : decisionLabel[r.review.decision];
 
 function byline(v: { author_kind: string; author_label: string | null }) {
@@ -94,6 +115,8 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [kindFilter, setKindFilter] = useState<"all" | Kind>("all");
   const [authorFilter, setAuthorFilter] = useState<"all" | "teacher" | "mcy">("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [track, setTrack] = useState<Map<string, Track> | null>(null);
   const [version, setVersion] = useState<Version | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [qualification, setQualification] = useState("");
@@ -173,8 +196,13 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
 
   const loadList = useCallback(async () => {
     const data = await run({ action: "list_content" }, false);
-    if (data && Array.isArray(data.items)) { setRows(data.items as Row[]); setUncertain(false); }
-  }, [run]);
+    // Only well-formed rows: a malformed answer must never break the counts or the "Cần Owner xử lý" section.
+    if (data && Array.isArray(data.items)) { setRows((data.items as Row[]).filter(r => !!r && typeof r === "object" && typeof r.item_id === "string" && !!r.review && typeof r.review.decision === "string")); setUncertain(false); }
+    else return;
+    const t = await quietRead({ action: "read_tracking" });
+    setTrack(t && Array.isArray(t.items) ? new Map((t.items as unknown[]).filter((x): x is Track & { item_id: string } => !!x && typeof x === "object" && typeof (x as { item_id?: unknown }).item_id === "string" && typeof (x as Track).on_app === "boolean")
+      .map(x => [x.item_id, { shown_seq: typeof x.shown_seq === "number" ? x.shown_seq : null, on_app: x.on_app }])) : null);
+  }, [run, quietRead]);
   useEffect(() => { void loadList(); return () => { generation.current++; pending.current = false; }; }, [userId, loadList]);
 
   const open = async (itemId: string, seq?: number, keepNotice = false) => {
@@ -197,7 +225,12 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     setQualification(r?.qualification ?? ""); setBasis(r?.review_basis ?? ""); setRights(r?.rights_basis ?? ""); setChecks(r?.checklist ?? emptyChecks()); setDecision("changes_requested");
   }, [version]);
 
-  const shown = useMemo(() => (rows ?? []).filter(r => (kindFilter === "all" || r.kind === kindFilter) && (authorFilter === "all" || r.author_kind === authorFilter)), [rows, kindFilter, authorFilter]);
+  const shown = useMemo(() => (rows ?? []).filter(r => (kindFilter === "all" || r.kind === kindFilter) && (authorFilter === "all" || r.author_kind === authorFilter) && matchesStatus(r, statusFilter, track)), [rows, kindFilter, authorFilter, statusFilter, track]);
+  const attention = useMemo(() => {
+    const groups: Record<Attention, Row[]> = { waiting: [], approved_not_shown: [], shown_not_on_app: [] };
+    for (const r of rows ?? []) { const a = attentionOf(r, track); if (a) groups[a].push(r); }
+    return groups;
+  }, [rows, track]);
   const stats = useMemo(() => {
     const all = rows ?? [];
     return {
@@ -278,7 +311,17 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
       <div className="owner-hub-filters">
         <label className="owner-field">Loại<select aria-label="Lọc theo loại" value={kindFilter} onChange={e => setKindFilter(e.target.value as typeof kindFilter)}><option value="all">Tất cả</option>{(Object.keys(kindLabel) as Kind[]).map(k => <option key={k} value={k}>{kindLabel[k]}</option>)}</select></label>
         <label className="owner-field">Tác giả<select aria-label="Lọc theo tác giả" value={authorFilter} onChange={e => setAuthorFilter(e.target.value as typeof authorFilter)}><option value="all">Tất cả</option><option value="teacher">Do giảng viên soạn</option><option value="mcy">MCY biên soạn</option></select></label>
+        <label className="owner-field">Trạng thái<select aria-label="Lọc theo trạng thái" value={statusFilter} onChange={e => setStatusFilter(e.target.value as StatusFilter)}>{(Object.keys(statusFilterLabel) as StatusFilter[]).map(k => <option key={k} value={k}>{statusFilterLabel[k]}</option>)}</select></label>
       </div>
+      {rows.length > 0 && <section className="owner-attention" aria-label="Cần Owner xử lý">
+        <h3>Cần Owner xử lý</h3>
+        {!track && <p className="owner-attention-note">Máy chủ này chưa cho biết bài nào đang hiển thị, nên chỉ đếm bài chờ duyệt.</p>}
+        {(Object.keys(attentionLabel) as Attention[]).filter(a => a === "waiting" || track).map(a => <div key={a} className="owner-attention-group">
+          <p><b>{attention[a].length}</b> {attentionLabel[a]}</p>
+          {attention[a].length > 0 && <ul aria-label={attentionLabel[a]}>{attention[a].slice(0, 5).map(r => <li key={r.item_id}><button type="button" disabled={busy} onClick={() => void open(r.item_id)}>{r.title}</button></li>)}
+            {attention[a].length > 5 && <li><button type="button" onClick={() => setStatusFilter("attention")}>Xem tất cả {attention[a].length}</button></li>}</ul>}
+        </div>)}
+      </section>}
       {rows.length === 0 && <div className="owner-hub-empty"><p><strong>Chưa có nội dung trong kho.</strong> Nhập nội dung hiện có của app (14 bài đọc, 38 video, 3 nhóm khóa) để rà soát một chỗ. Nhập không duyệt và không công bố gì.</p>
         {!importConfirm ? <button type="button" className="owner-primary" disabled={busy} onClick={() => setImportConfirm(true)}>Nhập nội dung hiện có</button>
           : <div role="alertdialog" aria-label="Xác nhận nhập nội dung"><p><strong>Ghi 55 mục vào kho ở trạng thái đã gửi, chưa duyệt?</strong> Bài đọc giữ nguyên các lần duyệt đã có. Video và nhóm khóa cần bạn duyệt sau.</p>

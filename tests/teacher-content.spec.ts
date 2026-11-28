@@ -20,7 +20,7 @@ const rows = [teacherRow, draftRow, mcyRow];
 async function setup(page: Page, handler: (route: Route, body: Record<string, any>) => Promise<unknown> | unknown) {
   await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), auth);
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
-  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "read_ai") return reply(route, 200, ownerPayload); if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [] }); return handler(route, body); });
+  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "read_ai") return reply(route, 200, ownerPayload); if (body.action === "read_tracking" || body.action === "teacher_roster") return reply(route, 400, { error: "invalid_request" }); if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [] }); return handler(route, body); });
   await page.goto("/?workspace=owner");
   await page.getByRole("button", { name: "Nội dung", exact: true }).click();
 }
@@ -189,7 +189,7 @@ test("the Owner must write a note to the author when asking for changes, and it 
     calls.push(body);
     return reply(r, 200, body.action === "review_content" ? { receipt: { revision: 1, decision: body.decision }, snapshotSynced: undefined } : { receipt: { item_id: body.itemId, seq: body.seq } });
   });
-  await page.getByRole("button", { name: /Fictional lesson/ }).click();
+  await page.getByRole("list", { name: "Danh sách nội dung" }).getByRole("button", { name: /Fictional lesson/ }).click();
   await declare(page);
   await page.getByRole("button", { name: "Ghi kết quả duyệt" }).click();
   await expect(page.getByText("Ghi chú gửi tác giả là bắt buộc khi yêu cầu sửa.")).toBeVisible();
@@ -320,7 +320,7 @@ test("the Owner's half-written MCY content survives a session refresh and a tab 
   const refreshes = await refreshTokens(page);
   await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), refreshing());
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
-  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "read_ai") return reply(route, 200, ownerPayload); if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [] }); return body.action === "list_content" ? reply(route, 200, { role: "owner", items: rows }) : reply(route, 400, { error: "unexpected" }); });
+  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "read_ai") return reply(route, 200, ownerPayload); if (body.action === "read_tracking" || body.action === "teacher_roster") return reply(route, 400, { error: "invalid_request" }); if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [] }); return body.action === "list_content" ? reply(route, 200, { role: "owner", items: rows }) : reply(route, 400, { error: "unexpected" }); });
   await page.goto("/?workspace=owner");
   await page.getByRole("button", { name: "Nội dung", exact: true }).click();
   await page.getByRole("button", { name: "Soạn nội dung MCY" }).click();

@@ -20,7 +20,7 @@ const rows = [teacherRow, draftRow, mcyRow];
 async function setup(page: Page, handler: (route: Route, body: Record<string, any>) => Promise<unknown> | unknown) {
   await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), auth);
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
-  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "read_ai") return reply(route, 200, ownerPayload); if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [] }); return handler(route, body); });
+  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "read_ai") return reply(route, 200, ownerPayload); if (body.action === "read_tracking" || body.action === "teacher_roster") return reply(route, 400, { error: "invalid_request" }); if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [] }); return handler(route, body); });
   await page.goto("/?workspace=owner");
   await page.getByRole("button", { name: "Nội dung", exact: true }).click();
 }
@@ -36,7 +36,7 @@ const log = [{ kind: "config", subject: "display_config", before: null, after: n
 async function openDisplay(page: Page, handler: (route: Route, body: Record<string, any>) => Promise<unknown> | unknown) {
   await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), auth);
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
-  await page.route(endpoint, route => { const body = route.request().postDataJSON(); return body.action === "read_ai" ? reply(route, 200, ownerPayload) : handler(route, body); });
+  await page.route(endpoint, route => { const body = route.request().postDataJSON(); return body.action === "read_ai" ? reply(route, 200, ownerPayload) : body.action === "read_tracking" ? reply(route, 400, { error: "invalid_request" }) : handler(route, body); });
   await page.goto("/?workspace=owner");
   await page.getByRole("button", { name: "Hiển thị", exact: true }).click();
 }
@@ -105,16 +105,17 @@ test("the visibility switch appears only for an approved latest version, asks fo
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
   await page.route(endpoint, route => {
     const body = route.request().postDataJSON();
-    if (body.action === "read_ai") return reply(route, 200, ownerPayload);
+    if (body.action === "read_ai") return reply(route, 200, ownerPayload); if (body.action === "read_tracking" || body.action === "teacher_roster") return reply(route, 400, { error: "invalid_request" });
     if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: on ? [shownRow(mcyRow.item_id)] : [] });
     if (body.action === "list_content") return reply(route, 200, { role: "owner", items: [mcyRow], published: false });
     if (body.action === "read_content") return reply(route, 200, { version: version(mcyRow, { summary: "Fictional group summary", lessonIds: [] }), published: false });
+    if (body.action !== "set_visibility") return reply(route, 400, { error: "invalid_request" });   // share_read and other reads: an older server
     switches.push(body); on = body.visible;
     return reply(route, 200, { receipt: { item_id: body.itemId, seq: body.seq, visible: body.visible, unchanged: false }, published: false });
   });
   await page.goto("/?workspace=owner");
   await page.getByRole("button", { name: "Nội dung", exact: true }).click();
-  await page.getByRole("button", { name: /Fictional group/ }).click();
+  await page.getByRole("list", { name: "Danh sách nội dung" }).getByRole("button", { name: /Fictional group/ }).click();
   const section = page.getByLabel("Hiển thị cho học viên", { exact: true });
   await expect(section).toContainText("đã duyệt và đang tắt");
   await section.getByRole("button", { name: "Bật hiển thị" }).click();

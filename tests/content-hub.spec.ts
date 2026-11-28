@@ -20,7 +20,7 @@ const rows = [teacherRow, draftRow, mcyRow];
 async function setup(page: Page, handler: (route: Route, body: Record<string, any>) => Promise<unknown> | unknown) {
   await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), auth);
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
-  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "read_ai") return reply(route, 200, ownerPayload); if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [] }); if (body.action === "read_author_notes") return reply(route, 200, { notes: [] }); return handler(route, body); });
+  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "read_ai") return reply(route, 200, ownerPayload); if (body.action === "read_tracking" || body.action === "teacher_roster") return reply(route, 400, { error: "invalid_request" }); if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [] }); if (body.action === "read_author_notes") return reply(route, 200, { notes: [] }); return handler(route, body); });
   await page.goto("/?workspace=owner");
   await page.getByRole("button", { name: "Nội dung", exact: true }).click();
 }
@@ -92,7 +92,7 @@ test("a decision needs the Owner's own declaration and checks, and sends the exa
     expect(r.request().headers().authorization).toBe(`Bearer fictional-${owner}`);
     return reply(r, 200, { receipt: { revision: 1, decision: body.decision, published: false }, published: false, aiEnabled: false });
   });
-  await page.getByRole("button", { name: /Fictional lesson/ }).click();
+  await page.getByRole("list", { name: "Danh sách nội dung" }).getByRole("button", { name: /Fictional lesson/ }).click();
   await page.getByLabel("Quyết định").selectOption("approved");
   const submit = page.getByRole("button", { name: "Ghi kết quả duyệt" });
   await expect(submit).toBeDisabled();
@@ -145,7 +145,7 @@ test("a conflict asks for a reload; an unknown outcome of a write is never retri
     saves += 1;
     return saves === 1 ? reply(r, 409, { error: "content_conflict" }) : reply(r, 503, { error: "content_result_uncertain" });
   });
-  await page.getByRole("button", { name: /Fictional lesson/ }).click();
+  await page.getByRole("list", { name: "Danh sách nội dung" }).getByRole("button", { name: /Fictional lesson/ }).click();
   await declare(page);
   await page.getByLabel("Ghi chú gửi tác giả", { exact: true }).fill("Ghi chú thử cho tác giả.");
   await page.getByRole("button", { name: "Ghi kết quả duyệt" }).click();
@@ -184,4 +184,65 @@ test("screen text offers only the unlocked keys, shows the current wording, and 
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ action: "save_content", kind: "screen_text", payload: { locale: "vi-VN", entries: { "discover.freeCourses": "TỪ KÊNH THỬ NGHIỆM" } } });
   expect(Object.keys(writes[0].payload.entries)).toEqual(["discover.freeCourses"]);   // empty fields are not sent
+});
+
+// W2 (Owner 28/11, Q5): the page opens on Nội dung; the status filter and "Cần Owner xử lý" come from the list and read_tracking.
+async function openWithTracking(page: Page, tracking: unknown[] | null, calls: string[]) {
+  await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), auth);
+  await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
+  const approvedLesson = row({ item_id: "video-dddddddddddddddd", title: "Fictional approved lesson", content_hash: hash("d"), review: { decision: "approved", revision: 1 }, approved_seq: 1 });
+  const shownLesson = row({ item_id: "video-eeeeeeeeeeeeeeee", title: "Fictional shown lesson", content_hash: hash("e"), review: { decision: "approved", revision: 1 }, approved_seq: 1 });
+  await page.route(endpoint, route => {
+    const body = route.request().postDataJSON();
+    calls.push(body.action);
+    if (body.action === "read_ai") return reply(route, 200, ownerPayload);
+    if (body.action === "list_content") return reply(route, 200, { role: "owner", items: [...rows, approvedLesson, shownLesson], published: false });
+    if (body.action === "read_tracking") return tracking ? reply(route, 200, { items: tracking }) : reply(route, 400, { error: "invalid_request" });
+    if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [] });
+    if (body.action === "read_author_notes") return reply(route, 200, { notes: [] });
+    if (body.action === "read_content") return reply(route, 200, { version: version(teacherRow), published: false });
+    return reply(route, 400, { error: "unexpected" });
+  });
+  await page.goto("/?workspace=owner");
+}
+
+test("the Owner page opens on Nội dung and lists what waits for the Owner; a row opens the item; the status filter narrows the list", async ({ page }) => {
+  const calls: string[] = [];
+  await openWithTracking(page, [
+    { item_id: "group-cccccccccccccccc", kind: "course_group", shown_seq: null, on_app: false, history: [], courses: [] },
+    { item_id: "video-dddddddddddddddd", kind: "video_lesson", shown_seq: null, on_app: false, history: [], courses: [] },
+    { item_id: "video-eeeeeeeeeeeeeeee", kind: "video_lesson", shown_seq: 1, on_app: false, history: [], courses: [] },
+    { item_id: "video-aaaaaaaaaaaaaaaa", kind: "video_lesson", shown_seq: null, on_app: false, history: [], courses: [] },
+  ], calls);
+  const tabs = page.getByRole("navigation", { name: "Các phần quản trị" });
+  await expect(tabs.getByRole("button")).toHaveText(["Nội dung", "Giảng viên", "Hiển thị", "Duyệt nội dung", "Cấu hình AI"]);
+  await expect(tabs.getByRole("button", { name: "Nội dung", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const attention = page.getByRole("region", { name: "Cần Owner xử lý" });
+  await expect(attention).toContainText("1 Chờ duyệt");
+  await expect(attention).toContainText("2 Đã duyệt nhưng chưa bật hiển thị");
+  await expect(attention).toContainText("1 Đang bật nhưng chưa tới app");
+  await expect(attention.getByRole("list", { name: "Đã duyệt nhưng chưa bật hiển thị" }).getByRole("button")).toHaveText(["Fictional group", "Fictional approved lesson"]);
+  await expect(attention.getByRole("list", { name: "Đang bật nhưng chưa tới app" }).getByRole("button")).toHaveText(["Fictional shown lesson"]);
+  await attention.getByRole("list", { name: "Chờ duyệt" }).getByRole("button", { name: "Fictional lesson" }).click();
+  await expect(page.getByRole("article", { name: "Đánh giá · Fictional lesson" })).toBeVisible();
+  const list = page.getByRole("list", { name: "Danh sách nội dung" });
+  const filter = page.getByLabel("Lọc theo trạng thái");
+  await filter.selectOption("draft");
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list).toContainText("Fictional draft");
+  await filter.selectOption("attention");
+  await expect(list.getByRole("listitem")).toHaveCount(4);
+  await filter.selectOption("approved");
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  expect(calls.some(c => ["review_content", "set_visibility", "save_content"].includes(c))).toBe(false);
+});
+
+test("an older server without read_tracking shows only the review queue in Cần Owner xử lý, with no error", async ({ page }) => {
+  const calls: string[] = [];
+  await openWithTracking(page, null, calls);
+  const attention = page.getByRole("region", { name: "Cần Owner xử lý" });
+  await expect(attention).toContainText("1 Chờ duyệt");
+  await expect(attention).toContainText("chỉ đếm bài chờ duyệt");
+  await expect(attention).not.toContainText("chưa bật hiển thị");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

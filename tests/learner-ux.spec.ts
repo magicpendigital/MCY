@@ -866,7 +866,8 @@ test("Owner can save an AI-off configuration with an empty model while a model l
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
   page.on("request", request => {
     const requestUrl = new URL(request.url());
-    if (requestUrl.hostname === "mcy-playwright.invalid") supabaseRequests.push(`${request.method()} ${requestUrl.pathname}`);
+    // W2: the Nội dung tab may read the content list before the AI tab is opened; only the AI calls are counted here.
+    if (requestUrl.hostname === "mcy-playwright.invalid" && !["list_content", "read_tracking"].includes((request.postDataJSON() as { action?: string } | null)?.action ?? "")) supabaseRequests.push(`${request.method()} ${requestUrl.pathname}`);
   });
   await page.route("https://mcy-playwright.invalid/functions/v1/owner-control-plane", async route => {
     const body = route.request().postDataJSON() as { action?: string; config?: Record<string, unknown> };
@@ -883,11 +884,13 @@ test("Owner can save an AI-off configuration with an empty model while a model l
       } });
       return;
     }
+    if (body.action !== "save_ai") { await route.fulfill({ status: 400, json: { error: "invalid_request" } }); return; }   // W2: the Nội dung tab reads first
     saveRequests.push(body.config ?? {});
     await route.fulfill({ json: { config: { ...config, version_no: 2 } } });
   });
 
   await page.goto("/?mode=web&workspace=owner");
+  await page.getByRole("button", { name: "Cấu hình AI", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Trợ lý AI đồng hành" })).toBeVisible();
   const modelSelect = page.getByLabel("Model");
   await expect(modelSelect).toHaveValue("");
