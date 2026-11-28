@@ -17,7 +17,7 @@ test('author saves a lesson, sees version history and submits exact saved versio
   if(body.action==='read_document')return reply(route,{document_id:doc.id,kind:'lesson',version_id:doc.version_id,version_no:1,status:'draft',payload:{title:doc.title,instruction:'Synthetic instruction',stop_cue:'Pause'},history:[{version_no:1,status:'draft',author_id:A,created_at:'synthetic'}],reviews:[]});
   return reply(route,{status:'submitted'});
  });
- await page.goto('/?workspace=teacher');const panel=page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'});
+ await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();const panel=page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'});
  await panel.getByRole('button',{name:'Bài học mới',exact:true}).click();await panel.getByLabel('Tiêu đề',{exact:true}).fill('Synthetic lesson');
  await panel.getByLabel('Hướng dẫn thực hành').fill('Synthetic instruction');await panel.getByLabel('Dấu hiệu dừng hoặc điều chỉnh').fill('Pause');
  await panel.getByRole('button',{name:'Lưu phiên bản mới'}).evaluate(button=>{const form=button.closest('form')!;form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});
@@ -34,7 +34,7 @@ test('teacher saves feedback privately and sends only after an explicit click',a
   if(b.action==='save_feedback'){savedPayload=b.payload;rows=[{id:'feedback-synthetic',kind:'session',attendance_id:'attendance-synthetic',revision:1,teacher_id:A,body:b.payload.body,provenance:b.payload.provenance,sent_at:null}];return reply(route,{id:'feedback-synthetic',revision:1,sent:false});}
   if(b.action==='send_feedback'){sends++;rows=[{...(rows[0] as object),sent_at:'2026-10-04T00:00:00Z'}];return reply(route,{sent:true});}return reply(route,{});
  });
- await page.goto('/?workspace=teacher');const panel=page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'});
+ await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();const panel=page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'});
  await panel.getByLabel('Học viên được phân công').selectOption(enrollment.id);await panel.getByLabel('Buổi tập hoặc kết thúc khóa').selectOption('attendance-synthetic');
  await panel.getByLabel('Nhận xét gửi cho học viên').fill('Fictional supportive observation');await panel.getByLabel('Nguồn nội dung').selectOption('ai_assisted_teacher_confirmed');
  await expect(panel.getByRole('button',{name:'Lưu nháp nhận xét'})).toBeDisabled();
@@ -46,14 +46,14 @@ test('teacher saves feedback privately and sends only after an explicit click',a
 });
 test('learner preview exposes sent feedback and no author or enrollment controls',async({page})=>{
  await seed(page);await page.route(endpoint+'teacher-collaboration',route=>{const b=route.request().postDataJSON();return reply(route,b.action==='workspace'?{...base,role:'learner'}:[{id:'sent',kind:'course',attendance_id:null,revision:1,teacher_id:A,body:'Fictional sent feedback',provenance:'human',sent_at:'synthetic'}]);});
- await page.goto('/?workspace=teacher');const panel=page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'});
+ await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();const panel=page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'});
  await panel.getByLabel('Khóa học của bạn').selectOption(enrollment.id);await expect(panel.getByText('Fictional sent feedback')).toBeVisible();
  await expect(panel.getByRole('button',{name:'Lưu nháp nhận xét'})).toHaveCount(0);await expect(panel.getByRole('button',{name:'Bài học mới'})).toHaveCount(0);
  await expect(panel.getByRole('heading',{name:'Đề xuất mời thêm giáo viên'})).toHaveCount(0);
 });
 test('revoked feedback permission clears private content',async({page})=>{
  await seed(page);await page.route(endpoint+'teacher-collaboration',route=>reply(route,route.request().postDataJSON().action==='workspace'?base:{error:'collaboration_access_denied'},route.request().postDataJSON().action==='workspace'?200:403));
- await page.goto('/?workspace=teacher');await page.getByLabel('Học viên được phân công').selectOption(enrollment.id);
+ await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();await page.getByLabel('Học viên được phân công').selectOption(enrollment.id);
  await expect(page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'})).toHaveCount(0);
 });
 test('late prior-account workspace cannot reveal private cohort metadata',async({page})=>{
@@ -62,14 +62,14 @@ test('late prior-account workspace cannot reveal private cohort metadata',async(
   if(route.request().headers().authorization?.endsWith(A)){started();await pending;return reply(route,{...base,profile:{display_name:'Private A only',bio:'Private A bio'}});}
   return reply(route,{error:'collaboration_access_denied'},403);
  });
- await page.goto('/?workspace=teacher');await start;
+ await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();await start;
  await page.evaluate(s=>{const key='sb-mcy-playwright-auth-token';localStorage.setItem(key,JSON.stringify(s));const c=new BroadcastChannel(key);c.postMessage({event:'SIGNED_IN',session:s});c.close();},session(B));
  await expect(page.locator('.teacher-account')).toHaveText('b@example.test');release();
  await expect(page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'})).toHaveCount(0);await expect(page.getByText('Private A only')).toHaveCount(0);
 });
 test('closed collaboration API preserves legacy own-draft fallback',async({page})=>{
  await seed(page);await page.route(endpoint+'teacher-collaboration',route=>reply(route,{error:'collaboration_unavailable'},404));
- await page.goto('/?workspace=teacher');await expect(page.locator('.teacher-editor-empty')).toBeVisible();await expect(page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'})).toHaveCount(0);
+ await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();await expect(page.locator('.teacher-editor-empty')).toBeVisible();await expect(page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'})).toHaveCount(0);
 });
 test('assigned reviewer reads pinned approved lesson and writes in-app course feedback',async({page})=>{
  await seed(page);let decision:unknown;
@@ -80,7 +80,7 @@ test('assigned reviewer reads pinned approved lesson and writes in-app course fe
    pinned_lessons:[{version_id:'pinned-approved',version_no:2,payload:{title:'Exact approved child',segments:[{instruction:'Exact approved synthetic instruction',stop_cue:'Pause if uncomfortable'}]}}],history:[],reviews:[]});
   decision=b;return reply(route,{status:'changes_requested'});
  });
- await page.goto('/?workspace=teacher');const panel=page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'});
+ await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();const panel=page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'});
  await panel.getByRole('button',{name:/Synthetic review course/}).click();await expect(panel.getByText('Exact approved child · v2')).toBeVisible();
  await expect(panel.getByText(/Exact approved synthetic instruction/)).toBeVisible();await expect(panel.getByLabel('Tiêu đề',{exact:true})).toBeDisabled();
  await panel.getByLabel('Phản hồi chuyên gia').fill('Synthetic sequencing feedback');await panel.getByRole('button',{name:'Yêu cầu chỉnh sửa'}).click();

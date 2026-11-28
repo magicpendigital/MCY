@@ -133,7 +133,7 @@ for (const selection of ['new','close','existing']) {
       }
       return reply(route,400,{error:'unsupported_action'});
     });
-    await page.goto('/?workspace=teacher');
+    await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();
     await page.locator('.teacher-editor-empty button').click();
     await page.locator('.teacher-editor input[maxlength="120"]').first().fill('Document A');
     await page.locator('.teacher-movement-field input').fill('Fictional movement A');
@@ -174,13 +174,13 @@ test('a late teacher save cannot repopulate a denied next account', async ({page
     }
     return reply(route,400,{error:'unsupported_action'});
   });
-  await page.goto('/?workspace=teacher');
+  await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();
   await page.locator('.teacher-editor-empty button').click();
   await page.locator('.teacher-editor input[maxlength="120"]').first().fill('Account A private draft');
   await page.locator('.teacher-movement-field input').fill('Fictional movement');
   await page.locator('.teacher-editor button[type=submit]').click();await started.promise;
   await switchAccount(page);
-  await expect(page.locator('.teacher-state-card')).toContainText('Chưa có lời mời');
+  await expect(page.locator('.teacher-state-card:visible')).toContainText('Chưa có lời mời');
   const response=page.waitForResponse(r=>r.url().endsWith('teacher-control-plane')&&r.status()===200);
   pending.release();await response;await rendered(page);
   await expect(page.locator('.teacher-editor')).toHaveCount(0);
@@ -204,7 +204,7 @@ test('repeated submit and out-of-order saves preserve the newest teacher editor'
     }
     return reply(route,400,{error:'unsupported_action'});
   });
-  await page.goto('/?workspace=teacher');await page.locator('.teacher-editor-empty button').click();
+  await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();await page.locator('.teacher-editor-empty button').click();
   await page.locator('.teacher-editor input[maxlength="120"]').first().fill('First draft');
   await page.locator('.teacher-movement-field input').fill('Fictional movement');
   await page.locator('.teacher-editor button[type=submit]').click();await started.promise;
@@ -257,6 +257,7 @@ for(const workspace of ['owner','teacher'] as const) for(const action of ['read'
         await expect(page.locator('.owner-ai-form textarea')).toHaveValue(config.system_prompt);
         await page.locator('.owner-ai-form button[type=submit]').click();
       }else{
+        await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();
         await page.locator('.teacher-editor-empty button').click();
         await page.locator('.teacher-editor input[maxlength="120"]').first().fill('Unmounted draft');
         await page.locator('.teacher-movement-field input').fill('Fictional movement');
