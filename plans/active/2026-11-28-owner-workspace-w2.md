@@ -23,7 +23,7 @@ Theo [rà soát workspace](../backlog/workspace-review-2026-11-27.md) (bước W
 
 ## 3. Phạm vi sửa
 - Backend:
-  - `supabase/migrations/20261128160000_owner_teacher_roster.sql` (số phiên bản tạm);
+  - `supabase/migrations/20261128190142_owner_teacher_roster.sql` (áp lên mcy-staging 29/11, version remote 20261128190142);
   - `supabase/functions/_shared/contentWorkspace.ts` (action `teacher_roster`).
 - Staff:
   - `src/staff/owner.tsx` (thẻ, mặc định Nội dung, ô mời chuyển sang thẻ Giảng viên);
@@ -96,4 +96,4 @@ Theo [rà soát workspace](../backlog/workspace-review-2026-11-27.md) (bước W
 - [x] 2 Edge, test handler
 - [x] 3 UI
 - [x] 4 Cổng kiểm, merge (29/11: check:quick, npm test, check:ios15 đạt; Playwright các spec bị chạm đạt, trừ các ca GV soạn kịch bản cũ và học viên không đổi mã, xem báo cáo)
-- [ ] 5 Áp staging (chờ Owner)
+- [x] 5 Áp staging (Owner 29/11 "Áp, deploy và push": version 20261128190142, Edge v20, biên nhận docs/status/receipts/2026-11-29-owner-teacher-roster-staging.md)
