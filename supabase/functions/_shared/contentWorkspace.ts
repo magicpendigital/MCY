@@ -10,7 +10,7 @@ import { syncContentSnapshot, type ContentStorage, type SnapshotSource } from ".
 type Server = ReturnType<OwnerControlPlaneDependencies["clients"]>["server"];
 type Result = { status: number; body: Record<string, unknown> };
 
-const actions = ["list_content", "read_content", "save_content", "submit_content", "review_content", "import_catalog", "read_display", "save_display", "set_visibility", "sync_content_snapshot", "read_author_notes", "save_author_note", "read_tracking", "share_set", "share_read", "shared_list", "share_note", "legacy_lessons"];
+const actions = ["list_content", "read_content", "save_content", "submit_content", "review_content", "import_catalog", "read_display", "save_display", "set_visibility", "sync_content_snapshot", "read_author_notes", "save_author_note", "read_tracking", "share_set", "share_read", "shared_list", "share_note", "legacy_lessons", "teacher_roster"];
 const allowedKeys: Record<string, string[]> = {
   list_content: ["action"],
   read_content: ["action", "itemId", "seq"],
@@ -30,6 +30,7 @@ const allowedKeys: Record<string, string[]> = {
   shared_list: ["action"],
   share_note: ["action", "itemId", "seq", "note"],
   legacy_lessons: ["action"],
+  teacher_roster: ["action"],
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const itemId = /^[a-z0-9_-]{1,80}$/;
@@ -104,6 +105,12 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
   if (action === "legacy_lessons") {
     const { data, error } = await server.rpc("mcy_content_legacy_lessons", { p_actor_id: actor });
     return error || !plain(data) || !Array.isArray(data.items) ? failure(error) : { status: 200, body: { items: data.items } };
+  }
+
+  // W2 (Owner 28/11, Q5): the Owner's "Giảng viên" tab. Masked emails and counts only; the RPC re-checks the Owner.
+  if (action === "teacher_roster") {
+    const { data, error } = await server.rpc("mcy_owner_teacher_roster", { p_actor_id: actor });
+    return error || !plain(data) || !Array.isArray(data.teachers) || !Array.isArray(data.invites) ? failure(error) : { status: 200, body: { teachers: data.teachers, invites: data.invites } };
   }
 
   // T1 (W1): the version learners may see, review history and the courses that hold each own item; the RPC re-checks the actor.

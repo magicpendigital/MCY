@@ -81,8 +81,8 @@ test("real SDK completes one PKCE exchange, stores email locale under the initia
   });
   await page.route(`${authOrigin}/rest/v1/**`, route => { learnerReads.push(new URL(route.request().url()).pathname); return route.fulfill({ json: [] }); });
   await page.route(`${authOrigin}/functions/v1/owner-control-plane`, route => {
+    if (route.request().postDataJSON().action !== "read_ai") return route.fulfill({ status: 400, json: { error: "invalid_request" } });   // W2: Nội dung opens first
     ownerReads++;
-    expect(route.request().postDataJSON().action).toBe("read_ai");
     return route.fulfill({ json: { config, models: [], provider: "openrouter", providerKeyConfigured: true, spendControlApproved: false, enableGateOpen: false, environment: "staging" } });
   });
   await page.goto("/auth/callback?workspace=owner&email_locale=en-US&code=fictional-code&next=https://evil.invalid");

@@ -165,3 +165,15 @@ test('sharing (Owner 28/11, option A) validates strictly, sends the verified act
   const l = await legacy.run({ action: 'legacy_lessons' });
   assert.deepEqual([l.status, legacy.calls[0].name, l.body.items.length], [200, 'mcy_content_legacy_lessons', 1]);
 });
+
+test('teacher_roster (W2) reads the Owner roster with the actor from the token, rejects extra keys and maps a refusal to 403', async () => {
+  const ok = harness({ rpc: { data: { teachers: [{ label: 'Giảng viên hư cấu', email_masked: 't***@example.test' }], invites: [] }, error: null } });
+  const r = await ok.run({ action: 'teacher_roster' });
+  assert.deepEqual([r.status, ok.calls[0].name, ok.calls[0].args, r.body.teachers.length, r.body.invites.length], [200, 'mcy_owner_teacher_roster', { p_actor_id: actor }, 1, 0]);
+  const extra = harness();
+  assert.deepEqual([(await extra.run({ action: 'teacher_roster', actorId: actor })).status, extra.calls.length], [400, 0]);
+  const refused = harness({ rpc: { data: null, error: { code: '42501', message: 'owner_access_required' } } });
+  assert.deepEqual(await refused.run({ action: 'teacher_roster' }), { status: 403, body: { error: 'owner_access_required' } });
+  const odd = harness({ rpc: { data: { teachers: null }, error: null } });
+  assert.equal((await odd.run({ action: 'teacher_roster' })).status, 503);
+});

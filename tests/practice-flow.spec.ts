@@ -182,9 +182,11 @@ test("Owner uncertain save requires readback language and explicit reload refres
   await page.route("https://mcy-playwright.invalid/functions/v1/owner-control-plane", async route => {
     const body = route.request().postDataJSON();
     if (body.action === "read_ai") { reads++; await route.fulfill({ json: { config: { ...config, version_no: reads }, models: [{ id: "provider/model", name: "Fixture model", provider: "Fixture" }], provider: "openrouter", providerKeyConfigured: true, spendControlApproved: false, enableGateOpen: false, environment: "staging" } }); }
-    else { saves++; await route.abort("failed"); }
+    else if (body.action === "save_ai") { saves++; await route.abort("failed"); }
+    else await route.fulfill({ status: 400, json: { error: "invalid_request" } });
   });
   await page.goto("/?workspace=owner&mode=web");
+  await page.getByRole("button", { name: "Cấu hình AI", exact: true }).click();  // W2: the page opens on Nội dung
   await expect(page.getByLabel("Prompt hội thoại trước đây · chỉ đọc")).toHaveAttribute("readonly", "");
   await page.getByRole("button", { name: "Lưu cấu hình staging" }).click();
   await expect(page.getByRole("alert")).toContainText("đã được lưu hay chưa"); expect(saves).toBe(1);

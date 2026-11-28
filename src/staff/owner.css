@@ -255,3 +255,18 @@
   .owner-track-table tr { display: block; padding: 8px 0; border-bottom: 1px solid #e9e8e0; }
   .owner-track-table th, .owner-track-table td { display: block; padding: 2px 0; border: 0; }
 }
+
+/* W2 (Owner 28/11): "Cần Owner xử lý" and the teacher list. No :has(), no dvh (INC-001). */
+.owner-attention { margin: 12px 0 16px; padding: 14px 16px; border: 1px solid var(--owner-border); border-radius: 12px; background: #fbfaf5; }
+.owner-attention h3 { margin: 0 0 8px; font-size: 15px; }
+.owner-attention-group { margin-top: 8px; }
+.owner-attention-group p { margin: 0 0 4px; }
+.owner-attention-group b { color: var(--owner-ink); font-size: 18px; margin-right: 4px; }
+.owner-attention-group ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.owner-attention-group li button { padding: 4px 10px; border: 1px solid var(--owner-border); border-radius: 999px; background: #fff; font-size: 13px; text-align: left; }
+.owner-attention-note { color: var(--owner-muted); font-size: 13px; }
+.owner-roster { margin-top: 16px; }
+.owner-roster h3 { margin: 18px 0 8px; font-size: 15px; }
+.owner-roster-list { margin: 0; padding: 0; list-style: none; }
+.owner-roster-list li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--owner-border); }
+.owner-roster-list li span { color: var(--owner-muted); font-size: 13px; overflow-wrap: anywhere; }

@@ -47,6 +47,7 @@ for (const scenario of ['legacy Gateway','OpenRouter without approval']) {
       models: legacy ? [{id:'old/model',name:'Legacy catalogue',provider:'Old'}] : null,
     }));
     await page.goto('/?workspace=owner');
+    await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();  // W2: the page opens on Nội dung
     await expect(page.getByRole('heading',{name:'Trợ lý AI đồng hành'})).toBeVisible();
     await expect(page.locator('.owner-switch input')).toBeDisabled();
     await expect(page.locator('.owner-switch input')).not.toBeChecked();
@@ -63,6 +64,7 @@ test('owner denies a new account without exposing the previous configuration', a
     route.request().headers().authorization?.endsWith(accountA) ? 200 : 403,
     route.request().headers().authorization?.endsWith(accountA) ? ownerPayload : {error:'owner_access_required'}));
   await page.goto('/?workspace=owner');
+  await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();
   await expect(page.locator('.owner-ai-form textarea')).toHaveValue(config.system_prompt);
   await switchAccount(page);
   await expect(page.locator('.owner-session')).toContainText('b@example.test');
@@ -85,6 +87,7 @@ for (const nextAccountAllowed of [false,true]) for (const delayedAction of ['rea
     });
     await page.goto('/?workspace=owner');
     if (delayedAction==='save_ai') {
+      await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();
       await expect(page.locator('.owner-ai-form textarea')).toHaveValue(config.system_prompt);
       await page.locator('.owner-ai-form button[type=submit]').click();
     }
@@ -98,6 +101,7 @@ for (const nextAccountAllowed of [false,true]) for (const delayedAction of ['rea
     }
     await switchAccount(page);
     await expect(page.locator('.owner-session')).toContainText('b@example.test');
+    if(nextAccountAllowed && delayedAction==='read_ai') await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();
     if(nextAccountAllowed) await expect(page.locator('.owner-ai-form textarea')).toHaveValue(configB.system_prompt);
     else await expect(page.locator('.owner-state-card')).toContainText('Owner');
     const response=page.waitForResponse(r => r.url().endsWith('owner-control-plane') && r.status()===200);
@@ -249,6 +253,7 @@ for(const workspace of ['owner','teacher'] as const) for(const action of ['read'
     },workspace);
     if(action==='save') {
       if(workspace==='owner'){
+        await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();
         await expect(page.locator('.owner-ai-form textarea')).toHaveValue(config.system_prompt);
         await page.locator('.owner-ai-form button[type=submit]').click();
       }else{
