@@ -1,5 +1,5 @@
-// Replays the migration chain applied on mcy-staging (through 20261128053426, content shares) and then the candidate
-// 20261128160000_owner_teacher_roster.sql LAST, with fictional platform scaffolding. W2 (Owner 28/11, Q5): the Owner's "Giảng viên" tab
+// Replays the migration chain applied on mcy-staging (through 20261128053426, content shares) and then
+// 20261128190142_owner_teacher_roster.sql LAST, with fictional platform scaffolding. W2 (Owner 28/11, Q5): the Owner's "Giảng viên" tab
 // reads the teachers (masked email, role and profile state, own content counts) and pending invitations (no address). Read-only.
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
 const { test } = require('node:test');
@@ -9,7 +9,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261108111116_content_foundation.sql', '20261108162119_content_display.sql', '20261109022545_content_publication.sql',
   '20261110175347_content_snapshot_screens.sql', '20261127031613_teacher_control_plane_rpcs.sql', '20261127072022_teacher_invite_account_kind.sql',
   '20261128030007_teacher_course_groups.sql', '20261128043923_teacher_content_tracking.sql', '20261128053426_content_review_shares.sql'];
-const candidate = '20261128160000_owner_teacher_roster.sql'; // local candidate; not on staging
+const candidate = '20261128190142_owner_teacher_roster.sql'; // applied on mcy-staging 29/11 as remote version 20261128190142
 
 const id = n => `58000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const O = id(1), T = id(2), E = id(3), L = id(4), P = id(5);
