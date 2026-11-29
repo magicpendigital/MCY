@@ -1,3 +1,11 @@
+@import "@fontsource/roboto/latin-400.css";
+@import "@fontsource/roboto/latin-500.css";
+@import "@fontsource/roboto/latin-700.css";
+@import "@fontsource/roboto/vietnamese-400.css";
+@import "@fontsource/roboto/vietnamese-500.css";
+@import "@fontsource/roboto/vietnamese-700.css";
+@import "@fontsource/source-serif-4/latin-400.css";
+@import "@fontsource/source-serif-4/vietnamese-400.css";
 @import "../../design-system/tokens.css";
 
 .teacher-shell {
@@ -174,9 +182,14 @@
 .teacher-sidebar button:hover { background: rgba(66, 93, 72, .06); }
 .teacher-sidebar button[aria-current="page"] { border-color: #425d48; background: #e9eee5; color: #2f4535; font-weight: 600; }
 .teacher-sidebar-group { margin: 14px 12px 2px; color: var(--color-text-muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
-@media (max-width: 899px) {
+.teacher-nav-wrap { position: sticky; top: 16px; }
+.teacher-nav-wrap .teacher-sidebar { position: static; }
+.teacher-menu-button { display: none; }
+/* Wave A (Owner 29/11): on tablets and phones the sidebar folds behind a Menu button, so the page starts with the work. */
+@media (max-width: 1024px) {
   .teacher-layout { display: block; }
-  .teacher-sidebar { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
-  .teacher-sidebar button { border-color: #d7ded1; }
-  .teacher-sidebar-group { display: none; }
+  .teacher-nav-wrap { position: static; margin-bottom: 16px; }
+  .teacher-menu-button { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; border: 1px solid #c9d2c4; border-radius: 10px; background: #fff; color: #2f4535; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .teacher-sidebar { display: none; margin-top: 8px; padding: 8px; border: 1px solid #d7ded1; border-radius: 12px; background: #fff; }
+  .teacher-sidebar.is-open { display: flex; }
 }

@@ -20,3 +20,23 @@ export function youtubeIdFrom(input: string): string | null {
   else if (parts.length >= 2 && pathKinds.has(parts[0])) candidate = parts[1];
   return candidate && idPattern.test(candidate) ? candidate : null;
 }
+
+// Wave A (Owner 29/11): the wizard also needs to know whether the pasted link is a Shorts link, so MCY can set the portrait frame.
+// A bare 11-character id says nothing about the frame (shorts: null).
+export function youtubeLinkFrom(input: string): { id: string; shorts: boolean | null } | null {
+  const id = youtubeIdFrom(input);
+  if (!id) return null;
+  const text = input.trim();
+  if (text === id) return { id, shorts: null };
+  return { id, shorts: /(^|[/.])youtube(-nocookie)?\.com\/shorts\//i.test(text.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")) };
+}
+
+// Seconds from the player to the "m:ss" label the content contract accepts (1–2 digit minutes). Null when it cannot be stored.
+export function durationLabelFrom(seconds: number): string | null {
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  const whole = Math.round(seconds);
+  const minutes = Math.floor(whole / 60);
+  if (minutes > 99) return null;
+  const rest = whole % 60;
+  return `${minutes}:${rest < 10 ? "0" : ""}${rest}`;
+}
