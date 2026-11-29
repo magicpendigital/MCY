@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
 import { expertiseLabel, flaggedWords, languageLabel, type TeacherProfile } from "../../supabase/functions/_shared/teacherProfileContract";
 
 // Wave B, slice B1 (Owner 29/11): the Owner reads a teacher's profile version, compares it with the version in use and decides.
 // Approving changes only the teacher's name on lessons for now; the learner profile page comes in slice B3. The reminder words
 // are a prompt to read carefully, never an automatic block. Internal notes are the Owner's own and never reach the teacher.
+const OwnerCertificatesReview = lazy(() => import("./OwnerCertificatesReview"));
+
 type Version = { seq: number; decision: string; submitted_at: string; decided_at: string | null; owner_note: string | null; payload?: TeacherProfile };
 type Model = { public_name: string | null; shown: Version | null; pending: Version | null; versions: Version[];
   internal: { owner_note: string; invite_reason: string; revision: number; updated_at: string | null } };
@@ -141,6 +143,8 @@ export default function TeacherProfileReview({ userId, teacherId, label, onChang
       <div className="owner-hub-actions"><button type="button" disabled={busy || (ownerNote === model.internal.owner_note && inviteReason === model.internal.invite_reason)} onClick={() => void saveInternal()}>Lưu ghi chú nội bộ</button></div>
       {model.internal.updated_at && <p><small>Lưu lần cuối {day(model.internal.updated_at)}</small></p>}
     </section>
+
+    <Suspense fallback={<p role="status">Đang đọc chứng chỉ…</p>}><OwnerCertificatesReview userId={userId} teacherId={teacherId} onChanged={onChanged} /></Suspense>
 
     {error && <p className="owner-error" role="alert">{error}</p>}
     {notice && <p className="owner-success" role="status">{notice}</p>}
