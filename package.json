@@ -64,6 +64,7 @@
     "test:teacher-tracking-rehearsal": "node --test tests/teacher-tracking-rehearsal.cjs",
     "test:content-share-rehearsal": "node --test tests/content-share-rehearsal.cjs",
     "test:owner-roster-rehearsal": "node --test tests/owner-roster-rehearsal.cjs",
+    "test:content-transfer-rehearsal": "node --test tests/content-transfer-rehearsal.cjs",
     "test:owner-conflict-migration-contract": "node --test tests/owner-conflict-migration-contract.test.mjs",
     "test:owner-conflict-sql-rehearsal": "node --test tests/owner-conflict-migration-rehearsal.cjs tests/owner-conflict-full-schema-rehearsal.cjs",
     "test:owner-conflict-docker-rehearsal": "node scripts/rehearse-owner-conflict-docker.mjs",
