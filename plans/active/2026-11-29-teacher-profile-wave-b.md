@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Workspace giảng viên v2, đợt B "Hồ sơ giảng viên"
 
-Trạng thái: bản vẽ xong 29/11, **chờ Owner duyệt bản vẽ và trả lời mục 12 trước khi làm mã**. Lập trước khi sửa code; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-teacher-profile-wave-b.md`.
+Trạng thái: **Owner duyệt B1–B4 ngày 29/11 và cho làm lát B1** (xem mục 12). B1 xong ở máy 29/11 (chưa áp staging, chưa deploy, chưa push; chờ Owner "Áp, deploy và push"). Lập trước khi sửa code; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-teacher-profile-wave-b.md`.
 
 ## 1. Mục tiêu
 Học viên biết ai dạy mình và MCY đã kiểm gì về người đó. Giảng viên tự viết hồ sơ và tải chứng chỉ; Owner duyệt từng bản. Nguồn: góp ý 6 và quyết định 5 của Owner ngày 29/11 ([đề xuất v2 §3 và §6](../backlog/teacher-workspace-v2-2026-11-29.md)), lời Owner 29/11 "Tiếp tục triển khai bước tiếp theo" sau khi thử đợt A trên Preview.
@@ -11,7 +11,7 @@ Học viên biết ai dạy mình và MCY đã kiểm gì về người đó. Gi
 - Giảng viên có trang "Hồ sơ của tôi": sửa các ô công khai, lưu nháp, gửi Owner duyệt; mỗi lần gửi là một phiên bản không sửa được; bản đang hiện giữ nguyên tới khi Owner duyệt bản mới.
 - Giảng viên tải chứng chỉ (ảnh/PDF) vào kho riêng tư, với đồng ý riêng có phiên bản; có thể xóa.
 - Owner có trang chi tiết giảng viên: thấy phần đổi so với bản đang hiện, nhắc từ cấm, duyệt/yêu cầu sửa; xem tệp chứng chỉ bằng link tạm; nhận/không nhận chứng chỉ; thu hồi nhãn; ghi chú nội bộ.
-- Nhãn "Hồ sơ đã được MCY kiểm tra" bật khi và chỉ khi có ≥ 1 chứng chỉ Owner đã nhận và còn hạn **và** một bản hồ sơ công khai đã duyệt; tự tắt khi hết hạn, bị xóa hoặc thu hồi.
+- Nhãn "Hồ sơ đã được MCY kiểm tra" bật khi và chỉ khi có ≥ 1 chứng chỉ Owner đã nhận, chưa bị xóa hay thu hồi, **và** một bản hồ sơ công khai đã duyệt; tự tắt khi chứng chỉ bị xóa hoặc thu hồi. Chứng chỉ không có ô hết hạn (Owner 29/11).
 - App học viên: tên giảng viên trên trang khóa thành thẻ chạm được, mở trang giảng viên lấy từ ảnh chụp công khai; chạm nhãn mở `BottomSheet` giải thích. Công tắc `show_teacher_names` tắt thì ẩn cả hai.
 - Không tệp chứng chỉ, email, liên hệ hay ghi chú nội bộ nào trong ảnh chụp công khai (có test).
 - `npm run check:quick`, `npm run test:unit` (gồm diễn tập PGlite mới và test handler), `npm run check:ios15` xanh; spec Playwright mới cho 3 vùng xanh.
@@ -62,7 +62,7 @@ Học viên biết ai dạy mình và MCY đã kiểm gì về người đó. Gi
 | 3 | Lát B1: migration hồ sơ phiên bản + RPC + Edge + trang "Hồ sơ của tôi" + Owner duyệt hồ sơ; diễn tập PGlite | agent | L |
 | 4 | Lát B2: kho riêng tư, chứng chỉ, đồng ý, Owner xem/nhận, luật bật/tắt nhãn | agent | L |
 | 5 | Lát B3: manifest `teachers[]`, trang giảng viên và nhãn trong app học viên, iOS 15 | agent | M |
-| 6 | Lát B4 (nếu Owner chọn làm ngay): ảnh chân dung qua kho riêng tư, chép bản đã duyệt ra kho công khai | agent | M |
+| 6 | Lát B4 (Owner 29/11: làm trong đợt B): ảnh chân dung qua kho riêng tư, chép bản đã duyệt ra kho công khai | agent | M |
 | 7 | Áp migration và deploy Edge lên staging theo `mcy-supabase-rollout` (từng lát) | agent khi Owner yêu cầu | M |
 | 8 | GV1 viết hồ sơ và tải chứng chỉ thật trên Preview; Owner duyệt trong phiên của mình | Owner + GV1 | S |
 
@@ -84,6 +84,9 @@ Học viên biết ai dạy mình và MCY đã kiểm gì về người đó. Gi
 - Ảnh chân dung công khai cần cập nhật Play Data safety.
 
 ## 12. Cần duyệt
+**Owner trả lời 29/11:** (1) duyệt B1–B4; (2) chip chuyên môn ban đầu: Hatha, Yoga nhẹ, Yin, Cho người ngồi văn phòng, Thở, Thiền ngắn; (3) ảnh chân dung làm luôn trong đợt B (lát B4); (4) chứng chỉ không có ô hết hạn; (5) chưa bắt buộc chứng chỉ khi mời, hỏi luật sư trước; (6) áp migration, deploy Edge và push đều cần Owner yêu cầu trong task; (7) duyệt làm B1. Câu chữ nhãn và bảng giải thích theo bản vẽ B4.
+
+Câu hỏi gốc:
 - Owner duyệt bản vẽ B1–B4 và câu chữ nhãn "Hồ sơ đã được MCY kiểm tra" cùng bảng giải thích.
 - Owner chốt danh sách chip chuyên môn ban đầu.
 - Ảnh chân dung: làm trong đợt B (lát B4) hay để sau cùng ảnh bài học (S3).
@@ -93,8 +96,8 @@ Học viên biết ai dạy mình và MCY đã kiểm gì về người đó. Gi
 
 ## Progress
 - [x] 1 Bản vẽ: canvas trang "Workspace v2 · đợt B", bảng B1–B4 (29/11)
-- [ ] 2 Owner duyệt
-- [ ] 3 Lát B1
+- [x] 2 Owner duyệt (29/11)
+- [x] 3 Lát B1 ở máy (29/11): migration `20261129120000_teacher_profiles.sql` (bản nháp, phiên bản bất biến, quyết định Owner, ghi chú nội bộ, nhật ký không chứa nội dung hồ sơ), 7 action trong `owner-control-plane`, trang "Hồ sơ của tôi", Owner xem hồ sơ từ thẻ Giảng viên (so với bản đang dùng, nhắc từ dễ thành lời hứa, Yêu cầu sửa / Duyệt bản N, ghi chú nội bộ). Duyệt chỉ đổi tên GV trên bài; trang GV cho học viên ở B3. Kiểm: rehearsal PGlite 6/6, handler 5/5, Playwright 3/3, `test:unit`, `check:ios15` PASS. Chưa áp staging.
 - [ ] 4 Lát B2
 - [ ] 5 Lát B3
 - [ ] 6 Lát B4

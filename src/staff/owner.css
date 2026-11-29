@@ -276,3 +276,14 @@
 .owner-roster-list { margin: 0; padding: 0; list-style: none; }
 .owner-roster-list li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--owner-border); }
 .owner-roster-list li span { color: var(--owner-muted); font-size: 13px; overflow-wrap: anywhere; }
+
+/* Wave B, slice B1 (Owner 29/11): the Owner reads and decides a teacher profile version from the roster. */
+.owner-roster-badge { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; border-radius: 999px; background: #f7efe2; color: #7a5a2e; font-size: 12px; }
+.owner-profile-review { margin-top: 10px; }
+.owner-profile-diff { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+.owner-profile-diff th, .owner-profile-diff td { padding: 8px; border-top: 1px solid var(--owner-border); text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.owner-profile-diff tr.is-changed td:last-child { background: #f3f6ef; }
+.owner-profile-diff tr.is-changed th small { color: #7a5a2e; }
+.owner-profile-internal { margin-top: 18px; padding: 12px; border: 1px dashed var(--owner-border); border-radius: 12px; }
+.owner-muted { color: var(--owner-muted); }
+@media (max-width: 640px) { .owner-profile-diff th, .owner-profile-diff td { display: block; } }

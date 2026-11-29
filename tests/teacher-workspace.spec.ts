@@ -191,6 +191,7 @@ test("invited teacher can save from the long form on a short, narrow mobile view
   });
 
   await page.goto("/?workspace=teacher");
+  await page.getByRole("button", { name: "Menu", exact: true }).click();   // wave A: below 1024 px the sidebar folds behind Menu
   await page.getByRole("button", { name: "Kịch bản nháp", exact: true }).click();
   await page.getByRole("button", { name: "Tạo bản nháp" }).first().click();
   await expect(page.getByLabel("Tiêu đề bài học")).toBeVisible();
