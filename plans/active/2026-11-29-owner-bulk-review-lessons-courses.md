@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Owner duyệt hàng loạt bài video và khóa (tự khai báo một lần)
 
-Trạng thái: chờ duyệt (Owner 29/11: "Có lập kế hoạch duyệt hàng loạt"). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Chỉ là kế hoạch: chưa sửa mã, chưa ghi bản duyệt nào.
+Trạng thái: lát A đã làm xong, chờ Owner thử (Owner 29/11: "Có lập kế hoạch duyệt hàng loạt", rồi "Làm duyệt hàng loạt"; áp các mặc định khuyến nghị ở mục 12: giữ giới hạn 20 lượt/24 giờ, chỉ cho phép mở xem thử, chỉ bài video + khóa). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Chưa ghi bản duyệt nào: chỉ Owner tự duyệt. Lát B (đổi giới hạn) không làm.
 
 ## 1. Mục tiêu
 - Sau khi chuyển 38 bài video + 3 khóa sang giảng viên GV1 (29/11), 39 bài video (38 + 1 nháp cũ chưa gửi) và 2 khóa đang CHỜ DUYỆT. Duyệt từng bài trong Content Hub mất nhiều thao tác lặp lại (mỗi bài một phiếu: trình độ, cơ sở duyệt, cơ sở quyền, 8 ô tiêu chí).
@@ -87,9 +87,11 @@ Trạng thái: chờ duyệt (Owner 29/11: "Có lập kế hoạch duyệt hàng
 5. Không push: gộp vào `main` cục bộ; push khi Owner yêu cầu.
 
 ## Progress
-- [ ] 1 Hàm thuần + test
-- [ ] 2 BulkReviewPanel
-- [ ] 3 Nối Content Hub + spec
-- [ ] 4 Cổng + PLAN.md + gộp main
-- [ ] 5 (tùy chọn) Lát B giới hạn
-- [ ] 6 Owner thử và duyệt
+- [x] 1 Hàm thuần + test (`src/staff/bulkReview.ts`, `tests/bulk-review.test.mjs`, 5/5 đạt, đã vào danh sách `unit`)
+- [x] 2 `src/staff/BulkReviewPanel.tsx`
+- [x] 3 Nối Content Hub (nút "Duyệt hàng loạt", loại trừ với "Chọn nhiều bài") + `tests/content-bulk-review.spec.ts` (5 spec fixture đạt; `content-hub` 8/8 và `content-bulk-share` 4/4 không đổi)
+- [x] 4 Cổng: `check:quick`, `npm test`, `check:ios15` đạt; PLAN.md; gộp main (không push)
+- [ ] 5 (tùy chọn) Lát B giới hạn: không làm (Owner giữ 20 lượt/24 giờ)
+- [ ] 6 Owner thử trên Preview và tự duyệt bằng tài khoản của mình (CHƯA CHẠY)
+
+Ghi chú khi làm: (a) cảnh báo "khóa chứa bài chưa duyệt" chỉ là nhắc chung vì danh sách không có nội dung khóa; (b) bước xác nhận bắt gõ lại số lượng; (c) lỗi từ máy chủ (kể cả giới hạn 24 giờ) giữ trên màn hình sau khi tải lại danh sách; (d) biên nhận phải khớp mã bài (và mã phiên bản nếu có) mới tính là đã ghi.

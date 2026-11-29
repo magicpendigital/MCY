@@ -8,6 +8,7 @@ import { ReadingUnitPreview } from "./ReadingUnitPreview";
 import { AreaPicker } from "./AreaPicker";
 import { lessonAreas } from "../courses/lessonFinder";
 import { BulkShareSection, LegacyLessonsPanel, OwnerShareSection, type ShareState } from "./ContentSharing";
+import { BulkReviewPanel } from "./BulkReviewPanel";
 import "./owner.css";
 
 // Owner content hub (phase 2): every item in the versioned content store in one list, a "see it as a learner" view,
@@ -42,7 +43,7 @@ const emptyChecks = () => Object.fromEntries(reviewChecks.map(k => [k, false])) 
 const editorChoice = "Lựa chọn của biên tập · MCY biên soạn";
 const errorText: Record<string, string> = {
   content_conflict: "Nội dung vừa thay đổi ở nơi khác. Tải lại trước khi lưu tiếp.",
-  content_limit_reached: "Đã đạt giới hạn thao tác trong 24 giờ. Thử lại sau.",
+  content_limit_reached: "Đã đạt giới hạn thao tác trong 24 giờ (duyệt: tối đa 20 lượt mỗi 24 giờ). Thử lại sau.",
   content_access_required: "Tài khoản này chưa có quyền với nội dung này.",
   owner_access_required: "Chỉ Owner làm được thao tác này.",
   content_kind_not_allowed: "Loại nội dung này không được phép.",
@@ -131,11 +132,15 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
   const [notes, setNotes] = useState<{ seq: number; note: string; at: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setErrorState] = useState("");
+  // The ref holds the newest message synchronously, so a batch can keep its reason across the list reload that clears it.
+  const errorShown = useRef("");
+  const setError = useCallback((m: string) => { errorShown.current = m; setErrorState(m); }, []);
   const [notice, setNotice] = useState("");
   const [share, setShare] = useState<ShareState | null>(null);
   // Owner 29/11: pick many MCY lessons / course groups and invite one teacher to comment on all of them.
   const [selectMode, setSelectMode] = useState(false);
+  const [bulkReview, setBulkReview] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [legacy, setLegacy] = useState<{ key: number; items: { item_id: string; seq: number; title: string; payload: Record<string, unknown> }[] } | null>(null);
   const pending = useRef(false);
@@ -338,9 +343,12 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     {/* W1 (Owner 28/11): the open item sits beside the list on wide screens and above it on narrow ones, never below the list. */}
     <div className={`owner-split${draft || version || legacy ? " is-open" : ""}${legacy && !draft && !version ? " is-long" : ""}`}><div className="owner-split-list">
       {rows && rows.length > 0 && <div className="owner-hub-select-bar">
-        <button type="button" aria-pressed={selectMode} disabled={busy} onClick={() => { setSelectMode(m => !m); setSelected(new Set()); }}>{selectMode ? "Thoát chọn nhiều" : "Chọn nhiều bài"}</button>
+        <button type="button" aria-pressed={selectMode} disabled={busy} onClick={() => { setSelectMode(m => !m); setSelected(new Set()); setBulkReview(false); }}>{selectMode ? "Thoát chọn nhiều" : "Chọn nhiều bài"}</button>
+        <button type="button" aria-pressed={bulkReview} disabled={busy} onClick={() => { setBulkReview(m => !m); setSelectMode(false); setSelected(new Set()); }}>{bulkReview ? "Thoát duyệt hàng loạt" : "Duyệt hàng loạt"}</button>
         {selectMode && <label className="owner-hub-legacy-all"><input type="checkbox" disabled={busy || pickable.length === 0} checked={pickable.length > 0 && selectedItems.length === pickable.length} onChange={e => setSelected(e.target.checked ? new Set(pickable.map(r => r.item_id)) : new Set())} /> Chọn tất cả đang lọc ({selectedItems.length}/{pickable.length})</label>}
       </div>}
+      {bulkReview && rows && <BulkReviewPanel rows={rows} labels={checkLabels} run={run} disabled={busy || uncertain} onOpen={id => void open(id)}
+        onDone={async () => { const kept = errorShown.current; await loadList(); if (kept) setError(kept); }} />}
       {selectMode && rows && <>
         {pickable.length === 0 && <p className="owner-hub-note">Không có bài video hoặc nhóm khóa MCY nào trong bộ lọc hiện tại để mời góp ý.</p>}
         <BulkShareSection items={selectedItems} run={run} read={quietRead} disabled={busy || uncertain} onDone={(_message, stopped) => { if (!stopped) setSelected(new Set()); }} />
