@@ -132,6 +132,7 @@ B tập xong ──► màn kết thúc của B: "Bạn tập cùng một ngư�
 - **QS7. Có:** ghi "đã xem x bài" trên máy kể cả khi người dùng bỏ qua phản hồi, để Hành trình và nhịp tuần đếm được buổi đó (đây là sự việc đã xảy ra, không phải cảm nhận).
 - Owner đồng ý làm mẫu thẻ S1, S2 trên Artifact để xem trước (link ở mục 9a).
 - Góp ý sau bản mẫu 1 (29/11): thẻ có ảnh/tên người tập nếu có; câu và chữ đi kèm do máy tự chọn theo hoàn cảnh, người tập xem và sửa trước khi đăng. Đã đưa vào mục 9a (bản 2).
+- Câu trên thẻ: người tập được gõ tự do (Owner 29/11), máy chỉ điền sẵn.
 
 ## 9a. Đề xuất chữ thẻ, ảnh người tập và câu tự chọn (QS6, bản 2 theo góp ý Owner 29/11; ⛔ chờ Owner duyệt)
 Owner góp ý (29/11): (1) thẻ có dấu ấn cá nhân, ví dụ ảnh đại diện của người tập; không có ảnh thì giữ bố cục cũ, không để khung trống; (2) thay vì người dùng tự chọn và chép câu, máy tự chọn câu hợp hoàn cảnh hôm đó (hoặc ngẫu nhiên), gắn sẵn cùng ảnh; người dùng xem và sửa trước khi đăng.
@@ -148,7 +149,7 @@ Quy tắc chung: câu ngắn, xưng "mình", không dấu chấm than, không em
 **Câu do máy chọn theo hoàn cảnh**
 - Thứ tự ưu tiên: buổi đầu tiên → quay lại sau ≥ 3 ngày → lần thứ ≥ 3 trong tuần → theo giờ tập (trước 11 giờ: sáng; từ 17 giờ: tối; giữa ngày: câu chung).
 - Mỗi nhóm có vài câu; máy lấy ngẫu nhiên, không lặp câu của lần chia sẻ trước. Tắt "Hiện chủ đề" thì câu có tên chủ đề đổi sang bản không có chủ đề.
-- Câu trên thẻ: chỉ lấy từ kho đã duyệt; người tập bấm "Đổi câu khác", không gõ tự do lên thẻ (thẻ mang thương hiệu không thành nơi hứa hẹn sức khỏe). ⛔ Owner quyết điểm này.
+- Câu trên thẻ (**Owner quyết 29/11: cho gõ tự do**): máy điền sẵn câu từ kho đã duyệt; người tập bấm "Đổi câu khác" hoặc gõ câu của mình, tối đa 60 ký tự cho vừa thẻ (đã thử khổ 4:5). Xóa trống thì thẻ dùng lại câu máy chọn. App không lọc hay lưu câu người tập gõ; câu do MCY viết vẫn theo quy tắc chung ở trên.
 - Chữ đi kèm (caption): máy soạn sẵn cùng lúc; người tập sửa tự do hoặc xóa. Đã sửa thì máy không ghi đè, kể cả khi đổi câu trên thẻ; có nút "Dùng lại chữ máy soạn". Bật "Kèm link rủ bạn tập" thì thêm một dòng link (X2). App không lưu và không gửi chữ này đi đâu.
 - Facebook và Instagram bỏ phần chữ app khác gửi kèm ảnh, nên khi bấm "Chia sẻ" app tự chép chữ vào bộ nhớ tạm và nhắc "dán khi đăng".
 
