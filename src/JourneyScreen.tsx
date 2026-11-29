@@ -1,5 +1,5 @@
 import { lastOf } from "./compat";
-import { useState, type ComponentType, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentType, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { ArrowRightIcon, ReaderIcon } from "@radix-ui/react-icons";
 import { bodyLevelLabel, formatMessage, guidedChoiceLabel, localizedNumber, msg, regionLabel, sideLabel, type AppLocale } from "./i18n";
 import { BODY_REGIONS, isPairedBodyRegion, removeBodyObservation, replaceBodyObservation, type BodyRegion, type BodySide } from "./bodyRegions";
@@ -8,6 +8,8 @@ import { deleteLearnerCheckin } from "./backend/learnerData";
 import { getSupabaseClient, hasStoredAuthSession } from "./backend/supabase";
 import type { BodyStyle, DemoState, Observation, Snapshot } from "./app/model";
 import { showsGuestJournal } from "./app/predicates";
+import { clearPracticeLog } from "./chut/practiceLog";
+import { usePracticeWeek, WeekBlock } from "./screens/chut/PracticeWeek";
 
 type BodyMapComponentProps = {
   observations: Observation[];
@@ -31,6 +33,8 @@ type JourneyScreenProps = {
   setState: Dispatch<SetStateAction<DemoState>>;
   update: (patch: Partial<DemoState>) => void;
   onStartNext: () => void;
+  /** "Tập một chút" on the today-empty card: back to Today, where the Chút card is. */
+  onStartChut: () => void;
   BodyMapComponent: ComponentType<BodyMapComponentProps>;
   BodyStylePickerComponent: ComponentType<BodyStylePickerComponentProps>;
   RegionEditorComponent: ComponentType<RegionEditorComponentProps>;
@@ -70,6 +74,7 @@ export default function JourneyScreen({
   setState,
   update,
   onStartNext,
+  onStartChut,
   BodyMapComponent,
   BodyStylePickerComponent,
   RegionEditorComponent,
@@ -93,6 +98,10 @@ export default function JourneyScreen({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [deleteAllPending, setDeleteAllPending] = useState(false);
+  // X0 (plan 2026-11-29, mock approved by the Owner 29/11): the week on top, both tools folded until asked for.
+  const [trendOpen, setTrendOpen] = useState(false);
+  const practice = usePracticeWeek();
+  const timelineRef = useRef<HTMLDivElement>(null);
   // Guest entries live only on this device and appear only in guest mode; an account never sees them.
   const guestEntries = showsGuestJournal(state, hasStoredAuthSession()) ? state.guestJournal : [];
   const guestIds = new Set(guestEntries.map(item => item.id));
@@ -101,6 +110,17 @@ export default function JourneyScreen({
     .sort((left, right) => left.date.localeCompare(right.date) || left.time.localeCompare(right.time));
   const maxDay = Math.max(localDateOrdinal(todayLocalDate()), ...snapshots.map(item => item.day));
   const days = Array.from({ length: range }, (_, index) => maxDay - (range - 1 - index));
+  const today = localDateOrdinal(todayLocalDate());
+  const hasSnapshots = snapshots.length > 0;
+  // The day strip starts at its oldest day; bring the chosen day (today when the page opens) into view.
+  useLayoutEffect(() => {
+    const root = timelineRef.current;
+    const strip = root?.querySelector<HTMLElement>(".mobile-carousel");
+    const chosen = root?.querySelector<HTMLElement>(".mcy-timeline-track > button.selected");
+    if (!strip || !chosen) return;
+    const overflow = chosen.getBoundingClientRect().right - strip.getBoundingClientRect().right;
+    if (overflow > 0) strip.scrollLeft += overflow + 8;
+  }, [range, hasSnapshots]);
   const daySnapshots = snapshots.filter(item => item.day === selectedDay);
   // Until the learner picks an entry, show the newest one of the chosen day, so a just-saved check-in is visible at once.
   const selected = selectedId === null ? lastOf(daySnapshots) : snapshots.find(item => item.id === selectedId && item.day === selectedDay);
@@ -121,7 +141,9 @@ export default function JourneyScreen({
   const saveEdited = (value: Observation) => { if (!selected || selected.remoteId) return; mapLocal(selected.id, item => ({ ...item, status: "reported", observations: replaceBodyObservation(item.observations, value, editingStoredSide ?? value.side) })); };
   const deleteEdited = () => { if (!selected || !editingRegion || !editingStoredSide || selected.remoteId) return; mapLocal(selected.id, item => { const observations = removeBodyObservation(item.observations, editingRegion, editingStoredSide); return { ...item, observations, status: observations.length ? "reported" : null }; }); };
   const deleteAllOnDevice = () => {
-    setState(previous => ({ ...previous, guestJournal: [] }));
+    // A signed-in learner's hidden guest journal stays untouched; only what this page shows is deleted.
+    if (guestEntries.length) setState(previous => ({ ...previous, guestJournal: [] }));
+    clearPracticeLog();
     setSelectedId(null);
     setDetailRegion(null);
     setDetailSide(undefined);
@@ -158,11 +180,15 @@ export default function JourneyScreen({
   };
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-journey-page">
     <h1>{msg(state.locale, "journey.title")}</h1><p className="mcy-lead">{msg(state.locale, "journey.lead")}</p>
+    <WeekBlock week={practice.week} light showTopArea={practice.areasAllowed} />
     {snapshots.length === 0 ? <section className="mcy-journey-empty" aria-labelledby="journey-empty-heading"><ReaderIcon aria-hidden="true" /><h2 id="journey-empty-heading">{msg(state.locale, "journey.emptyTitle")}</h2><p>{msg(state.locale, "journey.emptyLead")}</p><ActionComponent onClick={onStartNext}>{state.locale === "en-US" ? "Record how my body feels today" : "Ghi nhận cơ thể hôm nay"}</ActionComponent><small>Mỗi lần ghi là một mốc để bạn nhìn lại; bạn không cần ghi mỗi ngày.</small></section> : <>
     <div className="mcy-journey-toolbar"><div className="mcy-view-tabs"><button aria-pressed={range === 7} onClick={() => setRange(7)}>{msg(state.locale, "journey.days7")}</button><button aria-pressed={range === 30} onClick={() => setRange(30)}>{msg(state.locale, "journey.days30")}</button></div></div>
     <div className="mcy-timeline-head"><strong>{msg(state.locale, range === 30 ? "journey.timelineRecent" : "journey.timelineChoose")}</strong><button onClick={() => chooseDay(lastOf(snapshots)?.day ?? maxDay)}>{msg(state.locale, "journey.latest")}</button></div>
-    <Carousel ariaLabel={msg(state.locale, "journey.title")} className="mcy-timeline-carousel" contentClassName="mcy-timeline-track">{days.map(day => { const count = snapshots.filter(item => item.day === day).length; const date = dateFromOrdinal(day); return <button key={day} className={selectedDay === day ? "selected" : ""} aria-pressed={selectedDay === day} onClick={() => chooseDay(day)}><small>{formatMessage(state.locale, "journey.month", { month: date.slice(5, 7) })}</small><strong>{date.slice(8, 10)}</strong><span>{count ? formatMessage(state.locale, "journey.recordCount", { count: localizedNumber(state.locale, count) }) : msg(state.locale, "journey.noRecord")}</span></button>; })}</Carousel>
-    <section className="mcy-snapshot-card" aria-label={msg(state.locale, "journey.currentRecord")}>
+    <div ref={timelineRef}><Carousel ariaLabel={msg(state.locale, "journey.title")} className="mcy-timeline-carousel" contentClassName="mcy-timeline-track">{days.map(day => { const count = snapshots.filter(item => item.day === day).length; const date = dateFromOrdinal(day); return <button key={day} className={selectedDay === day ? "selected" : ""} aria-pressed={selectedDay === day} onClick={() => chooseDay(day)}><small>{formatMessage(state.locale, "journey.month", { month: date.slice(5, 7) })}</small><strong>{date.slice(8, 10)}</strong><span className={count ? undefined : "mcy-timeline-none"}>{count ? formatMessage(state.locale, "journey.recordCount", { count: localizedNumber(state.locale, count) }) : msg(state.locale, "journey.noRecord")}</span></button>; })}</Carousel></div>
+    {!selected && selectedDay === today && !practice.week.days[practice.week.todayIndex] ? <section className="mcy-snapshot-card mcy-journey-today" data-testid="journey-today-empty" aria-labelledby="journey-today-heading">
+      <div className="mcy-snapshot-heading"><span>{msg(state.locale, "journey.todayLabel")}</span><h2 id="journey-today-heading">{msg(state.locale, "journey.todayEmptyTitle")}</h2><small>{msg(state.locale, "journey.todayEmptyLead")}</small></div>
+      <button className="mcy-quiet-link mcy-journey-today-link" onClick={onStartChut}>{msg(state.locale, "journey.todayEmptyAction")}<ArrowRightIcon aria-hidden="true" /></button>
+    </section> : <section className="mcy-snapshot-card" aria-label={msg(state.locale, "journey.currentRecord")}>
       <div className="mcy-snapshot-heading"><span>{msg(state.locale, selected?.remoteId ? "journey.accountRecord" : selectedOnDevice ? "journey.deviceRecord" : "journey.sessionRecord")}</span><h2>{selected ? snapshotLabel(selected, state.locale) : `${prettyDate(dateFromOrdinal(selectedDay), state.locale)} · ${msg(state.locale, "journey.noRecordForDay")}`}</h2>{selected?.lessonTitle && <small>{msg(state.locale, "course.reflectionLesson")} {selected.lessonTitle}</small>}</div>
       {daySnapshots.length > 1 && <Carousel ariaLabel={msg(state.locale, "journey.sameDayEntries")} className="mcy-record-carousel" contentClassName="mcy-record-track">{daySnapshots.map(item => <button key={item.id} aria-pressed={selected?.id === item.id} onClick={() => setSelectedId(item.id)}>{snapshotLabel(item, state.locale)}</button>)}</Carousel>}
       {selected ? <div className="mcy-snapshot-body">
@@ -175,13 +201,14 @@ export default function JourneyScreen({
           <button className="mcy-delete-link" onClick={() => { setDeleteError(""); setDeletePending(true); }}>{msg(state.locale, "journey.deleteEntry")}</button>
         </div>
       </div> : <div className="mcy-snapshot-empty">{msg(state.locale, "journey.emptyDay")}</div>}
-    </section>
-    <button className="mcy-compare-toggle" onClick={() => { setCompare(!compare); setCompareA(snapshots.find(item => item.kind !== "Sau tập")?.id ?? null); setCompareB(selected?.id ?? lastOf(snapshots)?.id ?? null); }}>{msg(state.locale, compare ? "journey.compareClose" : "journey.compareOpen")}<ArrowRightIcon /></button>
-    {compare && <section className="mcy-compare-card"><h2>{msg(state.locale, "journey.compareTitle")}</h2><p>{msg(state.locale, "journey.compareLead")}</p><div className="mcy-compare-pickers"><button onClick={() => setComparePicker("A")}><small>{msg(state.locale, "journey.markerA")}</small><strong>{a ? snapshotLabel(a, state.locale) : msg(state.locale, "journey.chooseMarker")}</strong></button><button onClick={() => setComparePicker("B")}><small>{msg(state.locale, "journey.markerB")}</small><strong>{b ? snapshotLabel(b, state.locale) : msg(state.locale, "journey.chooseMarker")}</strong></button></div>{!compatible ? <p className="mcy-compare-warning">{msg(state.locale, "journey.compareHelp")}</p> : <div className="mcy-compare-rows">{BODY_REGIONS.map(region => { const describe = (snapshot?: Snapshot) => snapshot?.observations.filter(item => item.region === region).map(item => `${isPairedBodyRegion(region) && item.side !== "unspecified" ? `${sideLabel(state.locale, item.side)}: ` : ""}${item.status === "uncertain" ? msg(state.locale, "journey.unsure") : bodyLevelLabel(state.locale, item.level ?? msg(state.locale, "checkin.notRecorded"))}`).join(" · ") || msg(state.locale, "journey.noRecord"); const sidesA = (a?.observations.filter(item => item.region === region) ?? []).map(item => item.side).sort().join(","); const sidesB = (b?.observations.filter(item => item.region === region) ?? []).map(item => item.side).sort().join(","); return <div key={region}><strong>{regionLabel(state.locale, region)}</strong><span>{describe(a)} <ArrowRightIcon /> {describe(b)}{sidesA !== sidesB && sidesA && sidesB && <small>{msg(state.locale, "journey.otherSide")}</small>}</span></div>; })}</div>}</section>}
-    <section className="mcy-region-trend"><h2>{msg(state.locale, "journey.trendTitle")}</h2><p>{msg(state.locale, "journey.trendLead")}</p><Carousel ariaLabel={msg(state.locale, "journey.chooseRegionTrend")} className="mcy-trend-carousel" contentClassName="mcy-trend-track">{BODY_REGIONS.map(region => <button key={region} aria-pressed={trendRegion === region} onClick={() => setTrendRegion(region)}>{regionLabel(state.locale, region)}</button>)}</Carousel><div className="mcy-trend-observations">{trend.length ? trend.map(item => { const observations = item.observations.filter(entry => entry.region === trendRegion); const summary = observations.map(observation => `${isPairedBodyRegion(trendRegion) && observation.side !== "unspecified" ? `${sideLabel(state.locale, observation.side)}: ` : ""}${observation.status === "uncertain" ? msg(state.locale, "journey.unsure") : bodyLevelLabel(state.locale, observation.level ?? msg(state.locale, "checkin.notRecorded"))}`).join(" · "); return <button key={item.id} onClick={() => { setSelectedDay(item.day); setSelectedId(item.id); }}><span>{prettyDate(item.date, state.locale)}</span><strong>{summary}</strong><ArrowRightIcon /></button>; }) : <p>{msg(state.locale, "journey.noRegionLevels")}</p>}</div><small>{msg(state.locale, trend.length <= 1 ? "journey.trendNotEnough" : "journey.trendGaps")}</small></section>
+    </section>}
+    <button className="mcy-compare-toggle mcy-journey-fold" aria-expanded={compare} aria-controls="journey-compare" onClick={() => { setCompare(!compare); setCompareA(snapshots.find(item => item.kind !== "Sau tập")?.id ?? null); setCompareB(selected?.id ?? lastOf(snapshots)?.id ?? null); }}>{msg(state.locale, "journey.compareFold")}<ArrowRightIcon aria-hidden="true" /></button>
+    {compare && <section className="mcy-compare-card" id="journey-compare"><h2>{msg(state.locale, "journey.compareTitle")}</h2><p>{msg(state.locale, "journey.compareLead")}</p><div className="mcy-compare-pickers"><button onClick={() => setComparePicker("A")}><small>{msg(state.locale, "journey.markerA")}</small><strong>{a ? snapshotLabel(a, state.locale) : msg(state.locale, "journey.chooseMarker")}</strong></button><button onClick={() => setComparePicker("B")}><small>{msg(state.locale, "journey.markerB")}</small><strong>{b ? snapshotLabel(b, state.locale) : msg(state.locale, "journey.chooseMarker")}</strong></button></div>{!compatible ? <p className="mcy-compare-warning">{msg(state.locale, "journey.compareHelp")}</p> : <div className="mcy-compare-rows">{BODY_REGIONS.map(region => { const describe = (snapshot?: Snapshot) => snapshot?.observations.filter(item => item.region === region).map(item => `${isPairedBodyRegion(region) && item.side !== "unspecified" ? `${sideLabel(state.locale, item.side)}: ` : ""}${item.status === "uncertain" ? msg(state.locale, "journey.unsure") : bodyLevelLabel(state.locale, item.level ?? msg(state.locale, "checkin.notRecorded"))}`).join(" · ") || msg(state.locale, "journey.noRecord"); const sidesA = (a?.observations.filter(item => item.region === region) ?? []).map(item => item.side).sort().join(","); const sidesB = (b?.observations.filter(item => item.region === region) ?? []).map(item => item.side).sort().join(","); return <div key={region}><strong>{regionLabel(state.locale, region)}</strong><span>{describe(a)} <ArrowRightIcon /> {describe(b)}{sidesA !== sidesB && sidesA && sidesB && <small>{msg(state.locale, "journey.otherSide")}</small>}</span></div>; })}</div>}</section>}
+    <button className="mcy-compare-toggle mcy-journey-fold" aria-expanded={trendOpen} aria-controls="journey-trend" onClick={() => setTrendOpen(!trendOpen)}>{msg(state.locale, "journey.trendFold")}<ArrowRightIcon aria-hidden="true" /></button>
+    {trendOpen && <section className="mcy-region-trend" id="journey-trend"><h2>{msg(state.locale, "journey.trendTitle")}</h2><p>{msg(state.locale, "journey.trendLead")}</p><Carousel ariaLabel={msg(state.locale, "journey.chooseRegionTrend")} className="mcy-trend-carousel" contentClassName="mcy-trend-track">{BODY_REGIONS.map(region => <button key={region} aria-pressed={trendRegion === region} onClick={() => setTrendRegion(region)}>{regionLabel(state.locale, region)}</button>)}</Carousel><div className="mcy-trend-observations">{trend.length ? trend.map(item => { const observations = item.observations.filter(entry => entry.region === trendRegion); const summary = observations.map(observation => `${isPairedBodyRegion(trendRegion) && observation.side !== "unspecified" ? `${sideLabel(state.locale, observation.side)}: ` : ""}${observation.status === "uncertain" ? msg(state.locale, "journey.unsure") : bodyLevelLabel(state.locale, observation.level ?? msg(state.locale, "checkin.notRecorded"))}`).join(" · "); return <button key={item.id} onClick={() => { setSelectedDay(item.day); setSelectedId(item.id); }}><span>{prettyDate(item.date, state.locale)}</span><strong>{summary}</strong><ArrowRightIcon /></button>; }) : <p>{msg(state.locale, "journey.noRegionLevels")}</p>}</div><small>{msg(state.locale, trend.length <= 1 ? "journey.trendNotEnough" : "journey.trendGaps")}</small></section>}
     </>}
     {snapshots.length > 0 && <ActionComponent onClick={onStartNext}>{msg(state.locale, "journey.nextCheckin")}</ActionComponent>}
-    {guestEntries.length > 0 && <section className="mcy-journey-device" aria-label={msg(state.locale, "journey.deleteAllDevice")}><p>{msg(state.locale, state.guestJournalPersistent ? "journey.deviceNote" : "journey.deviceSessionOnly")}</p><button className="mcy-delete-link" onClick={() => setDeleteAllPending(true)}>{msg(state.locale, "journey.deleteAllDevice")}</button></section>}
+    {(guestEntries.length > 0 || practice.entries.length > 0) && <section className="mcy-journey-device" aria-label={msg(state.locale, "journey.deleteAllDevice")}><p>{msg(state.locale, guestEntries.length === 0 ? "journey.devicePracticeNote" : state.guestJournalPersistent ? "journey.deviceNote" : "journey.deviceSessionOnly")}</p><button className="mcy-delete-link" onClick={() => setDeleteAllPending(true)}>{msg(state.locale, "journey.deleteAllDevice")}</button></section>}
     <DemoNoteComponent>{msg(state.locale, "journey.note")}</DemoNoteComponent>
     <BottomSheet open={Boolean(detailRegion)} onOpenChange={open => { if (!open) { setDetailRegion(null); setDetailSide(undefined); } }} title={detailRegion ? `${regionLabel(state.locale, detailRegion)}${isPairedBodyRegion(detailRegion) && detailSide && detailSide !== "unspecified" ? ` · ${sideLabel(state.locale, detailSide)}` : ""}` : msg(state.locale, "journey.detail")} description={selected ? snapshotLabel(selected, state.locale) : msg(state.locale, "journey.currentRecord")} snap={0.49}><div className="mcy-detail-sheet">{detail ? <><strong>{observationLabel(detail, state.locale)}</strong><p>{detail.note || msg(state.locale, "journey.noNote")}</p>{!selected?.remoteId && <button className="mcy-quiet-link" onClick={() => { setEditingRegion(detail.region); setEditingStoredSide(detail.side); setEditingSuggestedSide(detail.side); setDetailRegion(null); setDetailSide(undefined); }}>{msg(state.locale, "journey.editObservation")}</button>}</> : <p>{msg(state.locale, "journey.regionNotRecorded")}</p>}</div></BottomSheet>
     <RegionEditorComponent region={editingRegion} current={editCurrent} suggestedSide={editingSuggestedSide} onSave={saveEdited} onDelete={deleteEdited} onClose={() => { setEditingRegion(null); setEditingStoredSide(undefined); setEditingSuggestedSide(undefined); }} />

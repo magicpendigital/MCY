@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — X0 Dọn hành trình học viên (Hôm nay, màn kết thúc buổi, Hành trình, check-in, Khám phá)
 
-Trạng thái: đã duyệt (29/11: Owner trả lời Q1 "Duyệt mock và chữ của X0", Q2–Q5 "Đồng ý"). Bảng chữ mục 12 là chữ đã duyệt; mock bước 1 làm sau câu trả lời này nên đưa Owner xem lại trước khi viết mã. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-x0-journey-cleanup.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: đã duyệt (29/11: Owner trả lời Q1 "Duyệt mock và chữ của X0", Q2–Q5 "Đồng ý"). Bảng chữ mục 12 là chữ đã duyệt; mock bước 1 và 6 câu ★ Owner duyệt 29/11 ("Duyệt, viết mã"), mã bước 2–8 xong 29/11 trên nhánh `claude/magical-grothendieck-a5a4de`, gộp vào `main` ở máy (chưa push); chờ Owner thử. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-x0-journey-cleanup.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner 29/11 ("Duyệt, lập kế hoạch X0") duyệt [phân tích chia sẻ và rà soát hành trình](../backlog/social-sharing-strategy-2026-11-29.md) (mục 9a bản 2) và yêu cầu lập kế hoạch lát X0. X0 bịt các chỗ rò của hành trình trước khi mời thêm người vào (X1 thẻ chia sẻ, X2 link mở thẳng). Người tập cần: (a) mở Hôm nay biết ngay bấm gì; (b) tập xong thấy mình vừa làm được gì và đi đâu tiếp; (c) mở Hành trình thấy tuần của mình chứ không phải hàng ô "Chưa ghi". Giải quyết U2, U3, U4, U5 (trừ chia sẻ), U8, U9, U15 của mục 10 và quyết định QS7 (ghi "đã xem x bài" trên máy kể cả khi bỏ qua phản hồi). Chỉ dùng dữ liệu đã có hoặc ghi mới **trên máy**; không backend, không tài khoản, không chia sẻ.
@@ -113,11 +113,11 @@ Owner 29/11 ("Duyệt, lập kế hoạch X0") duyệt [phân tích chia sẻ v�
 - Không có thao tác ra ngoài trong lát này. Push lên `origin/main`, cài máy thử, Play: mỗi việc cần Owner yêu cầu riêng sau khi xong.
 
 ## Progress
-- [ ] 1 Mock và bảng chữ, Owner duyệt (chữ đã duyệt 29/11; [mock X0](https://claude.ai/artifact/4XUWPedSthQiCziJBtfNGq) đã làm 29/11, chờ Owner xem lại cùng 6 câu mới đánh ★)
-- [ ] 2 Nhật ký buổi trên máy + test
-- [ ] 3 Màn kết thúc Chút
-- [ ] 4 Hôm nay
-- [ ] 5 Hành trình
-- [ ] 6 Check-in, Khám phá
-- [ ] 7 Spec, cổng, ảnh 375 px
-- [ ] 8 QC độc lập, PLAN.md, gộp
+- [x] 1 Mock và bảng chữ, Owner duyệt (chữ duyệt 29/11; [mock X0](https://claude.ai/artifact/4XUWPedSthQiCziJBtfNGq) và 6 câu ★ Owner duyệt 29/11: "Duyệt, viết mã")
+- [x] 2 Nhật ký buổi trên máy + test (`cd60a46`)
+- [x] 3 Màn kết thúc Chút (`a42364f`)
+- [x] 4 Hôm nay (`5f7ebe3`)
+- [x] 5 Hành trình (`0309e9b`)
+- [x] 6 Check-in, Khám phá (`6597d80`, `ba889e2`)
+- [x] 7 Spec, cổng: check:quick, npm test, check:ios15 PASS; Playwright toàn bộ 271/271 PASS; chạy lại các spec bị ảnh hưởng sau sửa QC
+- [x] 8 QC độc lập (2 lỗi quan trọng đã sửa: lưu check-in 2 lần khi có 2 màn check-in chồng nhau; nhật ký buổi không xoá khi xoá tài khoản), PLAN.md, gộp vào `main` ở máy

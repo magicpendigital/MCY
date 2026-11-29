@@ -8,9 +8,8 @@ import { startChutRun } from "../../chut/chutRun";
 
 // Chút slice 1 (plan 2026-11-25, copy section 3b approved 26/11): the rule-based assistant slot on Hôm nay.
 // One tap on an area opens a fixed sequence of short clips; nothing here uses AI or the learner's body data.
-export function ChutCard() {
-  const flow = useFlow();
-  const routes = useRoutes();
+/** "{n} bài · ~{m} phút" for each area, once the catalogue has loaded (empty until then or on failure). */
+export function useChutSummaries() {
   const [summaries, setSummaries] = useState<Partial<Record<ChutRegionId, string>>>({});
   useEffect(() => {
     let active = true;
@@ -20,6 +19,13 @@ export function ChutCard() {
     }).catch(() => undefined);
     return () => { active = false; };
   }, []);
+  return summaries;
+}
+
+export function ChutCard() {
+  const flow = useFlow();
+  const routes = useRoutes();
+  const summaries = useChutSummaries();
   const open = (regionId: ChutRegionId) => {
     startChutRun(regionId);
     flow.push(routes.chutSequence);

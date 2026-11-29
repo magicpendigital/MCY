@@ -8,8 +8,11 @@ import { makeSnapshot } from "../../app/snapshots";
 import { showsGuestJournal } from "../../app/predicates";
 import { hasStoredAuthSession } from "../../backend/supabase";
 import type { Outcome } from "../../app/model";
-import { approxMinutes, chutRegion } from "../../chut/sequences";
-import { claimChutSessionCount, useChutRun } from "../../chut/chutRun";
+import { approxMinutes, CHUT_REGIONS, chutRegion } from "../../chut/sequences";
+import { claimChutSessionCount, startChutRun, useChutRun } from "../../chut/chutRun";
+import { localDay, recordPractice, suggestNextRegion } from "../../chut/practiceLog";
+import { useChutSummaries } from "./ChutCard";
+import { usePracticeWeek, WeekBlock } from "./PracticeWeek";
 import { inviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, recordSession, updateChutMemory } from "../../chut/chutMemory";
 
 type EndChoice = Exclude<Outcome, null> | "skip";
@@ -23,6 +26,8 @@ const CHOICES: { value: EndChoice; label: string }[] = [
 // Chút slice 1: one honest question about the whole session. A guest's answer goes to the guest journal on this device;
 // a signed-in answer follows the reflection path (history only with consent, then the sync screen). "Bỏ qua" writes
 // nothing and is never counted as better or worse. Nothing is written while the backend status is still loading.
+// X0 (plan 2026-11-29, Owner 29/11): an honest summary, this week's sessions, a rule-based area for next time and a way
+// on to Journey. The session goes to the device practice log once, even when the question is skipped.
 export function ChutEndScreen() {
   const flow = useFlow();
   const routes = useRoutes();
@@ -36,9 +41,18 @@ export function ChutEndScreen() {
   const [saved, setSaved] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
 
-  // Count this session once, the first time the end screen is shown for this run.
+  const practice = usePracticeWeek();
+  const summaries = useChutSummaries();
+  // Count this session once, the first time the end screen is shown for this run. A sequence with at least one clip
+  // watched also goes to the device practice log (no area for a signed-in learner without the feedback consent).
   useEffect(() => {
-    if (claimChutSessionCount()) updateChutMemory(recordSession);
+    if (!claimChutSessionCount()) return;
+    updateChutMemory(recordSession);
+    const finished = run?.result;
+    if (run && finished && finished.watched >= 1) {
+      const areasAllowed = !state.signedIn || state.saveFeedbackConsent;
+      recordPractice({ day: localDay(), regionId: areasAllowed ? run.regionId : null, watched: finished.watched, total: Math.max(finished.total, finished.watched), seconds: Math.max(0, Math.round(finished.seconds)) });
+    }
   }, [run?.id]);
 
   const loading = state.backendStatus === "loading";
@@ -48,6 +62,9 @@ export function ChutEndScreen() {
   const endedEarly = result?.endedEarly ?? false;
   const minutes = result && result.seconds > 0 ? approxMinutes(result.seconds) : "";
   const eyebrow = [region?.label.toUpperCase(), minutes ? `KHOẢNG ${minutes} PHÚT` : ""].filter(Boolean).join(" · ");
+  const summary = `Đã xem ${watched}/${total} bài${minutes ? ` · khoảng ${minutes} phút` : ""}`;
+  const nextRegion = chutRegion(suggestNextRegion(practice.entries, run?.regionId ?? null, CHUT_REGIONS.map(item => item.id)));
+  const worse = answered === "Khó chịu hơn";
 
   const maybeInvite = () => {
     if (!guest) return;
@@ -83,6 +100,13 @@ export function ChutEndScreen() {
   };
 
   const goHome = () => { keyboard.hide(); finishAtAuthDestination(flow, routes, "home"); };
+  const goJourney = () => { keyboard.hide(); finishAtAuthDestination(flow, routes, "journey"); };
+  const startNext = () => {
+    if (!nextRegion) return;
+    keyboard.hide();
+    startChutRun(nextRegion.id);
+    flow.replace(routes.chutSequence);
+  };
   const createAccount = () => {
     keyboard.hide();
     setInviteOpen(false);
@@ -93,9 +117,21 @@ export function ChutEndScreen() {
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-chut-page mcy-chut-end" data-testid="chut-end">
     {eyebrow && <span className="mcy-chut-eyebrow">{eyebrow}</span>}
     <h1>Buổi vừa rồi</h1>
-    <p className="mcy-chut-end-count">{endedEarly ? `Bạn đã xem ${watched} trên ${total} bài.` : `Bạn vừa xem xong ${total} bài.`}</p>
+    <div className="mcy-chut-summary" data-testid="chut-summary" data-ended-early={endedEarly ? "true" : undefined}>
+      <p className="mcy-chut-summary-main">{summary}</p>
+      {!answered && <p className="mcy-chut-summary-week">{`Tuần này: ${practice.week.count} buổi`}</p>}
+    </div>
     {answered
-      ? <div className="mcy-chut-thanks" role="status">{saved && <p>Cảm ơn bạn đã ghi lại.</p>}</div>
+      ? <>
+        <div className="mcy-chut-thanks" role="status">{saved && <p>Cảm ơn bạn đã ghi lại.</p>}</div>
+        {worse && <p className="mcy-chut-rest" data-testid="chut-rest">Nghỉ ngơi cũng là một lựa chọn tốt. Nếu khó chịu kéo dài, hãy hỏi ý kiến người có chuyên môn.</p>}
+        <WeekBlock week={practice.week} light={worse} />
+        {!worse && nextRegion && <section className="mcy-chut-next" aria-labelledby="chut-next-heading" data-testid="chut-next">
+          <small>Gợi ý cho lần sau</small>
+          <h2 id="chut-next-heading">{`Lần sau, thử ${nextRegion.label}?`}</h2>
+          <button type="button" className="mcy-chut-chip mcy-chut-chip-hint" data-region={nextRegion.id} onClick={startNext}><strong>{nextRegion.label}</strong><small>{summaries[nextRegion.id] ?? " "}</small></button>
+        </section>}
+      </>
       : <section className="mcy-chut-question" aria-labelledby="chut-question">
         <h2 id="chut-question">Thấy thế nào sau buổi này? Bạn ghi lại hay bỏ qua đều được.</h2>
         <div className="mcy-chut-choices">
@@ -104,7 +140,10 @@ export function ChutEndScreen() {
         </div>
         <p className="mcy-chut-note">Đây là cảm nhận của riêng bạn về cả buổi. Chút không tính phần trăm và không so sánh bạn với ai. Nếu bạn chưa có tài khoản, câu trả lời chỉ ở trên máy này.</p>
       </section>}
-    {answered && <button type="button" className="mcy-chut-primary mcy-chut-done" onClick={goHome}>Xong, về Hôm nay</button>}
+    {answered && <div className="mcy-chut-end-actions">
+      <button type="button" className="mcy-chut-primary mcy-chut-done" onClick={goHome}>Xong, về Hôm nay</button>
+      <button type="button" className="mcy-quiet-link mcy-chut-journey-link" onClick={goJourney}>Xem Hành trình</button>
+    </div>}
     <BottomSheet open={inviteOpen} onOpenChange={setInviteOpen} title="Lưu cảm nhận và Hành trình của bạn" description="Tạo tài khoản để lưu cảm nhận và Hành trình của bạn khi đổi điện thoại. Bạn vẫn xem bài mà không cần tài khoản." snap={0.46}>
       <div className="mcy-sheet-actions mcy-chut-invite" data-testid="chut-invite">
         <button type="button" className="mcy-action" onClick={createAccount}>Tạo tài khoản</button>

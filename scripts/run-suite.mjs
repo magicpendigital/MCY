@@ -32,6 +32,7 @@ export const suites = {
     "test:guest-journal",
     "test:chut",
     "test:youtube-input",
+    "test:practice-log",
   ],
 };
 // `npm test`: everything that runs without a build, each step once (test:sites needs dist/, so it runs after check:ios15 in CI and `npm run verify`).

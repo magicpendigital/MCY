@@ -50,6 +50,15 @@ export function inviteEligible(memory: ChutMemory, shownThisRun: boolean): boole
     && memory.invitesShown < CHUT_INVITE_MAX;
 }
 
+/** X0 (plan 2026-11-29): the invitation after a guest saves a check-in on this device. It shares the Chút invite's caps
+ * (at most M in total, at most once per app run); the first one may come with the first save, a later one waits K more
+ * Chút sessions after the previous invitation, whichever screen showed it. */
+export function checkinInviteEligible(memory: ChutMemory, shownThisRun: boolean): boolean {
+  return !shownThisRun
+    && memory.invitesShown < CHUT_INVITE_MAX
+    && (memory.invitesShown === 0 || memory.sessions >= memory.nextInviteAt);
+}
+
 /** The invitation was shown at the current session; whatever the answer, the next one waits K more sessions. */
 export function recordInviteShown(memory: ChutMemory): ChutMemory {
   return { ...memory, invitesShown: Math.min(memory.invitesShown + 1, CHUT_INVITE_MAX), nextInviteAt: memory.sessions + CHUT_INVITE_WAIT_SESSIONS };

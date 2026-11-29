@@ -29,3 +29,6 @@
   .mcy-flow-footer.mcy-checkin-footer .mcy-checkin-footer-options button:only-child { grid-column: 1 / -1; }
 .mcy-checkin-page .mcy-standalone-link { min-height: 44px; margin-top: 2px; }
 .mcy-checkin-page .mcy-guest-save-note { margin: -6px 0 14px; color: var(--mcy-muted); font-size: 12px; line-height: 1.45; text-align: center; }
+/* X0 (plan 2026-11-29): "Chỉ ghi lại" is the footer's secondary button; skipping is a link in the screen body. */
+.mcy-flow-footer.mcy-checkin-footer .mcy-checkin-footer-options button.mcy-checkin-save { grid-column: 1 / -1; border: 1px solid var(--color-border-strong); background: var(--color-canvas); text-decoration: none; }
+.mcy-checkin-skip { margin-top: 14px; }

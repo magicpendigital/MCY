@@ -4,3 +4,12 @@
 .mcy-journey-empty p { margin: 0 0 6px; color: #45554b; font-size: 15px; line-height: 1.55; }
 .mcy-journey-empty small { color: var(--mcy-muted); font-size: 13.5px; line-height: 1.5; }
 .mcy-journey-empty .mcy-action { width: 100%; }
+/* X0 (plan 2026-11-29): week card on top, folded tools, today-empty card, quiet empty days in the strip. */
+.mcy-journey-page > .mcy-week { margin: 4px 0 14px; }
+.mcy-journey-fold { margin-top: 10px; }
+.mcy-journey-fold > svg { transition: transform 160ms ease; }
+.mcy-journey-fold[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.mcy-timeline-track span.mcy-timeline-none { color: #9aa597; font-weight: 400; }
+.mcy-timeline-track > button.selected span.mcy-timeline-none { color: inherit; opacity: .8; }
+.mcy-journey-today .mcy-snapshot-heading small { color: var(--mcy-muted); }
+.mcy-journey-today-link { margin-top: 10px; color: var(--mcy-clay); font-size: 14px; }

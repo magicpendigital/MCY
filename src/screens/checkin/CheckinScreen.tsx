@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRightIcon, ExclamationTriangleIcon, InfoCircledIcon, ReloadIcon } from "@radix-ui/react-icons";
 import { bodyLevelLabel, msg, regionLabel, sideLabel } from "../../i18n";
-import { BottomSheet, MobileScroll, useFlow } from "../../mobile";
+import { BottomSheet, MobileScroll, useFlow, useKeyboard } from "../../mobile";
 import { BODY_REGION_GROUPS, isPairedBodyRegion, removeBodyObservation, replaceBodyObservation, type BodyRegion, type BodyRegionGroup, type BodySide } from "../../bodyRegions";
 import type { Observation } from "../../app/model";
 import { useDemo } from "../../app/state";
@@ -15,16 +15,21 @@ import { BodyStylePicker } from "../../app/body/BodyStylePicker";
 import { RegionEditor } from "../../app/body/RegionEditor";
 import { useRoutes } from "../../app/navigation";
 import { showsGuestJournal } from "../../app/predicates";
-import { SESSION_RESTORE_RETRY_EVENT } from "../../app/events";
+import { CHECKIN_SAVE_EVENT, SESSION_RESTORE_RETRY_EVENT } from "../../app/events";
 import { hasStoredAuthSession } from "../../backend/supabase";
+import { checkinInviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, updateChutMemory } from "../../chut/chutMemory";
+import { checkinCanSave } from "./checkinSave";
 
 // One screen for everyone: body areas or one overall state, then find lessons or save the check-in.
 // Energy and minutes stay in the model (older records keep them) but are no longer asked; a saved check-in sends energy as null.
 export function CheckinScreen() {
   const flow = useFlow();
   const routes = useRoutes();
+  const keyboard = useKeyboard();
   const { state, update, setState } = useDemo();
   const locale = state.locale;
+  const [confirmSkip, setConfirmSkip] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [regionGroup, setRegionGroup] = useState<BodyRegionGroup>("trunk");
   const [editing, setEditing] = useState<BodyRegion | null>(null);
   const [editingStoredSide, setEditingStoredSide] = useState<BodySide | undefined>();
@@ -66,7 +71,37 @@ export function CheckinScreen() {
       guestJournal: appendGuestEntry(previous.guestJournal, entry),
       preObservations: [], postObservations: [], regions: [], bodyStatus: null, energy: null,
     }));
+    // X0: the account invitation comes only after the save, under the same caps as the Chút one. While the account is
+    // still loading nothing is written above, so no invitation ("Đã lưu trên máy này") is shown or counted.
+    const written = !latestCheckinState.current.signedIn && latestCheckinState.current.backendStatus !== "loading";
+    if (written && checkinInviteEligible(loadChutMemory(), inviteShownInThisRun())) {
+      markInviteShownInThisRun();
+      updateChutMemory(recordInviteShown);
+      keyboard.hide();
+      setInviteOpen(true);
+      return;
+    }
     flow.push(routes.journey);
+  };
+  const laterAfterInvite = () => {
+    if (!inviteOpen) return;
+    setInviteOpen(false);
+    flow.push(routes.journey);
+  };
+  const createAccountAfterSave = () => {
+    keyboard.hide();
+    setInviteOpen(false);
+    update({ authReturnTo: "journey", authMode: "create" });
+    flow.push(routes.authEmail);
+  };
+  // Skipping clears the body entries and goes straight to the lesson finder.
+  const applySkip = () => {
+    update({ bodyStatus: "skipped", preObservations: [], regions: [], checkinBaselineReady: false });
+    flow.push(routes.discover);
+  };
+  const skipBody = () => {
+    if (state.preObservations.length) { setConfirmSkip(true); return; }
+    applySkip();
   };
   const standalone = async () => {
     if (saving) return;
@@ -104,8 +139,19 @@ export function CheckinScreen() {
   // Not signed in yet a stored sign-in is still being restored (or failed to restore): this is an account holder, so the
   // device save is not offered; the restore status and its retry are shown instead (same copy as the welcome screen).
   const restoringAccount = !state.signedIn && !showsGuestJournal(state, hasStoredAuthSession());
-  const canSave = state.preObservations.length > 0 || Boolean(state.bodyStatus && state.bodyStatus !== "skipped") || Boolean(state.signedIn && state.pendingCheckinPayload);
-  return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-checkin-page">
+  const canSave = checkinCanSave(state);
+  // "Chỉ ghi lại" sits in the footer; it asks this screen to save, so progress, errors and the invite stay here.
+  const standaloneRef = useRef(standalone); standaloneRef.current = standalone;
+  const pageRef = useRef<HTMLElement>(null);
+  const canSaveNow = canSave && !restoringAccount;
+  useEffect(() => {
+    if (!canSaveNow) return;
+    // Lower screens stay mounted in the flow stack (a second check-in can sit above this one); only the visible one saves.
+    const save = () => { if (pageRef.current?.closest("[data-flow-current='true']")) void standaloneRef.current(); };
+    window.addEventListener(CHECKIN_SAVE_EVENT, save);
+    return () => window.removeEventListener(CHECKIN_SAVE_EVENT, save);
+  }, [canSaveNow]);
+  return <MobileScroll className="mcy-scroll"><main ref={pageRef} className="mcy-page mcy-checkin-page">
     <div className="mcy-step-count"><span>{msg(locale, "checkin.step1.label")}</span></div>
     <h1>{msg(locale, "checkin.step1.title")}</h1>
     <p className="mcy-lead">{msg(locale, "checkin.step1.lead")}</p>
@@ -126,16 +172,27 @@ export function CheckinScreen() {
           {restoringAccount ? (state.backendStatus === "error"
             ? <section className="mcy-restore-card failed" role="alert" data-testid="checkin-restore"><span className="mcy-restore-icon" aria-hidden="true"><ExclamationTriangleIcon /></span><div><strong>{msg(locale, "session.restoreFailedTitle")}</strong><p>{msg(locale, "session.restoreFailed")}</p></div><button className="mcy-restore-retry" onClick={() => window.dispatchEvent(new Event(SESSION_RESTORE_RETRY_EVENT))}>{msg(locale, "session.retry")}</button></section>
             : <section className="mcy-restore-card" role="status" data-testid="checkin-restore"><span className="mcy-restore-icon spinning" aria-hidden="true"><ReloadIcon /></span><div><strong>{msg(locale, "session.restoring")}</strong><p>{msg(locale, "session.restoringHint")}</p></div></section>) : <>
-          <button className="mcy-standalone-link" disabled={saving} onClick={() => { void standalone(); }}>{saving ? (locale === "en-US" ? "Saving check-in…" : "Đang lưu check-in…") : state.signedIn && state.pendingCheckinPayload ? (locale === "en-US" ? "Retry the previous record" : "Thử lại bản ghi trước") : msg(locale, "checkin.standalone")}</button>
+          {saving && <p role="status">{locale === "en-US" ? "Saving check-in…" : "Đang lưu check-in…"}</p>}
           {!state.signedIn && <p className="mcy-guest-save-note" data-testid="guest-save-note">{msg(locale, state.guestJournalPersistent ? "checkin.guestSaveNote" : "checkin.guestSaveSessionOnly")}</p>}
           </>}
           {saveError && <div className="mcy-form-error" role="alert">{locale === "en-US" ? "Couldn't save check-in: " : "Chưa lưu được check-in: "}{saveError}</div>}
           {saveNotice && <p role="status">{saveNotice}</p>}
         </>}
+        <button className="mcy-quiet-link mcy-checkin-skip" onClick={skipBody}>{msg(locale, "checkin.step1.skip")}</button>
         <div className="mcy-inline-note"><InfoCircledIcon />{msg(locale, "checkin.disclaimer")}</div>
       </div>
     </div>
     <RegionEditor region={editing} current={selected} suggestedSide={suggestedSide} onClose={closeRegion} onSave={saveObservation} onDelete={deleteObservation} />
     <BottomSheet open={Boolean(pendingStatus)} onOpenChange={open => { if (!open) setPendingStatus(null); }} title="Đổi lựa chọn vùng cơ thể" description="Các vùng vừa ghi sẽ được xóa khỏi lần check-in này. Bạn có thể chọn lại sau." snap={0.38}><div className="mcy-sheet-actions"><button className="mcy-action" onClick={() => { update({ bodyStatus: pendingStatus, preObservations: [], regions: [] }); setPendingStatus(null); }}>Đổi lựa chọn <ArrowRightIcon /></button><button className="mcy-quiet-link" onClick={() => setPendingStatus(null)}>Giữ các vùng đã ghi</button></div></BottomSheet>
+    <BottomSheet open={confirmSkip} onOpenChange={setConfirmSkip} title={locale === "en-US" ? "Skip the body check-in?" : "Bỏ ghi nhận vùng cơ thể?"} description={locale === "en-US" ? "The areas you entered will be cleared from this check-in. You can add them again later." : "Các vùng vừa ghi sẽ được xóa khỏi lần check-in này. Bạn có thể chọn lại sau."} snap={0.38}>
+      <div className="mcy-sheet-actions"><button className="mcy-action" onClick={() => { applySkip(); setConfirmSkip(false); }}>{locale === "en-US" ? "Skip and continue" : "Bỏ qua và tiếp tục"} <ArrowRightIcon /></button><button className="mcy-quiet-link" onClick={() => setConfirmSkip(false)}>{locale === "en-US" ? "Keep my entries" : "Giữ các vùng đã ghi"}</button></div>
+    </BottomSheet>
+    <BottomSheet open={inviteOpen} onOpenChange={open => { if (!open) laterAfterInvite(); }} title={msg(locale, "checkin.inviteTitle")} snap={0.42}>
+      <div className="mcy-sheet-actions mcy-chut-invite" data-testid="checkin-invite">
+        <button type="button" className="mcy-action" onClick={createAccountAfterSave}>{msg(locale, "checkin.inviteCreate")}</button>
+        <button type="button" className="mcy-quiet-link" onClick={laterAfterInvite}>{msg(locale, "checkin.inviteLater")}</button>
+        <small>{msg(locale, "checkin.inviteNote")}</small>
+      </div>
+    </BottomSheet>
   </main></MobileScroll>;
 }

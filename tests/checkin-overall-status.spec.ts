@@ -18,7 +18,9 @@ test("overall body states Mệt and Khó chịu can be chosen, summarised and le
 
   // Guests record from the first screen; there is no second step.
   await expect(page.getByRole("button", { name: "Tiếp: năng lượng và thời gian" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Chỉ ghi lại cảm nhận hôm nay, không chọn bài" }).click();
+  await page.getByRole("button", { name: "Chỉ ghi lại", exact: true }).click();
+  // X0: a guest's first device save opens the account invitation; "Để sau" goes on to Journey.
+  await page.getByTestId("checkin-invite").getByRole("button", { name: "Để sau", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible();
 });
