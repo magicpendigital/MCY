@@ -12,6 +12,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261128030007_teacher_course_groups.sql', '20261128043923_teacher_content_tracking.sql', '20261128053426_content_review_shares.sql',
   '20261128190142_owner_teacher_roster.sql'];
 const candidate = '20261129152639_transfer_content_to_teacher.sql';
+const candidate2 = '20261129153729_transfer_reading_units.sql'; // reading units become transferable
 
 const id = n => `59000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const O = id(1), T = id(2), U = id(3), E = id(4), L = id(5), O2 = id(6);
@@ -47,6 +48,7 @@ async function fixture() {
   const db = await chain();
   const before = await aclSnapshot(db);
   await db.exec(read(candidate));
+  await db.exec(read(candidate2));
   const after = await aclSnapshot(db);
   await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,'owner.fictional@example.test',now()),($2,'teacher.fictional@example.test',now()),
     ($3,'teacher2.fictional@example.test',now()),($4,'ended.fictional@example.test',now()),($5,'learner.fictional@example.test',now()),($6,'owner2.fictional@example.test',now())`, [O, T, U, E, L, O2]);
@@ -63,6 +65,7 @@ async function seed(db) {
   await imp(db, 'video-bbb', 'video_lesson', 'Lesson B', { ...lesson, youtubeId: 'BBBBBBBBBBB' });
   await imp(db, 'group-ccc', 'course_group', 'Course C', { summary: 'Fictional course', lessonIds: ['video-aaa', 'video-bbb'], guidance: { benefits: [], cautions: [] } });
   await imp(db, 'reading-ddd', 'reading_unit', 'Reading D', { summary: 'Fictional reading' });
+  await imp(db, 'text-eee', 'screen_text', 'Text E', { key: 'discover.freeCourses', value: 'Fictional text' });
   await review(db, O, 'video-aaa', 1, 0);
   await setVis(db, 'video-aaa', 1, true);
   for (const item of ['video-aaa', 'video-bbb', 'group-ccc']) await share(db, item, T);
@@ -97,14 +100,14 @@ test('the move keeps versions, review decisions and visibility, ends the shares,
     assert.deepEqual(await counts(db), base, 'no row added or removed in items, versions, review states or visibility');
     assert.deepEqual(await asAdmin(db, () => q(db, `select jsonb_object_agg(item_id || '#' || seq, content_hash) as v from private.mcy_content_versions`)), hashes);
     const rows = await asAdmin(db, () => db.query(`select item_id, author_kind, author_id from private.mcy_content_items order by item_id`).then(x => x.rows));
-    assert.deepEqual(rows.map(x => [x.item_id, x.author_kind, x.author_id]), [['group-ccc', 'teacher', T], ['reading-ddd', 'mcy', null], ['video-aaa', 'teacher', T], ['video-bbb', 'teacher', T]]);
+    assert.deepEqual(rows.map(x => [x.item_id, x.author_kind, x.author_id]), [['group-ccc', 'teacher', T], ['reading-ddd', 'mcy', null], ['text-eee', 'mcy', null], ['video-aaa', 'teacher', T], ['video-bbb', 'teacher', T]]);
     // The earlier decision still applies to the unchanged version; the pending one stays pending. No review record was written.
     const list = await q(db, 'select public.mcy_content_list($1::uuid) as v', [O]);
     const by = Object.fromEntries(list.items.map(i => [i.item_id, i]));
     assert.deepEqual([by['video-aaa'].review.decision, by['video-aaa'].approved_seq, by['video-bbb'].review.decision, by['video-bbb'].approved_seq], ['approved', 1, 'pending', null]);
     assert.equal(by['video-aaa'].author_kind, 'teacher');
     assert.equal(by['video-aaa'].author_label, 'Fictional teacher T');
-    assert.equal(by['reading-ddd'].author_kind, 'mcy');
+    assert.equal(by['text-eee'].author_kind, 'mcy');
     const vis = await asAdmin(db, () => db.query(`select item_id, visible from private.mcy_content_visibility`).then(x => x.rows));
     assert.deepEqual(vis.map(x => [x.item_id, x.visible]), [['video-aaa', true]]);
     // Audit: one 'transfer' event per item with the previous author; shares closed with audit rows.
@@ -140,13 +143,13 @@ test('only the verified Owner moves content, and only valid MCY lessons and cour
   try {
     await seed(db);
     for (const actor of [T, U, L, id(99), null]) await refused(() => move(db, actor, T, ['video-aaa']), '42501');
-    await refused(() => move(db, O, U, ['reading-ddd']), '22023', 'content_kind_not_transferable');
+    await refused(() => move(db, O, U, ['text-eee']), '22023', 'content_kind_not_transferable');
     await refused(() => move(db, O, U, ['video-zzz']), '22023', 'content_item_not_found');
     for (const target of [L, E, O2, id(98)]) await refused(() => move(db, O, target, ['video-aaa']), '22023', 'teacher_not_active');
     for (const target of [null, O]) await refused(() => move(db, O, target, ['video-aaa']), '22023', 'invalid_transfer');
     for (const items of [null, [], ['video-aaa', 'video-aaa'], ['Bad Id'], [null], Array.from({ length: 101 }, (_, i) => `video-${i}`)]) await refused(() => move(db, O, T, items), '22023', 'invalid_transfer');
     // Atomic: one bad item among good ones moves nothing.
-    await refused(() => move(db, O, T, ['video-aaa', 'reading-ddd']), '22023', 'content_kind_not_transferable');
+    await refused(() => move(db, O, T, ['video-aaa', 'text-eee']), '22023', 'content_kind_not_transferable');
     assert.equal(await asAdmin(db, () => q(db, `select count(*)::int as v from private.mcy_content_items where author_kind = 'teacher'`)), 0);
     // Another teacher's item is not movable; an ended Owner role is refused.
     await move(db, O, T, ['video-bbb']);
@@ -173,5 +176,33 @@ test('the drift guard refuses a changed events check', async () => {
   try {
     await db.exec(`alter table private.mcy_content_events drop constraint mcy_content_events_kind_check; alter table private.mcy_content_events add constraint mcy_content_events_kind_check check (kind in ('save','submit','import','other'));`);
     await assert.rejects(() => db.exec(read(candidate)), /kind check changed or missing/);
+  } finally { await db.close(); }
+});
+
+test('reading units move too: their approval and switch carry over, the teacher can read but not save them, the Owner can no longer re-import them', async () => {
+  const { db } = await fixture();
+  try {
+    await seed(db);
+    await review(db, O, 'reading-ddd', 1, 0);
+    const base = await counts(db);
+    const r = await move(db, O, T, ['reading-ddd']);
+    assert.deepEqual([r.moved, r.shares_closed], [1, 0]);
+    assert.deepEqual(await counts(db), base);
+    const list = await q(db, 'select public.mcy_content_list($1::uuid) as v', [O]);
+    const item = list.items.find(i => i.item_id === 'reading-ddd');
+    assert.deepEqual([item.author_kind, item.review.decision, item.approved_seq], ['teacher', 'approved', 1]);
+    const read = await q(db, 'select public.mcy_content_read_version($1::uuid,$2,null) as v', [T, 'reading-ddd']);
+    assert.equal(read.kind, 'reading_unit');
+    await refused(() => save(db, T, 'reading-ddd', 'reading_unit', 'Reading D edited', { summary: 'Fictional reading' }, 1), '42501', 'content_kind_not_allowed');
+    await refused(() => imp(db, 'reading-ddd', 'reading_unit', 'Reading D again', { summary: 'Changed' }), '42501', 'teacher_content_is_reviewed_not_edited');
+  } finally { await db.close(); }
+});
+
+test('the reading-unit patch refuses a changed transfer function', async () => {
+  const db = await chain();
+  try {
+    await db.exec(read(candidate));
+    await db.exec(`do $$ declare d text; begin select pg_get_functiondef(p.oid) into d from pg_proc p where p.proname = 'mcy_content_transfer_to_teacher'; execute replace(d, 'content_kind_not_transferable', 'something_else'); end $$;`);
+    await assert.rejects(() => db.exec(read(candidate2)), /kind checks found, expected 1/);
   } finally { await db.close(); }
 });

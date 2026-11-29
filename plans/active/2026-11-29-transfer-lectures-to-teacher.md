@@ -20,7 +20,7 @@ Trạng thái: đã duyệt (Owner 29/11: "Giúp tôi chuyển tất cả bài g
 - Hiện trạng: nhánh cắt từ `main` `3e30aab`; không có tệp dở của người khác.
 
 ## 4. Cố ý không đụng
-- 14 bài đọc (11 đã duyệt): giảng viên không được soạn loại này (máy chủ từ chối), nên vẫn là nội dung MCY.
+- 14 bài đọc: ban đầu để lại MCY; Owner yêu cầu thêm cùng ngày nên đã chuyển bằng migration `20261129153729` (GV1 là tác giả trong dữ liệu nhưng máy chủ vẫn từ chối GV1 lưu bài đọc).
 - Không duyệt, không bật/tắt hiển thị, không đổi cấu hình hiển thị, không tạo lời mời mới, không đổi Edge, không đụng app học viên hay runtime bảo vệ.
 - Không đổi bản duyệt nào; 38 bài video đang CHỜ DUYỆT (chưa bài nào được duyệt trên staging) và 2/3 khóa chờ duyệt: Owner tự duyệt.
 
@@ -68,6 +68,6 @@ Trạng thái: đã duyệt (Owner 29/11: "Giúp tôi chuyển tất cả bài g
 
 ## Progress
 - [x] 1 Migration + rehearsal PGlite (6/6 đạt)
-- [ ] 2 Áp migration lên staging
-- [ ] 3 Chuyển 41 mục
-- [ ] 4 PLAN.md và merge
+- [x] 2 Áp migration lên staging (`20261129152639`)
+- [x] 3 Chuyển 41 mục, rồi 14 bài đọc (`20261129153729`)
+- [x] 4 PLAN.md và merge
