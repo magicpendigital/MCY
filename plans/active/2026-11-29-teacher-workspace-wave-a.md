@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Workspace giảng viên v2, đợt A "Dễ dùng ngay"
 
-Trạng thái: chờ duyệt (bản vẽ trước, mã sau). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-teacher-workspace-wave-a.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt bản vẽ 29/11 ("Duyệt, làm mã"), đang làm mã. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-teacher-workspace-wave-a.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Giảng viên yoga (không rành máy tính, hay dùng máy tính bảng) tự tạo được bài video và khóa video mà không cần hỏi. Nguồn: góp ý 1, 3, 5 của Owner ngày 29/11 và quyết định 29/11 ([đề xuất v2 §6](../backlog/teacher-workspace-v2-2026-11-29.md)): làm đợt A trước, **bản vẽ để Owner duyệt trước khi làm mã**, thời lượng lấy bằng cách A (trình phát YouTube), hướng dẫn là bài viết có ảnh.
@@ -84,11 +84,11 @@ Giảng viên yoga (không rành máy tính, hay dùng máy tính bảng) tự t
 
 ## Progress
 - [x] 1 Bản vẽ: [canvas, trang "Workspace v2 · đợt A"](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-workspace-v2), bảng A1–A4 (29/11)
-- [ ] 2 Owner duyệt bản vẽ
-- [ ] 3 Bộ tách link và thời lượng
-- [ ] 4 Việc của tôi
-- [ ] 5 Wizard bài video
-- [ ] 6 Form khóa
-- [ ] 7 "?" và Hướng dẫn
-- [ ] 8 Máy tính bảng, iOS 15, spec
+- [x] 2 Owner duyệt bản vẽ 29/11; thêm: "Bắt đầu" cho mọi GV mới, hiện 2 thẻ "sắp có" ở form khóa; commit, merge, push
+- [x] 3 Bộ tách link và thời lượng (postMessage với trình phát youtube-nocookie, không nạp script IFrame API)
+- [x] 4 Việc của tôi (29/11)
+- [x] 5 Wizard bài video (29/11)
+- [x] 6 Form khóa (29/11)
+- [x] 7 "?" và Hướng dẫn (29/11)
+- [x] 8 Máy tính bảng, iOS 15 (kiểm tĩnh), spec (29/11; trang GV nay nạp phông Source Serif có dấu tiếng Việt; khi wizard mở, danh sách ẩn để form rộng)
 - [ ] 9 GV1 thử

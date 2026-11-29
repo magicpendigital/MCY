@@ -283,7 +283,8 @@ Nguồn: Owner thử workspace sau W2 (29/11), góp ý 6 điểm. Tài liệu n�
      - khi nhận, máy tạo phiên bản mới; **Owner vẫn duyệt** phiên bản đó như mọi phiên bản trước khi học viên thấy;
      - với bài MCY, người mời là Owner nên hai bước gộp làm một.
    - Câu trong PRODUCT_DECISIONS đã đổi theo quyết định này.
-   - **Còn chờ Owner:** ghi công người cộng tác (không hiện, hay hiện "Cùng soạn: <tên>"); điều khoản quyền nội dung khi giảng viên sửa bài của người khác; người được mời có được mời tiếp người thứ ba không (đề xuất: **không**).
+   - **Owner quyết thêm (29/11, khi duyệt bản vẽ):** **có ghi công** người cùng soạn; người được mời **không** được mời tiếp người thứ ba; **chỉ chủ bài, chủ khóa** mới mời thêm người cộng tác.
+   - **Còn chờ Owner:** điều khoản quyền nội dung khi giảng viên sửa bài của người khác; câu chữ ghi công học viên thấy (đề xuất "Cùng soạn: <tên>").
 5. **Nhãn xác minh thay chữ "MCY đã xem chứng chỉ":**
    - Học viên thấy **biểu tượng xác minh** cạnh tên giảng viên, nghĩa là "Hồ sơ đã được MCY kiểm tra". Bấm vào thì có một câu giải thích MCY đã kiểm tra gì (danh tính và chứng chỉ giảng viên nộp), không dùng chữ "bảo đảm" hay "chứng nhận chất lượng".
    - Thêm mục **"Chứng chỉ yoga"** trong hồ sơ: giảng viên tải ảnh hoặc PDF chứng chỉ, ghi tên chứng chỉ, nơi cấp, năm, link kiểm tra (nếu có).
@@ -295,6 +296,7 @@ Nguồn: Owner thử workspace sau W2 (29/11), góp ý 6 điểm. Tài liệu n�
      - Ngoài Việt Nam không có một cơ quan cấp phép chung. Yoga Alliance là danh bạ đăng ký (RYT), không phải cơ quan cấp phép.
      - Vì vậy đề xuất: MCY **yêu cầu chứng chỉ để có nhãn xác minh**, chấp nhận cả giấy của Việt Nam và chứng chỉ quốc tế (ví dụ đăng ký Yoga Alliance), Owner tự xét từng giấy. Việc có bắt buộc chứng chỉ để được **mời** hay không là quyết định của Owner, nên hỏi luật sư trước khi bán khóa có phí.
 6. **Hướng dẫn: bài viết có ảnh trước.** Video hướng dẫn chỉ thêm nếu phản hồi cho thấy bài viết chưa đủ.
+7. **Duyệt bản vẽ đợt A (29/11):** "Duyệt, làm mã". Mục "Bắt đầu" hiện cho **mọi** giảng viên mới (tới khi xong 3 việc hoặc tự ẩn). Bước 1 của form khóa hiện 2 thẻ **"sắp có"** (Lớp nhóm trực tuyến, PT 1-1), chưa bấm được. **Chứng chỉ là điều kiện của nhãn xác minh** (như điểm 5). Owner yêu cầu commit, merge và push lên `origin/main` để bản chính luôn mới nhất.
 
 ## Chưa kiểm
 

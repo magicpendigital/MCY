@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
 import { validPayload } from "../../supabase/functions/_shared/contentWorkspaceContract";
-import { AreaPicker } from "./AreaPicker";
 import { lessonAreas } from "../courses/lessonFinder";
 import { youtubeIdFrom } from "./youtubeInput";
+import { LessonWizard, blankLesson, validLocalLesson, type LessonForm, type LessonStep, type SendChoice } from "./LessonWizard";
+import { CourseWizard, blankCourse, validLocalCourse, type CourseChoice, type CourseForm, type CourseStep } from "./CourseWizard";
+import { TeacherHome, type HomeRow } from "./TeacherHome";
+import { readLocal, removeLocal } from "./localDraft";
 import "./owner.css";
+import "./teacher-wave-a.css";
 
 // A teacher's own video lessons (phase 3): write, save a new version, send it to the Owner, read the Owner's notes. The teacher
 // sees and edits only their own lessons; the Owner decides whether and where anything shows in the app. The name shown with a
@@ -12,13 +16,11 @@ import "./owner.css";
 type Row = { item_id: string; kind: string; author_kind?: string; author_label: string | null; seq: number; title: string; status: "draft" | "submitted"; review: { decision: "pending" | "approved" | "changes_requested" | "withdrawn"; revision: number } };
 type Version = { item_id: string; kind?: string; seq: number; latest_seq: number; title: string; payload: Record<string, unknown>; status: "draft" | "submitted"; review: { decision: string } };
 type Note = { seq: number; note: string; at: string };
-type Form = { id: string | null; seq: number; title: string; youtubeId: string; summary: string; duration: string; orientation: "portrait" | "landscape"; tags: string; areas: string[] };
-const blank: Form = { id: null, seq: 0, title: "", youtubeId: "", summary: "", duration: "", orientation: "portrait", tags: "", areas: [] };
+// Wave A (Owner 29/11): a lesson is written in the four-step LessonWizard and a course in the four-step CourseWizard; both keep
+// unsent work on this device. The first page, "Việc của tôi", says what waits for the teacher and for the Owner.
+type Work<F, S> = { initial: F; step: S; nonce: number };
 // A free course (S1): the teacher's own video lessons in order. The server accepts only the teacher's own lessons and no
 // benefit/caution guidance (that is MCY-reviewed wording); the Owner reviews and switches the course on like a lesson.
-// The form has three steps (canvas board G, Owner 28/11): name and description, choose and order lessons, preview as learners see it.
-type CourseForm = { id: string | null; seq: number; title: string; summary: string; lessonIds: string[]; step: 1 | 2 | 3 };
-const blankCourse: CourseForm = { id: null, seq: 0, title: "", summary: "", lessonIds: [], step: 1 };
 const ids = (v: unknown): string[] => Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 const errorText: Record<string, string> = {
   content_conflict: "Nội dung vừa thay đổi ở nơi khác. Tải lại trước khi lưu tiếp.",
@@ -37,23 +39,27 @@ const validTrack = (t: unknown): t is Track => !!t && typeof t === "object" && t
 type Filter = "all" | "draft" | "submitted" | "changes" | "approved";
 const filterLabel: Record<Filter, string> = { all: "Tất cả", draft: "Nháp", submitted: "Chờ duyệt", changes: "Cần sửa", approved: "Đã duyệt" };
 const decisionText: Record<string, string> = { approved: "đã duyệt", changes_requested: "yêu cầu sửa", withdrawn: "rút kết quả duyệt", pending: "chờ duyệt" };
-export type TeacherView = "lessons" | "courses" | "tracking";
-const statusLabel = (r: Pick<Row, "status" | "review">) => r.status === "draft" ? "Nháp, chưa gửi" : r.review.decision === "approved" ? "Đã được Owner duyệt" : r.review.decision === "changes_requested" ? "Cần chỉnh sửa" : r.review.decision === "withdrawn" ? "Kết quả duyệt đã rút" : "Đã gửi, chờ Owner duyệt";
+export type TeacherView = "home" | "lessons" | "courses" | "tracking";
+const statusLabel = (r: { status: Row["status"]; review: { decision: string } }) => r.status === "draft" ? "Nháp, chưa gửi" : r.review.decision === "approved" ? "Đã được Owner duyệt" : r.review.decision === "changes_requested" ? "Cần chỉnh sửa" : r.review.decision === "withdrawn" ? "Kết quả duyệt đã rút" : "Đã gửi, chờ Owner duyệt";
 
-export default function TeacherContentPanel({ userId, view = "lessons", onView = () => undefined }: { userId: string; view?: TeacherView; onView?: (view: TeacherView) => void }) {
+export default function TeacherContentPanel({ userId, view = "lessons", onView = () => undefined }: { userId: string; view?: TeacherView; onView?: (view: TeacherView | "guide") => void }) {
   const [tracking, setTracking] = useState<Map<string, Track> | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [tab, setTab] = useState<"content" | "tracking">("content");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [version, setVersion] = useState<Version | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
-  const [form, setForm] = useState<Form | null>(null);
+  const [lessonWork, setLessonWork] = useState<Work<LessonForm, LessonStep> | null>(null);
+  const [localLesson, setLocalLesson] = useState(() => readLocal(userId, "lesson", validLocalLesson));
+  const [localCourse, setLocalCourse] = useState(() => readLocal(userId, "course", validLocalCourse));
+  const [ownerNotes, setOwnerNotes] = useState<Map<string, string>>(new Map());
+  const nonce = useRef(0);
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [previewId, setPreviewId] = useState<string | null>(null);
-  const [course, setCourse] = useState<CourseForm | null>(null);
+  const [courseWork, setCourseWork] = useState<Work<CourseForm, CourseStep> | null>(null);
+  const refreshLocal = () => { setLocalLesson(readLocal(userId, "lesson", validLocalLesson)); setLocalCourse(readLocal(userId, "course", validLocalCourse)); };
   const pending = useRef(false);
   const generation = useRef(0);
   const account = useRef(userId); account.current = userId;
@@ -97,82 +103,100 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
       setTracking(items && items.every(validTrack) ? new Map((items as Track[]).map(t => [t.item_id, t])) : null);
     } catch { if (account.current === actor) setTracking(null); }
   }, [userId]);
+  // "Việc của tôi" quotes the Owner's latest note for up to five items waiting for changes; read silently, a failure shows no note.
+  const loadOwnerNotes = useCallback(async (items: Row[]) => {
+    const actor = userId;
+    const wanted = items.filter(r => r.status === "submitted" && r.review.decision === "changes_requested").slice(0, 5);
+    const found = new Map<string, string>();
+    try {
+      const client = await getAccountBoundSupabaseClient(actor);
+      for (const r of wanted) {
+        const { data, error: failure } = await client.functions.invoke("owner-control-plane", { body: { action: "read_author_notes", itemId: r.item_id } });
+        if (account.current !== actor) return;
+        const list = !failure && data && Array.isArray((data as { notes?: unknown }).notes) ? (data as { notes: Note[] }).notes : [];
+        const latest = list.filter(n => n && typeof n.note === "string").sort((a, b) => b.seq - a.seq)[0];
+        if (latest) found.set(r.item_id, latest.note);
+      }
+    } catch { /* notes stay unknown */ }
+    if (account.current === actor) setOwnerNotes(found);
+  }, [userId]);
   const loadList = useCallback(async () => {
     const data = await call({ action: "list_content" }, false);
-    if (data && Array.isArray(data.items)) { setRows((data.items as Row[]).filter(r => r.kind === "video_lesson" || r.kind === "course_group")); setStale(false); void loadTracking(); }
-  }, [call, loadTracking]);
+    if (data && Array.isArray(data.items)) {
+      const items = (data.items as Row[]).filter(r => r.kind === "video_lesson" || r.kind === "course_group");
+      setRows(items); setStale(false); void loadTracking(); void loadOwnerNotes(items);
+    }
+  }, [call, loadTracking, loadOwnerNotes]);
   useEffect(() => { void loadList(); return () => { generation.current++; pending.current = false; }; }, [userId, loadList]);
 
   const open = async (itemId: string, keepNotice = false, showTab: "content" | "tracking" = "content") => {
     if (!keepNotice) setNotice("");
-    setForm(null); setCourse(null); setTab(showTab);
+    setLessonWork(null); setCourseWork(null); setTab(showTab);
     const data = await call({ action: "read_content", itemId }, false);
-    if (data && data.version) setVersion(data.version as Version);
+    const read = data && data.version ? data.version as Version : null;
+    if (read) setVersion(read);
     const n = await call({ action: "read_author_notes", itemId }, false);
     setNotes(n && Array.isArray(n.notes) ? n.notes as Note[] : []);
+    return read;
   };
   const edit = (v: Version) => {
     const p = v.payload;
-    if (kindOf(v) === "course_group") { setCourse({ id: v.item_id, seq: v.latest_seq, title: v.title, summary: String(p.summary ?? ""), lessonIds: ids(p.lessonIds), step: 1 }); return; }
-    setForm({ id: v.item_id, seq: v.latest_seq, title: v.title, youtubeId: String(p.youtubeId ?? ""), summary: String(p.summary ?? ""), duration: String(p.durationLabel ?? ""), orientation: p.orientation === "landscape" ? "landscape" : "portrait", tags: Array.isArray(p.tags) ? (p.tags as string[]).join(", ") : "", areas: Array.isArray(p.areas) ? (p.areas as string[]) : lessonAreas({ title: v.title }, "gentle") });
+    setNotice(""); setError("");
+    if (kindOf(v) === "course_group") { setCourseWork({ initial: { id: v.item_id, seq: v.latest_seq, title: v.title, summary: String(p.summary ?? ""), lessonIds: ids(p.lessonIds) }, step: 1, nonce: ++nonce.current }); return; }
+    setLessonWork({ initial: { id: v.item_id, seq: v.latest_seq, title: v.title, youtubeId: String(p.youtubeId ?? ""), summary: String(p.summary ?? ""), duration: String(p.durationLabel ?? ""), orientation: p.orientation === "landscape" ? "landscape" : "portrait", tags: Array.isArray(p.tags) ? (p.tags as string[]).join(", ") : "", areas: Array.isArray(p.areas) ? (p.areas as string[]) : lessonAreas({ title: v.title }, "gentle") }, step: 2, nonce: ++nonce.current });
   };
-  const save = async (andSubmit: boolean) => {
-    if (!form || stale) return;
-    const videoId = youtubeIdFrom(form.youtubeId);
+  const sendLesson = async (f: LessonForm, choice: SendChoice) => {
+    if (stale) return;
+    const videoId = youtubeIdFrom(f.youtubeId);
     if (!videoId) { setError(errorText.youtube_input); return; }
-    const tags = form.tags.split(",").map(t => t.trim()).filter(Boolean);
-    const payload = { youtubeId: videoId, summary: form.summary.trim(), durationLabel: form.duration.trim(), orientation: form.orientation, areas: form.areas, ...(tags.length ? { tags } : {}) };
-    if (!form.title.trim() || !validPayload("video_lesson", payload)) { setError(errorText.invalid_content); return; }
-    await commit("video_lesson", form.id, form.seq, form.title.trim(), payload, andSubmit, (id, seq) => setForm({ ...form, id, seq }), () => setForm(null));
+    const tags = f.tags.split(",").map(t => t.trim()).filter(Boolean);
+    const payload = { youtubeId: videoId, summary: f.summary.trim(), durationLabel: f.duration.trim(), orientation: f.orientation, areas: f.areas, ...(tags.length ? { tags } : {}) };
+    if (!f.title.trim() || !validPayload("video_lesson", payload)) { setError(errorText.invalid_content); return; }
+    const id = await commit("video_lesson", "lesson", f.id, f.seq, f.title.trim(), payload, choice !== "draft",
+      (itemId, seq) => setLessonWork({ initial: { ...f, id: itemId, seq }, step: 4, nonce: ++nonce.current }), () => setLessonWork(null));
+    if (id && choice === "course") { startCourse([id]); onView("courses"); }
   };
-  const saveCourse = async (andSubmit: boolean) => {
-    if (!course || stale) return;
-    const payload = { summary: course.summary.trim(), lessonIds: course.lessonIds };
-    if (!course.title.trim() || !course.lessonIds.length || !validPayload("course_group", payload)) { setError(errorText.course_input); return; }
-    await commit("course_group", course.id, course.seq, course.title.trim(), payload, andSubmit, (id, seq) => setCourse({ ...course, id, seq }), () => setCourse(null));
+  const sendCourse = async (c: CourseForm, choice: CourseChoice) => {
+    if (stale) return;
+    const payload = { summary: c.summary.trim(), lessonIds: c.lessonIds };
+    if (!c.title.trim() || !c.lessonIds.length || !validPayload("course_group", payload)) { setError(errorText.course_input); return; }
+    await commit("course_group", "course", c.id, c.seq, c.title.trim(), payload, choice === "submit",
+      (itemId, seq) => setCourseWork({ initial: { ...c, id: itemId, seq }, step: 4, nonce: ++nonce.current }), () => setCourseWork(null));
   };
-  // Saves a new version, optionally sends it to the Owner, then shows it. If sending fails the form stays open on the saved version.
-  const commit = async (kind: "video_lesson" | "course_group", itemId: string | null, seq: number, title: string, payload: Record<string, unknown>, andSubmit: boolean,
-    keepOpen: (id: string, seq: number) => void, close: () => void) => {
+  // Saves a new version, optionally sends it to the Owner, then shows it. Once the server holds the version, the copy kept on this
+  // device is dropped. If sending fails the wizard stays open on the saved version. Returns the item id when everything succeeded.
+  const commit = async (kind: "video_lesson" | "course_group", local: "lesson" | "course", itemId: string | null, seq: number, title: string, payload: Record<string, unknown>, andSubmit: boolean,
+    keepOpen: (id: string, seq: number) => void, close: () => void): Promise<string | null> => {
     const saved = await call({ action: "save_content", itemId, kind, title, payload, expectedSeq: seq }, true);
     const receipt = saved?.receipt as { item_id?: string; seq?: number } | undefined;
-    if (!saved || !receipt || typeof receipt.item_id !== "string" || !Number.isInteger(receipt.seq)) return;
+    if (!saved || !receipt || typeof receipt.item_id !== "string" || !Number.isInteger(receipt.seq)) return null;
+    removeLocal(userId, local); refreshLocal();
     let message = "Đã lưu phiên bản mới (nháp). Owner chưa thấy cho tới khi bạn gửi.";
     if (andSubmit) {
       const sent = await call({ action: "submit_content", itemId: receipt.item_id, expectedSeq: receipt.seq }, true);
-      if (!sent?.receipt) { keepOpen(receipt.item_id, receipt.seq as number); setNotice(message); await loadList(); return; }
+      if (!sent?.receipt) { keepOpen(receipt.item_id, receipt.seq as number); setNotice(message); await loadList(); return null; }
       message = "Đã lưu và gửi cho Owner duyệt.";
     }
     close(); setNotice(message); await loadList(); await open(receipt.item_id, true);
+    return receipt.item_id;
   };
   const submitOnly = async () => {
     if (!version) return;
     const sent = await call({ action: "submit_content", itemId: version.item_id, expectedSeq: version.latest_seq }, true);
     if (sent?.receipt) { setNotice("Đã gửi cho Owner duyệt."); await loadList(); await open(version.item_id, true); }
   };
-  const set = (patch: Partial<Form>) => setForm(f => f ? { ...f, ...patch } : f);
-  const setC = (patch: Partial<CourseForm>) => setCourse(c => c ? { ...c, ...patch } : c);
-  const move = (index: number, by: -1 | 1) => setCourse(c => {
-    if (!c || index + by < 0 || index + by >= c.lessonIds.length) return c;
-    const next = c.lessonIds.slice(); const [item] = next.splice(index, 1); next.splice(index + by, 0, item);
-    return { ...c, lessonIds: next };
-  });
-  const toggle = (lessonId: string, on: boolean) => setCourse(c => c ? { ...c, lessonIds: on ? (c.lessonIds.includes(lessonId) ? c.lessonIds : [...c.lessonIds, lessonId]) : c.lessonIds.filter(x => x !== lessonId) } : c);
-  const typedId = form ? youtubeIdFrom(form.youtubeId) : null;
   const label = rows?.find(r => r.author_label)?.author_label ?? null;
   const lessons = (rows ?? []).filter(r => r.kind === "video_lesson");
   const courses = (rows ?? []).filter(r => r.kind === "course_group");
   const lessonRow = (lessonId: string) => lessons.find(l => l.item_id === lessonId);
   const approvedCount = (list: string[]) => list.filter(id => lessonRow(id)?.review.decision === "approved").length;
   const courseLine = (list: string[]) => `${approvedCount(list)}/${list.length} bài đã được Owner duyệt. Học viên chỉ thấy những bài đã duyệt, sau khi Owner duyệt và bật hiển thị khóa.`;
-  const startCourse = (lessonIds: string[]) => { setVersion(null); setForm(null); setPreviewId(null); setCourse({ ...blankCourse, lessonIds }); setNotice(""); setError(""); };
-  const goStep = (to: 1 | 2 | 3) => {
-    if (!course) return;
-    const problem = to === 2 && (!course.title.trim() || !course.summary.trim()) ? "Khóa cần tên và mô tả."
-      : to === 3 && !course.lessonIds.length ? "Chọn ít nhất một bài video của bạn." : "";
-    if (problem) { setError(problem); return; }
-    setError(""); setC({ step: to });
-  };
+  const startCourse = (lessonIds: string[]) => { setVersion(null); setLessonWork(null); setCourseWork({ initial: { ...blankCourse, lessonIds }, step: 1, nonce: ++nonce.current }); setNotice(""); setError(""); };
+  const startLesson = () => { setVersion(null); setCourseWork(null); setLessonWork({ initial: { ...blankLesson }, step: 1, nonce: ++nonce.current }); setNotice(""); setError(""); };
+  const resumeLesson = () => { const d = readLocal(userId, "lesson", validLocalLesson); if (!d) { refreshLocal(); return; } setVersion(null); setCourseWork(null); setLessonWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("lessons"); };
+  const resumeCourse = () => { const d = readLocal(userId, "course", validLocalCourse); if (!d) { refreshLocal(); return; } setVersion(null); setLessonWork(null); setCourseWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("courses"); };
+  const dropLocal = (name: "lesson" | "course") => { removeLocal(userId, name); refreshLocal(); };
+  const fixItem = async (r: HomeRow) => { onView(r.kind === "course_group" ? "courses" : "lessons"); const v = await open(r.item_id); if (v) edit(v); };
   const titleOf = (lessonId: string) => lessons.find(l => l.item_id === lessonId)?.title ?? lessonId;
   const isCourse = version ? kindOf(version) === "course_group" : false;
 
@@ -187,10 +211,10 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     return "Chưa hiện";
   };
   const filtered = (list: Row[]) => filter === "all" ? list : list.filter(r => bucketOf(r) === filter);
-  const showDetail = !!version && !form && !course && (view === "courses" ? isCourse : view === "lessons" ? !isCourse : false);
-  const workOpen = view === "lessons" ? !!form || showDetail : view === "courses" ? !!course || showDetail : false;
+  const showDetail = !!version && !lessonWork && !courseWork && (view === "courses" ? isCourse : view === "lessons" ? !isCourse : false);
+  const workOpen = view === "lessons" ? !!lessonWork || showDetail : view === "courses" ? !!courseWork || showDetail : false;
   const workRef = useRef<HTMLDivElement>(null);
-  const workKey = `${view}|${form ? form.id ?? "new" : ""}|${course ? course.id ?? "new" : ""}|${version?.item_id ?? ""}`;
+  const workKey = `${view}|${lessonWork ? lessonWork.nonce : ""}|${courseWork ? courseWork.nonce : ""}|${version?.item_id ?? ""}`;
   // The open item is shown at the top of the working area (beside the list on wide screens, above it on narrow ones), never
   // below the list (Owner 28/11: a form appearing far below looked like the app had failed).
   useEffect(() => { if (workOpen && workRef.current && typeof workRef.current.scrollIntoView === "function") workRef.current.scrollIntoView({ block: "nearest" }); }, [workKey, workOpen]);
@@ -208,54 +232,10 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const filterBox = <label className="owner-field owner-filter">Lọc theo trạng thái<select value={filter} onChange={e => setFilter(e.target.value as Filter)}>
     {(Object.keys(filterLabel) as Filter[]).map(f => <option key={f} value={f}>{filterLabel[f]}</option>)}</select></label>;
 
-  const lessonForm = form && <form className="owner-hub-compose" aria-label="Soạn bài video" onSubmit={e => { e.preventDefault(); void save(false); }}>
-    <fieldset disabled={busy || stale}><legend>{form.id ? "Sửa bài (tạo phiên bản mới)" : "Bài video mới"}</legend>
-      <label className="owner-field">Tiêu đề<input required maxLength={200} value={form.title} onChange={e => set({ title: e.target.value })} /></label>
-      <label className="owner-field">Link hoặc mã video YouTube<input required inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://youtu.be/…" value={form.youtubeId} onChange={e => { set({ youtubeId: e.target.value }); setPreviewId(null); }} /></label>
-      <p className="owner-hub-note" data-testid="youtube-id-status">{!form.youtubeId.trim() ? "Dán link video trên kênh YouTube của bạn, hoặc mã 11 ký tự." : typedId ? `Mã video: ${typedId}` : "Chưa nhận ra video YouTube từ nội dung này."}</p>
-      <div><button type="button" disabled={!typedId} onClick={() => setPreviewId(typedId)}>Xem thử video</button></div>
-      {previewId && previewId === typedId && <div className="owner-video-preview" style={{ position: "relative", width: "100%", maxWidth: form.orientation === "portrait" ? 320 : 640, aspectRatio: form.orientation === "portrait" ? "9 / 16" : "16 / 9" }}>
-        <iframe title="Xem thử video YouTube" src={`https://www.youtube-nocookie.com/embed/${previewId}?playsinline=1&rel=0&modestbranding=1`} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }} allow="accelerometer; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div>}
-      <label className="owner-field">Bạn sẽ làm gì trong bài này (mô tả)<textarea required maxLength={1000} value={form.summary} onChange={e => set({ summary: e.target.value })} /></label>
-      <label className="owner-field">Thời lượng (m:ss)<input required value={form.duration} placeholder="0:43" onChange={e => set({ duration: e.target.value })} /></label>
-      <label className="owner-field">Khung hình<select value={form.orientation} onChange={e => set({ orientation: e.target.value as Form["orientation"] })}><option value="portrait">Dọc</option><option value="landscape">Ngang</option></select></label>
-      <label className="owner-field">Thẻ (cách nhau bằng dấu phẩy)<input value={form.tags} onChange={e => set({ tags: e.target.value })} /></label>
-      <AreaPicker value={form.areas} onChange={areas => set({ areas })} />
-      <div className="owner-form-footer"><span>Mỗi lần lưu tạo một phiên bản mới; phiên bản cũ giữ nguyên.</span>
-        <button type="submit" className="owner-primary">Lưu nháp</button> <button type="button" className="owner-primary" onClick={() => void save(true)}>Lưu và gửi duyệt</button> <button type="button" onClick={() => { setForm(null); setPreviewId(null); }}>Đóng</button></div>
-    </fieldset></form>;
-
-  const courseForm = course && <form className="owner-hub-compose" aria-label="Soạn khóa miễn phí" onSubmit={e => { e.preventDefault(); if (course.step === 3) void saveCourse(false); else goStep(course.step === 1 ? 2 : 3); }}>
-    <fieldset disabled={busy || stale}><legend>{course.id ? "Sửa khóa (tạo phiên bản mới)" : "Khóa miễn phí mới"}</legend>
-      <ol aria-label="Các bước tạo khóa">{["Tên và mô tả", "Chọn và sắp bài", "Xem trước"].map((name, i) =>
-        <li key={name} aria-current={course.step === i + 1 ? "step" : undefined}>{course.step === i + 1 ? <strong>Bước {i + 1}: {name}</strong> : `Bước ${i + 1}: ${name}`}</li>)}</ol>
-      {course.step === 1 && <>
-        <label className="owner-field">Tên khóa<input required maxLength={200} value={course.title} onChange={e => setC({ title: e.target.value })} /></label>
-        <label className="owner-field">Mô tả: khóa dành cho ai, học được gì<textarea required maxLength={1000} value={course.summary} onChange={e => setC({ summary: e.target.value })} /></label>
-        <p className="owner-hub-note">Khóa miễn phí. Lời về lợi ích và lưu ý sức khỏe do MCY biên soạn và duyệt riêng, không nhập ở đây.</p>
-      </>}
-      {course.step === 2 && <>
-        <fieldset className="owner-field"><legend>Chọn bài video của bạn</legend>
-          {lessons.map(l => <label key={l.item_id} style={{ display: "block" }}><input type="checkbox" checked={course.lessonIds.includes(l.item_id)} onChange={e => toggle(l.item_id, e.target.checked)} /> {l.title} <span className="owner-hub-note">({statusLabel(l)})</span></label>)}
-        </fieldset>
-        {course.lessonIds.length > 0 && <ol aria-label="Thứ tự bài trong khóa">{course.lessonIds.map((lessonId, i) => <li key={lessonId}>{titleOf(lessonId)}{" "}
-          <button type="button" aria-label={`Đưa “${titleOf(lessonId)}” lên`} disabled={i === 0} onClick={() => move(i, -1)}>Lên</button>{" "}
-          <button type="button" aria-label={`Đưa “${titleOf(lessonId)}” xuống`} disabled={i === course.lessonIds.length - 1} onClick={() => move(i, 1)}>Xuống</button></li>)}</ol>}
-        {course.lessonIds.length > 0 && <p className="owner-inline-warning" data-testid="course-approved-count">{courseLine(course.lessonIds)}</p>}
-      </>}
-      {course.step === 3 && <section aria-label="Xem trước khóa như học viên thấy">
-        <h4>{course.title.trim()}</h4>
-        {label && <p className="owner-hub-note">Giảng viên: {label}</p>}
-        <p>{course.summary.trim()}</p>
-        <ol>{course.lessonIds.map(lessonId => <li key={lessonId}>{titleOf(lessonId)}{lessonRow(lessonId)?.review.decision === "approved" ? "" : " · chưa hiện với học viên cho tới khi bài được duyệt"}</li>)}</ol>
-        <p className="owner-hub-note" data-testid="course-approved-count">{courseLine(course.lessonIds)}</p>
-      </section>}
-      <div className="owner-form-footer"><span>Mỗi lần lưu tạo một phiên bản mới; phiên bản cũ giữ nguyên.</span>
-        {course.step > 1 && <button type="button" onClick={() => goStep(course.step === 3 ? 2 : 1)}>Quay lại</button>}{" "}
-        {course.step < 3 && <button type="button" className="owner-primary" onClick={() => goStep(course.step === 1 ? 2 : 3)}>Tiếp</button>}{" "}
-        {course.step === 3 && <><button type="submit">Lưu nháp</button>{" "}<button type="button" className="owner-primary" onClick={() => void saveCourse(true)}>Lưu và gửi duyệt</button></>}{" "}
-        <button type="button" onClick={() => setCourse(null)}>Đóng</button></div>
-    </fieldset></form>;
+  const lessonForm = lessonWork && <LessonWizard key={lessonWork.nonce} userId={userId} initial={lessonWork.initial} initialStep={lessonWork.step} busy={busy} stale={stale} authorLabel={label}
+    onError={setError} onSend={(f, choice) => void sendLesson(f, choice)} onClose={() => { setLessonWork(null); setError(""); refreshLocal(); }} />;
+  const courseForm = courseWork && <CourseWizard key={courseWork.nonce} userId={userId} initial={courseWork.initial} initialStep={courseWork.step} lessons={lessons} statusLabel={statusLabel}
+    busy={busy} stale={stale} authorLabel={label} onError={setError} onSend={(c, choice) => void sendCourse(c, choice)} onClose={() => { setCourseWork(null); setError(""); refreshLocal(); }} />;
 
   const trackingDetail = <section aria-label="Theo dõi bài sau khi gửi">
     {!tracking ? <p className="owner-hub-note" data-testid="tracking-unavailable">Máy chủ chưa trả dữ liệu theo dõi (cần bản cập nhật máy chủ). Không đoán bài có đang hiện hay không.</p>
@@ -298,11 +278,24 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     {!workOpen && <p className="owner-hub-note owner-split-empty">{view === "courses" ? "Chọn một khóa để xem chi tiết, hoặc bấm “Tạo khóa mới”." : "Chọn một bài để xem chi tiết, hoặc bấm “Soạn bài mới”."}</p>}
   </div>;
 
-  const heading = view === "courses" ? "Khóa học của tôi" : view === "tracking" ? "Theo dõi" : "Bài video của tôi";
+  const heading = view === "home" ? "Việc của tôi" : view === "courses" ? "Khóa học của tôi" : view === "tracking" ? "Theo dõi" : "Bài video của tôi";
+  const localCard = (name: "lesson" | "course") => {
+    const d = name === "lesson" ? localLesson : localCourse;
+    if (!d || (name === "lesson" ? lessonWork : courseWork)) return null;
+    return <div className="tw-todo-item tw-local-card" data-testid={`local-${name}`}><span className="tw-state is-local">Làm dở</span>
+      <span><b>{name === "lesson" ? "Bạn đang làm dở một bài video" : "Bạn đang làm dở một khóa"}{d.form.title.trim() ? `: “${d.form.title.trim()}”` : ""}</b><span>Lưu trên máy này, chưa gửi máy chủ. Bắt đầu cái mới sẽ thay phần dở này.</span></span>
+      <span className="tw-todo-actions"><button type="button" className="tw-button" onClick={name === "lesson" ? resumeLesson : resumeCourse}>Làm tiếp</button>
+        <button type="button" className="tw-button tw-quiet" onClick={() => dropLocal(name)}>{name === "lesson" ? "Bỏ bài dở" : "Bỏ khóa dở"}</button></span></div>;
+  };
   return <section className="owner-panel owner-teacher-content" aria-label={heading}>
+    {view === "home" && <TeacherHome userId={userId} label={label} rows={rows} notes={ownerNotes}
+      localLesson={localLesson ? { title: localLesson.form.title, at: localLesson.at } : null} localCourse={localCourse ? { title: localCourse.form.title, at: localCourse.at } : null}
+      onNewLesson={() => { startLesson(); onView("lessons"); }} onNewCourse={() => { startCourse([]); onView("courses"); }} onGuide={() => onView("guide")}
+      onFix={r => void fixItem(r)} onOpen={r => { onView(r.kind === "course_group" ? "courses" : "lessons"); void open(r.item_id); }}
+      onResumeLesson={resumeLesson} onResumeCourse={resumeCourse} onDropLocal={dropLocal} />}
     {view === "lessons" && <div className="owner-panel-heading"><div><h2>Bài video của tôi</h2>
       <p>Bạn soạn và gửi bài cho Owner duyệt. Owner quyết định bài có hiện trong ứng dụng hay không. Bạn chỉ thấy bài của chính mình.</p></div>
-      <button type="button" className="owner-primary" disabled={busy} onClick={() => { setVersion(null); setCourse(null); setForm({ ...blank }); setPreviewId(null); setNotice(""); }}>Soạn bài mới</button></div>}
+      <button type="button" className="owner-primary" disabled={busy} onClick={startLesson}>Soạn bài mới</button></div>}
     {view === "courses" && <div className="owner-panel-heading"><div><h2>Khóa học của tôi</h2>
       <p>Gom các bài video của bạn thành một khóa miễn phí, theo thứ tự học. Khóa và từng bài trong khóa đều cần Owner duyệt và bật hiển thị; học viên chỉ thấy những bài đã duyệt.</p></div>
       <button type="button" className="owner-primary" disabled={busy || lessons.length === 0} onClick={() => startCourse([])}>Tạo khóa mới</button></div>}
@@ -310,29 +303,31 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
       <p>Bài và khóa của bạn sau khi gửi: kết quả duyệt, có đang hiện trong ứng dụng không, lần gửi gần nhất. Bấm tên để xem lịch sử.</p></div></div>}
     {view === "lessons" && <details className="owner-howto" open={rows !== null && lessons.length === 0}><summary>Cách đưa một bài video lên</summary>
       <ol className="owner-hub-note" aria-label="Cách đưa một bài video lên">
-        <li>Tải video lên kênh YouTube của chính bạn (công khai hoặc không công khai), rồi bấm “Soạn bài mới” và dán link video.</li>
-        <li>Bấm “Xem thử video” để chắc đúng video, rồi điền mô tả, thời lượng và vùng cơ thể.</li>
-        <li>Bấm “Lưu và gửi duyệt”. Owner xem và quyết định; bài chỉ hiện với học viên sau khi Owner duyệt và bật hiển thị.</li>
+        <li>Tải video lên kênh YouTube của chính bạn (công khai hoặc không công khai), rồi bấm “Soạn bài mới” và dán link video. MCY tự lấy thời lượng và khung hình.</li>
+        <li>Gõ tên bài, tóm tắt và chọn vùng cơ thể, rồi xem thẻ bài như học viên sẽ thấy.</li>
+        <li>Chọn “Gửi Owner xem”. Owner xem và quyết định; bài chỉ hiện với học viên sau khi Owner duyệt và bật hiển thị.</li>
         <li>Gom các bài thành một khóa ở mục “Khóa học của tôi” và gửi duyệt: học viên thấy bài qua khóa đã được Owner duyệt và bật hiển thị.</li>
-      </ol></details>}
+      </ol><button type="button" className="tw-button tw-quiet" onClick={() => onView("guide")}>Đọc hướng dẫn đầy đủ</button></details>}
+    {view === "lessons" && localCard("lesson")}
+    {view === "courses" && localCard("course")}
     {view === "lessons" && <p className="owner-hub-note" data-testid="author-label">{label ? `Tên hiển thị với học viên: ${label} (lấy từ hồ sơ giảng viên đã kích hoạt của bạn).` : "Chưa có tên hiển thị: tên chỉ hiện khi hồ sơ giảng viên của bạn đã được kích hoạt."}</p>}
     {busy && <p role="status">Đang đối chiếu với máy chủ…</p>}
     {error && <p className="owner-error" role="alert">{error}</p>}
     {notice && <p className="owner-success" role="status">{notice}</p>}
     {stale && <p className="owner-inline-warning" role="alert">Cần tải lại trước khi lưu tiếp. <button type="button" onClick={() => { setError(""); void (async () => { await loadList(); if (version) await open(version.item_id); })(); }}>Tải lại</button></p>}
 
-    {view === "lessons" && <div className={`owner-split${workOpen ? " is-open" : ""}`}>
+    {view === "lessons" && <div className={`owner-split${workOpen ? " is-open" : ""}${lessonWork ? " is-wizard" : ""}`}>
       <div className="owner-split-list">
-        {rows && lessons.length === 0 && !form && <p className="owner-hub-note">Bạn chưa có bài nào. Bấm “Soạn bài mới” để bắt đầu.</p>}
+        {rows && lessons.length === 0 && !lessonWork && <p className="owner-hub-note">Bạn chưa có bài nào. Bấm “Soạn bài mới” để bắt đầu.</p>}
         {lessons.length > 0 && <>{filterBox}{listOf(lessons, "Bài của tôi")}</>}
       </div>
       {work}
     </div>}
 
-    {view === "courses" && <div className={`owner-split${workOpen ? " is-open" : ""}`}>
+    {view === "courses" && <div className={`owner-split${workOpen ? " is-open" : ""}${courseWork ? " is-wizard" : ""}`}>
       <div className="owner-split-list">
         {rows && (lessons.length === 0 ? <p className="owner-hub-note">Cần có ít nhất một bài video trước khi tạo khóa.</p>
-          : courses.length === 0 && !course ? <p className="owner-hub-note">Bạn chưa có khóa nào.</p> : null)}
+          : courses.length === 0 && !courseWork ? <p className="owner-hub-note">Bạn chưa có khóa nào.</p> : null)}
         {courses.length > 0 && <>{filterBox}{listOf(courses, "Khóa của tôi")}</>}
       </div>
       {work}

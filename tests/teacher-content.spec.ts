@@ -37,10 +37,16 @@ async function openTeacher(page: Page, handler: (route: Route, body: Record<stri
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
   await page.route("**/functions/v1/teacher-control-plane", route => reply(route, 404, { error: "not_available" }));
   await page.route("**/functions/v1/teacher-collaboration", route => reply(route, 404, { error: "not_available" }));
+  // Wave A: a recognised link loads the player at once. The player is a local fixture; nothing reaches YouTube.
+  await page.route("https://www.youtube-nocookie.com/embed/**", route => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Embedded player fixture</title>" }));
+  await page.route("https://i.ytimg.com/**", route => route.abort("blockedbyclient"));
   await page.route(endpoint, route => { const body = route.request().postDataJSON(); return body.action === "read_tracking" ? (tracking ? reply(route, 200, { items: tracking }) : reply(route, 400, { error: "invalid_request" })) : handler(route, body); });
   await page.goto("/?workspace=teacher");
   await page.getByRole("button", { name: "Bài video của tôi", exact: true }).click();
 }
+// Wave A wizard helpers: step 1 link and duration, step 2 name, summary and areas, then the send choice on step 4.
+const lessonForm = (page: Page) => page.getByRole("form", { name: "Soạn bài video" });
+async function nextStep(page: Page) { await lessonForm(page).getByRole("button", { name: /^Tiếp: / }).click(); }
 
 test("a teacher sees only own lessons with status, the author label from the profile, and the Owner's notes", async ({ page }) => {
   const mine = lessonRow({ review: { decision: "changes_requested", revision: 1 }, seq: 2 });
@@ -76,25 +82,32 @@ test("writing a lesson validates locally, saves a version with the exact expecte
   });
   await page.getByRole("list", { name: "Bài của tôi" }).getByRole("button", { name: /Bài của tôi/ }).click();
   await page.getByRole("button", { name: "Sửa (phiên bản mới)" }).click();
-  const form = page.getByRole("form", { name: "Soạn bài video" });
-  await form.getByLabel("Link hoặc mã video YouTube").fill("short");
-  await form.getByRole("button", { name: "Lưu và gửi duyệt" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Chưa nhận ra video YouTube" })).toBeVisible();
+  const form = lessonForm(page);
+  await expect(form.locator("[aria-current=step]")).toContainText("Nội dung");                  // editing opens on the words; the link is already known
+  await form.getByRole("list", { name: "Các bước tạo bài" }).getByRole("button", { name: /Link/ }).click();
+  await form.getByLabel("Dán link YouTube của bạn").fill("short");
+  await nextStep(page);
+  await expect(page.getByRole("alert").filter({ hasText: "MCY chưa nhận ra link này" })).toBeVisible();
   expect(writes).toHaveLength(0);
-  await form.getByLabel("Link hoặc mã video YouTube").fill("https://www.youtube.com/watch?v=BBBBBBBBBBB&t=12s");   // a pasted link is stored as its 11-character id
-  await form.getByLabel("Bạn sẽ làm gì trong bài này (mô tả)").fill("Bạn sẽ làm ba chuyển động nhẹ cho cổ.");
-  await form.getByLabel("Lưng", { exact: true }).check();                                      // the author files the lesson under areas; nothing is guessed from the title
+  await form.getByLabel("Dán link YouTube của bạn").fill("https://www.youtube.com/watch?v=BBBBBBBBBBB&t=12s");   // a pasted link is stored as its 11-character id
+  await nextStep(page);
+  await form.getByLabel("Tóm tắt", { exact: true }).fill("Bạn sẽ làm ba chuyển động nhẹ cho cổ.");
+  await form.getByLabel("Lưng", { exact: true }).check();                                      // the author files the lesson under areas
   await form.getByLabel("Cổ và vai").check();
   await form.getByLabel("Tư thế", { exact: true }).uncheck();
-  await form.getByRole("button", { name: "Lưu và gửi duyệt" }).click();
+  await nextStep(page);
+  await expect(form.getByRole("region", { name: "Xem bài như học viên thấy" })).toContainText("Giảng viên Thử");
+  await nextStep(page);
+  await form.getByRole("radio", { name: /^Gửi Owner xem/ }).check();
+  await form.getByRole("button", { name: "Gửi Owner xem", exact: true }).click();
   await expect(page.getByText("Đã lưu và gửi cho Owner duyệt.")).toBeVisible();
   expect(writes.map(w => w.action)).toEqual(["save_content", "submit_content"]);
-  expect(writes[0]).toMatchObject({ itemId: mine.item_id, kind: "video_lesson", expectedSeq: 1, payload: { youtubeId: "BBBBBBBBBBB", orientation: "portrait", areas: ["neck-shoulders", "back"] } });
+  expect(writes[0]).toMatchObject({ itemId: mine.item_id, kind: "video_lesson", expectedSeq: 1, payload: { youtubeId: "BBBBBBBBBBB", orientation: "landscape", areas: ["neck-shoulders", "back"] } });   // a watch link means a landscape video; a Shorts link means portrait
   expect(writes[0].actorId).toBeUndefined();
   expect(writes[1]).toMatchObject({ itemId: mine.item_id, expectedSeq: 2 });
 });
 
-test("the teacher page opens on the video lessons, with the four steps, and the old script tab says it never publishes", async ({ page }) => {
+test("the teacher page opens on Việc của tôi, the lessons view keeps the four steps, and the old script tab says it never publishes", async ({ page }) => {
   await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), auth);
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
   let accepted = false;
@@ -109,7 +122,9 @@ test("the teacher page opens on the video lessons, with the four steps, and the 
   await page.route("**/functions/v1/teacher-collaboration", route => reply(route, 404, { error: "not_available" }));
   await page.route(endpoint, route => { const body = route.request().postDataJSON(); order.push(body.action); return body.action === "list_content" ? reply(route, 200, { role: "teacher", items: [] }) : reply(route, 200, { notes: [] }); });
   await page.goto("/?workspace=teacher");
-  await expect(page.getByRole("navigation", { name: "Chức năng giáo viên" }).getByRole("button", { name: "Bài video của tôi", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Chức năng giáo viên" }).getByRole("button", { name: "Việc của tôi", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("region", { name: "Bắt đầu" })).toContainText("Bắt đầu · 0/3 việc");   // shown to every new teacher
+  await page.getByRole("button", { name: "Bài video của tôi", exact: true }).click();
   const steps = page.getByRole("list", { name: "Cách đưa một bài video lên" }).getByRole("listitem");
   await expect(steps).toHaveCount(4);                                                          // S1 adds the course step: learners see lessons through a course
   await expect(steps.last()).toContainText("Khóa học của tôi");
@@ -120,31 +135,28 @@ test("the teacher page opens on the video lessons, with the four steps, and the 
   await expect(page.getByTestId("script-draft-note")).toContainText("chưa gửi Owner duyệt");
 });
 
-test("a pasted YouTube link is recognised, and the player loads only when the teacher asks for a preview", async ({ page }) => {
+test("a pasted YouTube link is recognised in every common form, and the player loads at once for the recognised video", async ({ page }) => {
   const players: string[] = [];
-  await page.route("https://www.youtube-nocookie.com/embed/**", route => { players.push(route.request().url()); return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Embedded player fixture</title>" }); });
-  await page.route("https://www.youtube.com/**", route => route.abort("blockedbyclient"));
   await openTeacher(page, (r, body) => body.action === "list_content" ? reply(r, 200, { role: "teacher", items: [] }) : reply(r, 400, { error: "unexpected" }));
+  await page.route("https://www.youtube-nocookie.com/embed/**", route => { players.push(route.request().url()); return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Embedded player fixture</title>" }); });
   await page.getByRole("button", { name: "Soạn bài mới" }).click();
-  const form = page.getByRole("form", { name: "Soạn bài video" });
-  const field = form.getByLabel("Link hoặc mã video YouTube");
-  const preview = form.getByRole("button", { name: "Xem thử video" });
+  const form = lessonForm(page);
+  const field = form.getByLabel("Dán link YouTube của bạn");
   for (const [input, id] of [["youtu.be/CCCCCCCCCCC?si=x", "CCCCCCCCCCC"], ["https://youtube.com/shorts/DDDDDDDDDDD", "DDDDDDDDDDD"], ["https://m.youtube.com/watch?feature=share&v=EEEEEEEEEEE", "EEEEEEEEEEE"]] as const) {
     await field.fill(input);
-    await expect(form.getByTestId("youtube-id-status")).toHaveText(`Mã video: ${id}`);
+    await expect(form.getByTestId("youtube-id-status")).toHaveText(`Đã nhận ra video: ${id}`);
   }
   for (const bad of ["https://evil.example/watch?v=CCCCCCCCCCC", "javascript:alert(1)", "https://youtube.com/watch?v=short"]) {
     await field.fill(bad);
-    await expect(form.getByTestId("youtube-id-status")).toHaveText("Chưa nhận ra video YouTube từ nội dung này.");
-    await expect(preview).toBeDisabled();
+    await expect(form.getByTestId("youtube-id-status")).toContainText("MCY chưa nhận ra link này.");
+    await expect(form.locator("iframe")).toHaveCount(0);                                              // no player for an unrecognised link
   }
   await field.fill("https://youtu.be/CCCCCCCCCCC");
-  expect(players).toHaveLength(0);
-  await expect(form.locator("iframe")).toHaveCount(0);
-  await preview.click();
   await expect(form.locator('iframe[src^="https://www.youtube-nocookie.com/embed/CCCCCCCCCCC?"]')).toHaveCount(1);
-  await field.fill("https://youtu.be/DDDDDDDDDDD");                                                   // changing the link closes the old preview
-  await expect(form.locator("iframe")).toHaveCount(0);
+  await field.fill("https://youtu.be/DDDDDDDDDDD");                                                   // changing the link replaces the player
+  await expect(form.locator('iframe[src^="https://www.youtube-nocookie.com/embed/DDDDDDDDDDD?"]')).toHaveCount(1);
+  await expect(form.locator("iframe")).toHaveCount(1);
+  expect(players.every(u => u.startsWith("https://www.youtube-nocookie.com/embed/"))).toBe(true);
 });
 
 test("the primary 'Soạn bài mới' button is actually visible: solid background and readable text", async ({ page }) => {
@@ -170,12 +182,16 @@ test("a refused write is explained and a conflict asks for a reload", async ({ p
     return body.action === "save_content" ? reply(r, 409, { error: "content_conflict" }) : reply(r, 200, { notes: [] });
   });
   await page.getByRole("button", { name: "Soạn bài mới" }).click();
-  const form = page.getByRole("form", { name: "Soạn bài video" });
-  await form.getByLabel("Tiêu đề").fill("Bài mới");
-  await form.getByLabel("Link hoặc mã video YouTube").fill("AAAAAAAAAAA");
-  await form.getByLabel("Bạn sẽ làm gì trong bài này (mô tả)").fill("Mô tả ngắn");
-  await form.getByLabel("Thời lượng (m:ss)").fill("1:00");
-  await form.getByRole("button", { name: "Lưu nháp" }).click();
+  const form = lessonForm(page);
+  await form.getByLabel("Dán link YouTube của bạn").fill("AAAAAAAAAAA");
+  await form.getByLabel("Thời lượng (phút:giây)").fill("1:00");
+  await nextStep(page);
+  await form.getByLabel("Tên bài", { exact: true }).fill("Bài mới");
+  await form.getByLabel("Tóm tắt", { exact: true }).fill("Mô tả ngắn");
+  await nextStep(page);
+  await nextStep(page);
+  await form.getByRole("radio", { name: /Lưu nháp, làm tiếp sau/ }).check();
+  await form.getByRole("button", { name: "Lưu nháp", exact: true }).click();
   await expect(page.getByText("Nội dung vừa thay đổi ở nơi khác.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Tải lại" })).toBeVisible();
 });
@@ -206,7 +222,7 @@ test("the Owner must write a note to the author when asking for changes, and it 
 const approvedLesson = lessonRow({ item_id: "video-2222222222222222", title: "Bài đã duyệt", status: "submitted", review: { decision: "approved", revision: 1 }, approved_seq: 1 });
 const waitingLesson = lessonRow({ item_id: "video-3333333333333333", title: "Bài chờ duyệt", status: "submitted", review: { decision: "pending", revision: 0 } });
 
-test("a free course is made in three steps from the teacher's own lessons, with an honest learner count, and saved as course_group", async ({ page }) => {
+test("a free course is made in four steps from the teacher's own lessons, with an honest learner count, and saved as course_group", async ({ page }) => {
   const writes: Record<string, any>[] = [];
   await openTeacher(page, (r, body) => {
     if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [approvedLesson, waitingLesson] });
@@ -218,14 +234,16 @@ test("a free course is made in three steps from the teacher's own lessons, with 
   await page.getByRole("button", { name: "Khóa học của tôi", exact: true }).click();
   await page.getByRole("button", { name: "Tạo khóa mới" }).click();
   const form = page.getByRole("form", { name: "Soạn khóa miễn phí" });
-  await expect(form.locator("[aria-current=step]")).toContainText("Bước 1");
-  await form.getByRole("button", { name: "Tiếp" }).click();                                   // step 1 needs a name and a description
+  await expect(form.locator("[aria-current=step]")).toContainText("Loại và tên");
+  await expect(form.getByText("Lớp nhóm trực tuyến")).toBeVisible();                            // the two coming types are shown, never selectable
+  await expect(form.locator('.tw-type.is-soon[aria-disabled="true"]')).toHaveCount(2);
+  await form.getByRole("button", { name: /^Tiếp: / }).click();                                   // step 1 needs a name and a description
   await expect(page.getByRole("alert").filter({ hasText: "Khóa cần tên và mô tả." })).toBeVisible();
   await form.getByLabel("Tên khóa").fill("Buổi sáng nhẹ");
   await form.getByLabel("Mô tả: khóa dành cho ai, học được gì").fill("Cho người mới");
-  await form.getByRole("button", { name: "Tiếp" }).click();
-  await expect(form.locator("[aria-current=step]")).toContainText("Bước 2");
-  await form.getByRole("button", { name: "Tiếp" }).click();                                   // step 2 needs at least one lesson
+  await form.getByRole("button", { name: /^Tiếp: / }).click();
+  await expect(form.locator("[aria-current=step]")).toContainText("Chọn và sắp bài");
+  await form.getByRole("button", { name: /^Tiếp: / }).click();                                   // step 2 needs at least one lesson
   await expect(page.getByRole("alert").filter({ hasText: "Chọn ít nhất một bài video của bạn." })).toBeVisible();
   await expect(form.getByText("Bài chờ duyệt (Đã gửi, chờ Owner duyệt)")).toBeVisible();     // each lesson shows its status
   await form.getByRole("checkbox", { name: /Bài đã duyệt/ }).check();
@@ -233,17 +251,19 @@ test("a free course is made in three steps from the teacher's own lessons, with 
   await form.getByRole("button", { name: "Đưa “Bài chờ duyệt” lên" }).click();
   await expect(form.getByRole("list", { name: "Thứ tự bài trong khóa" }).getByRole("listitem").first()).toContainText("Bài chờ duyệt");
   await expect(form.getByTestId("course-approved-count")).toContainText("1/2 bài đã được Owner duyệt");
-  await form.getByRole("button", { name: "Tiếp" }).click();
+  await form.getByRole("button", { name: /^Tiếp: / }).click();
   const preview = form.getByRole("region", { name: "Xem trước khóa như học viên thấy" });
   await expect(preview).toContainText("Buổi sáng nhẹ");
   await expect(preview).toContainText("Giảng viên: Giảng viên Thử");
   await expect(preview.getByRole("listitem").first()).toContainText("chưa hiện với học viên cho tới khi bài được duyệt");
   await expect(preview.getByRole("listitem").nth(1)).not.toContainText("chưa hiện");
-  await form.getByRole("button", { name: "Quay lại" }).click();
-  await expect(form.locator("[aria-current=step]")).toContainText("Bước 2");
-  await form.getByRole("button", { name: "Tiếp" }).click();
+  await form.getByRole("button", { name: "← Quay lại" }).click();
+  await expect(form.locator("[aria-current=step]")).toContainText("Chọn và sắp bài");
+  await form.getByRole("button", { name: /^Tiếp: / }).click();
+  await form.getByRole("button", { name: /^Tiếp: / }).click();
   expect(writes).toHaveLength(0);
-  await form.getByRole("button", { name: "Lưu và gửi duyệt" }).click();
+  await form.getByRole("radio", { name: /^Gửi Owner xem/ }).check();
+  await form.getByRole("button", { name: "Gửi Owner xem", exact: true }).click();
   await expect(page.getByText("Đã lưu và gửi cho Owner duyệt.")).toBeVisible();
   expect(writes.map(w => w.action)).toEqual(["save_content", "submit_content"]);
   expect(writes[0]).toMatchObject({ itemId: null, kind: "course_group", title: "Buổi sáng nhẹ", expectedSeq: 0, payload: { summary: "Cho người mới", lessonIds: [waitingLesson.item_id, approvedLesson.item_id] } });
@@ -275,7 +295,7 @@ test("a lesson offers 'Tạo khóa với bài này', and a course cannot be star
   await form.getByLabel("Mô tả: khóa dành cho ai, học được gì").fill("Mô tả");
   await form.getByLabel("Mô tả: khóa dành cho ai, học được gì").press("Enter");   // Enter in a textarea adds a line, never saves
   await form.getByLabel("Tên khóa").press("Enter");                                // Enter moves to the next step, never saves early
-  await expect(form.locator("[aria-current=step]")).toContainText("Bước 2");
+  await expect(form.locator("[aria-current=step]")).toContainText("Chọn và sắp bài");
   await expect(form.getByRole("checkbox", { name: /Bài đã duyệt/ })).toBeChecked();
   await expect(form.getByRole("checkbox", { name: /Bài chờ duyệt/ })).not.toBeChecked();
   await expect(form.getByTestId("course-approved-count")).toContainText("1/1 bài đã được Owner duyệt");
@@ -299,20 +319,23 @@ test("switching browser tabs or refreshing the session keeps a half-written less
   const refreshes = await refreshTokens(page);
   await openTeacher(page, (r, body) => { reads.push(body.action); return body.action === "list_content" ? reply(r, 200, { role: "teacher", items: [] }) : reply(r, 400, { error: "unexpected" }); }, undefined, refreshing());
   await page.getByRole("button", { name: "Soạn bài mới" }).click();
-  const form = page.getByRole("form", { name: "Soạn bài video" });
-  await form.getByLabel("Tiêu đề").fill("Bài đang viết dở");
-  await form.getByLabel("Bạn sẽ làm gì trong bài này (mô tả)").fill("Chưa lưu, đang gõ");
+  const form = lessonForm(page);
+  await form.getByLabel("Dán link YouTube của bạn").fill("AAAAAAAAAAA");
+  await form.getByLabel("Thời lượng (phút:giây)").fill("1:00");
+  await nextStep(page);
+  await form.getByLabel("Tên bài", { exact: true }).fill("Bài đang viết dở");
+  await form.getByLabel("Tóm tắt", { exact: true }).fill("Chưa lưu, đang gõ");
   const before = refreshes(), lists = reads.filter(a => a === "list_content").length;
   await hideAndShow(page);
   await expect.poll(refreshes, { timeout: 45000 }).toBeGreaterThan(before);                     // the token really was refreshed (30-second ticker)
   await hideAndShow(page);
   await page.waitForTimeout(500);
-  await expect(form.getByLabel("Tiêu đề")).toHaveValue("Bài đang viết dở");
-  await expect(form.getByLabel("Bạn sẽ làm gì trong bài này (mô tả)")).toHaveValue("Chưa lưu, đang gõ");
+  await expect(form.getByLabel("Tên bài", { exact: true })).toHaveValue("Bài đang viết dở");
+  await expect(form.getByLabel("Tóm tắt", { exact: true })).toHaveValue("Chưa lưu, đang gõ");
   expect(reads.filter(a => a === "list_content").length).toBe(lists);                         // no reload of the list
   await page.getByRole("button", { name: "Kịch bản nháp", exact: true }).click();                 // another section and back keeps the form too
   await page.getByRole("button", { name: "Bài video của tôi", exact: true }).click();
-  await expect(form.getByLabel("Tiêu đề")).toHaveValue("Bài đang viết dở");
+  await expect(form.getByLabel("Tên bài", { exact: true })).toHaveValue("Bài đang viết dở");
 });
 
 test("the Owner's half-written MCY content survives a session refresh and a tab switch", async ({ page }) => {
