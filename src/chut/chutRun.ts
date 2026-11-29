@@ -3,20 +3,21 @@ import type { ChutRegionId } from "./sequences";
 
 // The Chút sequence in progress, shared by the sequence screen, its header and the end screen. In memory only.
 export type ChutResult = { total: number; watched: number; endedEarly: boolean; seconds: number };
-export type ChutRun = { id: number; regionId: ChutRegionId; clipCount: number; result: ChutResult | null; counted: boolean };
+/** `invited`: opened from an invite link (X2), so the sequence screen greets the friend. `totalSeconds`: the whole sequence. */
+export type ChutRun = { id: number; regionId: ChutRegionId; clipCount: number; totalSeconds: number; result: ChutResult | null; counted: boolean; invited: boolean };
 
 let run: ChutRun | null = null;
 let nextId = 1;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(listener => listener());
 
-export function startChutRun(regionId: ChutRegionId) {
-  run = { id: nextId++, regionId, clipCount: 0, result: null, counted: false };
+export function startChutRun(regionId: ChutRegionId, options: { invited?: boolean } = {}) {
+  run = { id: nextId++, regionId, clipCount: 0, totalSeconds: 0, result: null, counted: false, invited: Boolean(options.invited) };
   emit();
 }
-export function setChutClipCount(clipCount: number) {
-  if (!run || run.clipCount === clipCount) return;
-  run = { ...run, clipCount };
+export function setChutClipCount(clipCount: number, totalSeconds = 0) {
+  if (!run || run.clipCount === clipCount && run.totalSeconds === totalSeconds) return;
+  run = { ...run, clipCount, totalSeconds };
   emit();
 }
 export function finishChutRun(result: ChutResult) {

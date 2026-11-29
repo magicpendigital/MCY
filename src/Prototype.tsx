@@ -73,6 +73,8 @@ import { JourneyRoute } from "./screens/journey/JourneyRoute";
 import { PracticeRoute } from "./screens/practice/PracticeRoute";
 import { ChutSequenceHeader, ChutSequenceScreen } from "./screens/chut/ChutSequenceScreen";
 import { ChutEndScreen } from "./screens/chut/ChutEndScreen";
+import { startChutRun } from "./chut/chutRun";
+import { readInviteParams, withoutInviteParams, type InviteParams } from "./share/inviteLink";
 import { ChutPainScreen } from "./screens/chut/ChutPainScreen";
 import { PracticeCapabilityObserver } from "./app/PracticeCapabilityObserver";
 
@@ -173,6 +175,8 @@ function TeacherWorkspacePortal() {
 
 function LearnerPrototype() {
   const reviewConsentScreen = import.meta.env.DEV && new URLSearchParams(window.location.search).get("review-screen") === "consent";
+  // X2: `?chuoi=<topic>` (from /tap/<topic>) opens that Chút sequence straight away, as a guest or with the current account.
+  const [invite] = useState<InviteParams | null>(() => reviewConsentScreen ? null : readInviteParams(window.location.search));
   const [state, setState] = useState<DemoState>(() => {
     if (reviewConsentScreen) return {
       ...initialState,
@@ -387,18 +391,40 @@ function LearnerPrototype() {
       void appUrlListener?.remove();
     };
   }, [reviewConsentScreen, authInitNonce]);
-  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : ROUTES.welcome}><AuthSessionRouter /><FlowRouteFocusManager /><PracticeCapabilityObserver /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
+  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><FlowRouteFocusManager /><PracticeCapabilityObserver /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
 }
 
-function AuthSessionRouter() {
+// X2: Hôm nay sits under the sequence, so "Quay lại" lands there. The parameters leave the address bar at once, so a reload
+// opens Hôm nay and the greeting shows only for the opening from the link.
+function InviteLinkRouter({ invite }: { invite: InviteParams | null }) {
+  const flow = useFlow();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!invite || opened.current) return;
+    opened.current = true;
+    try {
+      const { pathname, search, hash } = window.location;
+      window.history.replaceState(window.history.state, "", `${pathname}${withoutInviteParams(search)}${hash}`);
+    } catch {
+      // The address keeps the parameters; the sequence still opens.
+    }
+    startChutRun(invite.regionId, { invited: true });
+    flow.push(ROUTES.chutSequence);
+  }, [flow, invite]);
+  return null;
+}
+
+function AuthSessionRouter({ invited = false }: { invited?: boolean }) {
   const { state } = useDemo();
   const flow = useFlow();
   useEffect(() => {
     if (!state.signedIn || state.backendStatus !== "ready") return;
-    if (![ROUTES.welcome.id, ROUTES.authEmail.id, ROUTES.authCode.id].includes(flow.current.id)) return;
+    // X2: an invite link starts on Hôm nay → chuỗi. A restored session still owes the consent re-ask and onboarding.
+    const invitedRoute = invited && [ROUTES.home.id, ROUTES.chutSequence.id].includes(flow.current.id);
+    if (!invitedRoute && ![ROUTES.welcome.id, ROUTES.authEmail.id, ROUTES.authCode.id].includes(flow.current.id)) return;
     if (!hasCurrentRequiredConsent(consentStateForDemo(state), state.consentPolicyVersions)) flow.replace(ROUTES.consent);
     else if (!state.onboardingComplete) flow.replace(ROUTES.onboarding);
-    else finishAtAuthDestination(flow, ROUTES, normalizeAuthDestination(state.authReturnTo));
-  }, [flow, state.authReturnTo, state.backendStatus, state.consentPolicyVersions, state.onboardingComplete, state.privacyAccepted, state.signedIn, state.termsAccepted]);
+    else if (!invitedRoute) finishAtAuthDestination(flow, ROUTES, normalizeAuthDestination(state.authReturnTo));
+  }, [flow, invited, state.authReturnTo, state.backendStatus, state.consentPolicyVersions, state.onboardingComplete, state.privacyAccepted, state.signedIn, state.termsAccepted]);
   return null;
 }

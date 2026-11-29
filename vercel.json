@@ -2,6 +2,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist/client",
   "rewrites": [
-    { "source": "/auth/callback", "destination": "/" }
+    { "source": "/auth/callback", "destination": "/" },
+    { "source": "/tap/:topic", "destination": "/tap/:topic.html" }
   ]
 }

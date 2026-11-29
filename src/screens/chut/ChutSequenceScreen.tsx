@@ -9,6 +9,8 @@ import { loadChutMemory, updateChutMemory, withAutoAdvance } from "../../chut/ch
 import { controlSequencePlayer, type SequencePlayer } from "../../courses/youtubeProgress";
 import { recordLessonOpened, recordLessonProgress } from "../../courses/lessonMemory";
 import { lessonThumbnailUrl } from "../../courses/lessonThumbnail";
+import { approxMinutes as minutesOf } from "../../chut/sequences";
+import { InviteButton } from "../../share/InviteButton";
 
 const COUNTDOWN_SECONDS = 3;
 const STALL_MS = 6000;
@@ -71,7 +73,7 @@ export function ChutSequenceScreen() {
       if (!active) return;
       const built = buildChutSequence(courses, region);
       setSequence(built);
-      setChutClipCount(built.clips.length);
+      setChutClipCount(built.clips.length, built.totalSeconds);
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [region, attempt]);
@@ -205,6 +207,7 @@ export function ChutSequenceScreen() {
   const regionLower = region.label.toLowerCase();
 
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-chut-page" data-testid="chut-sequence">
+    {run?.invited && <p className="mcy-chut-invited" role="note" data-testid="chut-invited">Bạn được rủ tập một chút. Không cần tài khoản.</p>}
     {sequence.fallback && <p className="mcy-chut-fallback" role="note" data-testid="chut-fallback">Mình chưa có bài khớp với lựa chọn này. Đây là vài bài nhẹ nhàng chung.</p>}
     {clip ? <>
       <div ref={frameHolder} className={`mcy-chut-video mcy-chut-video-${(started && frameClip ? frameClip : clip).lesson.orientation}`} data-testid="chut-video">
@@ -239,6 +242,9 @@ export function ChutSequenceScreen() {
         <ol>{upcoming.map((item, offset) => <li key={`${item.courseId}-${item.lessonId}`}><span className="mcy-chut-upcoming-number">{index + offset + 2}</span><span><strong>{item.lesson.title}</strong><small>{item.lesson.duration}</small></span></li>)}</ol>
       </section>}
     </> : null}
-    <button type="button" className="mcy-quiet-link" onClick={() => flow.pop()}>Đổi vùng</button>
+    <div className="mcy-chut-sequence-links">
+      <button type="button" className="mcy-quiet-link" onClick={() => flow.pop()}>Đổi vùng</button>
+      {!sequence.fallback && <InviteButton regionId={region.id} minutes={sequence.totalSeconds > 0 ? minutesOf(sequence.totalSeconds) : ""} className="mcy-quiet-link" />}
+    </div>
   </main></MobileScroll>;
 }

@@ -14,6 +14,7 @@ import { localDay, recordPractice, suggestNextRegion } from "../../chut/practice
 import { useChutSummaries } from "./ChutCard";
 import { usePracticeWeek, WeekBlock } from "./PracticeWeek";
 import { SHARE_CARDS_ENABLED, ShareSheet, type ShareData } from "../../share/ShareSheet";
+import { InviteButton, makeInviteLink } from "../../share/InviteButton";
 import { inviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, recordSession, updateChutMemory } from "../../chut/chutMemory";
 
 type EndChoice = Exclude<Outcome, null> | "skip";
@@ -69,6 +70,8 @@ export function ChutEndScreen() {
   const worse = answered === "Khó chịu hơn";
   // X1 (Owner 29/11): S1 only after an answer that is not "Khó chịu hơn" and at least one clip watched.
   const canShare = SHARE_CARDS_ENABLED && Boolean(answered) && !worse && watched >= 1;
+  // X2 S4 (Owner 29/11): same gate as S1, but it does not depend on the share-card switch.
+  const canInvite = Boolean(answered) && !worse && watched >= 1 && Boolean(region);
   const shareData = useMemo<ShareData | null>(() => canShare ? {
     kind: "s1",
     day: localDay(),
@@ -77,7 +80,8 @@ export function ChutEndScreen() {
     seconds: Math.max(0, Math.round(result?.seconds ?? 0)),
     sessionDays: practice.sessions.map(session => session.day),
     weekCount: practice.week.count,
-  } : null, [canShare, practice.areasAllowed, practice.sessions, practice.week.count, region?.label, watched, result?.seconds]);
+    inviteUrl: practice.areasAllowed ? makeInviteLink(run?.regionId, "s1") : null,
+  } : null, [canShare, practice.areasAllowed, practice.sessions, practice.week.count, region?.label, watched, result?.seconds, run?.regionId]);
   const openShare = () => { if (inviteOpen) return; keyboard.hide(); setShareOpen(true); };
 
   const maybeInvite = () => {
@@ -141,6 +145,7 @@ export function ChutEndScreen() {
         {worse && <p className="mcy-chut-rest" data-testid="chut-rest">Nghỉ ngơi cũng là một lựa chọn tốt. Nếu khó chịu kéo dài, hãy hỏi ý kiến người có chuyên môn.</p>}
         <WeekBlock week={practice.week} light={worse} />
         {canShare && <button type="button" className="mcy-chut-secondary mcy-chut-share" data-testid="chut-share" onClick={openShare}>Chia sẻ buổi này</button>}
+        {canInvite && run && <InviteButton regionId={run.regionId} minutes={run.totalSeconds > 0 ? approxMinutes(run.totalSeconds) : ""} className="mcy-chut-secondary mcy-chut-invite-friend" />}
         {!worse && nextRegion && <section className="mcy-chut-next" aria-labelledby="chut-next-heading" data-testid="chut-next">
           <small>Gợi ý cho lần sau</small>
           <h2 id="chut-next-heading">{`Lần sau, thử ${nextRegion.label}?`}</h2>

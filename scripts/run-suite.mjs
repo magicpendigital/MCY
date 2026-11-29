@@ -35,6 +35,7 @@ export const suites = {
     "test:youtube-input",
     "test:practice-log",
     "test:share-lines",
+    "test:invite-link",
   ],
 };
 // `npm test`: everything that runs without a build, each step once (test:sites needs dist/, so it runs after check:ios15 in CI and `npm run verify`).
