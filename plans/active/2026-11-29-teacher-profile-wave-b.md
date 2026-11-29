@@ -1,0 +1,102 @@
+<!-- plan-template v1 -->
+# Kế hoạch — Workspace giảng viên v2, đợt B "Hồ sơ giảng viên"
+
+Trạng thái: bản vẽ xong 29/11, **chờ Owner duyệt bản vẽ và trả lời mục 12 trước khi làm mã**. Lập trước khi sửa code; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-teacher-profile-wave-b.md`.
+
+## 1. Mục tiêu
+Học viên biết ai dạy mình và MCY đã kiểm gì về người đó. Giảng viên tự viết hồ sơ và tải chứng chỉ; Owner duyệt từng bản. Nguồn: góp ý 6 và quyết định 5 của Owner ngày 29/11 ([đề xuất v2 §3 và §6](../backlog/teacher-workspace-v2-2026-11-29.md)), lời Owner 29/11 "Tiếp tục triển khai bước tiếp theo" sau khi thử đợt A trên Preview.
+
+## 2. Tiêu chí xong
+- Owner duyệt bản vẽ ([canvas, trang "Workspace v2 · đợt B"](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-workspace-v2b), bảng B1–B4) và câu chữ nhãn trước khi có dòng mã.
+- Giảng viên có trang "Hồ sơ của tôi": sửa các ô công khai, lưu nháp, gửi Owner duyệt; mỗi lần gửi là một phiên bản không sửa được; bản đang hiện giữ nguyên tới khi Owner duyệt bản mới.
+- Giảng viên tải chứng chỉ (ảnh/PDF) vào kho riêng tư, với đồng ý riêng có phiên bản; có thể xóa.
+- Owner có trang chi tiết giảng viên: thấy phần đổi so với bản đang hiện, nhắc từ cấm, duyệt/yêu cầu sửa; xem tệp chứng chỉ bằng link tạm; nhận/không nhận chứng chỉ; thu hồi nhãn; ghi chú nội bộ.
+- Nhãn "Hồ sơ đã được MCY kiểm tra" bật khi và chỉ khi có ≥ 1 chứng chỉ Owner đã nhận và còn hạn **và** một bản hồ sơ công khai đã duyệt; tự tắt khi hết hạn, bị xóa hoặc thu hồi.
+- App học viên: tên giảng viên trên trang khóa thành thẻ chạm được, mở trang giảng viên lấy từ ảnh chụp công khai; chạm nhãn mở `BottomSheet` giải thích. Công tắc `show_teacher_names` tắt thì ẩn cả hai.
+- Không tệp chứng chỉ, email, liên hệ hay ghi chú nội bộ nào trong ảnh chụp công khai (có test).
+- `npm run check:quick`, `npm run test:unit` (gồm diễn tập PGlite mới và test handler), `npm run check:ios15` xanh; spec Playwright mới cho 3 vùng xanh.
+
+## 3. Phạm vi sửa
+- Backend: một migration mỗi lát (B1, B2, B3) trong `supabase/migrations/`; `supabase/functions/_shared/` (teacherControlPlane, ownerControlPlane/contentWorkspace, contentPublication) và hai Edge `teacher-control-plane`, `owner-control-plane`.
+- Staff: `src/staff/` (trang Hồ sơ của tôi, phần Chứng chỉ, trang chi tiết trong `TeacherRosterPanel`).
+- Học viên: `src/courses/contentSnapshot.ts`, `CourseDetailScreen.tsx`, màn mới `src/courses/TeacherScreen.tsx` và CSS trong `src/courses/styles/`; không đụng runtime bảo vệ.
+- Tests: `tests/*-rehearsal.cjs`, `tests/*-handler.test.mjs`, spec Playwright; thêm vào `scripts/run-suite.mjs`.
+- Mức rủi ro: **R3** (bảng và RPC riêng tư mới, kho Storage mới chứa tệp cá nhân, đổi ảnh chụp công khai và app học viên).
+- Hiện trạng: main `52e91c0` (đợt A đã push `6e62cc4`); worktree sạch; hành vi phải giữ: byline hiện có, công tắc hiện tên, nhận lời mời giảng viên, danh sách giảng viên của Owner.
+
+## 4. Cố ý không đụng
+- Cách B lấy thời lượng (YouTube Data API): chờ Owner đăng ký Google.
+- Đợt C (đề xuất sửa, cộng tác), đợt D (lớp nhóm, PT), P1/P2 và các quyết định 8–12 còn chờ Owner.
+- Bảng cũ `private.mcy_collaboration_*` (thiết kế cũ, không dùng): không sửa, không xóa.
+- Quy tắc "phải có chứng chỉ mới được mời": không làm cho tới khi Owner hỏi luật sư (Thông tư 11/2016, NĐ 36/2019).
+- Không ghi bản duyệt nào thay Owner; không gọi `invite_teacher`.
+
+## 5. Ảnh hưởng
+| Lối vào / phụ thuộc | Thứ thay đổi | Ai dùng / hành vi kề cần giữ | Bằng chứng hoặc lý do loại trừ |
+|---|---|---|---|
+| `public.teachers` (`public_name`, `bio`) | Không đổi cột; hồ sơ mới nằm ở `private` | Byline hiện tại đọc `public_name` | Diễn tập PGlite: byline cũ giữ nguyên |
+| `private` bảng mới: phiên bản hồ sơ, chứng chỉ, đồng ý | RLS bật, thu hết quyền, chỉ RPC `security definer` cho `service_role` | Giảng viên (của mình), Owner | Đọc lại quyền thực tế (`anon`, `authenticated`, `service_role`, `PUBLIC`, `TRUNCATE`) |
+| Kho Storage mới `teacher-private` (riêng tư) | Ảnh chân dung nháp và tệp chứng chỉ | Chỉ Edge (service_role); Owner xem bằng signed URL ngắn | Guard từ chối kho công khai như `reading-preview`; test không có đường dẫn công khai |
+| `content-published` manifest | Thêm `teachers[]` (id công khai ngẫu nhiên, chữ đã duyệt, ảnh đã duyệt, cờ nhãn) | App học viên | Test: manifest không chứa email/tệp/ghi chú; app cũ bỏ qua trường lạ |
+| `byline()` lúc xuất bản | Kèm `teacher_ref` để mở trang giảng viên | Trang khóa, Khám phá | Công tắc tắt thì không có `teacher_ref` |
+| `teacher-control-plane` | Action mới: đọc/lưu/gửi hồ sơ, tải/xóa chứng chỉ | Giảng viên | Test handler với `rpc` giả; JWT bắt buộc |
+| `owner-control-plane` | Action mới: đọc chi tiết, duyệt hồ sơ, nhận chứng chỉ, thu hồi nhãn, ghi chú | Owner | Test handler; Owner kiểm trong RPC |
+| App học viên iOS 15 | Màn mới + `BottomSheet` | Mọi học viên | `npm run check:ios15`; không `:has()`, `dvh` thiếu dự phòng |
+| Play Data safety | Ảnh giảng viên công khai (đã duyệt) | Owner | Ghi vào danh sách rà Data safety trước bản rộng hơn |
+
+## 6. Bảo mật
+- Tệp chứng chỉ và ảnh nháp: kho riêng tư, không policy `storage.objects` cho client, chỉ Edge đọc/ghi; signed URL ≤ 5 phút cho Owner; kiểm loại MIME và cỡ (ảnh 5 MB, chứng chỉ 10 MB) ở Edge và ở cấu hình kho.
+- Đồng ý lưu chứng chỉ có phiên bản câu chữ; xóa tệp thì xóa khỏi kho và tắt nhãn ngay.
+- Chữ công khai là đầu vào không tin cậy: giới hạn độ dài, không HTML, URL YouTube chỉ nhận mã 11 ký tự, link mạng xã hội chỉ `https`.
+- Không email, liên hệ, ghi chú nội bộ, tên tệp chứng chỉ trong ảnh chụp công khai. Không ghi email GV1 vào repo.
+- Xung đột nghiệp vụ trả `PT409`; khóa lạc quan theo revision như duyệt nội dung.
+
+## 7. Hoàn tác
+- Mã: revert commit merge của từng lát. Migration chỉ thêm (expand-only); hoàn tác dữ liệu bằng tắt hiển thị (cờ nhãn và trang giảng viên đi theo công tắc `show_teacher_names`) và xuất bản lại ảnh chụp; tệp trong kho riêng tư xóa bằng action của Owner.
+
+## 8. Các bước
+| Bước | Nội dung | Ai làm (agent/mca) | Cỡ |
+|---|---|---|---|
+| 1 | Bản vẽ đợt B (B1–B4) | agent | M |
+| 2 | Owner duyệt bản vẽ, trả lời mục 12 | Owner | S |
+| 3 | Lát B1: migration hồ sơ phiên bản + RPC + Edge + trang "Hồ sơ của tôi" + Owner duyệt hồ sơ; diễn tập PGlite | agent | L |
+| 4 | Lát B2: kho riêng tư, chứng chỉ, đồng ý, Owner xem/nhận, luật bật/tắt nhãn | agent | L |
+| 5 | Lát B3: manifest `teachers[]`, trang giảng viên và nhãn trong app học viên, iOS 15 | agent | M |
+| 6 | Lát B4 (nếu Owner chọn làm ngay): ảnh chân dung qua kho riêng tư, chép bản đã duyệt ra kho công khai | agent | M |
+| 7 | Áp migration và deploy Edge lên staging theo `mcy-supabase-rollout` (từng lát) | agent khi Owner yêu cầu | M |
+| 8 | GV1 viết hồ sơ và tải chứng chỉ thật trên Preview; Owner duyệt trong phiên của mình | Owner + GV1 | S |
+
+## 9. Cách thử
+1. Mở canvas, trang "Workspace v2 · đợt B", xem B1–B4.
+2. Sau khi có mã và đã áp staging: GV1 mở "Hồ sơ của tôi", viết, gửi; Owner mở Giảng viên → GV1, xem phần đổi, duyệt.
+3. GV1 tải một chứng chỉ; Owner xem tệp, nhận; trên app học viên mở một khóa của GV1, thấy thẻ tên có ✓, chạm để xem trang và bảng giải thích.
+
+## 10. Lệnh kiểm
+- `npm run check:quick`, `npm run test:unit` (diễn tập PGlite và test handler mới), `npm run check:ios15`.
+- `MCY_PLAYWRIGHT_CHANNEL=msedge npx playwright test tests/teacher-profile-wave-b.spec.ts --timeout=90000`.
+- Đọc lại quyền thực tế trên staging sau khi áp (skill `mcy-supabase-rollout`).
+- iPhone iOS 15 thật, máy tính bảng, TalkBack: CHƯA CHẠY cho tới khi có người thử.
+
+## 11. Rủi ro còn lại
+- Tệp chứng chỉ là dữ liệu cá nhân nhạy cảm: rủi ro lộ nếu cấu hình kho sai; giảm bằng guard, test và đọc lại quyền.
+- Câu chữ nhãn có thể bị hiểu là bảo đảm chất lượng; cần Owner chốt và, nếu được, luật sư xem.
+- Kiểm từ cấm chỉ là nhắc; Owner vẫn phải đọc.
+- Ảnh chân dung công khai cần cập nhật Play Data safety.
+
+## 12. Cần duyệt
+- Owner duyệt bản vẽ B1–B4 và câu chữ nhãn "Hồ sơ đã được MCY kiểm tra" cùng bảng giải thích.
+- Owner chốt danh sách chip chuyên môn ban đầu.
+- Ảnh chân dung: làm trong đợt B (lát B4) hay để sau cùng ảnh bài học (S3).
+- Có ô "hết hạn" cho chứng chỉ không.
+- Áp migration và deploy Edge lên staging từng lát: cần Owner yêu cầu trong task.
+- Push lên `origin/main` chỉ khi Owner yêu cầu.
+
+## Progress
+- [x] 1 Bản vẽ: canvas trang "Workspace v2 · đợt B", bảng B1–B4 (29/11)
+- [ ] 2 Owner duyệt
+- [ ] 3 Lát B1
+- [ ] 4 Lát B2
+- [ ] 5 Lát B3
+- [ ] 6 Lát B4
+- [ ] 7 Áp staging
+- [ ] 8 GV1 thử
