@@ -18,8 +18,10 @@
 .mcy-chut-pain-link { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; border: 0; border-top: 1px solid var(--mcy-border); background: none; color: var(--mcy-clay); font-size: 14px; font-weight: 700; text-align: left; }
 .mcy-chut-pain-link svg { width: 16px; height: 16px; flex: none; }
 
-/* Quick picks under the card: a small label instead of the old serif heading. */
-.mcy-quickpicks h2#quickpicks-heading { margin: 0 0 6px; color: #748273; font: 850 10px/1.4 var(--font-sans); letter-spacing: .15em; }
+/* Hôm nay (X0): last session line and the check-in link under the card. */
+.mcy-home-last { margin: -4px 0 12px; color: var(--mcy-muted); font-size: 14px; }
+.mcy-home-last b { color: var(--mcy-ink); font-weight: 600; }
+.mcy-home-checkin-link, .mcy-chut-journey-link { min-height: 48px; margin-top: 12px; color: var(--mcy-clay); font-size: 14px; }
 
 .mcy-chut-page h1 { margin: 6px 0 8px; font: 30px/1.15 var(--font-editorial); color: var(--mcy-ink); }
 .mcy-chut-fallback { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--mcy-clay-pale); color: var(--mcy-ink); font-size: 13px; line-height: 1.5; }
@@ -91,7 +93,6 @@
 .mcy-chut-next h2 { margin: 2px 0 8px; color: var(--mcy-ink); font: 600 17px/1.3 var(--font-editorial); }
 .mcy-chut-chip-hint { width: 100%; border-color: var(--mcy-sage); background: var(--mcy-pale); }
 .mcy-chut-end-actions { display: grid; gap: 4px; margin-top: 18px; }
-.mcy-chut-journey-link { justify-self: center; }
 
 /* Week block, shared by Hôm nay, the Chút end screen and Hành trình. Empty days are a light ring: no red, no streak. */
 .mcy-week { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--radius-card); background: var(--color-forest-dark); color: #f3f1e9; }
