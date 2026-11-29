@@ -1,9 +1,10 @@
 import type { OwnerControlPlaneDependencies } from "./ownerControlPlane.ts";
 import { validProfile } from "./teacherProfileContract.ts";
+import { republishSnapshot } from "./contentPublication.ts";
 
 // Wave B, slice B1 (Owner 29/11): the teacher's profile and the Owner's decision on it. Each action is a thin, validated call to a
-// service-only RPC that re-checks the verified actor (an active teacher for their own profile, the Owner for the rest). Nothing here
-// publishes: the learner snapshot gains teacher pages only in slice B3.
+// service-only RPC that re-checks the verified actor (an active teacher for their own profile, the Owner for the rest). Only an
+// approval republishes the learner snapshot (slice B3), so the teacher page shows the newly approved text.
 type Server = ReturnType<OwnerControlPlaneDependencies["clients"]>["server"];
 type Result = { status: number; body: Record<string, unknown> };
 
@@ -70,7 +71,9 @@ export async function handleTeacherProfile(payload: Record<string, unknown>, act
     const { data, error } = await server.rpc("mcy_owner_teacher_profile_decide", {
       p_actor_id: actor, p_teacher_id: payload.teacherId, p_seq: payload.seq, p_decision: payload.decision, p_note: note,
     });
-    return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data, published: false } };
+    if (error || !plain(data)) return failure(error);
+    if (payload.decision !== "approved") return { status: 200, body: { receipt: data, published: false } };
+    return { status: 200, body: { receipt: data, snapshotSynced: await republishSnapshot(server as unknown as Parameters<typeof republishSnapshot>[0], "mcy_content_snapshot", actor) } };
   }
   // owner_internal_save
   if (typeof payload.ownerNote !== "string" || payload.ownerNote.length > 2000 || typeof payload.inviteReason !== "string"

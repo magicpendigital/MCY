@@ -3,7 +3,7 @@ import { reviewChecks } from "./contentReviewContract.ts";
 import { authorableKinds, validDisplayConfig, validPayload } from "./contentWorkspaceContract.ts";
 import { readingUnitCandidates } from "./readingUnitCandidates.ts";
 import { videoCatalogItems } from "./videoCatalogCandidates.ts";
-import { syncContentSnapshot, type ContentStorage, type SnapshotSource } from "./contentPublication.ts";
+import { republishSnapshot, syncContentSnapshot, type ContentStorage, type SnapshotSource } from "./contentPublication.ts";
 
 // Versioned content store (phase 1 of the content workspace). Every action is a thin, validated call to a service-only RPC
 // that re-checks the verified Owner or active-teacher actor; nothing here approves or publishes anything.
@@ -65,13 +65,8 @@ function failure(error: { code?: string; message?: string } | null): Result {
 
 // Rebuilds the public snapshot from the database. The action that changed what is shown has already succeeded; if publishing fails
 // the response says so (snapshotSynced: false) and the Owner can repeat it with sync_content_snapshot.
-async function publishSnapshot(actor: string, server: Server): Promise<boolean | undefined> {
-  if (!server.storage) return undefined;
-  try {
-    const { data, error } = await server.rpc("mcy_content_snapshot", { p_actor_id: actor });
-    if (error || !plain(data) || !plain(data.display) || !Array.isArray(data.items)) return false;
-    return (await syncContentSnapshot(server.storage as unknown as ContentStorage, data as unknown as SnapshotSource)).ok;
-  } catch { return false; }
+function publishSnapshot(actor: string, server: Server): Promise<boolean | undefined> {
+  return republishSnapshot(server as unknown as Parameters<typeof republishSnapshot>[0], "mcy_content_snapshot", actor);
 }
 
 export async function handleContentWorkspace(payload: Record<string, unknown>, actor: string, server: Server): Promise<Result | null> {

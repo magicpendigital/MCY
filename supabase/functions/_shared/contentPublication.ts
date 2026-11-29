@@ -1,7 +1,7 @@
 import { internalWording } from "./readingPublication.ts";
 import { validPayload, validAreas, isScreenTextKey, validScreenValue } from "./contentWorkspaceContract.ts";
-import type { ContentManifest, PublishedGroup, PublishedLesson, PublishedScreens } from "./contentManifestTypes.ts";
-export type { ContentManifest, PublishedGroup, PublishedLesson, PublishedScreens };
+import type { ContentManifest, PublishedGroup, PublishedLesson, PublishedScreens, PublishedTeacher } from "./contentManifestTypes.ts";
+export type { ContentManifest, PublishedGroup, PublishedLesson, PublishedScreens, PublishedTeacher };
 
 // The public snapshot of stored content that is effectively shown (phase 4). The database returns only versions that are approved
 // at their exact version and switched on after the latest review; this module projects them into a whitelisted file the learner app
@@ -10,8 +10,8 @@ export const CONTENT_BUCKET = "content-published";
 export const MANIFEST_PATH = "manifest.json";
 export const EDITORS_CHOICE_LABEL = "Lựa chọn của biên tập · MCY biên soạn";
 
-export type SnapshotItem = { item_id: string; kind: string; seq: number; content_hash: string; title: string; payload: Record<string, unknown>; author_kind: string; origin: string; author_label: string | null };
-export type SnapshotSource = { display: { discover_order: string[]; policies: { show_teacher_names: boolean; ai_image_label: boolean }; editors_choice: string[] }; display_version: number; items: SnapshotItem[] };
+export type SnapshotItem = { item_id: string; kind: string; seq: number; content_hash: string; title: string; payload: Record<string, unknown>; author_kind: string; origin: string; author_label: string | null; author_ref?: string | null };
+export type SnapshotSource = { display: { discover_order: string[]; policies: { show_teacher_names: boolean; ai_image_label: boolean }; editors_choice: string[] }; display_version: number; items: SnapshotItem[]; teachers?: unknown[] };
 const plain = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === "object" && !Array.isArray(v));
 const clean = (...texts: unknown[]) => texts.every(t => typeof t === "string" && t.length > 0 && !internalWording.test(t));
 const strings = (v: unknown): string[] => Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
@@ -22,8 +22,38 @@ function byline(item: SnapshotItem, showTeacherNames: boolean): string | null {
   return item.author_kind === "mcy" && item.origin === "authored" ? EDITORS_CHOICE_LABEL : null;
 }
 
+export const teacherRefPattern = /^t-[a-z0-9]{12}$/;
+const youtubeIdPattern = /^[A-Za-z0-9_-]{11}$/;
+const expertiseIds = ["hatha", "gentle", "yin", "desk", "breath", "short_meditation"];
+const line = (v: unknown, max: number, required: boolean): v is string => typeof v === "string" && v.length <= max && (!required || v.trim().length > 0)
+  && !/[<>]/.test(v) && (v === "" || !internalWording.test(v));
+// Teacher pages (wave B3): rebuilt key by key from what the database returned, so nothing outside this list can reach the file.
+// A page that fails any check is left out, and so is every link to it.
+function teacherPage(raw: unknown): PublishedTeacher | null {
+  if (!plain(raw)) return null;
+  const r = raw;
+  const years = r.years_teaching === null || r.years_teaching === undefined ? null : r.years_teaching;
+  const languages = strings(r.languages).filter(l => l === "vi" || l === "en"), expertise = strings(r.expertise).filter(e => expertiseIds.includes(e));
+  if (typeof r.ref !== "string" || !teacherRefPattern.test(r.ref) || !line(r.name, 80, true) || !line(r.tagline, 120, true) || !line(r.story ?? "", 1200, false)
+    || !line(r.style ?? "", 500, false) || !line(r.suited_for ?? "", 500, false) || !line(r.cautions ?? "", 500, false)
+    || !(years === null || (Number.isInteger(years) && (years as number) >= 0 && (years as number) <= 60))
+    || !(r.intro_video_id === null || r.intro_video_id === undefined || (typeof r.intro_video_id === "string" && youtubeIdPattern.test(r.intro_video_id)))
+    || typeof r.verified !== "boolean"
+    || !(r.verified_month === null || r.verified_month === undefined || (typeof r.verified_month === "string" && /^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(r.verified_month)))) return null;
+  return {
+    ref: r.ref, name: (r.name as string).trim(), tagline: r.tagline as string, story: (r.story ?? "") as string, style: (r.style ?? "") as string,
+    suited_for: (r.suited_for ?? "") as string, cautions: (r.cautions ?? "") as string, years_teaching: years as number | null, languages, expertise,
+    intro_video_id: typeof r.intro_video_id === "string" ? r.intro_video_id : null, verified: r.verified,
+    verified_month: r.verified && typeof r.verified_month === "string" ? r.verified_month : null,
+  };
+}
+
 export function buildManifest(source: SnapshotSource, now = new Date()): ContentManifest {
   const show = source.display.policies.show_teacher_names;
+  // Teacher pages exist only while teacher names are shown; a byline then links to its page when the page passed every check.
+  const pages = new Map<string, PublishedTeacher>();
+  if (show && Array.isArray(source.teachers)) for (const raw of source.teachers) { const p = teacherPage(raw); if (p && !pages.has(p.ref)) pages.set(p.ref, p); }
+  const refOf = (item: SnapshotItem, label: string | null) => label && item.author_kind === "teacher" && typeof item.author_ref === "string" && pages.has(item.author_ref) ? { teacher_ref: item.author_ref } : {};
   const lessons: PublishedLesson[] = [];
   for (const item of source.items) {
     if (item.kind !== "video_lesson" || !validPayload("video_lesson", item.payload)) continue;
@@ -33,6 +63,7 @@ export function buildManifest(source: SnapshotSource, now = new Date()): Content
       id: item.item_id, title: item.title, youtube_id: p.youtubeId as string, summary: p.summary as string, duration: p.durationLabel as string, orientation: p.orientation as "portrait" | "landscape",
       ...(typeof p.visibility === "string" ? { visibility: p.visibility } : {}), captions_verified: p.captionsVerified === true, caption_languages: strings(p.captionLanguages),
       ...(Array.isArray(p.tags) && p.tags.length ? { tags: strings(p.tags) } : {}), ...(validAreas(p.areas) ? { areas: p.areas } : {}), byline: byline(item, show),
+      ...refOf(item, byline(item, show)),
     });
   }
   const have = new Set(lessons.map(l => l.id));
@@ -44,7 +75,7 @@ export function buildManifest(source: SnapshotSource, now = new Date()): Content
     const g = plain(p.guidance) ? p.guidance : null;
     const benefits = g ? strings(g.benefits) : [], cautions = g ? strings(g.cautions) : [];
     if (!ids.length || !clean(item.title, p.summary) || [...benefits, ...cautions].some(t => !clean(t))) continue;
-    groups.push({ id: item.item_id, title: item.title, summary: p.summary as string, lesson_ids: ids, ...(g ? { guidance: { reviewed: g.reviewed === true, benefits, cautions } } : {}), byline: byline(item, show) });
+    groups.push({ id: item.item_id, title: item.title, summary: p.summary as string, lesson_ids: ids, ...(g ? { guidance: { reviewed: g.reviewed === true, benefits, cautions } } : {}), byline: byline(item, show), ...refOf(item, byline(item, show)) });
   }
   // Screen texts: unlocked keys only, plain wording only; when two shown items set the same key the first in list order wins.
   const screens: PublishedScreens = {};
@@ -57,14 +88,31 @@ export function buildManifest(source: SnapshotSource, now = new Date()): Content
       if (!(key in bucket)) bucket[key] = value;
     }
   }
-  const known = new Set([...groups.map(g => g.id), ...lessons.filter(l => groups.some(g => g.lesson_ids.includes(l.id))).map(l => l.id)]);
+  const publishedLessons = lessons.filter(l => groups.some(g => g.lesson_ids.includes(l.id)));
+  const known = new Set([...groups.map(g => g.id), ...publishedLessons.map(l => l.id)]);
+  // Only the pages a published group or lesson links to.
+  const linked = new Set([...groups, ...publishedLessons].map(x => x.teacher_ref).filter((r): r is string => typeof r === "string"));
+  const teachers = [...pages.values()].filter(p => linked.has(p.ref));
   return {
     v: 1, generated_at: now.toISOString(),
     display: { discover_order: source.display.discover_order, policies: source.display.policies, editors_choice: source.display.editors_choice.filter(id => known.has(id)) },
     // Only groups that still hold a shown lesson, and only the lessons those groups use, are published.
-    groups, lessons: lessons.filter(l => groups.some(g => g.lesson_ids.includes(l.id))),
+    groups, lessons: publishedLessons,
     ...(Object.keys(screens).length ? { screens } : {}),
+    ...(teachers.length ? { teachers } : {}),
   };
+}
+
+// Rebuilds the public file from a snapshot RPC (the Owner's mcy_content_snapshot, or a teacher's mcy_teacher_snapshot_refresh). The
+// action that changed what is shown has already succeeded; undefined = no Storage in this runtime, false = the file was not rewritten.
+export async function republishSnapshot(server: { rpc: (name: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>; storage?: unknown },
+  rpc: "mcy_content_snapshot" | "mcy_teacher_snapshot_refresh", actor: string): Promise<boolean | undefined> {
+  if (!server.storage) return undefined;
+  try {
+    const { data, error } = await server.rpc(rpc, { p_actor_id: actor });
+    if (error || !plain(data) || !plain(data.display) || !Array.isArray(data.items)) return false;
+    return (await syncContentSnapshot(server.storage as ContentStorage, data as unknown as SnapshotSource)).ok;
+  } catch { return false; }
 }
 
 export type ContentStorage = {

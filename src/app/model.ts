@@ -41,6 +41,8 @@ export type DemoState = {
   aiCapability: "checking" | "ready" | "disabled" | "not_ready";
   selectedCourseId: FreeCourseId | null;
   selectedLessonId: string | null;
+  /** Wave B3: the public reference of the teacher page that is open (never an account id). */
+  selectedTeacherRef: string | null;
   checkinBaselineReady: boolean;
   reflectionHasCheckinBaseline: boolean;
   reflectionBeforeStatus: BodyStatus;

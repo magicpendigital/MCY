@@ -1,5 +1,6 @@
 import type { OwnerControlPlaneDependencies } from "./ownerControlPlane.ts";
 import { certificateConsentVersion, validCertificate, validUpload } from "./teacherCertificateContract.ts";
+import { republishSnapshot } from "./contentPublication.ts";
 
 // Wave B, slice B2 (Owner 29/11): yoga certificates in the private bucket teacher-private. The teacher uploads through a one-time
 // signed URL; the size and type are read back from Storage, never trusted from the client. Only the Owner (or the teacher, for
@@ -33,6 +34,7 @@ function failure(error: { code?: string; message?: string } | null): Result {
   if (code === "22023") return { status: message === "certificate_not_found" || message === "teacher_not_found" ? 404 : 400, body: { error: named.has(message) ? message : "invalid_certificate" } };
   return { status: 503, body: { error: "certificate_result_uncertain" } };
 }
+const asPublisher = (s: Server) => s as unknown as Parameters<typeof republishSnapshot>[0];
 const unavailable: Result = { status: 503, body: { error: "certificate_storage_unavailable" } };
 
 // Removes queued files (deleted certificates or accounts). Best effort: a path stays queued until Storage confirms removal.
@@ -111,7 +113,10 @@ export async function handleTeacherCertificates(payload: Record<string, unknown>
         if (!r.error) { await server.rpc("mcy_storage_cleanup_done", { p_actor_id: actor, p_paths: [path] }); removed = true; }
       }
     } catch { /* stays queued; the Owner's next certificate list removes it */ }
-    return { status: 200, body: { receipt: { id: data.id, fileRemoved: removed }, badge: data.badge ?? null } };
+    // Slice B3: a badge that turned off leaves the public file at once (the refresh returns only the Owner's public snapshot).
+    const badge = plain(data.badge) ? data.badge : null;
+    const snapshotSynced = badge && badge.on === false ? await republishSnapshot(asPublisher(server), "mcy_teacher_snapshot_refresh", actor) : undefined;
+    return { status: 200, body: { receipt: { id: data.id, fileRemoved: removed }, badge: data.badge ?? null, ...(snapshotSynced === undefined ? {} : { snapshotSynced }) } };
   }
   if (action === "certificate_open") {
     if (!files) return unavailable;
@@ -135,5 +140,7 @@ export async function handleTeacherCertificates(payload: Record<string, unknown>
   }
   const { data, error } = await server.rpc("mcy_owner_teacher_certificate_decide", { p_actor_id: actor, p_teacher_id: payload.teacherId,
     p_id: id, p_decision: payload.decision, p_note: note.trim() });
-  return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data } };
+  if (error || !plain(data)) return failure(error);
+  // Slice B3: the badge on the teacher page follows the Owner's decision.
+  return { status: 200, body: { receipt: data, snapshotSynced: await republishSnapshot(asPublisher(server), "mcy_content_snapshot", actor) } };
 }

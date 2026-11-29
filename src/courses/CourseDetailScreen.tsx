@@ -14,6 +14,8 @@ import { LESSON_AREAS, LESSON_LENGTHS, lessonAreas, lessonLength } from "./lesso
 import { isLessonCompleted, isLessonOpened, isLessonSaved, recordLessonOpened, recordLessonProgress, toggleSavedLesson, useLessonMemory } from "./lessonMemory";
 import { trackPlayback } from "./youtubeProgress";
 import { lessonThumbnailUrl } from "./lessonThumbnail";
+import type { PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
+import { VerifiedBadge, teacherMeta } from "./TeacherScreen";
 
 type CourseDetailScreenProps = {
   locale: AppLocale;
@@ -22,6 +24,8 @@ type CourseDetailScreenProps = {
   active: boolean;
   onSelectLesson: (lessonId: string) => void;
   onRecordReflection: (courseTitle: string, lessonTitle: string) => void;
+  /** Wave B3: opens the teacher page (public reference only). */
+  onOpenTeacher?: (teacherRef: string) => void;
 };
 
 // YouTube preview image for a lesson. Decorative: the lesson title next to it carries the meaning. Hidden if it cannot load.
@@ -43,8 +47,10 @@ export default function CourseDetailScreen({
   active,
   onSelectLesson,
   onRecordReflection,
+  onOpenTeacher,
 }: CourseDetailScreenProps) {
   const [courses, setCourses] = useState<FreeCourse[] | null>(null);
+  const [teachers, setTeachers] = useState<PublishedTeacher[]>([]);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [playingLessonId, setPlayingLessonId] = useState<string | null>(null);
@@ -61,7 +67,7 @@ export default function CourseDetailScreen({
     let mounted = true;
     setFailed(false);
     void loadCatalog().then(result => {
-      if (mounted) setCourses(result.courses);
+      if (mounted) { setCourses(result.courses); setTeachers(result.teachers); }
     }).catch(() => {
       if (mounted) setFailed(true);
     });
@@ -105,6 +111,8 @@ export default function CourseDetailScreen({
   const course = courses.find(item => item.id === selectedCourseId) ?? courses[0];
   const lesson = course.lessons.find(item => item.id === selectedLessonId) ?? course.lessons[0];
   const lessonIndex = Math.max(0, course.lessons.findIndex(item => item.id === lesson.id));
+  // The teacher card replaces the plain byline only when the snapshot holds that teacher's page (names shown, page published).
+  const lessonTeacher = lesson.byline && lesson.teacherRef && onOpenTeacher ? teachers.find(t => t.ref === lesson.teacherRef) ?? null : null;
   // Tags come from the lesson title and length only (same rules as the finder); they help scanning and are not a recommendation.
   const lessonTags = locale === "en-US" ? [] : [
     ...LESSON_AREAS.filter(area => lessonAreas(lesson, course.id).includes(area.id)).map(area => area.label),
@@ -155,7 +163,14 @@ export default function CourseDetailScreen({
             <span><PlayIcon />{locale === "en-US" ? "Play in app" : "Học ngay trong ứng dụng"}</span>
           </button>}
       </div>
-      {lesson.byline && <p className="mcy-course-byline" data-testid="lesson-byline">{lesson.byline}</p>}
+      {lessonTeacher && onOpenTeacher
+        ? <button type="button" className="mcy-teacher-card" data-testid="teacher-card" onClick={() => onOpenTeacher(lessonTeacher.ref)}>
+          <span className="mcy-teacher-avatar" aria-hidden="true">{lessonTeacher.name.trim().slice(0, 1).toUpperCase()}</span>
+          <span className="mcy-teacher-card-copy"><span className="mcy-teacher-card-name"><strong data-testid="lesson-byline">{lesson.byline}</strong>{lessonTeacher.verified && <VerifiedBadge />}</span>
+            {teacherMeta(lessonTeacher) && <small>{teacherMeta(lessonTeacher)}</small>}</span>
+          <ArrowRightIcon aria-hidden="true" />
+        </button>
+        : lesson.byline && <p className="mcy-course-byline" data-testid="lesson-byline">{lesson.byline}</p>}
       <div className="mcy-course-player-feedback">
         {isLessonPlayerOpen && playerStatus !== "idle" && <p className="mcy-course-player-status" data-testid="course-player-status" data-state={playerStatus} role={playerStatus === "timeout" ? "alert" : "status"}>{msg(locale, playerStatus === "loading" ? "course.playerLoading" : playerStatus === "frame-loaded" ? "course.playerFrameLoaded" : "course.playerLoadFailed")}</p>}
         {isLessonPlayerOpen && <div className="mcy-course-player-recovery">
