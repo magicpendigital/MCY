@@ -24,6 +24,7 @@ export const suites = {
     "test:content-review",
     "test:reading-publication",
     "test:content-workspace",
+    "test:bulk-review",
     "test:teacher-profile",
     "test:teacher-certificates",
     "test:content-publication",

@@ -295,3 +295,10 @@
 .owner-cert-status { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #f7efe2; color: #7a5a2e; font-size: 11px; font-weight: 600; }
 .owner-cert-status.is-accepted { background: #e9eee5; color: #2f4535; }
 .owner-cert-status.is-not_accepted, .owner-cert-status.is-revoked { background: #f3e6e2; color: #7d3b2c; }
+
+/* Owner bulk review of lessons and courses (2026-11-29): plain flex, no new CSS features. */
+.owner-bulk-review-list { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 4px; max-height: 360px; overflow-y: auto; }
+.owner-bulk-review-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 8px; border: 1px solid var(--owner-border); border-radius: 10px; }
+.owner-bulk-review-list label { display: flex; align-items: center; gap: 10px; min-height: 36px; flex: 1; cursor: pointer; }
+.owner-bulk-review-list small { display: block; color: var(--owner-muted, inherit); }
+.owner-bulk-review-list button { min-height: 36px; padding: 6px 14px; border: 1px solid var(--owner-border); border-radius: 10px; background: transparent; color: var(--owner-ink); cursor: pointer; }
