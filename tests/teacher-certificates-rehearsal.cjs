@@ -1,5 +1,5 @@
-// Replays the migration chain applied on mcy-staging (through 20261129153526, teacher profiles) and then
-// 20261129170000_teacher_certificates.sql LAST, with fictional platform scaffolding. Wave B, slice B2 (Owner 29/11): a teacher adds
+// Replays the migration chain applied on mcy-staging (through 20261129153729, reading-unit transfer) and then
+// 20261129161719_teacher_certificates.sql LAST, with fictional platform scaffolding. Wave B, slice B2 (Owner 29/11): a teacher adds
 // yoga certificates with a file in the private bucket; the Owner accepts, does not accept or revokes them; the verify badge needs an
 // accepted certificate and an approved profile. Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
 const { test } = require('node:test');
@@ -9,8 +9,8 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261108111116_content_foundation.sql', '20261108162119_content_display.sql', '20261109022545_content_publication.sql',
   '20261110175347_content_snapshot_screens.sql', '20261127031613_teacher_control_plane_rpcs.sql', '20261127072022_teacher_invite_account_kind.sql',
   '20261128030007_teacher_course_groups.sql', '20261128043923_teacher_content_tracking.sql', '20261128053426_content_review_shares.sql',
-  '20261128190142_owner_teacher_roster.sql', '20261129152639_transfer_content_to_teacher.sql', '20261129153526_teacher_profiles.sql'];
-const candidate = '20261129170000_teacher_certificates.sql';
+  '20261128190142_owner_teacher_roster.sql', '20261129152639_transfer_content_to_teacher.sql', '20261129153526_teacher_profiles.sql', '20261129153729_transfer_reading_units.sql'];
+const candidate = '20261129161719_teacher_certificates.sql';
 
 const id = n => `59100000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const O = id(1), T = id(2), U = id(3), E = id(4), L = id(5);
