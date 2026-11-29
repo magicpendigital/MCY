@@ -84,5 +84,5 @@ test('assigned reviewer reads pinned approved lesson and writes in-app course fe
  await panel.getByRole('button',{name:/Synthetic review course/}).click();await expect(panel.getByText('Exact approved child · v2')).toBeVisible();
  await expect(panel.getByText(/Exact approved synthetic instruction/)).toBeVisible();await expect(panel.getByLabel('Tiêu đề',{exact:true})).toBeDisabled();
  await panel.getByLabel('Phản hồi chuyên gia').fill('Synthetic sequencing feedback');await panel.getByRole('button',{name:'Yêu cầu chỉnh sửa'}).click();
- expect(decision).toEqual({action:'review_document',payload:{document_id:doc.id,expected_version:3,decision:'changes_requested',message:'Synthetic sequencing feedback'}});
+ await expect.poll(()=>decision).toEqual({action:'review_document',payload:{document_id:doc.id,expected_version:3,decision:'changes_requested',message:'Synthetic sequencing feedback'}});
 });
