@@ -5,7 +5,7 @@ import {
   approxMinutes, buildChutSequence, chipSummary, CHUT_FALLBACK_CLIPS, CHUT_REGIONS, chutRegion, clipSeconds, remainingLabel,
 } from "../src/chut/sequences.ts";
 import {
-  CHUT_INVITE_FIRST_SESSION, CHUT_INVITE_MAX, CHUT_INVITE_WAIT_SESSIONS, CHUT_MEMORY_KEY, DEFAULT_CHUT_MEMORY, inviteEligible, loadChutMemory,
+  CHUT_INVITE_FIRST_SESSION, CHUT_INVITE_MAX, CHUT_INVITE_WAIT_SESSIONS, CHUT_MEMORY_KEY, DEFAULT_CHUT_MEMORY, checkinInviteEligible, inviteEligible, loadChutMemory,
   parseChutMemory, recordInviteShown, recordSession, resetChutMemoryForRun, saveChutMemory, serializeChutMemory, updateChutMemory, withAutoAdvance,
 } from "../src/chut/chutMemory.ts";
 
@@ -151,4 +151,22 @@ test("guest journal keeps a Chút after-session answer and still drops invalid e
   assert.equal("lessonTitle" in dropped[0], false);
   assert.equal("endedEarly" in dropped[0], false);
   assert.equal(serializeGuestJournal([base]).includes("outcome"), false, "old entries serialize unchanged");
+});
+
+test("X0: the invite after a device check-in save shares the Chút caps", () => {
+  let memory = { ...DEFAULT_CHUT_MEMORY };
+  assert.equal(checkinInviteEligible(memory, false), true, "the first save may invite, even before any Chút session");
+  assert.equal(checkinInviteEligible(memory, true), false, "once per app run, shared with the Chút end screen");
+  memory = recordInviteShown(memory);
+  assert.equal(checkinInviteEligible(memory, false), false, "a later one waits K Chút sessions");
+  assert.equal(inviteEligible(memory, false), false);
+  for (let index = 0; index < CHUT_INVITE_WAIT_SESSIONS; index += 1) memory = recordSession(memory);
+  assert.equal(checkinInviteEligible(memory, false), true);
+  memory = recordInviteShown(memory);
+  for (let index = 0; index < CHUT_INVITE_WAIT_SESSIONS; index += 1) memory = recordSession(memory);
+  memory = recordInviteShown(memory);
+  for (let index = 0; index < CHUT_INVITE_WAIT_SESSIONS; index += 1) memory = recordSession(memory);
+  assert.equal(memory.invitesShown, CHUT_INVITE_MAX);
+  assert.equal(checkinInviteEligible(memory, false), false, "never more than M in total");
+  assert.equal(inviteEligible(memory, false), false);
 });
