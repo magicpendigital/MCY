@@ -2,7 +2,7 @@ import { lazy } from "react";
 import { MobileScroll, useFlow } from "../../mobile";
 import { useDemo } from "../../app/state";
 import { RouteSuspense } from "../../app/RouteSuspense";
-import { useRoutes } from "../../app/navigation";
+import { finishAtAuthDestination, useRoutes } from "../../app/navigation";
 import { Action, DemoNote } from "../../app/ui/controls";
 import { BodyMap } from "../../app/body/BodyMap";
 import { BodyStylePicker } from "../../app/body/BodyStylePicker";
@@ -24,7 +24,7 @@ export function JourneyRoute() {
       RegionEditorComponent={RegionEditor}
       ActionComponent={Action}
       DemoNoteComponent={DemoNote}
-      onStartChut={() => flow.replace(routes.home)}
+      onStartChut={() => finishAtAuthDestination(flow, routes, "home")}
       onStartNext={() => {
         update({ dialogueChoice: null, dialogueText: "", aiConversation: [], aiPending: false, aiError: "", minutes: 10, energy: null, regions: [], preObservations: [], postObservations: [], bodyStatus: null, postBodyStatus: null, outcome: null, pace: null, note: "", endedEarly: false, usePreviousFeedback: false, lastReflection: null, checkinBaselineReady: false, reflectionHasCheckinBaseline: false, reflectionBeforeStatus: null, reflectionBeforeObservations: [], reflectionLessonTitle: "", currentRemoteCheckinId: null, pendingCheckinIdempotencyKey: null, pendingCheckinPayload: null });
         flow.push(routes.checkin);

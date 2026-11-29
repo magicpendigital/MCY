@@ -10,7 +10,7 @@ async function openCourse(page: import("@playwright/test").Page) {
   await page.goto("/?mode=web");
   await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
-  await page.getByRole("button", { name: "Tìm bài học ngắn" }).click();
+  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
   await expect(page.getByTestId("free-course-catalog")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: /Một chút chuyển động nhẹ/ }).click();
   await expect(page.getByRole("heading", { name: "Một chút chuyển động nhẹ" })).toBeVisible();

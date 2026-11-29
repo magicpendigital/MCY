@@ -9,6 +9,13 @@ const stored = (page: Page) => page.evaluate(key => {
   return raw === null ? null : (JSON.parse(raw) as { version: number; entries: { status: string }[] });
 }, KEY);
 
+// X0: after a guest's device save the account invitation may open (same caps as the Chút one); "Để sau" goes on to Journey.
+async function laterIfInvited(page: Page) {
+  const journey = page.getByRole("heading", { name: "Hành trình của bạn" });
+  const invite = page.getByTestId("checkin-invite");
+  await expect(journey.or(invite)).toBeVisible();
+  if (await invite.isVisible()) await invite.getByRole("button", { name: "Để sau", exact: true }).click();
+}
 async function enterAsGuest(page: Page) {
   await page.goto("/?mode=web");
   await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
@@ -20,7 +27,8 @@ async function guestSave(page: Page, status: "Mệt" | "Khó chịu") {
   await expect(page.getByTestId("guest-save-note")).toHaveText("Chỉ lưu trên máy này, không gửi đi đâu. Bạn có thể xóa trong Hành trình.");
   // The note uses the muted text token (--mcy-muted → --color-text-muted #56665a), not an inherited fallback.
   await expect(page.getByTestId("guest-save-note")).toHaveCSS("color", "rgb(86, 102, 90)");
-  await page.getByRole("button", { name: "Chỉ ghi lại cảm nhận hôm nay, không chọn bài", exact: true }).click();
+  await page.getByRole("button", { name: "Chỉ ghi lại", exact: true }).click();
+  await laterIfInvited(page);
   await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible();
 }
 async function openJourneyAsGuest(page: Page) {
@@ -28,6 +36,17 @@ async function openJourneyAsGuest(page: Page) {
   await nav(page, "Hành trình").click();
   await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible();
 }
+
+test("a second check-in opened from Journey saves once, not once per check-in screen in the stack", async ({ page }) => {
+  await guestSave(page, "Mệt");
+  await expect.poll(async () => (await stored(page))?.entries.length).toBe(1);
+  // Journey → "Thử lần quay lại tiếp theo" pushes a second check-in above the first one, which stays mounted.
+  await page.getByRole("button", { name: "Thử lần quay lại tiếp theo" }).click();
+  await page.locator("[data-testid='flow-current'] .mcy-body-status-actions").getByRole("button", { name: "Khó chịu", exact: true }).click();
+  await page.getByRole("button", { name: "Chỉ ghi lại", exact: true }).click();
+  await laterIfInvited(page);
+  await expect.poll(async () => (await stored(page))?.entries.length).toBe(2);
+});
 
 test("a guest's check-ins stay on this device across reloads, delete one by one, and delete all with confirmation", async ({ page }) => {
   const outbound: string[] = [];
@@ -85,7 +104,8 @@ test("blocked storage keeps a guest's check-in for this session only and says so
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await page.locator(".mcy-body-status-actions").getByRole("button", { name: "Mệt", exact: true }).click();
   await expect(page.getByTestId("guest-save-note")).toHaveText("Máy này đang chặn bộ nhớ, nên ghi nhận chỉ được giữ đến khi bạn đóng hoặc tải lại app. Không gửi đi đâu.");
-  await page.getByRole("button", { name: "Chỉ ghi lại cảm nhận hôm nay, không chọn bài", exact: true }).click();
+  await page.getByRole("button", { name: "Chỉ ghi lại", exact: true }).click();
+  await laterIfInvited(page);
   await expect(page.getByText("CHỈ LƯU TRÊN MÁY NÀY", { exact: true })).toBeVisible();
   await expect(page.locator(".mcy-journey-device")).toContainText("Máy này đang chặn bộ nhớ, nên các ghi nhận chỉ được giữ đến khi bạn đóng hoặc tải lại app.");
 });
@@ -179,14 +199,15 @@ test("while a stored sign-in is being restored, guest entries stay hidden and a 
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).last().click();
   await page.locator(".mcy-body-status-actions").getByRole("button", { name: "Mệt", exact: true }).click();
   await expect(page.getByTestId("checkin-restore")).toContainText("Đang khôi phục phiên đăng nhập");
-  await expect(page.getByRole("button", { name: "Chỉ ghi lại cảm nhận hôm nay, không chọn bài", exact: true })).toHaveCount(0);
+  // X0: the footer button stays in place but cannot save while the account is being restored.
+  await expect(page.getByRole("button", { name: "Chỉ ghi lại", exact: true })).toBeDisabled();
   await expect(page.getByTestId("guest-save-note")).toHaveCount(0);
   expect(await storedRaw(page)).toBe(before);
 
   // Once the account is restored the same screen offers the account save, still without the guest note.
   release();
   await expect(page.getByTestId("checkin-restore")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Chỉ ghi lại cảm nhận hôm nay, không chọn bài", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chỉ ghi lại", exact: true })).toBeEnabled();
   await expect(page.getByTestId("guest-save-note")).toHaveCount(0);
   expect(await storedRaw(page)).toBe(before);
   expect(writes).toEqual([]);

@@ -53,7 +53,7 @@ test("the reflection note after a lesson is at least 16px and fits the screen", 
   await page.goto("/?mode=web");
   await page.getByRole("button", { name: "Trải nghiệm thử" }).tap();
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).tap();
-  await page.getByRole("button", { name: "Tìm bài học ngắn" }).tap();
+  await page.getByRole("button", { name: "Tìm bài phù hợp" }).tap();
   await page.getByRole("button", { name: /Một chút chuyển động nhẹ/ }).tap();
   const play = page.getByRole("button", { name: /Phát bài học/ });
   await play.scrollIntoViewIfNeeded();

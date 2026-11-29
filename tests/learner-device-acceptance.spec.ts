@@ -87,7 +87,7 @@ async function beginCheckin(page:Page) {
   // One-step check-in (plan 2026-11-24 step 2): no energy/time screen.
   await page.getByRole('button',{name:'Bình thường',exact:true}).click();
 }
-const saveOnly = (page:Page)=>page.getByRole('button',{name:'Chỉ ghi lại cảm nhận hôm nay, không chọn bài',exact:true});
+const saveOnly = (page:Page)=>page.getByRole('button',{ name: 'Chỉ ghi lại', exact: true });
 
 test('reload restores the saved actor and current consent without writing acceptance again',async({page})=>{
   const fixture=await backend(page);await page.goto('/?mode=web');await account(page);

@@ -6,7 +6,7 @@ async function openDiscover(page: Page) {
   await page.goto("/?mode=web");
   await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
-  await page.getByRole("button", { name: "Tìm bài học ngắn" }).click();
+  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
   await expect(page.getByTestId("lesson-finder")).toBeVisible();
 }
 const nav = (page: Page, name: string) => page.locator('[data-testid="flow-fixed-footer"]').getByRole("button", { name, exact: true });
@@ -38,17 +38,13 @@ test("the finder lists matching lessons by area and length and opens the chosen 
   expect(order.video).toBeLessThan(order.note);
 });
 
-test("home offers the three shortest lessons and a guest's empty Journey invites a first record", async ({ page }) => {
+test("Today keeps Chút as the one main path (no shortest-lessons list) and a guest's empty Journey invites a first record", async ({ page }) => {
   await openDiscover(page);
   await nav(page, "Hôm nay").click();
-  // Scoped to the current screen: the guest's first Hôm nay stays parked beneath check-in with its own rows.
-  const picks = page.getByTestId("flow-current").getByTestId("home-quick-picks").locator(".mcy-finder-row");
-  await expect(picks).toHaveCount(3);
-  const seconds = (await picks.locator(".mcy-finder-time").allInnerTexts()).map(text => Number.parseInt(text, 10));
-  expect(seconds).toEqual([...seconds].sort((a, b) => a - b));
-  await picks.first().click();
-  await expect(page.locator(".mcy-course-featured-copy h2")).toBeVisible();
-  await page.getByRole("button", { name: "Quay lại" }).click();
+  // X0 (Owner Q4, 29/11): the "3 bài ngắn nhất" block left Today; the Discover finder keeps lesson lengths.
+  const today = page.getByTestId("flow-current");
+  await expect(today.getByTestId("chut-card")).toBeVisible();
+  await expect(today.getByTestId("home-quick-picks")).toHaveCount(0);
   await nav(page, "Hành trình").click();
   await expect(page.locator(".mcy-journey-empty")).toBeVisible();
   await expect(page.getByRole("button", { name: /Ghi nhận cơ thể hôm nay/ })).toBeVisible();
@@ -71,16 +67,18 @@ test("a guest goes from the body map straight to the finder, with a shortcut the
   await expect(page.locator(".mcy-checkin-progress")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Tiếp: năng lượng và thời gian" })).toHaveCount(0);
   const footer = page.locator('[data-testid="flow-fixed-footer"]');
-  await expect(footer.getByRole("button", { name: "Lưu bằng tài khoản" })).toBeVisible();
-  await expect(footer.getByRole("button", { name: "Bỏ qua ghi nhận cơ thể" })).toBeVisible();
-  // Nothing chosen yet: no standalone record offered.
-  await expect(page.getByRole("button", { name: "Chỉ ghi lại cảm nhận hôm nay, không chọn bài" })).toHaveCount(0);
+  // X0: the footer has one main and one secondary button; the account offer comes only after a save, skipping is a body link.
+  await expect(footer.getByRole("button")).toHaveText(["Tìm bài phù hợp", "Chỉ ghi lại"]);
+  await expect(footer.getByRole("button", { name: "Lưu bằng tài khoản" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Bỏ qua ghi nhận cơ thể", exact: true })).toBeVisible();
+  // Nothing chosen yet: nothing to record on its own.
+  await expect(footer.getByRole("button", { name: "Chỉ ghi lại", exact: true })).toBeDisabled();
 
   await page.getByRole("button", { name: "Cổ: Chạm để ghi" }).click();
   await page.getByRole("button", { name: "Hơi mỏi", exact: true }).click();
   await page.getByRole("button", { name: "Lưu vùng này" }).click();
-  await expect(page.getByRole("button", { name: "Chỉ ghi lại cảm nhận hôm nay, không chọn bài" })).toBeVisible();
-  await footer.getByRole("button", { name: "Tìm bài học ngắn" }).click();
+  await expect(footer.getByRole("button", { name: "Chỉ ghi lại", exact: true })).toBeEnabled();
+  await footer.getByRole("button", { name: "Tìm bài phù hợp" }).click();
 
   const finder = page.getByTestId("lesson-finder");
   await expect(finder).toBeVisible();
@@ -97,7 +95,7 @@ test("a guest can skip the body check-in and land on the finder, or save a note 
   await page.goto("/?mode=web");
   await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
-  await page.locator('[data-testid="flow-fixed-footer"]').getByRole("button", { name: "Bỏ qua ghi nhận cơ thể" }).click();
+  await page.getByRole("button", { name: "Bỏ qua ghi nhận cơ thể", exact: true }).click();
   await expect(page.getByTestId("lesson-finder")).toBeVisible();
   await expect(page.getByTestId("finder-checkin-suggestion")).toHaveCount(0);
 
@@ -105,8 +103,26 @@ test("a guest can skip the body check-in and land on the finder, or save a note 
   await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await page.locator(".mcy-body-status-actions").getByRole("button", { name: "Mệt", exact: true }).click();
-  await page.getByRole("button", { name: "Chỉ ghi lại cảm nhận hôm nay, không chọn bài" }).click();
+  await page.getByRole("button", { name: "Chỉ ghi lại", exact: true }).click();
+  // Saved first, then the account invitation (the first one may come with the first save).
+  const invite = page.getByTestId("checkin-invite");
+  await expect(invite).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText("Đã lưu trên máy này. Tạo tài khoản để giữ khi đổi điện thoại?");
+  await expect(invite).toContainText("Xác minh bằng mã gửi qua email. Bạn xóa được tài khoản trong Cá nhân.");
+  await invite.getByRole("button", { name: "Để sau", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible();
+});
+
+test("the invitation after a guest save opens account creation and returns to Journey", async ({ page }) => {
+  await page.goto("/?mode=web");
+  await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
+  await page.locator(".mcy-body-status-actions").getByRole("button", { name: "Mệt", exact: true }).click();
+  await page.getByRole("button", { name: "Chỉ ghi lại", exact: true }).click();
+  await page.getByTestId("checkin-invite").getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Tạo tài khoản nhanh bằng email" })).toBeVisible();
+  // The entry was saved before the invitation, so leaving account creation loses nothing.
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem("mcy.guest.journal.v1") ?? "{\"entries\":[]}") as { entries: unknown[] }).entries.length)).toBe(1);
 });
 
 test("choosing another lesson, or Next, brings its poster back into view and playback state stays beside the player", async ({ page }) => {

@@ -149,7 +149,7 @@ test("closed capability preserves manual entry and never exposes a sample as rev
   await learner(page, async () => { throw new Error("Unexpected model request"); }, false);
   await page.goto("/?mode=web"); await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Tìm bài học ngắn", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tìm bài phù hợp", exact: true })).toBeVisible();
 });
 
 test("multimodal draft is readable on narrow web, preserves image ratio and pauses audio between sections", async ({ page }) => {
@@ -202,7 +202,7 @@ test("the AI practice path is not offered when the check-in reports tiredness or
   for (const label of ["Mệt", "Khó chịu"]) {
     await status.getByRole("button", { name: label, exact: true }).click();
     await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Tìm bài học ngắn" })).toBeVisible();   // manual browsing stays
+    await expect(page.getByRole("button", { name: "Tìm bài phù hợp" })).toBeVisible();   // manual browsing stays
   }
   await status.getByRole("button", { name: "Bình thường", exact: true }).click();
   await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toBeVisible();

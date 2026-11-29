@@ -75,11 +75,14 @@ test("Hôm nay shows the Chút card with four areas, counts and the approved cop
   expect(boxes[0]!.y).toBe(boxes[1]!.y);
   expect(boxes[2]!.y).toBeGreaterThan(boxes[0]!.y);
   expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  // The old lead paragraph is gone; the quick picks keep their rows under the new label.
+  // The old lead paragraph is gone. X0 (Owner Q4, 29/11): the shortest-lessons list left Today; Chút is the one main
+  // path, a new learner sees the photo and the steps, and check-in is a quiet link.
   await expect(current(page).getByText("Chọn một bài ngắn bên dưới để bắt đầu ngay.", { exact: false })).toHaveCount(0);
-  await expect(current(page).getByTestId("home-quick-picks").getByRole("heading")).toHaveText("HOẶC BẮT ĐẦU NHẸ NHÀNG · 3 BÀI NGẮN NHẤT");
+  await expect(current(page).getByTestId("home-quick-picks")).toHaveCount(0);
+  await expect(current(page).getByText("3 BÀI NGẮN NHẤT", { exact: false })).toHaveCount(0);
   await expect(current(page).getByText("Ba bài ngắn nhất trong thư viện", { exact: false })).toHaveCount(0);
-  await expect(current(page).getByTestId("home-quick-picks").locator(".mcy-finder-row")).toHaveCount(3);
+  await expect(current(page).getByTestId("home-last")).toHaveCount(0);
+  await expect(current(page).getByTestId("practice-week")).toHaveCount(0);
   await expect(current(page).getByRole("button", { name: "Bắt đầu check-in", exact: true })).toBeVisible();
 });
 
@@ -129,7 +132,7 @@ test("a chip opens its sequence; the learner presses Play, a clip end counts dow
   const end = current(page).getByTestId("chut-end");
   await expect(end.getByRole("heading", { name: "Buổi vừa rồi" })).toBeVisible();
   await expect(end).toContainText(/^CỔ VÀ VAI · KHOẢNG \d+(,5)? PHÚT/);
-  await expect(end).toContainText("Bạn đã xem 2 trên 4 bài.");
+  await expect(end.getByTestId("chut-summary")).toContainText(/Đã xem 2\/4 bài · khoảng \d+(,5)? phút/);
 });
 
 test("a sequence watched to the end reaches the end screen; turning auto-advance off waits for Bài tiếp and is remembered", async ({ page }) => {
@@ -149,7 +152,7 @@ test("a sequence watched to the end reaches the end screen; turning auto-advance
   }
   await playToEnd(page);
   const end = current(page).getByTestId("chut-end");
-  await expect(end).toContainText("Bạn vừa xem xong 3 bài.");
+  await expect(end.getByTestId("chut-summary")).toContainText("Đã xem 3/3 bài");
   await expect(end).toContainText("Thấy thế nào sau buổi này? Bạn ghi lại hay bỏ qua đều được.");
   await expect(end).toContainText("Không ghi gì. Bỏ qua không bị tính là tốt hơn hay kém hơn.");
   await expect(end).toContainText("Đây là cảm nhận của riêng bạn về cả buổi. Chút không tính phần trăm và không so sánh bạn với ai. Nếu bạn chưa có tài khoản, câu trả lời chỉ ở trên máy này.");
@@ -254,6 +257,10 @@ test("Tạo tài khoản in the invitation opens account creation", async ({ pag
 test("the pain screen is fixed copy, makes no network call and offers only stop or the library", async ({ page }) => {
   await enterAsGuest(page);
   await page.waitForLoadState("networkidle");
+  // Today's Chút card reads the catalogue once per session; wait until that read has finished (the chips show their
+  // counts) so only what the pain screen itself sends is recorded below.
+  await expect(current(page).getByTestId("chut-chip-summary").first()).toContainText("bài");
+  await page.waitForLoadState("networkidle");
   const requests: string[] = [];
   page.on("request", request => requests.push(request.url()));
   await current(page).getByRole("button", { name: "Tôi đang đau hoặc khó chịu" }).click();
@@ -286,8 +293,8 @@ test("a clip skipped with Bài tiếp is not counted as watched", async ({ page 
   }
   await playToEnd(page);
   const end = current(page).getByTestId("chut-end");
-  await expect(end).toContainText("Bạn đã xem 1 trên 3 bài.");
-  await expect(end).not.toContainText("Bạn vừa xem xong");
+  await expect(end.getByTestId("chut-summary")).toContainText("Đã xem 1/3 bài");
+  await expect(end).not.toContainText("Đã xem 3/3 bài");
 });
 
 test("without the YouTube API the learner moves on and finishes with their own taps", async ({ page }) => {
@@ -302,5 +309,5 @@ test("without the YouTube API the learner moves on and finishes with their own t
     await expect(screen.getByTestId("chut-progress")).toContainText(`Bài ${step + 1} trên 3`);
   }
   await screen.getByRole("button", { name: "Xong chuỗi", exact: true }).click();
-  await expect(current(page).getByTestId("chut-end")).toContainText("Bạn vừa xem xong 3 bài.");
+  await expect(current(page).getByTestId("chut-end").getByTestId("chut-summary")).toContainText("Đã xem 3/3 bài");
 });

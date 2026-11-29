@@ -71,8 +71,10 @@ export function CheckinScreen() {
       guestJournal: appendGuestEntry(previous.guestJournal, entry),
       preObservations: [], postObservations: [], regions: [], bodyStatus: null, energy: null,
     }));
-    // X0: the account invitation comes only after the save, under the same caps as the Chút one.
-    if (checkinInviteEligible(loadChutMemory(), inviteShownInThisRun())) {
+    // X0: the account invitation comes only after the save, under the same caps as the Chút one. While the account is
+    // still loading nothing is written above, so no invitation ("Đã lưu trên máy này") is shown or counted.
+    const written = !latestCheckinState.current.signedIn && latestCheckinState.current.backendStatus !== "loading";
+    if (written && checkinInviteEligible(loadChutMemory(), inviteShownInThisRun())) {
       markInviteShownInThisRun();
       updateChutMemory(recordInviteShown);
       keyboard.hide();
@@ -140,14 +142,16 @@ export function CheckinScreen() {
   const canSave = checkinCanSave(state);
   // "Chỉ ghi lại" sits in the footer; it asks this screen to save, so progress, errors and the invite stay here.
   const standaloneRef = useRef(standalone); standaloneRef.current = standalone;
+  const pageRef = useRef<HTMLElement>(null);
   const canSaveNow = canSave && !restoringAccount;
   useEffect(() => {
     if (!canSaveNow) return;
-    const save = () => { void standaloneRef.current(); };
+    // Lower screens stay mounted in the flow stack (a second check-in can sit above this one); only the visible one saves.
+    const save = () => { if (pageRef.current?.closest("[data-flow-current='true']")) void standaloneRef.current(); };
     window.addEventListener(CHECKIN_SAVE_EVENT, save);
     return () => window.removeEventListener(CHECKIN_SAVE_EVENT, save);
   }, [canSaveNow]);
-  return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-checkin-page">
+  return <MobileScroll className="mcy-scroll"><main ref={pageRef} className="mcy-page mcy-checkin-page">
     <div className="mcy-step-count"><span>{msg(locale, "checkin.step1.label")}</span></div>
     <h1>{msg(locale, "checkin.step1.title")}</h1>
     <p className="mcy-lead">{msg(locale, "checkin.step1.lead")}</p>
