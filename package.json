@@ -56,6 +56,7 @@
     "test:chut": "node --test tests/chut-sequences.test.mjs",
     "test:youtube-input": "node --test tests/youtube-input.test.mjs",
     "test:practice-log": "node --test tests/practice-log.test.mjs",
+    "test:share-lines": "node --test tests/share-lines.test.mjs",
     "test:agents-size": "node --test tests/agents-size.test.mjs",
     "test:reading-publication-rehearsal": "node --test tests/reading-publication-rehearsal.cjs tests/glute-region-rehearsal.cjs",
     "test:content-review-rehearsal": "node --test tests/content-review-rehearsal.cjs",
