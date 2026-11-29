@@ -45,3 +45,10 @@ Mỗi dòng `transfer` ghi `from` (tác giả cũ: `mcy`, không `author_id`). Q
 
 - Chưa đăng nhập thật GV1 và Owner trên Preview để xem sau khi chuyển; chưa chụp lại ảnh công khai (nhãn tác giả trên app chỉ đổi khi Owner chụp lại ảnh); không duyệt, không bật hiển thị thay Owner.
 - GV1 lưu bản mới của khóa nạp từ MCY phải bỏ mục `guidance` (quy tắc S1) nếu không máy chủ từ chối `course_lessons_not_own`.
+
+## Bổ sung: 14 bài đọc (Owner 29/11, "Chuyển tiếp 14 bài học")
+
+- Migration vá `20261129153729_transfer_reading_units.sql` (drift guard, `CREATE OR REPLACE` giữ ACL): bài đọc được phép chuyển. Rehearsal PGlite 8/8 đạt. Áp lên staging bằng `apply_migration`, version từ xa `20261129153729`; đọc lại: `security definer`, `search_path` rỗng, EXECUTE chỉ `service_role`, hàm có `reading_unit`. (Trước đó một phiên khác đã áp `20261129153526 teacher_profiles`; không đụng.)
+- Gọi một lần cùng cách như trên: `moved 14`, `shares_closed 0`. Kết quả: 56 mục, 56 phiên bản, 16 trạng thái duyệt (12 đã duyệt), 2 công tắc hiển thị, 21 sự kiện duyệt (không đổi); sự kiện `transfer` tổng 55; bài đọc 11 đã duyệt + 3 chờ giữ nguyên.
+- Hệ quả: giao diện giảng viên chỉ liệt kê bài video và khóa, và máy chủ từ chối giảng viên lưu bài đọc (`content_kind_not_allowed`), nên GV1 là tác giả trong dữ liệu nhưng chưa sửa được bài đọc; Owner cũng không còn nạp lại bài đọc đó (`teacher_content_is_reviewed_not_edited`). Cho GV1 soạn bài đọc cần một quyết định và một lát riêng.
+- Duyệt: Owner yêu cầu duyệt tất cả bài học và khóa; không thực hiện (xem báo cáo): chưa có bản duyệt nào được ghi.

@@ -12,7 +12,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261128030007_teacher_course_groups.sql', '20261128043923_teacher_content_tracking.sql', '20261128053426_content_review_shares.sql',
   '20261128190142_owner_teacher_roster.sql'];
 const candidate = '20261129152639_transfer_content_to_teacher.sql';
-const candidate2 = '20261129160000_transfer_reading_units.sql'; // reading units become transferable
+const candidate2 = '20261129153729_transfer_reading_units.sql'; // reading units become transferable
 
 const id = n => `59000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const O = id(1), T = id(2), U = id(3), E = id(4), L = id(5), O2 = id(6);
