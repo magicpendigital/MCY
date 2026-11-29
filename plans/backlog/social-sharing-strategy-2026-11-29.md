@@ -1,6 +1,6 @@
 # Chia sẻ mạng xã hội và rà soát hành trình học viên (2026-11-29)
 
-**Trạng thái:** Owner trả lời QS1–QS7 ngày 29/11 (mục 9); chữ thẻ (mục 9a) chờ Owner duyệt. Chưa có mã; mỗi lát X0–X5 cần kế hoạch riêng trước khi làm.
+**Trạng thái:** Owner trả lời QS1–QS7 ngày 29/11 (mục 9); chữ thẻ, ảnh người tập và câu tự chọn (mục 9a, bản 2) chờ Owner duyệt. Chưa có mã; mỗi lát X0–X5 cần kế hoạch riêng trước khi làm.
 **Owner hỏi (29/11):** người tập yoga hay chia sẻ kết quả lên mạng xã hội; biến nội dung MCY thành thứ người dùng muốn chia sẻ (marketing 0 đồng), học cách các app chạy bộ biến người dùng thành kênh lan truyền; đồng thời rà lại thiết kế và luồng dùng từng tính năng, lấy người dùng làm trung tâm, liệt kê vấn đề và phương án thiết kế lại.
 **Cách làm:** đọc mã (`src/screens/*`, `src/JourneyScreen.tsx`, `src/courses/`), chạy app ở máy (chế độ khách, bề rộng 375–390 px, không có backend) và đi qua: màn chào → Hôm nay → chuỗi Chút "Cổ và vai" → kết thúc buổi → check-in → Hành trình → Khám phá → Cá nhân. Không chạy được luồng có tài khoản (không có backend ở máy); phần đó dựa vào mã.
 
@@ -12,7 +12,7 @@
 2. **App chạy bộ lan truyền không phải nhờ nút Chia sẻ** mà nhờ: một con số khách quan, một hình ký hiệu riêng (bản đồ đường chạy), khoảnh khắc thành tích, và người xem có thể làm theo ngay. Yoga không có bản đồ; MCY cần một hình riêng (hàng "chút" trong tuần) và một **đường link mở thẳng bài tập trên web, không cần cài app**. Hiện MCY chưa có link tới từng bài, nên dù người dùng có chia sẻ thì người xem cũng không có chỗ để bấm vào. Đây là chỗ hổng lớn nhất cho chiến lược 0 đồng.
 3. **Phải vá chỗ rò trước khi mời thêm người.** Rà soát thấy 16 vấn đề; ba vấn đề nặng nhất chạm đúng khoảnh khắc chia sẻ: màn kết thúc buổi là ngõ cụt, Hành trình mở ra bằng một hàng "Chưa ghi", và người đã có tài khoản bị mất phản hồi sau tập (khách lại được lưu trên máy).
 4. **Thứ tự đề xuất:** X0 dọn hành trình (không backend) → X1 thẻ chia sẻ sinh trên máy → X2 link mở thẳng chuỗi bài trên web → X3 lưu phản hồi lên tài khoản (R3) → X4 thử thách 7 ngày, rủ bạn → X5 chia sẻ gốc Android (R3).
-5. **Owner đã quyết QS1–QS7 (29/11, mục 9).** Còn chờ: Owner duyệt chữ thẻ ở mục 9a; sau đó lập kế hoạch X0.
+5. **Owner đã quyết QS1–QS7 (29/11, mục 9).** Còn chờ: Owner duyệt mục 9a bản 2 (ảnh người tập, kho câu tự chọn theo hoàn cảnh); sau đó lập kế hoạch X0.
 
 ---
 
@@ -131,36 +131,52 @@ B tập xong ──► màn kết thúc của B: "Bạn tập cùng một ngư�
 - **QS6. Owner yêu cầu đề xuất chữ rồi gửi duyệt:** bản đề xuất ở mục 9a; ⛔ chờ Owner duyệt.
 - **QS7. Có:** ghi "đã xem x bài" trên máy kể cả khi người dùng bỏ qua phản hồi, để Hành trình và nhịp tuần đếm được buổi đó (đây là sự việc đã xảy ra, không phải cảm nhận).
 - Owner đồng ý làm mẫu thẻ S1, S2 trên Artifact để xem trước (link ở mục 9a).
+- Góp ý sau bản mẫu 1 (29/11): thẻ có ảnh/tên người tập nếu có; câu và chữ đi kèm do máy tự chọn theo hoàn cảnh, người tập xem và sửa trước khi đăng. Đã đưa vào mục 9a (bản 2).
 
-## 9a. Đề xuất chữ thẻ và câu chú thích (QS6, chờ Owner duyệt)
-Quy tắc chung: câu ngắn, xưng "mình", không dấu chấm than, không emoji trên thẻ, không câu về kết quả sức khỏe, không so sánh. Số phút là số phút video đã xem (làm tròn, có chữ "khoảng").
+## 9a. Đề xuất chữ thẻ, ảnh người tập và câu tự chọn (QS6, bản 2 theo góp ý Owner 29/11; ⛔ chờ Owner duyệt)
+Owner góp ý (29/11): (1) thẻ có dấu ấn cá nhân, ví dụ ảnh đại diện của người tập; không có ảnh thì giữ bố cục cũ, không để khung trống; (2) thay vì người dùng tự chọn và chép câu, máy tự chọn câu hợp hoàn cảnh hôm đó (hoặc ngẫu nhiên), gắn sẵn cùng ảnh; người dùng xem và sửa trước khi đăng.
+
+Quy tắc chung: câu ngắn, xưng "mình", không dấu chấm than, không emoji trên thẻ, không câu về kết quả sức khỏe, không so sánh, không nhắc cảm nhận sau buổi, không trách ngày nghỉ. Số phút là số phút video đã xem (làm tròn, có chữ "khoảng").
+
+**Dấu ấn cá nhân**
+- Hiện trạng: app chưa có ảnh đại diện; chỉ có tên hiển thị tùy chọn (`display_name`). "Hình minh họa" trong hồ sơ là hình cơ thể, không phải chân dung.
+- Đề xuất X1: người tập chọn một ảnh từ máy cho thẻ; ảnh chỉ dùng để vẽ thẻ trên máy, không tải lên, không lưu lên tài khoản. App nhớ ảnh trên máy cho lần sau nếu người tập đồng ý.
+- Tên trên thẻ: tên hiển thị người tập tự đặt, bật sẵn khi có tên, tắt được; không bao giờ dùng email.
+- Không có ảnh: không có khung tròn trống; thẻ còn tên (nếu có) và dòng ngày. Không ảnh, không tên: đúng bố cục bản 1.
+- Ảnh đại diện lưu theo tài khoản (đồng bộ nhiều máy) là việc sau, ngoài X1: cần chỗ lưu riêng tư, sự đồng ý riêng, quyền xóa, và cập nhật Play Data safety.
+
+**Câu do máy chọn theo hoàn cảnh**
+- Thứ tự ưu tiên: buổi đầu tiên → quay lại sau ≥ 3 ngày → lần thứ ≥ 3 trong tuần → theo giờ tập (trước 11 giờ: sáng; từ 17 giờ: tối; giữa ngày: câu chung).
+- Mỗi nhóm có vài câu; máy lấy ngẫu nhiên, không lặp câu của lần chia sẻ trước. Tắt "Hiện chủ đề" thì câu có tên chủ đề đổi sang bản không có chủ đề.
+- Câu trên thẻ: chỉ lấy từ kho đã duyệt; người tập bấm "Đổi câu khác", không gõ tự do lên thẻ (thẻ mang thương hiệu không thành nơi hứa hẹn sức khỏe). ⛔ Owner quyết điểm này.
+- Chữ đi kèm (caption): máy soạn sẵn cùng lúc; người tập sửa tự do hoặc xóa. Đã sửa thì máy không ghi đè, kể cả khi đổi câu trên thẻ; có nút "Dùng lại chữ máy soạn". Bật "Kèm link rủ bạn tập" thì thêm một dòng link (X2). App không lưu và không gửi chữ này đi đâu.
+- Facebook và Instagram bỏ phần chữ app khác gửi kèm ảnh, nên khi bấm "Chia sẻ" app tự chép chữ vào bộ nhớ tạm và nhắc "dán khi đăng".
+
+**Kho câu (bản nháp để duyệt; "/" = bản khi tắt chủ đề)**
+
+| Hoàn cảnh | Câu trên thẻ | Chữ đi kèm |
+|---|---|---|
+| Tối, sau giờ làm | "Khép lại ngày bằng một chút." · "Một khoảng lặng nhỏ giữa ngày dài." · "2 phút cho cổ và vai, sau một ngày dài." / "2 phút cho mình, sau một ngày dài." | "Sau một ngày dài, mình chọn vài phút cho cổ và vai." / "…cho chính mình." · "Tối nay chậm lại một chút. #motchutyoga" |
+| Buổi sáng | "Một chút cho mình, trước khi ngày bắt đầu." · "Sáng nay, chậm lại một chút." | "Bắt đầu ngày bằng vài phút cho cổ và vai." / "…cho chính mình." · "Sáng nay mình dành một chút cho mình trước đã. #motchutyoga" |
+| Buổi đầu tiên | "Buổi đầu tiên. Một chút thôi." · "Bắt đầu từ một chút." | "Lần đầu thử tập 2 phút cùng Một chút yoga." · "Vạn chút an yên, bắt đầu từ một chút hôm nay." |
+| Quay lại sau vài ngày | "Quay lại, một chút." · "Hôm nay, lại một chút." | "Mấy hôm bận, hôm nay quay lại với một chút. #motchutyoga" · "Không cần nhiều, một chút là đủ để bắt đầu lại." |
+| Lần thứ n trong tuần | "Lần thứ 4 trong tuần." · "Tuần này, 4 lần một chút." | "Tuần này mình quay lại 4 lần. Nhẹ thôi, nhưng đều." · "Một chút mỗi ngày, tuần này được 4 lần. #motchutyoga" |
+| Giữa ngày (chung) | "Một chút cho mình hôm nay." | "Một chút cho mình hôm nay. #motchutyoga" |
 
 **S1 · Một chút hôm nay** (sau buổi, khi đã xem ≥ 1 bài và không chọn "Khó chịu hơn")
-- Dòng nhỏ trên cùng: `MỘT CHÚT HÔM NAY · CN 29/11`
-- Câu chính, Owner chọn một làm mặc định (người dùng đổi được):
-  - A. "Một chút cho mình hôm nay."
-  - B. "2 phút cho cổ và vai." (khi tắt chủ đề: "2 phút cho chính mình.")
-  - C. "Một khoảng lặng nhỏ giữa ngày dài."
-- Dòng phụ: "Cổ và vai · 4 bài ngắn · khoảng 2 phút"
+- Đầu thẻ: ảnh tròn (nếu có) + tên (nếu bật) + dòng nhỏ `MỘT CHÚT HÔM NAY · CN 29/11`.
+- Câu chính: máy chọn theo bảng trên. Dòng phụ: "Cổ và vai · 4 bài ngắn · khoảng 2 phút".
 - Chân thẻ: logo + "Một chút yoga" + "Vạn chút an yên" + địa chỉ trang.
 
 **S2 · Nhịp tuần** (Hành trình, mục "Tuần này")
-- Dòng nhỏ trên cùng: `NHỊP TUẦN · 23–29/11`
-- Câu chính: "4 lần một chút." (1 lần: "1 lần một chút."; luôn đếm lên)
-- 7 chấm T2…CN: ngày có tập là chấm đặc, ngày không tập là vòng rỗng cùng màu nhạt (không màu đỏ, không chữ "bỏ lỡ").
-- Dòng phụ: "Khoảng 11 phút · Cổ và vai, Lưng"
-- Câu cuối: "Tập theo nhịp của mình."
+- Đầu thẻ như S1, dòng nhỏ `NHỊP TUẦN · 23–29/11`.
+- Câu chính: "4 lần một chút." (1 lần: "1 lần một chút."; luôn đếm lên).
+- 7 chấm T2…CN: ngày có tập là chấm đặc, ngày không tập là vòng rỗng màu nhạt (không màu đỏ, không chữ "bỏ lỡ").
+- Dòng phụ: "Khoảng 11 phút · Cổ và vai, Lưng". Câu cuối: "Tập theo nhịp của mình."
 
-**Câu chú thích soạn sẵn** (người dùng bấm để chép, rồi dán khi đăng)
-1. "Một chút cho mình hôm nay. #motchutyoga"
-2. "Vạn chút an yên, bắt đầu từ một chút hôm nay."
-3. "Tuần này mình quay lại 4 lần. Nhẹ thôi, nhưng đều."
-4. "Sau một ngày dài, mình chọn vài phút cho cổ và vai."
-5. "Ai muốn tập cùng mình 2 phút không? Không cần cài app." (kèm link rủ bạn)
+**Nút trong app:** "Chia sẻ buổi này" (nút phụ) mở bảng "Xem lại trước khi đăng" (thẻ, "Đổi câu khác", ô chữ đi kèm, "Chia sẻ", "Tải ảnh"); "Rủ bạn tập cùng" (liên kết); ở Hành trình: "Chia sẻ nhịp tuần".
 
-**Nút trong app:** "Chia sẻ buổi này" (nút phụ), "Rủ bạn tập cùng" (liên kết); ở Hành trình: "Chia sẻ nhịp tuần". Trên web không chia sẻ được ảnh thì hiện "Tải ảnh" và "Chép chữ".
-
-**Mẫu xem trước:** [Thẻ chia sẻ MCY trên Artifact](https://claude.ai/artifact/DVfVqCzyjhgQcU9kA8CZjW) (riêng tư của Owner; số liệu trên mẫu là ví dụ; chuỗi Cổ và vai 4 bài, khoảng 2 phút là số thật của thư viện hiện tại).
+**Mẫu xem trước (bản 2):** [Thẻ chia sẻ MCY trên Artifact](https://claude.ai/artifact/DVfVqCzyjhgQcU9kA8CZjW) (riêng tư của Owner; ảnh, tên "Lan", ngày và số lần là ví dụ; chuỗi Cổ và vai 4 bài, khoảng 2 phút là số thật của thư viện hiện tại).
 
 ---
 
