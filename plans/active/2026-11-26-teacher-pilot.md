@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — thử nghiệm giảng viên (pilot GV)
 
-Trạng thái: **đang làm P0** (lập 26/11; Owner duyệt quyết định 1–7 ngày 26/11 và yêu cầu triển khai tiếp; quyết định 8–12 còn chờ). Bước 1–5 xong 27/11 (migration staging `20261127031613`, Edge `teacher-control-plane` v1); bước 6–8 chờ Owner và GV1. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-26-teacher-pilot.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: **đang làm P0** (lập 26/11; Owner duyệt quyết định 1–7 ngày 26/11 và yêu cầu triển khai tiếp; quyết định 8–12 đồng ý theo đề xuất ngày 29/11). Bước 1–5 xong 27/11 (migration staging `20261127031613`, Edge `teacher-control-plane` v1); bước 6–8 chờ Owner và GV1. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-26-teacher-pilot.md`. Khi xong, cập nhật `PLAN.md`.
 
 Quy ước riêng tư: kho mã nay **công khai**. Không ghi email của giảng viên vào bất kỳ tệp nào. Owner cho phép (26/11) tên hiển thị của giảng viên đầu tiên là tên thật của giảng viên; trong tài liệu vẫn gọi là **GV1** cho gọn. Email chỉ được Owner nhập vào ô mời, ngay lúc mời.
 
@@ -148,7 +148,7 @@ Kịch bản đợt N (ngoài app). Owner và GV1 tự làm, agent không giữ 
 5. Kích hoạt hồ sơ GV1; tên hiển thị là tên thật của giảng viên (GV1 tự nhập trong Cá nhân): **đồng ý**.
 6. Duyệt ở `private`, xem như học viên rồi mới bật hiển thị: **đồng ý**.
 7. Chỉ video trên kênh YouTube của chính GV1; Owner ghi căn cứ quyền khi duyệt: **đồng ý**.
-8–12: **chưa trả lời** (thứ tự P1/P2, tên trong tài liệu cũ, GV thấy gì ở P2, chính sách vắng/hủy, AI nhận xét). P0 không phụ thuộc các mục này.
+8–12 (Owner 29/11 "Đồng ý phương án đề xuất trong các quyết định 8-12"): **đồng ý theo khuyến nghị ở mục 12** — (8) thứ tự 3 → 4 → 5 → F0 + LC0 (= P1) → P2 → 6 → F1–F4, pilot miễn phí, chuyển khoản nếu có làm ngoài app; (9) thay tên thật bằng "GV1" trong `docs/product/PRODUCT_DECISIONS.md` và `docs/status/AGENTS_FULL_LOG_2026-11-08.md`, lịch sử git vẫn còn tên (việc tài liệu R0, chưa làm); (10) ở P2 GV chỉ thấy tên hiển thị và bài tập học viên nộp cho đúng lớp, cần `teacher_sharing` và ghi danh từng lớp, bài tập chữ trước; (11) dùng chính sách vắng/hủy đề xuất (nộp bài trong 7 ngày, GV báo dời trước 24 giờ); (12) không có AI nhận xét trong pilot miễn phí, để kế hoạch R3 riêng sau cổng AI.
 
 ### Thay đổi trong lúc làm P0
 - Email đã có tài khoản: Auth không gửi thư mời cho địa chỉ đã có tài khoản (`email_exists`). Trước đây lời mời sẽ kẹt ở "chưa xác nhận". Thêm RPC `mcy_teacher_invite_mark_existing_account` vào migration `20261002204228` (chưa áp nên còn sửa được). Edge trả `existing_account` và ô mời nói rõ: không gửi thư; Owner nhắn GV1 đăng nhập bằng mã gửi qua email rồi mở trang giáo viên. Nhận lời mời vẫn cần email đã xác minh của chính tài khoản khớp mã băm, nên cổng không lỏng hơn.
@@ -161,7 +161,7 @@ Kịch bản đợt N (ngoài app). Owner và GV1 tự làm, agent không giữ 
 
 ## Progress
 - [x] Phân tích hiện trạng và lập kế hoạch (26/11)
-- [x] Owner duyệt quyết định 1–7 (26/11); 8–12 còn chờ
+- [x] Owner duyệt quyết định 1–7 (26/11); 8–12 đồng ý theo đề xuất (29/11)
 - [x] Đợt N ngoài app: đang chạy (2 lớp trên Google Meet, Owner báo 26/11)
 - [x] P0 bước 1–5 (bước 2–3 ở `main` `2255dfa` 26/11; bước 1, 4, 5 trên staging 27/11)
 - [ ] P0 bước 6–8 (Owner mời GV1, GV1 soạn bài, Owner duyệt) — chờ Owner và GV1

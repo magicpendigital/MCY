@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Workspace giảng viên v2, đợt B "Hồ sơ giảng viên"
 
-Trạng thái: **Owner duyệt B1–B4 ngày 29/11 và cho làm lát B1** (xem mục 12). B1 xong ở máy 29/11 (chưa áp staging, chưa deploy, chưa push; chờ Owner "Áp, deploy và push"). Lập trước khi sửa code; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-teacher-profile-wave-b.md`.
+Trạng thái: **Owner duyệt B1–B4 ngày 29/11 và cho làm lát B1** (xem mục 12). B1 xong 29/11 và Owner cho áp, deploy, push: migration `20261129153526` trên `mcy-staging`, Edge `owner-control-plane` v21 ([biên nhận](../../docs/status/receipts/2026-11-29-teacher-profiles-staging.md)). Lát B2 đang làm. Lập trước khi sửa code; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-teacher-profile-wave-b.md`.
 
 ## 1. Mục tiêu
 Học viên biết ai dạy mình và MCY đã kiểm gì về người đó. Giảng viên tự viết hồ sơ và tải chứng chỉ; Owner duyệt từng bản. Nguồn: góp ý 6 và quyết định 5 của Owner ngày 29/11 ([đề xuất v2 §3 và §6](../backlog/teacher-workspace-v2-2026-11-29.md)), lời Owner 29/11 "Tiếp tục triển khai bước tiếp theo" sau khi thử đợt A trên Preview.
@@ -26,7 +26,7 @@ Học viên biết ai dạy mình và MCY đã kiểm gì về người đó. Gi
 
 ## 4. Cố ý không đụng
 - Cách B lấy thời lượng (YouTube Data API): chờ Owner đăng ký Google.
-- Đợt C (đề xuất sửa, cộng tác), đợt D (lớp nhóm, PT), P1/P2 và các quyết định 8–12 còn chờ Owner.
+- Đợt C (đề xuất sửa, cộng tác), đợt D (lớp nhóm, PT), P1/P2 (Owner 29/11 đồng ý quyết định 8–12 theo đề xuất của [kế hoạch pilot](2026-11-26-teacher-pilot.md); P1/P2 có kế hoạch riêng sau).
 - Bảng cũ `private.mcy_collaboration_*` (thiết kế cũ, không dùng): không sửa, không xóa.
 - Quy tắc "phải có chứng chỉ mới được mời": không làm cho tới khi Owner hỏi luật sư (Thông tư 11/2016, NĐ 36/2019).
 - Không ghi bản duyệt nào thay Owner; không gọi `invite_teacher`.
@@ -97,9 +97,9 @@ Câu hỏi gốc:
 ## Progress
 - [x] 1 Bản vẽ: canvas trang "Workspace v2 · đợt B", bảng B1–B4 (29/11)
 - [x] 2 Owner duyệt (29/11)
-- [x] 3 Lát B1 ở máy (29/11): migration `20261129120000_teacher_profiles.sql` (bản nháp, phiên bản bất biến, quyết định Owner, ghi chú nội bộ, nhật ký không chứa nội dung hồ sơ), 7 action trong `owner-control-plane`, trang "Hồ sơ của tôi", Owner xem hồ sơ từ thẻ Giảng viên (so với bản đang dùng, nhắc từ dễ thành lời hứa, Yêu cầu sửa / Duyệt bản N, ghi chú nội bộ). Duyệt chỉ đổi tên GV trên bài; trang GV cho học viên ở B3. Kiểm: rehearsal PGlite 6/6, handler 5/5, Playwright 3/3, `test:unit`, `check:ios15` PASS. Chưa áp staging.
+- [x] 3 Lát B1 ở máy (29/11): migration `20261129153526_teacher_profiles.sql` (bản nháp, phiên bản bất biến, quyết định Owner, ghi chú nội bộ, nhật ký không chứa nội dung hồ sơ), 7 action trong `owner-control-plane`, trang "Hồ sơ của tôi", Owner xem hồ sơ từ thẻ Giảng viên (so với bản đang dùng, nhắc từ dễ thành lời hứa, Yêu cầu sửa / Duyệt bản N, ghi chú nội bộ). Duyệt chỉ đổi tên GV trên bài; trang GV cho học viên ở B3. Kiểm: rehearsal PGlite 6/6, handler 5/5, Playwright 3/3, `test:unit`, `check:ios15` PASS.
 - [ ] 4 Lát B2
 - [ ] 5 Lát B3
 - [ ] 6 Lát B4
-- [ ] 7 Áp staging
+- [ ] 7 Áp staging — B1 xong 29/11 (`20261129153526`, Edge v21, [biên nhận](../../docs/status/receipts/2026-11-29-teacher-profiles-staging.md)); B2–B4 chưa
 - [ ] 8 GV1 thử
