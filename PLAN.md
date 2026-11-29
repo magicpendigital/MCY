@@ -43,7 +43,7 @@ Ký hiệu: ✅ xong · 🟡 làm một phần · ⬜ chưa làm · ⛔ chờ Ow
 - iPhone iOS 15 thật: ảnh `?debug=viewport` sau bản sửa INC-005.
 - Trợ lý: 4 điểm ở mục 9 của [thiết kế](plans/backlog/ai-assistant-central-design.md) đã theo đề xuất (24/11); còn nhãn và nhóm clip cho lát 1; người duyệt chuyên môn có tên (cũng cần cho danh sách từ khóa dừng ở lớp 3); đọc nguyên văn chữ mới trên Hôm nay. Thí nghiệm feed dọc (phương án C) đã đồng ý thử, cần kế hoạch riêng.
 - Cho roadmap: xác nhận hiện trạng Closed testing (đã mở chưa, bao nhiêu tester) trước khi lập kế hoạch giai đoạn C; chữ màn chào mới, chữ và nhóm clip cho gợi ý, chữ đồng ý đo lường (giai đoạn B); tên người duyệt chuyên môn.
-- Chia sẻ mạng xã hội: duyệt mục 9a bản 2 của [phân tích](plans/backlog/social-sharing-strategy-2026-11-29.md): ảnh người tập chỉ ở trên máy, kho câu theo hoàn cảnh, câu trên thẻ chỉ đổi trong kho (không gõ tự do); xem [mẫu](https://claude.ai/artifact/DVfVqCzyjhgQcU9kA8CZjW). Sau đó lập kế hoạch lát X0.
+- Chia sẻ mạng xã hội: duyệt mục 9a bản 2 của [phân tích](plans/backlog/social-sharing-strategy-2026-11-29.md): ảnh người tập chỉ ở trên máy, kho câu theo hoàn cảnh (câu trên thẻ người tập gõ tự do: Owner đã quyết 29/11); xem [mẫu](https://claude.ai/artifact/DVfVqCzyjhgQcU9kA8CZjW). Sau đó lập kế hoạch lát X0.
 - Mở cổng: ba chân chó, duyệt chuyên môn ảnh AI, hồ sơ giáo viên đầu tiên, ≥5 bài AI đã duyệt, Play Data safety, reset upload key trước production, sửa runtime bảo vệ (`styles.css`, `FlowStack.tsx`).
 
 ## 4. Trạng thái hiện tại (chuyển từ AGENTS.md ngày 2026-11-13; sửa tại chỗ)
