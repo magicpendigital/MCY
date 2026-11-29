@@ -180,3 +180,12 @@
   .tw-guide { display: block; }
   .tw-article { max-width: none; }
 }
+
+/* Wave B, slice B1 (Owner 29/11): "Hồ sơ của tôi". */
+.teacher-profile .teacher-profile-field { margin-top: 18px; }
+.teacher-profile-status { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
+.teacher-profile-status p { margin: 0; }
+.teacher-profile-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.teacher-profile-history { margin-top: 24px; }
+.teacher-profile-history ul { margin: 8px 0 0; padding-left: 18px; }
+.teacher-profile-history li { margin: 6px 0; font-size: 14px; }

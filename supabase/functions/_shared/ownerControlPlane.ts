@@ -1,6 +1,7 @@
 import { aiSpendGateOpen } from "./aiGates.ts";
 import { handleContentReview } from "./contentReview.ts";
 import { handleContentWorkspace } from "./contentWorkspace.ts";
+import { handleTeacherProfile } from "./teacherProfile.ts";
 
 export type OwnerControlPlaneClients = {
   user: {
@@ -89,6 +90,10 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       // Versioned content store: actors are verified inside the RPCs (Owner or an active teacher), so this runs before the review queue read.
       const workspace = await handleContentWorkspace(payload, identity.user.id, server);
       if (workspace) return json(workspace.status, workspace.body);
+
+      // Teacher profiles (wave B): the teacher's own profile and the Owner's decision; actors are re-checked inside the RPCs.
+      const profile = await handleTeacherProfile(payload, identity.user.id, server);
+      if (profile) return json(profile.status, profile.body);
 
       const review = await handleContentReview(payload, identity.user.id, server);
       if (review) return json(review.status, review.body);

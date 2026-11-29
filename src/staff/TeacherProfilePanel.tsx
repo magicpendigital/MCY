@@ -1,0 +1,241 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getAccountBoundSupabaseClient } from "../backend/supabase";
+import {
+  emptyProfile, expertiseOptions, flaggedWords, languageOptions, maxSocialLinks, normalizeProfile, textLimits, textProblem, validProfile, validSocialLink,
+  type TeacherProfile, type TextField,
+} from "../../supabase/functions/_shared/teacherProfileContract";
+import { youtubeIdFrom } from "./youtubeInput";
+import "./owner.css";
+import "./teacher-wave-a.css";
+
+// Wave B, slice B1 (Owner 29/11): the teacher writes their own profile, saves a private draft and sends a version to the Owner.
+// Nothing here reaches learners: an approved version only updates the teacher's name on lessons now; the learner profile page
+// comes in slice B3. Every state shown is what the server answered; a failed save never pretends to have saved.
+type Version = { seq: number; decision: "pending" | "approved" | "changes_requested" | "superseded"; submitted_at: string; decided_at: string | null; owner_note: string | null; payload?: TeacherProfile };
+type ReadModel = { public_name: string | null; draft: { payload: TeacherProfile; revision: number } | null; shown: Version | null; pending: Version | null; versions: Version[] };
+type Form = Omit<TeacherProfile, "yearsTeaching" | "introVideoId" | "socialLinks"> & { yearsTeaching: string; introVideo: string; socialLinks: string[] };
+
+const fieldMeta: { id: TextField; label: string; hint: string; multiline: boolean }[] = [
+  { id: "displayName", label: "Tên hiển thị", hint: "Tên học viên thấy trên bài học và trang giảng viên.", multiline: false },
+  { id: "tagline", label: "Một câu giới thiệu", hint: "Một câu ngắn, ví dụ: “Yoga nhẹ cho người bận rộn.”", multiline: false },
+  { id: "story", label: "Câu chuyện của bạn", hint: "Bạn đến với yoga thế nào, bạn dạy vì điều gì.", multiline: true },
+  { id: "style", label: "Cách bạn dạy", hint: "Nhịp độ, cách hướng dẫn, điều học viên có thể mong đợi.", multiline: true },
+  { id: "suitedFor", label: "Phù hợp với ai", hint: "Người mới, người ngồi nhiều, người muốn tập nhẹ…", multiline: true },
+  { id: "cautions", label: "Lưu ý an toàn", hint: "Khi nào nên dừng lại hoặc hỏi ý kiến chuyên môn. Không hứa chữa bệnh.", multiline: true },
+];
+const decisionLabel: Record<Version["decision"], string> = { pending: "Chờ Owner duyệt", approved: "Owner đã duyệt", changes_requested: "Owner yêu cầu sửa", superseded: "Đã thay bằng bản sau" };
+const errorText: Record<string, string> = {
+  profile_conflict: "Hồ sơ vừa được lưu ở nơi khác. Trang đã tải lại bản mới nhất; hãy kiểm tra rồi lưu lại.",
+  profile_limit_reached: "Bạn đã gửi 10 bản trong 24 giờ. Thử lại sau.",
+  profile_incomplete: "Cần có tên hiển thị, một câu giới thiệu và ít nhất một ngôn ngữ trước khi gửi.",
+  profile_unchanged: "Bản này giống hệt bản Owner đã duyệt, không cần gửi lại.",
+  invalid_profile: "Có ô chưa hợp lệ. Kiểm tra các ô được đánh dấu.",
+  active_teacher_required: "Tài khoản này chưa có quyền giảng viên đang hiệu lực.",
+};
+const day = (iso: string | null) => { if (!iso) return ""; const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(d); };
+const toForm = (p: TeacherProfile): Form => ({ ...p, yearsTeaching: p.yearsTeaching === null ? "" : String(p.yearsTeaching), introVideo: p.introVideoId ?? "", socialLinks: p.socialLinks.slice() });
+const validRead = (x: unknown): x is ReadModel => !!x && typeof x === "object" && Array.isArray((x as ReadModel).versions);
+
+// Turns the form into the contract shape. Returns the problems per field when a value cannot be sent at all.
+function fromForm(form: Form): { profile: TeacherProfile; problems: Record<string, string> } {
+  const problems: Record<string, string> = {};
+  const years = form.yearsTeaching.trim();
+  const yearsValue = years === "" ? null : Number(years);
+  if (yearsValue !== null && !(Number.isInteger(yearsValue) && yearsValue >= 0 && yearsValue <= 60)) problems.yearsTeaching = "Nhập số năm từ 0 đến 60, hoặc để trống.";
+  const video = form.introVideo.trim();
+  const videoId = video === "" ? null : youtubeIdFrom(video);
+  if (video !== "" && !videoId) problems.introVideo = "Chưa nhận ra liên kết YouTube này.";
+  const profile = normalizeProfile({
+    displayName: form.displayName, tagline: form.tagline, story: form.story, style: form.style, suitedFor: form.suitedFor, cautions: form.cautions,
+    yearsTeaching: problems.yearsTeaching ? null : yearsValue, languages: form.languages, expertise: form.expertise, introVideoId: videoId,
+    socialLinks: form.socialLinks.map(l => l.trim()).filter(Boolean),
+  });
+  for (const f of fieldMeta) {
+    const problem = textProblem(f.id, profile[f.id], false);
+    if (problem === "too_long") problems[f.id] = `Tối đa ${textLimits[f.id]} ký tự.`;
+    else if (problem === "markup") problems[f.id] = "Không dùng dấu < hoặc >.";
+    else if (problem) problems[f.id] = "Nội dung chưa hợp lệ.";
+  }
+  profile.socialLinks.forEach((link, i) => { if (!validSocialLink(link)) problems[`social${i}`] = "Liên kết cần bắt đầu bằng https:// và dài tối đa 200 ký tự."; });
+  return { profile, problems };
+}
+
+export default function TeacherProfilePanel({ userId }: { userId: string }) {
+  const [model, setModel] = useState<ReadModel | null>(null);
+  const [loadFailed, setLoadFailed] = useState("");
+  const [form, setForm] = useState<Form>(() => toForm(emptyProfile()));
+  const [revision, setRevision] = useState(0);
+  const [dirty, setDirty] = useState(false);
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const account = useRef(userId); account.current = userId;
+
+  const invoke = useCallback(async (body: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; code: string }> => {
+    const actor = userId;
+    try {
+      const client = await getAccountBoundSupabaseClient(actor);
+      const { data, error: failure } = await client.functions.invoke("owner-control-plane", { body });
+      if (account.current !== actor) return { data: null, code: "stale" };
+      if (failure) {
+        let code = "";
+        const response = (failure as { context?: unknown }).context;
+        if (response instanceof Response) { try { code = (await response.clone().json()).error ?? ""; } catch { /* unknown */ } }
+        return { data: null, code };
+      }
+      return { data: data && typeof data === "object" ? data as Record<string, unknown> : null, code: "" };
+    } catch { return { data: null, code: "network" }; }
+  }, [userId]);
+
+  const load = useCallback(async () => {
+    const { data, code } = await invoke({ action: "profile_read" });
+    if (code === "stale") return;
+    if (!validRead(data)) { setLoadFailed(errorText[code] ?? "Chưa tải được hồ sơ. Kiểm tra mạng rồi thử lại."); return; }
+    setLoadFailed("");
+    setModel(data);
+    const start = data.draft?.payload ?? data.shown?.payload ?? emptyProfile();
+    setForm(toForm(start)); setRevision(data.draft?.revision ?? 0); setDirty(false); setProblems({});
+  }, [invoke]);
+  useEffect(() => { setModel(null); void load(); }, [load]);
+
+  const edit = (patch: Partial<Form>) => { setForm(f => ({ ...f, ...patch })); setDirty(true); setNotice(""); };
+  const toggle = (key: "languages" | "expertise", id: string) => {
+    setForm(f => ({ ...f, [key]: f[key].includes(id) ? f[key].filter(x => x !== id) : f[key].concat(id) }));
+    setDirty(true); setNotice("");
+  };
+
+  // Saves the draft if it changed; returns the revision the server now holds, or null when nothing was saved.
+  const saveDraft = async (): Promise<number | null> => {
+    const { profile, problems: found } = fromForm(form);
+    setProblems(found);
+    if (Object.keys(found).length > 0 || !validProfile(profile, false)) { setError("Có ô chưa hợp lệ. Kiểm tra các ô được đánh dấu."); return null; }
+    if (!dirty && revision > 0) return revision;
+    const { data, code } = await invoke({ action: "profile_save", payload: profile, expectedRevision: revision });
+    const receipt = data?.receipt as { revision?: unknown } | undefined;
+    if (receipt && Number.isInteger(receipt.revision)) {
+      setRevision(receipt.revision as number); setForm(toForm(profile)); setDirty(false);
+      return receipt.revision as number;
+    }
+    if (code === "stale") return null;
+    setError(errorText[code] ?? "Chưa xác định bản nháp đã được lưu hay chưa. Tải lại trang để đối chiếu trước khi lưu tiếp.");
+    if (code === "profile_conflict") await load();
+    return null;
+  };
+
+  const onSave = async () => {
+    if (busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try { if (await saveDraft() !== null) setNotice("Đã lưu bản nháp. Chỉ bạn thấy bản nháp này."); }
+    finally { setBusy(false); }
+  };
+
+  const onSubmit = async () => {
+    if (busy) return;
+    const { profile } = fromForm(form);
+    const complete: boolean = validProfile(profile, true);
+    if (!complete) {
+      setError(errorText.profile_incomplete);
+      setProblems(p => ({ ...p, ...(profile.displayName ? {} : { displayName: "Cần có tên hiển thị." }), ...(profile.tagline ? {} : { tagline: "Cần có một câu giới thiệu." }) }));
+      return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const saved = await saveDraft();
+      if (saved === null) return;
+      const { data, code } = await invoke({ action: "profile_submit", expectedRevision: saved });
+      const receipt = data?.receipt as { seq?: number; unchanged?: boolean; withdrawn?: boolean } | undefined;
+      if (receipt && Number.isInteger(receipt.seq)) {
+        setNotice(receipt.withdrawn ? "Hồ sơ đã quay về bản Owner đã duyệt; bản đang chờ được rút lại."
+          : receipt.unchanged ? `Bản ${receipt.seq} đã được gửi trước đó và vẫn đang chờ Owner.` : `Đã gửi bản ${receipt.seq} cho Owner duyệt. Học viên chưa thấy thay đổi nào.`);
+        await load();
+        return;
+      }
+      if (code === "stale") return;
+      setError(errorText[code] ?? "Chưa xác định hồ sơ đã được gửi hay chưa. Tải lại trang để đối chiếu trước khi gửi lại.");
+      if (code === "profile_conflict" || !errorText[code]) await load();
+    } finally { setBusy(false); }
+  };
+
+  if (loadFailed && !model) return <section className="owner-panel" aria-label="Hồ sơ của tôi"><p className="owner-error" role="alert">{loadFailed}</p>
+    <button type="button" className="tw-button" onClick={() => void load()}>Thử lại</button></section>;
+  if (!model) return <p role="status">Đang tải hồ sơ…</p>;
+
+  const lastDecided = model.versions.find(v => v.decision === "approved" || v.decision === "changes_requested") ?? null;
+  const asked = !model.pending && lastDecided?.decision === "changes_requested" ? lastDecided : null;
+  const { profile: current } = fromForm(form);
+  const flagged = flaggedWords(current);
+
+  return <section className="owner-panel teacher-profile" aria-label="Hồ sơ của tôi">
+    <div className="owner-panel-heading"><div><span className="owner-kicker">HỒ SƠ GIẢNG VIÊN</span><h2>Hồ sơ của tôi</h2>
+      <p>Viết về bạn cho học viên. Bản nháp chỉ bạn thấy; mỗi bản gửi đi cần Owner duyệt trước khi dùng.</p></div></div>
+
+    <div className="teacher-profile-status" data-testid="profile-status">
+      {model.pending ? <p className="tw-auto is-waiting">Bản {model.pending.seq} chờ Owner duyệt · gửi {day(model.pending.submitted_at)}</p>
+        : asked ? <p className="tw-auto is-waiting">Owner yêu cầu sửa bản {asked.seq}</p>
+        : model.shown ? <p className="tw-auto">Bản {model.shown.seq} đã được Owner duyệt</p>
+        : <p className="tw-auto is-waiting">Chưa gửi bản nào</p>}
+      {asked?.owner_note && <p className="tw-note" data-testid="owner-note"><b>Ghi chú của Owner:</b> {asked.owner_note}</p>}
+      <p className="tw-note">{model.shown
+        ? `Tên trên bài học hiện là “${model.public_name ?? model.shown.payload?.displayName ?? ""}” (theo bản ${model.shown.seq}). Trang giới thiệu giảng viên cho học viên sẽ mở ở bước sau, chỉ với bản đã duyệt.`
+        : `Tên trên bài học hiện là “${model.public_name ?? "chưa có"}” (tên Owner đặt khi mời). Khi Owner duyệt hồ sơ, tên hiển thị của bạn sẽ thay thế.`}
+        {dirty || (model.draft && model.pending === null) ? " Thay đổi trong bản nháp chưa đến học viên." : ""}</p>
+    </div>
+
+    {fieldMeta.map(f => {
+      const value = form[f.id];
+      const id = `profile-${f.id}`;
+      return <div className="tw-field teacher-profile-field" key={f.id}>
+        <label htmlFor={id}>{f.label}{(f.id === "displayName" || f.id === "tagline") ? " *" : ""}</label>
+        <span className="tw-hint" id={`${id}-hint`}>{f.hint}</span>
+        {f.multiline
+          ? <textarea id={id} aria-describedby={`${id}-hint`} rows={f.id === "story" ? 6 : 3} maxLength={textLimits[f.id]} disabled={busy} value={value} onChange={e => edit({ [f.id]: e.target.value } as Partial<Form>)} />
+          : <input id={id} aria-describedby={`${id}-hint`} maxLength={textLimits[f.id]} disabled={busy} value={value} onChange={e => edit({ [f.id]: e.target.value } as Partial<Form>)} />}
+        <span className="tw-hint tw-small">{value.length}/{textLimits[f.id]}</span>
+        {problems[f.id] && <span className="owner-error" role="alert">{problems[f.id]}</span>}
+      </div>;
+    })}
+
+    <div className="tw-field teacher-profile-field">
+      <span className="tw-label-row"><b>Chuyên môn</b></span>
+      <span className="tw-hint">Chọn những gì bạn dạy. Danh sách do Owner chốt.</span>
+      <div className="tw-chips" role="group" aria-label="Chuyên môn">{expertiseOptions.map(o =>
+        <button key={o.id} type="button" aria-pressed={form.expertise.includes(o.id)} disabled={busy} onClick={() => toggle("expertise", o.id)}>{o.label}</button>)}</div>
+    </div>
+    <div className="tw-field teacher-profile-field">
+      <span className="tw-label-row"><b>Ngôn ngữ dạy *</b></span>
+      <div className="tw-chips" role="group" aria-label="Ngôn ngữ dạy">{languageOptions.map(o =>
+        <button key={o.id} type="button" aria-pressed={form.languages.includes(o.id)} disabled={busy} onClick={() => toggle("languages", o.id)}>{o.label}</button>)}</div>
+    </div>
+    <div className="tw-row">
+      <div className="tw-field teacher-profile-field"><label htmlFor="profile-years">Số năm dạy</label>
+        <input id="profile-years" className="tw-input-short" inputMode="numeric" disabled={busy} value={form.yearsTeaching} onChange={e => edit({ yearsTeaching: e.target.value })} />
+        {problems.yearsTeaching && <span className="owner-error" role="alert">{problems.yearsTeaching}</span>}</div>
+      <div className="tw-field teacher-profile-field"><label htmlFor="profile-video">Video giới thiệu (YouTube, không bắt buộc)</label>
+        <input id="profile-video" disabled={busy} value={form.introVideo} placeholder="https://www.youtube.com/watch?v=…" onChange={e => edit({ introVideo: e.target.value })} />
+        {problems.introVideo && <span className="owner-error" role="alert">{problems.introVideo}</span>}</div>
+    </div>
+    <div className="tw-field teacher-profile-field">
+      <span className="tw-label-row"><b>Liên kết (tối đa {maxSocialLinks})</b></span>
+      <span className="tw-hint">Trang cá nhân, kênh YouTube hoặc studio của bạn. Chỉ liên kết https://.</span>
+      {Array.from({ length: maxSocialLinks }, (_, i) => <span key={i} className="tw-field">
+        <input aria-label={`Liên kết ${i + 1}`} disabled={busy} maxLength={200} value={form.socialLinks[i] ?? ""}
+          onChange={e => { const links = form.socialLinks.slice(); while (links.length <= i) links.push(""); links[i] = e.target.value; edit({ socialLinks: links }); }} />
+        {problems[`social${i}`] && <span className="owner-error" role="alert">{problems[`social${i}`]}</span>}
+      </span>)}
+    </div>
+
+    {flagged.length > 0 && <p className="tw-note" data-testid="profile-reminder">Hồ sơ có từ dễ hiểu thành lời hứa chữa trị: <b>{flagged.join(", ")}</b>. MCY không hứa chữa bệnh; Owner sẽ được nhắc xem kỹ các từ này.</p>}
+    {error && <p className="owner-error" role="alert">{error}</p>}
+    {notice && <p className="owner-success" role="status">{notice}</p>}
+    <div className="teacher-profile-actions">
+      <button type="button" className="tw-button" disabled={busy || !dirty} onClick={() => void onSave()}>{busy ? "Đang xử lý…" : "Lưu nháp"}</button>
+      <button type="button" className="owner-primary" disabled={busy} onClick={() => void onSubmit()}>Gửi Owner duyệt</button>
+    </div>
+    <p className="tw-hint">{dirty ? "Có thay đổi chưa lưu." : revision > 0 ? "Bản nháp đã lưu." : "Chưa có bản nháp."} “Gửi Owner duyệt” sẽ lưu nháp trước rồi gửi.</p>
+
+    {model.versions.length > 0 && <section aria-label="Các bản đã gửi" className="teacher-profile-history"><h3>Các bản đã gửi</h3><ul>{model.versions.map(v =>
+      <li key={v.seq}><b>Bản {v.seq}</b> · {decisionLabel[v.decision]} · gửi {day(v.submitted_at)}{v.decided_at ? ` · quyết định ${day(v.decided_at)}` : ""}
+        {v.owner_note ? <><br /><small>Owner: {v.owner_note}</small></> : null}</li>)}</ul></section>}
+  </section>;
+}

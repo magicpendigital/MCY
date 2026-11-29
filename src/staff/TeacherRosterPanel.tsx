@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
 
 // W2 (Owner 28/11, Q5): the Owner's teacher list. Read-only. The server re-checks the Owner, masks every email
@@ -6,6 +6,7 @@ import { getAccountBoundSupabaseClient } from "../backend/supabase";
 type Teacher = { user_id: string; label: string | null; email_masked: string | null; verified: boolean; profile_active: boolean; role_active: boolean; since: string | null; lessons: number; courses: number; waiting: number };
 type Invite = { created_at: string; expires_at: string; expired: boolean; delivery_state: string };
 type State = { kind: "loading" } | { kind: "missing" } | { kind: "error" } | { kind: "ready"; teachers: Teacher[]; invites: Invite[] };
+const TeacherProfileReview = lazy(() => import("./TeacherProfileReview"));
 
 const day = (iso: string | null) => {
   if (!iso) return "—";
@@ -22,6 +23,23 @@ function roleText(t: Teacher) {
 export default function TeacherRosterPanel({ userId }: { userId: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reload, setReload] = useState(0);
+  // Wave B, slice B1: which teachers have a profile version waiting. An older server without profiles answers an error; then no badge.
+  const [profileWaiting, setProfileWaiting] = useState<Record<string, number>>({});
+  const [openTeacher, setOpenTeacher] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const client = await getAccountBoundSupabaseClient(userId);
+        const { data, error } = await client.functions.invoke("owner-control-plane", { body: { action: "owner_profiles_pending" } });
+        if (!active || error || !data || !Array.isArray(data.items)) return;
+        const next: Record<string, number> = {};
+        for (const item of data.items as { teacher_id?: unknown; seq?: unknown }[]) if (typeof item.teacher_id === "string" && Number.isInteger(item.seq)) next[item.teacher_id] = item.seq as number;
+        setProfileWaiting(next);
+      } catch { /* no badge */ }
+    })();
+    return () => { active = false; };
+  }, [userId, reload]);
   useEffect(() => {
     let active = true;
     setState({ kind: "loading" });
@@ -58,6 +76,10 @@ export default function TeacherRosterPanel({ userId }: { userId: string }) {
           <strong>{t.label ?? "Chưa đặt tên hiển thị"}</strong>
           <span>{t.email_masked ?? "—"}{t.verified ? "" : " · email chưa xác minh"} · {roleText(t)} · từ {day(t.since)}</span>
           <span>{t.lessons} bài · {t.courses} khóa{t.waiting > 0 ? ` · ${t.waiting} chờ duyệt` : ""}</span>
+          <span className="owner-hub-actions">{profileWaiting[t.user_id] ? <b className="owner-roster-badge">Hồ sơ bản {profileWaiting[t.user_id]} chờ duyệt</b> : null}
+            <button type="button" aria-expanded={openTeacher === t.user_id} onClick={() => setOpenTeacher(open => open === t.user_id ? null : t.user_id)}>{openTeacher === t.user_id ? "Đóng hồ sơ" : "Xem hồ sơ"}</button></span>
+          {openTeacher === t.user_id && <Suspense fallback={<p role="status">Đang mở hồ sơ…</p>}><TeacherProfileReview userId={userId} teacherId={t.user_id}
+            label={t.label ?? "Giảng viên chưa đặt tên"} onChanged={() => setReload(v => v + 1)} onClose={() => setOpenTeacher(null)} /></Suspense>}
         </li>)}</ul>}
       <h3>Lời mời đang chờ ({pending.length})</h3>
       {state.invites.length === 0 ? <p>Không có lời mời nào trong 30 ngày qua.</p>
