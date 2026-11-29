@@ -63,7 +63,9 @@ function blobToBase64(blob: Blob): Promise<string> {
 function isAbort(error: unknown): boolean {
   const name = (error as { name?: string } | null)?.name ?? "";
   const message = String((error as { message?: string } | null)?.message ?? "").toLowerCase();
-  return name === "AbortError" || message.includes("cancel");
+  // NotAllowedError: the browser dropped the tap (e.g. the card was still drawing). The PNG is ready now, so a
+  // second tap works; showing "cannot share" would be wrong.
+  return name === "AbortError" || name === "NotAllowedError" || message.includes("cancel");
 }
 
 /** True when this browser can share an image file through the system share sheet. */

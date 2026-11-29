@@ -66,8 +66,14 @@ function hideUnlessTextField(keyboard: ReturnType<typeof useKeyboard>) {
   };
 }
 
-export function ShareSheet({ open, onOpenChange, data }: { open: boolean; onOpenChange: (open: boolean) => void; data: ShareData | null }) {
+export function ShareSheet({ open, onOpenChange, data: incoming }: { open: boolean; onOpenChange: (open: boolean) => void; data: ShareData | null }) {
   const keyboard = useKeyboard();
+  // Freeze the session/week facts when the sheet opens: a later refresh of the practice data (sync, midnight)
+  // must not reset what the learner typed or drop a photo they did not ask to remember.
+  const [data, setData] = useState<ShareData | null>(null);
+  useEffect(() => {
+    setData((current) => (open ? current ?? incoming : null));
+  }, [open, incoming]);
   const { state } = useDemo();
   const name = (state.displayName ?? "").trim();
   const [background, setBackground] = useState<ShareBackground>("ivory");
@@ -174,6 +180,10 @@ export function ShareSheet({ open, onOpenChange, data }: { open: boolean; onOpen
     pngRef.current = null;
   }, [open]);
 
+  const previewRef = useRef<string | null>(null);
+  previewRef.current = previewUrl;
+  useEffect(() => () => { if (previewRef.current) URL.revokeObjectURL(previewRef.current); }, []);
+
   const currentPng = async (): Promise<Blob | null> => {
     if (pngRef.current) return pngRef.current;
     if (!spec) return null;
@@ -253,10 +263,12 @@ export function ShareSheet({ open, onOpenChange, data }: { open: boolean; onOpen
     setToast(null);
     setBusy(true);
     try {
-      const png = await currentPng();
+      // Use the ready PNG without awaiting, so the share call stays inside the tap (iOS Safari).
+      const png = pngRef.current ?? (await currentPng());
       if (!png) return;
+      const sharing = shareImage(png, filename);
       const copying = captionDraft.trim() ? copyText(captionDraft) : Promise.resolve(false);
-      const outcome = await shareImage(png, filename);
+      const outcome = await sharing;
       const copied = await copying;
       if (outcome === "shared") {
         rememberLine();
