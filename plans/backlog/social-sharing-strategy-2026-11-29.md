@@ -1,6 +1,6 @@
 # Chia sẻ mạng xã hội và rà soát hành trình học viên (2026-11-29)
 
-**Trạng thái:** Owner trả lời QS1–QS7 ngày 29/11 (mục 9); mục 9a bản 2 (kho câu, ảnh người tập chỉ trên máy, câu gõ tự do) Owner duyệt 29/11. Chưa có mã; mỗi lát X0–X5 cần kế hoạch riêng trước khi làm. Lát X0: [kế hoạch](../active/2026-11-29-x0-journey-cleanup.md) chờ Owner duyệt.
+**Trạng thái:** Owner trả lời QS1–QS7 ngày 29/11 (mục 9); mục 9a bản 2 (kho câu, ảnh người tập chỉ trên máy, câu gõ tự do) Owner duyệt 29/11. Chưa có mã; mỗi lát X0–X5 cần kế hoạch riêng trước khi làm. Lát X0: [kế hoạch](../active/2026-11-29-x0-journey-cleanup.md) đã làm, lên `origin/main` 29/11 (`5b022ed`). Lát X1: [kế hoạch](../active/2026-11-29-x1-share-cards.md) chờ Owner duyệt. Android/Play cập nhật một lần khi xong mọi lát (Owner 29/11).
 **Owner hỏi (29/11):** người tập yoga hay chia sẻ kết quả lên mạng xã hội; biến nội dung MCY thành thứ người dùng muốn chia sẻ (marketing 0 đồng), học cách các app chạy bộ biến người dùng thành kênh lan truyền; đồng thời rà lại thiết kế và luồng dùng từng tính năng, lấy người dùng làm trung tâm, liệt kê vấn đề và phương án thiết kế lại.
 **Cách làm:** đọc mã (`src/screens/*`, `src/JourneyScreen.tsx`, `src/courses/`), chạy app ở máy (chế độ khách, bề rộng 375–390 px, không có backend) và đi qua: màn chào → Hôm nay → chuỗi Chút "Cổ và vai" → kết thúc buổi → check-in → Hành trình → Khám phá → Cá nhân. Không chạy được luồng có tài khoản (không có backend ở máy); phần đó dựa vào mã.
 
