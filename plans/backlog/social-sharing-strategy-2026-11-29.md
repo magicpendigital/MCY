@@ -1,6 +1,6 @@
 # Chia sẻ mạng xã hội và rà soát hành trình học viên (2026-11-29)
 
-**Trạng thái:** Owner trả lời QS1–QS7 ngày 29/11 (mục 9); chữ thẻ, ảnh người tập và câu tự chọn (mục 9a, bản 2) chờ Owner duyệt. Chưa có mã; mỗi lát X0–X5 cần kế hoạch riêng trước khi làm.
+**Trạng thái:** Owner trả lời QS1–QS7 ngày 29/11 (mục 9); mục 9a bản 2 (kho câu, ảnh người tập chỉ trên máy, câu gõ tự do) Owner duyệt 29/11. Chưa có mã; mỗi lát X0–X5 cần kế hoạch riêng trước khi làm. Lát X0: [kế hoạch](../active/2026-11-29-x0-journey-cleanup.md) chờ Owner duyệt.
 **Owner hỏi (29/11):** người tập yoga hay chia sẻ kết quả lên mạng xã hội; biến nội dung MCY thành thứ người dùng muốn chia sẻ (marketing 0 đồng), học cách các app chạy bộ biến người dùng thành kênh lan truyền; đồng thời rà lại thiết kế và luồng dùng từng tính năng, lấy người dùng làm trung tâm, liệt kê vấn đề và phương án thiết kế lại.
 **Cách làm:** đọc mã (`src/screens/*`, `src/JourneyScreen.tsx`, `src/courses/`), chạy app ở máy (chế độ khách, bề rộng 375–390 px, không có backend) và đi qua: màn chào → Hôm nay → chuỗi Chút "Cổ và vai" → kết thúc buổi → check-in → Hành trình → Khám phá → Cá nhân. Không chạy được luồng có tài khoản (không có backend ở máy); phần đó dựa vào mã.
 
@@ -12,7 +12,7 @@
 2. **App chạy bộ lan truyền không phải nhờ nút Chia sẻ** mà nhờ: một con số khách quan, một hình ký hiệu riêng (bản đồ đường chạy), khoảnh khắc thành tích, và người xem có thể làm theo ngay. Yoga không có bản đồ; MCY cần một hình riêng (hàng "chút" trong tuần) và một **đường link mở thẳng bài tập trên web, không cần cài app**. Hiện MCY chưa có link tới từng bài, nên dù người dùng có chia sẻ thì người xem cũng không có chỗ để bấm vào. Đây là chỗ hổng lớn nhất cho chiến lược 0 đồng.
 3. **Phải vá chỗ rò trước khi mời thêm người.** Rà soát thấy 16 vấn đề; ba vấn đề nặng nhất chạm đúng khoảnh khắc chia sẻ: màn kết thúc buổi là ngõ cụt, Hành trình mở ra bằng một hàng "Chưa ghi", và người đã có tài khoản bị mất phản hồi sau tập (khách lại được lưu trên máy).
 4. **Thứ tự đề xuất:** X0 dọn hành trình (không backend) → X1 thẻ chia sẻ sinh trên máy → X2 link mở thẳng chuỗi bài trên web → X3 lưu phản hồi lên tài khoản (R3) → X4 thử thách 7 ngày, rủ bạn → X5 chia sẻ gốc Android (R3).
-5. **Owner đã quyết QS1–QS7 (29/11, mục 9).** Còn chờ: Owner duyệt mục 9a bản 2 (ảnh người tập, kho câu tự chọn theo hoàn cảnh); sau đó lập kế hoạch X0.
+5. **Owner đã quyết QS1–QS7 (29/11, mục 9).** Owner duyệt mục 9a bản 2 ngày 29/11; kế hoạch X0 đã lập (`plans/active/2026-11-29-x0-journey-cleanup.md`), chờ Owner duyệt chữ và mock.
 
 ---
 
@@ -128,13 +128,14 @@ B tập xong ──► màn kết thúc của B: "Bạn tập cùng một ngư�
 - **QS3. Theo đề xuất:** hàng 7 chấm đơn giản; logo Khoảng mở để nguyên ở góc, không biến thành biểu đồ.
 - **QS4. Theo đề xuất:** X0 → X1 → X2 → X3 → X4 → X5.
 - **QS5. Có:** đếm lượt mở link rủ bạn, ẩn danh (mã ngẫu nhiên theo loại thẻ, không gắn người gửi); cách làm cụ thể và chữ trong chính sách quyền riêng tư nằm trong kế hoạch X2.
-- **QS6. Owner yêu cầu đề xuất chữ rồi gửi duyệt:** bản đề xuất ở mục 9a; ⛔ chờ Owner duyệt.
+- **QS6. Owner yêu cầu đề xuất chữ rồi gửi duyệt:** bản đề xuất ở mục 9a; Owner duyệt 29/11.
 - **QS7. Có:** ghi "đã xem x bài" trên máy kể cả khi người dùng bỏ qua phản hồi, để Hành trình và nhịp tuần đếm được buổi đó (đây là sự việc đã xảy ra, không phải cảm nhận).
 - Owner đồng ý làm mẫu thẻ S1, S2 trên Artifact để xem trước (link ở mục 9a).
 - Góp ý sau bản mẫu 1 (29/11): thẻ có ảnh/tên người tập nếu có; câu và chữ đi kèm do máy tự chọn theo hoàn cảnh, người tập xem và sửa trước khi đăng. Đã đưa vào mục 9a (bản 2).
 - Câu trên thẻ: người tập được gõ tự do (Owner 29/11), máy chỉ điền sẵn.
+- Owner duyệt mục 9a bản 2 (29/11, "Duyệt, lập kế hoạch X0"): kho câu theo hoàn cảnh, ảnh người tập chỉ trên máy, câu gõ tự do.
 
-## 9a. Đề xuất chữ thẻ, ảnh người tập và câu tự chọn (QS6, bản 2 theo góp ý Owner 29/11; ⛔ chờ Owner duyệt)
+## 9a. Đề xuất chữ thẻ, ảnh người tập và câu tự chọn (QS6, bản 2 theo góp ý Owner 29/11; Owner duyệt 29/11)
 Owner góp ý (29/11): (1) thẻ có dấu ấn cá nhân, ví dụ ảnh đại diện của người tập; không có ảnh thì giữ bố cục cũ, không để khung trống; (2) thay vì người dùng tự chọn và chép câu, máy tự chọn câu hợp hoàn cảnh hôm đó (hoặc ngẫu nhiên), gắn sẵn cùng ảnh; người dùng xem và sửa trước khi đăng.
 
 Quy tắc chung: câu ngắn, xưng "mình", không dấu chấm than, không emoji trên thẻ, không câu về kết quả sức khỏe, không so sánh, không nhắc cảm nhận sau buổi, không trách ngày nghỉ. Số phút là số phút video đã xem (làm tròn, có chữ "khoảng").
