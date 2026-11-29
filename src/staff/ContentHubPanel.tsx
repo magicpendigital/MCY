@@ -7,7 +7,7 @@ import type { ReadingUnitContent } from "../../supabase/functions/_shared/readin
 import { ReadingUnitPreview } from "./ReadingUnitPreview";
 import { AreaPicker } from "./AreaPicker";
 import { lessonAreas } from "../courses/lessonFinder";
-import { LegacyLessonsPanel, OwnerShareSection, type ShareState } from "./ContentSharing";
+import { BulkShareSection, LegacyLessonsPanel, OwnerShareSection, type ShareState } from "./ContentSharing";
 import "./owner.css";
 
 // Owner content hub (phase 2): every item in the versioned content store in one list, a "see it as a learner" view,
@@ -134,6 +134,9 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [share, setShare] = useState<ShareState | null>(null);
+  // Owner 29/11: pick many MCY lessons / course groups and invite one teacher to comment on all of them.
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [legacy, setLegacy] = useState<{ key: number; items: { item_id: string; seq: number; title: string; payload: Record<string, unknown> }[] } | null>(null);
   const pending = useRef(false);
   const generation = useRef(0);
@@ -226,6 +229,10 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
   }, [version]);
 
   const shown = useMemo(() => (rows ?? []).filter(r => (kindFilter === "all" || r.kind === kindFilter) && (authorFilter === "all" || r.author_kind === authorFilter) && matchesStatus(r, statusFilter, track)), [rows, kindFilter, authorFilter, statusFilter, track]);
+  // Only MCY-authored lessons and course groups can be shared; only what the current filters show counts as chosen.
+  const pickable = useMemo(() => shown.filter(r => r.author_kind === "mcy" && (r.kind === "video_lesson" || r.kind === "course_group")), [shown]);
+  const selectedItems = useMemo(() => pickable.filter(r => selected.has(r.item_id)).map(r => ({ item_id: r.item_id, title: r.title })), [pickable, selected]);
+  useEffect(() => { setSelectMode(false); setSelected(new Set()); }, [userId]);
   const attention = useMemo(() => {
     const groups: Record<Attention, Row[]> = { waiting: [], approved_not_shown: [], shown_not_on_app: [] };
     for (const r of rows ?? []) { const a = attentionOf(r, track); if (a) groups[a].push(r); }
@@ -330,7 +337,16 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
 
     {/* W1 (Owner 28/11): the open item sits beside the list on wide screens and above it on narrow ones, never below the list. */}
     <div className={`owner-split${draft || version || legacy ? " is-open" : ""}${legacy && !draft && !version ? " is-long" : ""}`}><div className="owner-split-list">
-      {rows && shown.length > 0 && <ul className="owner-hub-list" aria-label="Danh sách nội dung">{shown.map(r => <li key={r.item_id}>
+      {rows && rows.length > 0 && <div className="owner-hub-select-bar">
+        <button type="button" aria-pressed={selectMode} disabled={busy} onClick={() => { setSelectMode(m => !m); setSelected(new Set()); }}>{selectMode ? "Thoát chọn nhiều" : "Chọn nhiều bài"}</button>
+        {selectMode && <label className="owner-hub-legacy-all"><input type="checkbox" disabled={busy || pickable.length === 0} checked={pickable.length > 0 && selectedItems.length === pickable.length} onChange={e => setSelected(e.target.checked ? new Set(pickable.map(r => r.item_id)) : new Set())} /> Chọn tất cả đang lọc ({selectedItems.length}/{pickable.length})</label>}
+      </div>}
+      {selectMode && rows && <>
+        {pickable.length === 0 && <p className="owner-hub-note">Không có bài video hoặc nhóm khóa MCY nào trong bộ lọc hiện tại để mời góp ý.</p>}
+        <BulkShareSection items={selectedItems} run={run} read={quietRead} disabled={busy || uncertain} onDone={(_message, stopped) => { if (!stopped) setSelected(new Set()); }} />
+      </>}
+      {rows && shown.length > 0 && <ul className="owner-hub-list" aria-label="Danh sách nội dung">{shown.map(r => <li key={r.item_id} className={selectMode && pickable.includes(r) ? "has-pick" : undefined}>
+        {selectMode && pickable.includes(r) && <input type="checkbox" aria-label={`Chọn ${r.title}`} disabled={busy} checked={selected.has(r.item_id)} onChange={e => setSelected(s => { const n = new Set(s); if (e.target.checked) n.add(r.item_id); else n.delete(r.item_id); return n; })} />}
         <button type="button" aria-pressed={version?.item_id === r.item_id} disabled={busy} onClick={() => void open(r.item_id)}>
           <strong>{r.title}</strong>
           <span>{kindLabel[r.kind]} · {r.author_kind === "mcy" ? "MCY biên soạn" : (r.author_label ?? "Giảng viên")} · {statusOf(r)}{r.approved_seq && r.approved_seq !== r.seq ? ` · bản ${r.approved_seq} đã duyệt` : ""} · phiên bản {r.seq}</span>
@@ -415,7 +431,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
         </fieldset>
       </form>
     </article>}
-    {legacy && !draft && !version && <LegacyLessonsPanel key={legacy.key} items={legacy.items} run={run} disabled={busy || uncertain} onClose={() => setLegacy(null)}
+    {legacy && !draft && !version && <LegacyLessonsPanel key={legacy.key} items={legacy.items} run={run} read={quietRead} disabled={busy || uncertain} onClose={() => setLegacy(null)}
       onDone={async (message, stopped) => { if (!stopped) await loadList(); setNotice(message); await loadLegacy(); }} />}
     {!draft && !version && !legacy && rows && rows.length > 0 && <p className="owner-hub-note owner-split-empty">Chọn một mục để xem và duyệt.</p>}
     </div></div>
