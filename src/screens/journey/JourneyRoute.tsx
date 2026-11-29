@@ -24,6 +24,7 @@ export function JourneyRoute() {
       RegionEditorComponent={RegionEditor}
       ActionComponent={Action}
       DemoNoteComponent={DemoNote}
+      onStartChut={() => flow.replace(routes.home)}
       onStartNext={() => {
         update({ dialogueChoice: null, dialogueText: "", aiConversation: [], aiPending: false, aiError: "", minutes: 10, energy: null, regions: [], preObservations: [], postObservations: [], bodyStatus: null, postBodyStatus: null, outcome: null, pace: null, note: "", endedEarly: false, usePreviousFeedback: false, lastReflection: null, checkinBaselineReady: false, reflectionHasCheckinBaseline: false, reflectionBeforeStatus: null, reflectionBeforeObservations: [], reflectionLessonTitle: "", currentRemoteCheckinId: null, pendingCheckinIdempotencyKey: null, pendingCheckinPayload: null });
         flow.push(routes.checkin);

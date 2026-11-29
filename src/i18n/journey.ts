@@ -1,6 +1,13 @@
 // Journey screen texts (history, filters, entry detail, delete). Data only: msg(), overrides and the key type stay in src/i18n.ts.
 export const viJourney = {
   "journey.title": "Hành trình của bạn",
+  "journey.compareFold": "So sánh hai lần ghi",
+  "journey.trendFold": "Theo từng vùng",
+  "journey.todayLabel": "Hôm nay",
+  "journey.todayEmptyTitle": "Chưa có buổi nào hôm nay",
+  "journey.todayEmptyLead": "Một chút là đủ, khi nào bạn muốn.",
+  "journey.todayEmptyAction": "Tập một chút",
+  "journey.devicePracticeNote": "Số buổi trong “Tuần này” chỉ lưu trên máy này.",
   "journey.lead": "Nhìn lại cảm nhận qua từng lần ghi. Mỗi mốc là điều bạn đã chọn tại thời điểm đó.",
   "journey.days7": "7 ngày",
   "journey.days30": "30 ngày",
@@ -78,6 +85,13 @@ export const viJourney = {
 
 export const enJourney: Record<keyof typeof viJourney, string> = {
   "journey.title": "Your Journey",
+  "journey.compareFold": "Compare two entries",
+  "journey.trendFold": "By body area",
+  "journey.todayLabel": "Today",
+  "journey.todayEmptyTitle": "No session yet today",
+  "journey.todayEmptyLead": "A little is enough, whenever you like.",
+  "journey.todayEmptyAction": "Practise a little",
+  "journey.devicePracticeNote": "The sessions in “This week” are stored only on this device.",
   "journey.lead": "Look back at what you recorded. Each entry reflects what you chose at that time.",
   "journey.days7": "7 days",
   "journey.days30": "30 days",
