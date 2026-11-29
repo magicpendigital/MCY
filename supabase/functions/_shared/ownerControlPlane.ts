@@ -2,6 +2,7 @@ import { aiSpendGateOpen } from "./aiGates.ts";
 import { handleContentReview } from "./contentReview.ts";
 import { handleContentWorkspace } from "./contentWorkspace.ts";
 import { handleTeacherProfile } from "./teacherProfile.ts";
+import { handleTeacherCertificates } from "./teacherCertificates.ts";
 
 export type OwnerControlPlaneClients = {
   user: {
@@ -29,6 +30,9 @@ export type OwnerControlPlaneClients = {
         upload?(path: string, body: string, options: { contentType: string; cacheControl: string; upsert: boolean }): PromiseLike<{ data: unknown; error: { message?: string; statusCode?: string | number } | null }>;
         download?(path: string): PromiseLike<{ data: { text(): Promise<string> } | null; error: { message?: string; statusCode?: string | number } | null }>;
         remove?(paths: string[]): PromiseLike<{ data: unknown; error: { message?: string; statusCode?: string | number } | null }>;
+        // Private teacher files (wave B): a one-time signed upload URL and the metadata Storage recorded for an uploaded file.
+        createSignedUploadUrl?(path: string): PromiseLike<{ data: { signedUrl: string; token: string; path: string } | null; error: { message?: string; statusCode?: string | number } | null }>;
+        list?(folder: string, options: { limit: number; search: string }): PromiseLike<{ data: Array<{ name: string; metadata?: { size?: number; mimetype?: string } | null }> | null; error: { message?: string } | null }>;
       };
     };
   };
@@ -94,6 +98,9 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       // Teacher profiles (wave B): the teacher's own profile and the Owner's decision; actors are re-checked inside the RPCs.
       const profile = await handleTeacherProfile(payload, identity.user.id, server);
       if (profile) return json(profile.status, profile.body);
+
+      const certificates = await handleTeacherCertificates(payload, identity.user.id, server);
+      if (certificates) return json(certificates.status, certificates.body);
 
       const review = await handleContentReview(payload, identity.user.id, server);
       if (review) return json(review.status, review.body);

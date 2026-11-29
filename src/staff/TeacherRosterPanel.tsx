@@ -26,6 +26,22 @@ export default function TeacherRosterPanel({ userId }: { userId: string }) {
   // Wave B, slice B1: which teachers have a profile version waiting. An older server without profiles answers an error; then no badge.
   const [profileWaiting, setProfileWaiting] = useState<Record<string, number>>({});
   const [openTeacher, setOpenTeacher] = useState<string | null>(null);
+  // Slice B2: how many certificates each teacher has waiting. Same fallback: an older server answers an error, then no badge.
+  const [certWaiting, setCertWaiting] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const client = await getAccountBoundSupabaseClient(userId);
+        const { data, error } = await client.functions.invoke("owner-control-plane", { body: { action: "owner_certificates_pending" } });
+        if (!active || error || !data || !Array.isArray(data.items)) return;
+        const next: Record<string, number> = {};
+        for (const item of data.items as { teacher_id?: unknown; count?: unknown }[]) if (typeof item.teacher_id === "string" && Number.isInteger(item.count)) next[item.teacher_id] = item.count as number;
+        setCertWaiting(next);
+      } catch { /* no badge */ }
+    })();
+    return () => { active = false; };
+  }, [userId, reload]);
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -42,7 +58,8 @@ export default function TeacherRosterPanel({ userId }: { userId: string }) {
   }, [userId, reload]);
   useEffect(() => {
     let active = true;
-    setState({ kind: "loading" });
+    // A refresh after a decision keeps the list (and the open profile with its confirmation) on screen until the new list arrives.
+    setState(s => s.kind === "ready" ? s : { kind: "loading" });
     void (async () => {
       try {
         const client = await getAccountBoundSupabaseClient(userId);
@@ -77,6 +94,7 @@ export default function TeacherRosterPanel({ userId }: { userId: string }) {
           <span>{t.email_masked ?? "—"}{t.verified ? "" : " · email chưa xác minh"} · {roleText(t)} · từ {day(t.since)}</span>
           <span>{t.lessons} bài · {t.courses} khóa{t.waiting > 0 ? ` · ${t.waiting} chờ duyệt` : ""}</span>
           <span className="owner-hub-actions">{profileWaiting[t.user_id] ? <b className="owner-roster-badge">Hồ sơ bản {profileWaiting[t.user_id]} chờ duyệt</b> : null}
+            {certWaiting[t.user_id] ? <b className="owner-roster-badge">{certWaiting[t.user_id]} chứng chỉ chờ xem</b> : null}
             <button type="button" aria-expanded={openTeacher === t.user_id} onClick={() => setOpenTeacher(open => open === t.user_id ? null : t.user_id)}>{openTeacher === t.user_id ? "Đóng hồ sơ" : "Xem hồ sơ"}</button></span>
           {openTeacher === t.user_id && <Suspense fallback={<p role="status">Đang mở hồ sơ…</p>}><TeacherProfileReview userId={userId} teacherId={t.user_id}
             label={t.label ?? "Giảng viên chưa đặt tên"} onChanged={() => setReload(v => v + 1)} onClose={() => setOpenTeacher(null)} /></Suspense>}

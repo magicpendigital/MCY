@@ -287,3 +287,11 @@
 .owner-profile-internal { margin-top: 18px; padding: 12px; border: 1px dashed var(--owner-border); border-radius: 12px; }
 .owner-muted { color: var(--owner-muted); }
 @media (max-width: 640px) { .owner-profile-diff th, .owner-profile-diff td { display: block; } }
+.owner-profile-certificates { margin-top: 20px; }
+.owner-cert-list { margin: 10px 0 0; padding: 0; list-style: none; }
+.owner-cert-list > li { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid var(--color-border, #e3e6dc); }
+.owner-cert-list small { color: var(--owner-muted); font-size: 11px; }
+.owner-cert-list a { align-self: center; font-size: 12px; }
+.owner-cert-status { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #f7efe2; color: #7a5a2e; font-size: 11px; font-weight: 600; }
+.owner-cert-status.is-accepted { background: #e9eee5; color: #2f4535; }
+.owner-cert-status.is-not_accepted, .owner-cert-status.is-revoked { background: #f3e6e2; color: #7d3b2c; }

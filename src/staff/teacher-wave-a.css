@@ -189,3 +189,12 @@
 .teacher-profile-history { margin-top: 24px; }
 .teacher-profile-history ul { margin: 8px 0 0; padding-left: 18px; }
 .teacher-profile-history li { margin: 6px 0; font-size: 14px; }
+.teacher-certificates { margin-top: 24px; }
+.teacher-cert-table { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 14px; }
+.teacher-cert-table th, .teacher-cert-table td { padding: 8px 6px; border-bottom: 1px solid #e3e6dc; text-align: left; vertical-align: top; }
+.teacher-cert-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.teacher-cert-actions .tw-button { min-height: 44px; padding: 6px 12px; font-size: 14px; }
+.teacher-cert-form { margin-top: 16px; padding: 16px; border: 1px solid #e3e6dc; border-radius: 12px; background: #fbfaf6; }
+.teacher-cert-consent { display: flex; align-items: flex-start; gap: 10px; margin-top: 16px; font-size: 14px; line-height: 1.5; }
+.teacher-cert-consent input { flex: none; width: 20px; height: 20px; margin-top: 2px; }
+@media (max-width: 640px) { .teacher-cert-table thead { display: none; } .teacher-cert-table tr { display: block; padding: 8px 0; border-bottom: 1px solid #e3e6dc; } .teacher-cert-table td { display: block; padding: 2px 0; border: 0; } }
