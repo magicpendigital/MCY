@@ -112,6 +112,9 @@ Owner 29/11 ("Duyệt, lập kế hoạch X0") duyệt [phân tích chia sẻ v�
 - **Q5. Bài trong khóa học** có "Tôi đã thực hành" thì cũng đếm vào "Tuần này" (dùng bản ghi "Sau tập" sẵn có). Đề xuất: đồng ý.
 - Không có thao tác ra ngoài trong lát này. Push lên `origin/main`, cài máy thử, Play: mỗi việc cần Owner yêu cầu riêng sau khi xong.
 
+## Quyết định sau khi viết mã
+- Owner 29/11: nhật ký buổi trên máy (`mcy.practice.log.v1`) giữ lại khi đăng xuất; xoá khi xoá tài khoản hoặc bấm "Xóa tất cả" ở Hành trình. Người khác đăng nhập trên cùng máy vẫn thấy "Tuần này" và "Lần trước" của máy; privacy.html cần nói điều này.
+
 ## Progress
 - [x] 1 Mock và bảng chữ, Owner duyệt (chữ duyệt 29/11; [mock X0](https://claude.ai/artifact/4XUWPedSthQiCziJBtfNGq) và 6 câu ★ Owner duyệt 29/11: "Duyệt, viết mã")
 - [x] 2 Nhật ký buổi trên máy + test (`cd60a46`)
