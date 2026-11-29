@@ -8,6 +8,7 @@ import { checkNewPassword, PASSWORD_CHECK_MESSAGES, passwordChangeMessage } from
 import { CONSENT_POLICY_VERSIONS, deleteMyAccount, saveConsentEvent, type ConsentPurpose } from "../../backend/learnerData";
 import { rememberedPace } from "../../practice/feedbackMemory";
 import { clearPracticeLog } from "../../chut/practiceLog";
+import { clearShareData } from "../../share/sharePhoto";
 import type { DemoState } from "../../app/model";
 import { useDemo } from "../../app/state";
 import { useLearnerContinuation } from "../../app/useLearnerContinuation";
@@ -117,6 +118,7 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       await shared?.auth.signOut({ scope: "local" });
       // The device practice log (Tuần này, Lần trước) goes with the account, so the next person on this phone starts empty.
       clearPracticeLog();
+      clearShareData();
       setDeleteNotice("Đã xóa tài khoản và dữ liệu của bạn trên máy chủ. Bạn đang ở chế độ khách.");
     } catch {
       setError("Chưa xóa được tài khoản. Hãy kiểm tra kết nối rồi thử lại; nếu vẫn lỗi, dùng trang yêu cầu xóa trên web.");

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BottomSheet, MobileScroll, useFlow, useKeyboard } from "../../mobile";
 import { useDemo } from "../../app/state";
 import { useRoutes, finishAtAuthDestination } from "../../app/navigation";
@@ -13,6 +13,7 @@ import { claimChutSessionCount, startChutRun, useChutRun } from "../../chut/chut
 import { localDay, recordPractice, suggestNextRegion } from "../../chut/practiceLog";
 import { useChutSummaries } from "./ChutCard";
 import { usePracticeWeek, WeekBlock } from "./PracticeWeek";
+import { SHARE_CARDS_ENABLED, ShareSheet, type ShareData } from "../../share/ShareSheet";
 import { inviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, recordSession, updateChutMemory } from "../../chut/chutMemory";
 
 type EndChoice = Exclude<Outcome, null> | "skip";
@@ -40,6 +41,7 @@ export function ChutEndScreen() {
   // Thanks only when an answer was really written (a restoring or failed session writes nothing).
   const [saved, setSaved] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const practice = usePracticeWeek();
   const summaries = useChutSummaries();
@@ -65,6 +67,18 @@ export function ChutEndScreen() {
   const summary = `Đã xem ${watched}/${total} bài${minutes ? ` · khoảng ${minutes} phút` : ""}`;
   const nextRegion = chutRegion(suggestNextRegion(practice.entries, run?.regionId ?? null, CHUT_REGIONS.map(item => item.id)));
   const worse = answered === "Khó chịu hơn";
+  // X1 (Owner 29/11): S1 only after an answer that is not "Khó chịu hơn" and at least one clip watched.
+  const canShare = SHARE_CARDS_ENABLED && Boolean(answered) && !worse && watched >= 1;
+  const shareData = useMemo<ShareData | null>(() => canShare ? {
+    kind: "s1",
+    day: localDay(),
+    topic: practice.areasAllowed ? region?.label ?? null : null,
+    watched,
+    seconds: Math.max(0, Math.round(result?.seconds ?? 0)),
+    sessionDays: practice.sessions.map(session => session.day),
+    weekCount: practice.week.count,
+  } : null, [canShare, practice.areasAllowed, practice.sessions, practice.week.count, region?.label, watched, result?.seconds]);
+  const openShare = () => { if (inviteOpen) return; keyboard.hide(); setShareOpen(true); };
 
   const maybeInvite = () => {
     if (!guest) return;
@@ -126,6 +140,7 @@ export function ChutEndScreen() {
         <div className="mcy-chut-thanks" role="status">{saved && <p>Cảm ơn bạn đã ghi lại.</p>}</div>
         {worse && <p className="mcy-chut-rest" data-testid="chut-rest">Nghỉ ngơi cũng là một lựa chọn tốt. Nếu khó chịu kéo dài, hãy hỏi ý kiến người có chuyên môn.</p>}
         <WeekBlock week={practice.week} light={worse} />
+        {canShare && <button type="button" className="mcy-chut-secondary mcy-chut-share" data-testid="chut-share" onClick={openShare}>Chia sẻ buổi này</button>}
         {!worse && nextRegion && <section className="mcy-chut-next" aria-labelledby="chut-next-heading" data-testid="chut-next">
           <small>Gợi ý cho lần sau</small>
           <h2 id="chut-next-heading">{`Lần sau, thử ${nextRegion.label}?`}</h2>
@@ -144,6 +159,7 @@ export function ChutEndScreen() {
       <button type="button" className="mcy-chut-primary mcy-chut-done" onClick={goHome}>Xong, về Hôm nay</button>
       <button type="button" className="mcy-quiet-link mcy-chut-journey-link" onClick={goJourney}>Xem Hành trình</button>
     </div>}
+    <ShareSheet open={shareOpen} onOpenChange={setShareOpen} data={shareData} />
     <BottomSheet open={inviteOpen} onOpenChange={setInviteOpen} title="Lưu cảm nhận và Hành trình của bạn" description="Tạo tài khoản để lưu cảm nhận và Hành trình của bạn khi đổi điện thoại. Bạn vẫn xem bài mà không cần tài khoản." snap={0.46}>
       <div className="mcy-sheet-actions mcy-chut-invite" data-testid="chut-invite">
         <button type="button" className="mcy-action" onClick={createAccount}>Tạo tài khoản</button>

@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — X1 Thẻ chia sẻ S1 "Một chút hôm nay" và S2 "Nhịp tuần" (vẽ trên máy)
 
-Trạng thái: đã duyệt 29/11 (Owner: "Duyệt theo đề xuất" cho Q1–Q4: phạm vi và chữ ★, Q2a plugin Android, Q3 nhớ ảnh mặc định tắt, Q4 mặc định Ngà/Story/hiện chủ đề). Mock bước 1 chờ Owner duyệt trước khi viết mã. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-x1-share-cards.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: đã duyệt 29/11 (Owner: "Duyệt theo đề xuất" cho Q1–Q4: phạm vi và chữ ★, Q2a plugin Android, Q3 nhớ ảnh mặc định tắt, Q4 mặc định Ngà/Story/hiện chủ đề). Mock bước 1 Owner duyệt 29/11 ("Duyệt mock, viết mã"); bước 2–7 đã viết mã, chờ Owner thử. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-x1-share-cards.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner 29/11 ("Duyệt 3 câu mới… Tiếp tục triển khai bước tiếp theo, bản trên Android sẽ cập nhật sau khi kế hoạch hoàn thành tất cả các bước") yêu cầu làm lát tiếp theo của [lộ trình chia sẻ](../backlog/social-sharing-strategy-2026-11-29.md) (mục 11, QS4: X0 → X1 → …). X1 cho người tập một lối **tự nguyện** để khoe sự đều đặn của mình: sau buổi Chút (S1) và ở "Tuần này" của Hành trình (S2), app vẽ một tấm thẻ ngay trên máy, điền sẵn câu và chữ đi kèm từ kho câu đã duyệt, người tập sửa tùy ý rồi "Chia sẻ" hoặc "Tải ảnh". Theo đúng QS1, QS2, QS3, QS6 và mục 9a bản 2 Owner đã duyệt 29/11, cùng [mẫu S1, S2 bản 2](https://claude.ai/artifact/DVfVqCzyjhgQcU9kA8CZjW) (nguồn chuẩn cho bố cục, màu, chữ thẻ). Không có link rủ bạn (X2), không đo lượt mở (QS5, X2), không thử thách hay mốc (X4).
@@ -107,14 +107,14 @@ Owner 29/11 ("Duyệt 3 câu mới… Tiếp tục triển khai bước tiếp t
 - **Q2. App Android chia sẻ thế nào.** WebView của app Android không có chia sẻ ảnh và thường không tải được tệp. (a) **Đề xuất:** thêm plugin chính thức `@capacitor/share` + `@capacitor/filesystem` ngay trong X1 (chưa build, chưa cài; lên máy khi Owner cho cập nhật Android sau khi xong mọi lát); (b) trên app Android chỉ hiện "Chép chữ đi kèm", ẩn chia sẻ ảnh tới lát sau.
 - **Q3. Nhớ ảnh.** Đề xuất mặc định **tắt** "Nhớ ảnh này trên máy này"; bật thì lưu một bản thu nhỏ trên máy, xóa bằng "Bỏ ảnh", "Xóa tất cả" ở Hành trình hoặc xóa tài khoản. Đồng ý?
 - **Q4. Mặc định thẻ.** Đề xuất mặc định nền Ngà, khổ Story 9:16, "Hiện chủ đề" bật (QS2), "Hiện tên" bật khi có tên; app nhớ nền và khổ chọn gần nhất trên máy. Đồng ý?
-- **Owner 29/11: "Duyệt theo đề xuất"** — Q1 (phạm vi, chữ ★), Q2 phương án a, Q3, Q4 đều theo đề xuất. Còn chờ: mock bước 1.
+- **Owner 29/11: "Duyệt theo đề xuất"** — Q1 (phạm vi, chữ ★), Q2 phương án a, Q3, Q4 đều theo đề xuất. Owner 29/11: "Duyệt mock, viết mã" — mock bước 1 duyệt.
 - Thao tác ra ngoài: không push, không build/cài Android, không Play trong X1 cho tới khi Owner yêu cầu.
 
 ## Progress
-- [ ] 1 Mock bảng chia sẻ trong app và bảng chữ, Owner duyệt (chữ duyệt 29/11; [mock X1](https://claude.ai/artifact/9X9A2rQe9ozsRptYXXSbPx) chờ duyệt)
-- [ ] 2 Kho câu và chọn câu + test
-- [ ] 3 Vẽ thẻ S1/S2
-- [ ] 4 Ảnh người tập, chia sẻ, tải, chép chữ
-- [ ] 5 Bảng chia sẻ và lối vào
-- [ ] 6 Plugin Android (theo Q2)
+- [x] 1 Mock bảng chia sẻ trong app và bảng chữ, Owner duyệt (chữ duyệt 29/11; [mock X1](https://claude.ai/artifact/9X9A2rQe9ozsRptYXXSbPx) Owner duyệt 29/11: "Duyệt mock, viết mã")
+- [x] 2 Kho câu và chọn câu + test (5e271fb)
+- [x] 3 Vẽ thẻ S1/S2 (e924a73)
+- [x] 4 Ảnh người tập, chia sẻ, tải, chép chữ (e924a73)
+- [x] 5 Bảng chia sẻ và lối vào (e924a73)
+- [x] 6 Plugin Android (theo Q2): `@capacitor/share` 8.0.3, `@capacitor/filesystem` 8.1.6, `npx cap sync android`; chưa build APK (Android cập nhật sau khi xong mọi lát X)
 - [ ] 7 privacy.html, spec, QC, PLAN.md, gộp

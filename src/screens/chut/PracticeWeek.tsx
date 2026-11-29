@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useDemo } from "../../app/state";
 import { showsGuestJournal } from "../../app/predicates";
 import { hasStoredAuthSession } from "../../backend/supabase";
@@ -27,7 +27,7 @@ export function weekLine(week: WeekSummary): string {
   return week.seconds > 0 ? `Tuần này: ${week.count} buổi · khoảng ${approxMinutes(week.seconds)} phút` : `Tuần này: ${week.count} buổi`;
 }
 
-export function WeekBlock({ week, light = false, showTopArea = false }: { week: WeekSummary; light?: boolean; showTopArea?: boolean }) {
+export function WeekBlock({ week, light = false, showTopArea = false, action }: { week: WeekSummary; light?: boolean; showTopArea?: boolean; action?: ReactNode }) {
   const top = showTopArea ? chutRegion(week.topRegionId) : null;
   return <section className={`mcy-week${light ? " mcy-week-light" : ""}`} data-testid="practice-week" aria-label="Tuần này">
     <p className={`mcy-week-line${week.count ? "" : " mcy-week-line-empty"}`}>{weekLine(week)}</p>
@@ -37,5 +37,6 @@ export function WeekBlock({ week, light = false, showTopArea = false }: { week: 
         <i aria-hidden="true" className={done ? "mcy-week-done" : undefined} /><span aria-hidden="true">{WEEKDAY_SHORT_VI[index]}</span>
       </li>)}
     </ul>
+    {action}
   </section>;
 }

@@ -8,7 +8,10 @@ import { deleteLearnerCheckin } from "./backend/learnerData";
 import { getSupabaseClient, hasStoredAuthSession } from "./backend/supabase";
 import type { BodyStyle, DemoState, Observation, Snapshot } from "./app/model";
 import { showsGuestJournal } from "./app/predicates";
-import { clearPracticeLog } from "./chut/practiceLog";
+import { clearPracticeLog, localDay, mondayOf } from "./chut/practiceLog";
+import { chutRegion } from "./chut/sequences";
+import { clearShareData } from "./share/sharePhoto";
+import { SHARE_CARDS_ENABLED, ShareSheet, type ShareS2Data } from "./share/ShareSheet";
 import { usePracticeWeek, WeekBlock } from "./screens/chut/PracticeWeek";
 
 type BodyMapComponentProps = {
@@ -101,6 +104,22 @@ export default function JourneyScreen({
   // X0 (plan 2026-11-29, mock approved by the Owner 29/11): the week on top, both tools folded until asked for.
   const [trendOpen, setTrendOpen] = useState(false);
   const practice = usePracticeWeek();
+  // X1 (Owner 29/11): S2 "Nhịp tuần" from this week's sessions; topics only when areas may be shown.
+  const [shareOpen, setShareOpen] = useState(false);
+  const shareWeek = (): ShareS2Data => {
+    const todayDay = localDay();
+    const monday = mondayOf(todayDay);
+    const counts = new Map<string, number>();
+    for (const session of practice.sessions) {
+      if (session.day < monday || session.day > todayDay || !session.regionId) continue;
+      counts.set(session.regionId, (counts.get(session.regionId) ?? 0) + 1);
+    }
+    const topics = practice.areasAllowed
+      ? [...counts.entries()].sort((left, right) => right[1] - left[1]).map(([id]) => chutRegion(id)?.label).filter((label): label is string => Boolean(label)).slice(0, 2)
+      : [];
+    return { kind: "s2", today: todayDay, monday, count: practice.week.count, seconds: practice.week.seconds, days: practice.week.days, topics };
+  };
+  const [shareData, setShareData] = useState<ShareS2Data | null>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
   // Guest entries live only on this device and appear only in guest mode; an account never sees them.
   const guestEntries = showsGuestJournal(state, hasStoredAuthSession()) ? state.guestJournal : [];
@@ -144,6 +163,7 @@ export default function JourneyScreen({
     // A signed-in learner's hidden guest journal stays untouched; only what this page shows is deleted.
     if (guestEntries.length) setState(previous => ({ ...previous, guestJournal: [] }));
     clearPracticeLog();
+    clearShareData();
     setSelectedId(null);
     setDetailRegion(null);
     setDetailSide(undefined);
@@ -180,7 +200,8 @@ export default function JourneyScreen({
   };
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-journey-page">
     <h1>{msg(state.locale, "journey.title")}</h1><p className="mcy-lead">{msg(state.locale, "journey.lead")}</p>
-    <WeekBlock week={practice.week} light showTopArea={practice.areasAllowed} />
+    <WeekBlock week={practice.week} light showTopArea={practice.areasAllowed} action={SHARE_CARDS_ENABLED && practice.week.count >= 1 ? <button type="button" className="mcy-quiet-link mcy-week-share" data-testid="journey-share-week" onClick={() => { setShareData(shareWeek()); setShareOpen(true); }}>Chia sẻ nhịp tuần</button> : undefined} />
+    <ShareSheet open={shareOpen} onOpenChange={setShareOpen} data={shareData} />
     {snapshots.length === 0 ? <section className="mcy-journey-empty" aria-labelledby="journey-empty-heading"><ReaderIcon aria-hidden="true" /><h2 id="journey-empty-heading">{msg(state.locale, "journey.emptyTitle")}</h2><p>{msg(state.locale, "journey.emptyLead")}</p><ActionComponent onClick={onStartNext}>{state.locale === "en-US" ? "Record how my body feels today" : "Ghi nhận cơ thể hôm nay"}</ActionComponent><small>Mỗi lần ghi là một mốc để bạn nhìn lại; bạn không cần ghi mỗi ngày.</small></section> : <>
     <div className="mcy-journey-toolbar"><div className="mcy-view-tabs"><button aria-pressed={range === 7} onClick={() => setRange(7)}>{msg(state.locale, "journey.days7")}</button><button aria-pressed={range === 30} onClick={() => setRange(30)}>{msg(state.locale, "journey.days30")}</button></div></div>
     <div className="mcy-timeline-head"><strong>{msg(state.locale, range === 30 ? "journey.timelineRecent" : "journey.timelineChoose")}</strong><button onClick={() => chooseDay(lastOf(snapshots)?.day ?? maxDay)}>{msg(state.locale, "journey.latest")}</button></div>
