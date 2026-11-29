@@ -28,3 +28,7 @@
 .mcy-share-toast { margin: 0; padding: 10px 12px; border-left: 3px solid var(--mcy-sage); background: #f6f8f3; color: var(--mcy-ink); font-size: 13px; line-height: 1.5; }
 .mcy-chut-share { margin: 4px 0 8px; }
 .mcy-week-share { display: block; min-height: 44px; margin: 4px auto 0; padding: 0 8px; }
+
+/* X2: "Kèm link rủ bạn tập" under the caption. */
+.mcy-share-invite { margin-top: 8px; }
+.mcy-share-link { overflow-wrap: anywhere; word-break: break-all; }

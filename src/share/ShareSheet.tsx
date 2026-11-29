@@ -22,6 +22,8 @@ export type ShareS1Data = {
   seconds: number;
   sessionDays: readonly string[];
   weekCount: number;
+  /** X2: the invite link for this topic (made on this device), or null when there is no topic to link to. */
+  inviteUrl?: string | null;
 };
 
 export type ShareS2Data = {
@@ -87,6 +89,8 @@ export function ShareSheet({ open, onOpenChange, data: incoming }: { open: boole
   const [lineDraft, setLineDraft] = useState("");
   const [captionDraft, setCaptionDraft] = useState("");
   const [captionEdited, setCaptionEdited] = useState(false);
+  // X2 (Owner 29/11, Q4): the link line is added when the caption is copied, so the learner's own text is never rewritten.
+  const [withLink, setWithLink] = useState(true);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -106,6 +110,7 @@ export function ShareSheet({ open, onOpenChange, data: incoming }: { open: boole
     setFormat(prefs.format);
     setShowName(true);
     setShowTopic(true);
+    setWithLink(true);
     setToast(null);
     const nextGroup = groupFor(data);
     const picked = pickShareLine(nextGroup, lineValues(data, true), prefs.lastLineId);
@@ -257,6 +262,14 @@ export function ShareSheet({ open, onOpenChange, data: incoming }: { open: boole
 
   const filename = data ? shareFilename(data.kind === "s1" ? data.day : data.today, data.kind) : "mot-chut-yoga.png";
 
+  const outgoingCaption = () => {
+    const text = captionDraft.trim();
+    // The link names the topic, so it goes out only while "Hiện chủ đề" is on.
+    const link = data?.kind === "s1" && withLink && showTopic ? data.inviteUrl ?? null : null;
+    return link ? (text ? `${text}
+${link}` : link) : text;
+  };
+
   const share = async () => {
     if (busy) return;
     keyboard.hide();
@@ -267,7 +280,8 @@ export function ShareSheet({ open, onOpenChange, data: incoming }: { open: boole
       const png = pngRef.current ?? (await currentPng());
       if (!png) return;
       const sharing = shareImage(png, filename);
-      const copying = captionDraft.trim() ? copyText(captionDraft) : Promise.resolve(false);
+      const caption = outgoingCaption();
+      const copying = caption ? copyText(caption) : Promise.resolve(false);
       const outcome = await sharing;
       const copied = await copying;
       if (outcome === "shared") {
@@ -289,7 +303,8 @@ export function ShareSheet({ open, onOpenChange, data: incoming }: { open: boole
     try {
       const png = await currentPng();
       if (!png) return;
-      const copied = captionDraft.trim() ? await copyText(captionDraft) : false;
+      const caption = outgoingCaption();
+      const copied = caption ? await copyText(caption) : false;
       const outcome = await saveImage(png, filename);
       if (outcome === "saved") {
         rememberLine();
@@ -304,6 +319,7 @@ export function ShareSheet({ open, onOpenChange, data: incoming }: { open: boole
   };
 
   const lineEdited = Boolean(machine) && lineDraft !== machine?.card;
+  const inviteLink = data?.kind === "s1" && showTopic ? data.inviteUrl ?? null : null;
   const blur = hideUnlessTextField(keyboard);
   const tag = data?.kind === "s2" ? "Chia sẻ nhịp tuần" : "Chia sẻ buổi này";
   const hasTopic = data ? (data.kind === "s1" ? Boolean(data.topic) : data.topics.length > 0) : false;
@@ -349,6 +365,10 @@ export function ShareSheet({ open, onOpenChange, data: incoming }: { open: boole
         <div className="mcy-share-label"><label htmlFor="share-caption">Chữ đi kèm</label><span data-testid="share-caption-tag">{captionEdited ? "bạn đã sửa" : "máy soạn sẵn"}</span></div>
         <KeyboardTextarea id="share-caption" rows={3} value={captionDraft} onChange={(event) => { setCaptionDraft(event.target.value); setCaptionEdited(true); }} onBlur={blur} />
         {captionEdited && <button type="button" className="mcy-quiet-link" onClick={resetCaption}>Dùng lại chữ máy soạn</button>}
+        {inviteLink && <div className="mcy-share-invite" data-testid="share-invite">
+          <Switch label="Kèm link rủ bạn tập" checked={withLink} onToggle={() => setWithLink(!withLink)} />
+          {withLink && <p className="mcy-share-hint mcy-share-link" data-testid="share-invite-link">{inviteLink}</p>}
+        </div>}
       </div>
 
       <div className="mcy-share-actions">
