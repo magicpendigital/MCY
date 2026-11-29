@@ -260,7 +260,7 @@ Nguồn: Owner thử workspace sau W2 (29/11), góp ý 6 điểm. Tài liệu n�
 - Video vẫn là YouTube của chính giảng viên, MCY không tải xuống.
 - App không hiện giá hay hướng dẫn chuyển khoản.
 
-## 5. Owner cần quyết
+## 5. Owner cần quyết (đã trả lời 29/11, xem §6)
 
 1. Thứ tự A → B → C → D có được không, hay đưa D (lớp nhóm, PT) lên trước?
 2. Đợt A: làm bản vẽ để Owner duyệt trước, rồi mới làm mã (khuyên **có**)?
@@ -268,6 +268,33 @@ Nguồn: Owner thử workspace sau W2 (29/11), góp ý 6 điểm. Tài liệu n�
 4. Góp ý 4: đồng ý phương án B "Đề xuất sửa" thay phương án A? Ghi công người đề xuất hay không?
 5. Hồ sơ giảng viên: danh sách ô ở §2 góp ý 6 đã đủ chưa? Có dùng nhãn "MCY đã xem chứng chỉ" không?
 6. Hướng dẫn: Owner có quay được video hướng dẫn 1–2 phút không, hay chỉ cần bài viết có ảnh?
+
+## 6. Quyết định của Owner (29/11)
+
+1. **Thứ tự A → B → C → D.** D không đưa lên trước.
+2. **Đợt A làm bản vẽ trước.** Owner duyệt bản vẽ rồi mới làm mã. Kế hoạch: [đợt A](../active/2026-11-29-teacher-workspace-wave-a.md).
+3. **Thời lượng: cách A trước** (trình phát YouTube trong trình duyệt). Cách B (YouTube Data API ở máy chủ) để sau, khi Owner đã đăng ký xong với Google và các mạng xã hội khác.
+4. **"Đề xuất sửa" thay cho chỉ góp ý, và mở rộng thành chế độ cộng tác:**
+   - Người mời có thể là **Owner** (bài, khóa của MCY) hoặc **một giảng viên khác** chia sẻ bài, khóa của chính mình.
+   - Giảng viên được mời có **quyền sửa nội dung** bài, khóa được chia sẻ.
+   - Cách làm đề xuất (để giữ nguyên tắc phiên bản không sửa được và Owner duyệt mọi thứ học viên thấy):
+     - chỗ sửa của người được mời lưu thành **bản đề xuất**, không thay bài đang hiện;
+     - **người mời** (chủ bài) xem so sánh từng ô và nhận, nhận từng ô hoặc trả lại;
+     - khi nhận, máy tạo phiên bản mới; **Owner vẫn duyệt** phiên bản đó như mọi phiên bản trước khi học viên thấy;
+     - với bài MCY, người mời là Owner nên hai bước gộp làm một.
+   - Câu trong PRODUCT_DECISIONS đã đổi theo quyết định này.
+   - **Còn chờ Owner:** ghi công người cộng tác (không hiện, hay hiện "Cùng soạn: <tên>"); điều khoản quyền nội dung khi giảng viên sửa bài của người khác; người được mời có được mời tiếp người thứ ba không (đề xuất: **không**).
+5. **Nhãn xác minh thay chữ "MCY đã xem chứng chỉ":**
+   - Học viên thấy **biểu tượng xác minh** cạnh tên giảng viên, nghĩa là "Hồ sơ đã được MCY kiểm tra". Bấm vào thì có một câu giải thích MCY đã kiểm tra gì (danh tính và chứng chỉ giảng viên nộp), không dùng chữ "bảo đảm" hay "chứng nhận chất lượng".
+   - Thêm mục **"Chứng chỉ yoga"** trong hồ sơ: giảng viên tải ảnh hoặc PDF chứng chỉ, ghi tên chứng chỉ, nơi cấp, năm, link kiểm tra (nếu có).
+   - Tệp chứng chỉ ở **bucket riêng tư**, chỉ Owner xem; không lên snapshot công khai.
+   - Owner duyệt từng chứng chỉ. Nhãn xác minh chỉ bật khi có ít nhất một chứng chỉ Owner đã duyệt và hồ sơ công khai đã duyệt. Chứng chỉ hết hạn hoặc bị gỡ thì nhãn tắt.
+   - **Về quy định (thông tin để Owner cân nhắc, không phải ý kiến pháp lý):**
+     - Ở Việt Nam, [Thông tư 11/2016/TT-BVHTTDL](https://caselaw.vn/van-ban-phap-luat/262047-thong-tu-11-2016-tt-bvhttdl-quy-dinh-dieu-kien-chuyen-mon-to-chuc-tap-luyen-va-thi-dau-mon-yoga-do-bo-truong-bo-van-hoa-the-thao-va-du-lich-ban-hanh) xếp Yoga là môn bắt buộc có người hướng dẫn; người hướng dẫn được Tổng cục TDTT hoặc Liên đoàn Yoga Việt Nam tập huấn và cấp giấy chứng nhận "Tập huấn chuyên môn Yoga". Điều kiện kinh doanh nằm ở [Nghị định 36/2019/NĐ-CP](https://caselaw.vn/van-ban-phap-luat/336205-nghi-dinh-so-36-2019-nd-cp-ngay-29-04-2019-cua-chinh-phu-huong-dan-luat-the-duc-the-thao-sua-doi) (Điều 15).
+     - Chưa kiểm: hai văn bản còn hiệu lực nguyên trạng hay đã sửa; và chúng áp thế nào cho việc dạy trực tuyến qua video (các văn bản nói về cơ sở kinh doanh hoạt động thể thao).
+     - Ngoài Việt Nam không có một cơ quan cấp phép chung. Yoga Alliance là danh bạ đăng ký (RYT), không phải cơ quan cấp phép.
+     - Vì vậy đề xuất: MCY **yêu cầu chứng chỉ để có nhãn xác minh**, chấp nhận cả giấy của Việt Nam và chứng chỉ quốc tế (ví dụ đăng ký Yoga Alliance), Owner tự xét từng giấy. Việc có bắt buộc chứng chỉ để được **mời** hay không là quyết định của Owner, nên hỏi luật sư trước khi bán khóa có phí.
+6. **Hướng dẫn: bài viết có ảnh trước.** Video hướng dẫn chỉ thêm nếu phản hồi cho thấy bài viết chưa đủ.
 
 ## Chưa kiểm
 
