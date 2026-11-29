@@ -86,7 +86,7 @@ function LessonFinder({ courses, onOpenCourse, checkinRegions = [] }: { courses:
   const suggestedAreas = LESSON_AREAS.filter(item => suggested.includes(item.id));
   return <section className="mcy-finder" aria-labelledby="mcy-finder-heading" data-testid="lesson-finder">
     <h2 id="mcy-finder-heading">Tìm nhanh một bài</h2>
-    <p className="mcy-finder-lead">Chọn vùng bạn muốn xem và độ dài. Bài được xếp theo tên bài, không dựa trên check-in.</p>
+    <p className="mcy-finder-lead">Chọn vùng và độ dài bạn muốn. Bài được xếp theo tên bài, không dựa trên check-in.</p>
     {!area && suggestedAreas.length > 0 && <div className="mcy-finder-suggest" data-testid="finder-checkin-suggestion"><p>Bạn vừa ghi nhận vùng liên quan. Bạn muốn xem bài theo nhãn nào?</p><div className="mcy-finder-chips">{suggestedAreas.map(item => <button key={item.id} type="button" onClick={() => setArea(item.id)}>{`Xem bài: ${item.label}`}</button>)}</div></div>}
     <div className="mcy-finder-chips" role="group" aria-label="Vùng cơ thể hoặc loại bài">{LESSON_AREAS.map(item => <button key={item.id} type="button" aria-pressed={area === item.id} onClick={() => setArea(area === item.id ? null : item.id)}>{item.label}</button>)}</div>
     <div className="mcy-finder-chips" role="group" aria-label="Độ dài bài">{LESSON_LENGTHS.map(item => <button key={item.id} type="button" aria-pressed={length === item.id} onClick={() => setLength(length === item.id ? null : item.id)}>{item.label}</button>)}</div>
@@ -159,7 +159,7 @@ export default function DiscoverScreen({ locale, onOpenCourse, onOpenGuide, onOp
     <section className="mcy-course-section" aria-labelledby="free-course-heading">
       <div className="mcy-course-heading"><div><Eyebrow>{msg(locale, "discover.freeCourses")}</Eyebrow><h2 id="free-course-heading">Chọn một nhóm để bắt đầu</h2></div><span className="mcy-state-pill">{locale === "en-US" ? `${lessonCount} VIDEOS` : `${lessonCount} BÀI HỌC`}</span></div>
       <p className="mcy-course-lead">{msg(locale, "discover.freeCoursesLead")}</p>
-      {showCatalogScrollCue && <div className="mcy-catalog-scroll-cue" aria-hidden="true"><span>Cuộn xuống để xem ghi chú và cách chọn bài</span><ChevronDownIcon /></div>}
+      {showCatalogScrollCue && <div className="mcy-catalog-scroll-cue" aria-hidden="true"><span>Cuộn xuống để xem thêm</span><ChevronDownIcon /></div>}
       <div className="mcy-course-catalog" data-testid="free-course-catalog">
         {courses ? courses.map(course => <button className="mcy-course-card" key={course.id} onClick={() => onOpenCourse(course.id, course.lessons[0]?.id ?? null)}><span className="mcy-course-card-index">{String(course.lessons.length).padStart(2, "0")}</span><span><strong>{course.title}</strong><small>{formatMessage(locale, "discover.courseLessons", { count: course.lessons.length })} · {msg(locale, "discover.youtubeLabel")}</small><em>{msg(locale, "discover.courseStatus")}</em></span><ArrowRightIcon /></button>)
           : <div className="mcy-inline-note" role={failed ? "alert" : "status"}>{failed ? (locale === "en-US" ? "The lesson library could not be loaded." : "Chưa mở được thư viện bài học.") : (locale === "en-US" ? "Opening the lesson library…" : "Đang mở thư viện bài học…")}</div>}
