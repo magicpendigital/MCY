@@ -83,4 +83,4 @@ QS5 (Owner 29/11) và Q3 = a của [kế hoạch X2](2026-11-29-x2-invite-links.
 - [x] 3 Edge + test (unit 7/7)
 - [x] 4 App, privacy, spec (`invite-link` 7/7)
 - [x] 5 Cổng, gộp vào `main` cục bộ 30/11
-- [ ] 6 Staging (khi Owner cho phép)
+- [x] 6 Staging 30/11 (Owner cho phép): migration `20261130030511`, Edge `invite-open` v1 không JWT, đọc lại PASS ([biên nhận](../../docs/status/receipts/2026-11-30-x2b-x3-staging.md)); lượt đếm thật từ link chia sẻ CHƯA CHẠY
