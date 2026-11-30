@@ -1,6 +1,6 @@
 // Replays the staging chain, the three X3 migrations of 30/11 (invite opens, practice entries, wellbeing consent 0.2),
 // then the R3 candidate LAST, with fictional platform scaffolding:
-//   20261130120000_account_sync.sql ("Lưu vào tài khoản": one choice, saved lessons, combined delete; plan 2026-11-30-dong-bo-du-lieu)
+//   20261130173337_account_sync.sql ("Lưu vào tài khoản": one choice, saved lessons, combined delete; plan 2026-11-30-dong-bo-du-lieu)
 // Proves effective privileges (tables locked, RPCs service-only, nothing else changed), the choice gate at the write
 // boundary for saved lessons and the journal, X3 learners counting as on (Q2), last-writer-wins with unsave markers,
 // the 200 cap, the combined delete, cascade on account deletion, the drift guard and the rollback of the writer patch.
@@ -15,7 +15,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261128190142_owner_teacher_roster.sql', '20261129152639_transfer_content_to_teacher.sql', '20261129153526_teacher_profiles.sql',
   '20261129153729_transfer_reading_units.sql', '20261130030511_invite_open_count.sql', '20261130030555_practice_entries.sql',
   '20261130030610_wellbeing_consent_0_2.sql'];
-const candidate = '20261130120000_account_sync.sql';
+const candidate = '20261130173337_account_sync.sql';
 
 const id = n => `5a000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const A = id(1), B = id(2), N = id(3), G = id(4);
