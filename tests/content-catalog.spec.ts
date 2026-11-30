@@ -48,6 +48,27 @@ test("a valid snapshot replaces the groups, shows the Editor's choice first and 
   await expect(page.getByTestId("lesson-byline")).toHaveText("Giảng viên Thử");
 });
 
+test("the expert-reviewed label shows only when the version's switch is on; off shows neither label nor note, and the course stays visible", async ({ page }) => {
+  const group = (reviewed: boolean) => ({ id: "group-demo", title: "Nhóm thử nghiệm của biên tập", summary: "Fictional group summary", lesson_ids: ["video-demo-a", "video-demo-b"], byline: "Lựa chọn của biên tập · MCY biên soạn", guidance: { reviewed, benefits: ["Dễ thở hơn"], cautions: ["Dừng khi đau"] } });
+  for (const reviewed of [true, false]) {
+    await serve(page, manifest({ groups: [group(reviewed)] }));
+    await openDiscover(page);
+    await page.getByTestId("free-course-catalog").getByRole("button", { name: /Nhóm thử nghiệm của biên tập/ }).click();
+    const guidance = page.locator('[data-flow-current="true"]').getByTestId("course-guidance");
+    await guidance.scrollIntoViewIfNeeded();
+    await expect(guidance).toContainText("Dễ thở hơn");
+    await expect(guidance).toContainText("Dừng khi đau");
+    if (reviewed) {
+      await expect(guidance.getByRole("note")).toContainText("Chuyên gia đã thẩm định");
+      await expect(guidance.getByRole("note")).toContainText("không phải lời khuyên y tế");
+    } else {
+      await expect(guidance.getByRole("note")).toHaveCount(0);
+      await expect(guidance).not.toContainText("chuyên gia");
+    }
+    await page.unroute("**/content-published/manifest.json");
+  }
+});
+
 test("the teacher name is not shown when the policy is off, and a bundled lesson has no byline", async ({ page }) => {
   await serve(page, manifest({ display: display({ policies: { show_teacher_names: false, ai_image_label: true }, editors_choice: ["video-demo-a"] }) }));
   await openDiscover(page);

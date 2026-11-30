@@ -51,17 +51,16 @@ section>p{margin:0 0 8px;color:var(--muted);max-width:70ch;line-height:1.5}
 <section>
   <h2 class="band">1 · Học viên (ứng dụng)</h2>
   <div class="grid">
-    <figure><figcaption>A · Công tắc tắt (mặc định). Giữ nguyên chữ đã chốt</figcaption>
+    <figure><figcaption>A · Công tắc tắt (mặc định). Owner 30/11: không nhãn, không ghi chú</figcaption>
       <div class="phone">
         <h2>Lợi ích và lưu ý</h2>
-        <p class="draft" role="note">Nội dung đang chờ chuyên gia yoga hoặc y tế duyệt. Hãy xem đây là gợi ý chung, không phải lời khuyên y tế.</p>
         <h3>Lợi ích có thể có</h3>
         <ul><li>Dành vài phút chú ý tới hơi thở.</li><li>Làm quen chuyển động nhẹ ở cổ và vai.</li></ul>
         <h3>Chống chỉ định và lưu ý an toàn</h3>
         <ul><li>Dừng lại nếu thấy đau nhói hoặc chóng mặt.</li></ul>
       </div>
     </figure>
-    <figure><figcaption>B · Công tắc bật. Nhãn mới thay ghi chú chờ duyệt</figcaption>
+    <figure><figcaption>B · Công tắc bật. Nhãn và một câu ghi chú (Owner đã duyệt chữ 30/11)</figcaption>
       <div class="phone">
         <h2>Lợi ích và lưu ý</h2>
         <span class="pill star">Chuyên gia đã thẩm định</span>
@@ -92,7 +91,7 @@ section>p{margin:0 0 8px;color:var(--muted);max-width:70ch;line-height:1.5}
         <span class="pill warn">Đã duyệt · đang hiện</span>
         <div class="box">
           <div class="row"><span class="star">Chuyên gia đã thẩm định phần lợi ích và lưu ý</span><span class="switch" role="img" aria-label="Tắt"></span></div>
-          <p class="note">Tắt: học viên vẫn thấy khóa, kèm ghi chú “đang chờ chuyên gia duyệt”.</p>
+          <p class="note">Tắt: học viên vẫn thấy khóa khi đã bật hiển thị, nhưng không có nhãn và không có ghi chú về chuyên gia.</p>
         </div>
       </div>
     </figure>
@@ -127,8 +126,8 @@ section>p{margin:0 0 8px;color:var(--muted);max-width:70ch;line-height:1.5}
     <figure><figcaption>G · Trong màn sửa khóa</figcaption>
       <div class="phone">
         <h2>Lợi ích và lưu ý</h2>
-        <p class="star">Chuyên gia chưa thẩm định phần này. Owner sẽ bật khi đã có người xem lại.</p>
-        <p class="note">Giảng viên không tự bật được. Sửa chữ ở đây luôn tạo bản mới và trạng thái “thẩm định” về Tắt.</p>
+        <p class="star">Nhãn “Chuyên gia đã thẩm định” chưa bật cho phiên bản này; chỉ Owner bật được khi đã có chuyên gia xem lại.</p>
+        <p class="note">Giảng viên không tự bật được. Mỗi lần sửa chữ là một phiên bản mới và nhãn bắt đầu ở trạng thái tắt.</p>
       </div>
     </figure>
   </div>
@@ -138,7 +137,7 @@ section>p{margin:0 0 8px;color:var(--muted);max-width:70ch;line-height:1.5}
   <h2 class="band">Rà soát thiết kế</h2>
   <div class="scroll"><table>
     <tr><th>Mục</th><th>Kết quả</th></tr>
-    <tr><td>Học viên mới hoặc đang cẩn trọng</td><td>đạt: nhãn nằm ngay dưới tiêu đề mục lợi ích; câu “không phải lời khuyên y tế” giữ ở cả hai trạng thái; không nói điều trị, không hứa kết quả</td></tr>
+    <tr><td>Học viên mới hoặc đang cẩn trọng</td><td>đạt: nhãn nằm ngay dưới tiêu đề mục lợi ích; câu “không phải lời khuyên y tế” chỉ còn khi công tắc bật (Owner 30/11 chọn ẩn ghi chú khi tắt; phần “Chống chỉ định và lưu ý an toàn” vẫn hiện); không nói điều trị, không hứa kết quả</td></tr>
     <tr><td>Một việc chính mỗi màn, chạm ≥ 44 px, không chỉ dùng màu</td><td>đạt: nhãn có chữ; công tắc Owner có chữ và nhãn đọc màn hình (Bật/Tắt)</td></tr>
     <tr><td>Giảng viên trên máy tính bảng</td><td>đạt: chỉ đọc, không thêm bước</td></tr>
     <tr><td>Hiệu năng</td><td>đạt: không thêm lần gọi mạng, cờ nằm sẵn trong ảnh chụp công khai, chỉ thêm một dòng chữ. Air1 Ultra và iOS 15: không dùng CSS mới, cần đo bằng check:ios15</td></tr>

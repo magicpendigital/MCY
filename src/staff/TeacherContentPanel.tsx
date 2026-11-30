@@ -295,7 +295,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
           {(ids((version.payload.guidance as { benefits?: unknown } | undefined)?.benefits).length > 0 || ids((version.payload.guidance as { cautions?: unknown } | undefined)?.cautions).length > 0) && <section aria-label="Lợi ích và lưu ý của khóa" data-testid="course-guidance-detail"><h4>Lợi ích và lưu ý</h4>
             <ul aria-label="Lợi ích">{ids((version.payload.guidance as { benefits?: unknown }).benefits).map((t, i) => <li key={i}>{t}</li>)}</ul>
             <ul aria-label="Lưu ý">{ids((version.payload.guidance as { cautions?: unknown }).cautions).map((t, i) => <li key={i}>{t}</li>)}</ul>
-            <p className="owner-hub-note">Chữ của bạn, chưa được Owner duyệt là chưa hiện với học viên; sau khi hiện, màn học viên ghi phần này đang chờ chuyên gia duyệt.</p></section>}</>
+            <p className="owner-hub-note">Chữ của bạn, chưa được Owner duyệt là chưa hiện với học viên; nhãn "Chuyên gia đã thẩm định" chưa bật cho phiên bản này; chỉ Owner bật được khi đã có chuyên gia xem lại.</p></section>}</>
         : <><p className="owner-hub-note">{String(version.payload.durationLabel ?? "")} · YouTube {String(version.payload.youtubeId ?? "")}</p>
           <p className="owner-hub-note">Bài chỉ tới học viên khi nằm trong một khóa đã được Owner duyệt và bật hiển thị.{" "}
             <button type="button" disabled={busy || stale} onClick={() => { startCourse([version.item_id]); onView("courses"); }}>Tạo khóa với bài này</button></p></>}

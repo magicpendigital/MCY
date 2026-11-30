@@ -210,3 +210,39 @@ test('save_content for a reading unit needs an existing item, reads the previous
   const invalid=baseUnit();invalid.steps[0].body='<script>';const iv=harness({rpc});assert.equal((await iv.run(readingSave(invalid))).status,400);assert.equal(iv.calls.length,0);
   const denied=harness({rpc:name=>name==='mcy_content_read_version'?{data:null,error:{code:'42501',message:'Private detail'}}:undefined});const d=await denied.run(readingSave(ok));assert.deepEqual([d.status,d.body.error],[403,'content_access_required']);assert.deepEqual(denied.calls.map(c=>c.name),['mcy_content_read_version']);
 });
+test('set_expert_review validates, sends the verified actor and the exact version, and never takes an actor from the body', async () => {
+  const good = { action: 'set_expert_review', itemId: 'course-neck', seq: 2, reviewed: true, expertName: '  Chuyên gia thử nghiệm  ' };
+  const bad = [{ ...good, itemId: 'Bad Id' }, { ...good, seq: 0 }, { ...good, seq: 1.5 }, { ...good, reviewed: 'true' }, { ...good, reviewed: undefined }, { ...good, expertName: undefined }, { ...good, expertName: 'x' },
+    { ...good, expertName: 7 }, { ...good, expertName: 'x'.repeat(81) }, { ...good, expertName: '<b>Tên</b>' }, { ...good, expertName: 'Xem https://example.invalid' }, { ...good, expertName: 'www.example.invalid' },
+    { ...good, actorId: actor }, { ...good, extra: 1 }];
+  for (const body of bad) { const h = harness(); const r = await h.run(body); assert.equal(r.status, 400, JSON.stringify(body)); assert.equal(h.calls.length, 0, JSON.stringify(body)); }
+  const ok = harness({ rpc: name => name === 'mcy_content_expert_set' ? { data: { item_id: 'course-neck', seq: 2, reviewed: true, unchanged: false }, error: null } : undefined });
+  const r = await ok.run(good);
+  assert.equal(r.status, 200);
+  assert.deepEqual([ok.calls[0].name, ok.calls[0].args.p_actor_id, ok.calls[0].args.p_item_id, ok.calls[0].args.p_seq, ok.calls[0].args.p_reviewed, ok.calls[0].args.p_expert_name], ['mcy_content_expert_set', actor, 'course-neck', 2, true, 'Chuyên gia thử nghiệm']);
+  assert.equal(r.body.receipt.reviewed, true);
+  // Turning it off needs no name and sends none.
+  const off = harness({ rpc: name => name === 'mcy_content_expert_set' ? { data: { item_id: 'course-neck', seq: 2, reviewed: false, unchanged: false }, error: null } : undefined });
+  const o = await off.run({ action: 'set_expert_review', itemId: 'course-neck', seq: 2, reviewed: false });
+  assert.deepEqual([o.status, off.calls[0].args.p_expert_name, off.calls[0].args.p_reviewed], [200, null, false]);
+});
+test('set_expert_review maps refusals to stable codes and never echoes database detail', async () => {
+  const cases = [[{ code: '42501', message: 'owner_access_required' }, 403, 'owner_access_required'], [{ code: '42501', message: 'content_review_access_required' }, 403, 'content_access_required'],
+    [{ code: '22023', message: 'invalid_expert_review' }, 400, 'invalid_expert_review'], [{ code: '22023', message: 'expert_review_not_applicable' }, 409, 'expert_review_not_applicable'],
+    [{ code: '22023', message: 'content_item_not_found' }, 404, 'content_item_not_found'], [{ code: 'PT429', message: 'display_limit_reached' }, 429, 'content_limit_reached'], [{ code: 'XX000', message: 'Private detail' }, 503, 'content_result_uncertain']];
+  for (const [error, status, code] of cases) {
+    const h = harness({ rpc: { data: null, error } }); const x = await h.run({ action: 'set_expert_review', itemId: 'course-neck', seq: 1, reviewed: false });
+    assert.deepEqual([x.status, x.body.error], [status, code], code); assert.ok(!JSON.stringify(x.body).includes('Private detail'));
+  }
+});
+test('read_expert_review is Owner data: validated, actor from the token, rows only', async () => {
+  for (const body of [{ action: 'read_expert_review' }, { action: 'read_expert_review', itemId: 'Bad Id' }, { action: 'read_expert_review', itemId: 'course-neck', extra: 1 }, { action: 'read_expert_review', itemId: 'course-neck', actorId: actor }]) {
+    const h = harness(); assert.deepEqual([(await h.run(body)).status, h.calls.length], [400, 0]);
+  }
+  const rows = [{ seq: 2, content_hash: 'a'.repeat(64), reviewed: true, expert_name: 'Chuyên gia thử nghiệm', updated_at: '2026-11-30T00:00:00Z' }];
+  const ok = harness({ rpc: { data: { rows }, error: null } }); const r = await ok.run({ action: 'read_expert_review', itemId: 'course-neck' });
+  assert.deepEqual([r.status, ok.calls[0].name, ok.calls[0].args.p_actor_id, ok.calls[0].args.p_item_id, r.body.rows.length], [200, 'mcy_content_expert_read', actor, 'course-neck', 1]);
+  const denied = harness({ rpc: { data: null, error: { code: '42501', message: 'owner_access_required' } } }); const d = await denied.run({ action: 'read_expert_review', itemId: 'course-neck' });
+  assert.deepEqual([d.status, d.body.error], [403, 'owner_access_required']);
+  const unauth = harness({ identity: false }); assert.equal((await unauth.run({ action: 'read_expert_review', itemId: 'course-neck' }, false)).status, 401);
+});
