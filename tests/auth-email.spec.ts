@@ -75,7 +75,7 @@ for (const device of ['iphone','pixel-10']) test(`${device} learner email choice
   await page.getByRole('button',{name:'Tạo tài khoản',exact:true}).click();
   await page.getByLabel('Ngôn ngữ email / Email language').selectOption('en-US');
   await page.getByLabel('Địa chỉ email').fill('fixture@example.test');
-  await page.getByRole('button',{name:'Gửi email xác minh',exact:true}).click();
+  await page.getByRole('button',{name:'Gửi mã xác minh',exact:true}).click();
   await expect(page.getByLabel('Mã xác minh')).toBeVisible();
   await page.getByRole('button',{name:'Gửi lại email',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('mới đã được gửi');

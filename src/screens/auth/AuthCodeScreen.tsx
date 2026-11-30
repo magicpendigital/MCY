@@ -10,6 +10,7 @@ import { authErrorMessage } from "../../app/auth";
 import { useRoutes } from "../../app/navigation";
 import { useDemo } from "../../app/state";
 import { Action, DemoNote, Eyebrow } from "../../app/ui/controls";
+import { rememberAuthMethod } from "./PasswordField";
 
 export function AuthCodeScreen() {
   const flow = useFlow();
@@ -33,7 +34,11 @@ export function AuthCodeScreen() {
       if (authError || !data.user) { setError("Mã không hợp lệ hoặc đã hết hạn. Hãy kiểm tra hộp thư và thử lại."); return; }
       if (data.session && !Capacitor.isNativePlatform()) await syncAuthEmailLocale(data.session, readEmailLocale(state.locale));
       if (Capacitor.isNativePlatform()) window.localStorage.removeItem(NATIVE_AUTH_PENDING_KEY);
-      update({ authCode: "", signedIn: true, userId: data.user.id, accountEmail: data.user.email ?? state.accountEmail, backendStatus: "loading", backendError: "" });
+      // K1: a new account is offered an optional password next (Bước 2/3); a returning learner goes straight on.
+      const offerPassword = state.authMode === "create" && Boolean(data.session);
+      if (offerPassword) flow.replace(routes.authPassword);
+      else rememberAuthMethod("code");
+      update({ authCode: "", authPasswordStep: offerPassword, signedIn: true, userId: data.user.id, accountEmail: data.user.email ?? state.accountEmail, backendStatus: "loading", backendError: "" });
       window.dispatchEvent(new Event(AUTH_SIGN_IN_EVENT));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Chưa xác minh được mã. Hãy thử lại.");

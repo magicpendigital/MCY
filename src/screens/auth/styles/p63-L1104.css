@@ -1,2 +1,15 @@
 /* Password sign-in method switch */
 .mcy-auth-method { margin: 4px 0 12px; }
+
+/* K1 (Owner 30/11): step label, two side-by-side sign-in tabs, password box with a "Hiện" toggle */
+.mcy-auth-step { margin: 0 0 6px; color: #6f806f; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+.mcy-auth-verified { margin: -4px 0 8px; color: #586e58; font-size: 12px; overflow-wrap: anywhere; }
+.mcy-auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 6px 0 4px; padding: 4px; border: 1px solid var(--color-border-strong); border-radius: 12px; background: var(--mcy-paper); }
+.mcy-auth-tabs button { min-height: 44px; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; color: var(--color-text-muted); font-size: 13px; font-weight: 700; }
+.mcy-auth-tabs button.selected { background: var(--color-sage-soft); box-shadow: inset 0 0 0 1px var(--color-forest); color: var(--color-ink); }
+.mcy-auth-tabs button:disabled { opacity: .6; }
+.mcy-password-row { position: relative; display: flex; align-items: center; }
+.mcy-password-row input { padding-right: 64px; }
+.mcy-password-toggle { position: absolute; top: 0; right: 0; min-width: 56px; min-height: 49px; padding: 0 12px; border: 0; background: transparent; color: var(--mcy-clay); font-size: 12px; font-weight: 800; }
+.mcy-password-hint { color: #6f806f; font-size: 11px; font-weight: 500; line-height: 1.45; }
+.mcy-password-field .mcy-form-error { margin: 0; }

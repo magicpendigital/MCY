@@ -71,6 +71,8 @@ export type DemoState = {
   authReturnTo: string;
   authMode: "create" | "login";
   authCode: string;
+  /** K1: true while a just-created account is on the optional "Đặt mật khẩu?" step; the session router waits for it. */
+  authPasswordStep: boolean;
   displayName: string;
   onboardingComplete: boolean;
   termsAccepted: boolean;

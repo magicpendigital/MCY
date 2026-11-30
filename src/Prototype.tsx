@@ -60,6 +60,7 @@ import { ReflectionFooter } from "./screens/reflection/ReflectionFooter";
 import { SyncScreen } from "./screens/reflection/SyncScreen";
 import { AuthEmailScreen } from "./screens/auth/AuthEmailScreen";
 import { AuthCodeScreen } from "./screens/auth/AuthCodeScreen";
+import { AuthSetPasswordScreen } from "./screens/auth/AuthSetPasswordScreen";
 import { PrivacyToggle } from "./screens/account/PrivacyToggle";
 import type { HelpArticleId } from "./screens/help/articles";
 import { ProfileScreen } from "./screens/account/ProfileScreen";
@@ -104,6 +105,7 @@ const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
   profile: { id: "profile", header: () => <Header />, headerHeight: 55, footer: () => <BottomNav />, footerHeight: 68, render: () => <ProfileScreen /> },
   authEmail: { id: "auth-email", header: () => <Header title="Tài khoản" back />, headerHeight: 55, render: () => <AuthEmailScreen /> },
   authCode: { id: "auth-code", header: () => <Header title="Xác minh email" back />, headerHeight: 55, render: () => <AuthCodeScreen /> },
+  authPassword: { id: "auth-password", header: () => <Header title="Tạo tài khoản" />, headerHeight: 55, render: () => <AuthSetPasswordScreen /> },
   consent: { id: "consent", header: () => <Header title="Quyền dữ liệu" back />, headerHeight: 55, footer: () => <ConsentFooter />, footerHeight: 164, render: () => <ConsentScreen /> },
   onboarding: { id: "onboarding", header: () => <Header title="Bắt đầu vừa đủ" back />, headerHeight: 55, render: () => <OnboardingScreen /> },
   editProfile: { id: "edit-profile", header: () => <Header title="Hồ sơ của bạn" back />, headerHeight: 55, render: () => <AccountDetailScreen panel="edit" /> },
@@ -430,10 +432,12 @@ function AuthSessionRouter({ invited = false }: { invited?: boolean }) {
     if (!state.signedIn || state.backendStatus !== "ready") return;
     // X2: an invite link starts on Hôm nay → chuỗi. A restored session still owes the consent re-ask and onboarding.
     const invitedRoute = invited && [ROUTES.home.id, ROUTES.chutSequence.id].includes(flow.current.id);
-    if (!invitedRoute && ![ROUTES.welcome.id, ROUTES.authEmail.id, ROUTES.authCode.id].includes(flow.current.id)) return;
+    // K1: the optional "Đặt mật khẩu?" step holds the session here until the learner saves or skips it.
+    const authRoutes = [ROUTES.welcome.id, ROUTES.authEmail.id, ROUTES.authCode.id, ...(state.authPasswordStep ? [] : [ROUTES.authPassword.id])];
+    if (!invitedRoute && !authRoutes.includes(flow.current.id)) return;
     if (!hasCurrentRequiredConsent(consentStateForDemo(state), state.consentPolicyVersions)) flow.replace(ROUTES.consent);
     else if (!state.onboardingComplete) flow.replace(ROUTES.onboarding);
     else if (!invitedRoute) finishAtAuthDestination(flow, ROUTES, normalizeAuthDestination(state.authReturnTo));
-  }, [flow, invited, state.authReturnTo, state.backendStatus, state.consentPolicyVersions, state.onboardingComplete, state.privacyAccepted, state.signedIn, state.termsAccepted]);
+  }, [flow, invited, state.authPasswordStep, state.authReturnTo, state.backendStatus, state.consentPolicyVersions, state.onboardingComplete, state.privacyAccepted, state.signedIn, state.termsAccepted]);
   return null;
 }

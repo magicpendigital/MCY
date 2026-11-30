@@ -24,6 +24,7 @@ async function backend(page: Page, options: { stored?: boolean; token?: { status
       return route.fulfill(options.token ?? { status: 200, json: session });
     }
     if (pathname.endsWith("/otp")) { otpRequests.push(pathname); return route.fulfill({ json: {} }); }
+    if (pathname.endsWith("/verify")) return route.fulfill({ json: session });
     if (pathname.endsWith("/user") && request.method() === "PUT") { userUpdates.push(request.postDataJSON()); return route.fulfill(options.updateUser ?? { status: 200, json: user }); }
     if (pathname.endsWith("/user")) return route.fulfill({ json: user });
     if (pathname.endsWith("/profiles")) return route.fulfill({ json: { user_id: A, display_name: "Password A", locale: "vi-VN", body_display_preference: "neutral" } });
@@ -40,8 +41,9 @@ async function backend(page: Page, options: { stored?: boolean; token?: { status
 async function openPasswordLogin(page: Page) {
   await page.goto("/?mode=web");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await page.getByRole("button", { name: "Mật khẩu", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Đăng nhập bằng mật khẩu" })).toBeVisible();
+  await page.getByRole("tab", { name: "Mật khẩu", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Mật khẩu", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "Chào mừng bạn quay lại" })).toBeVisible();
 }
 
 test("a learner can sign in with email and password", async ({ page }) => {
@@ -51,7 +53,7 @@ test("a learner can sign in with email and password", async ({ page }) => {
   await page.getByLabel("Địa chỉ email").fill(user.email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("a long fictional passphrase");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Đăng nhập bằng mật khẩu" })).toHaveCount(0, { timeout: 45_000 });
+  await expect(page.getByRole("heading", { name: "Chào mừng bạn quay lại" })).toHaveCount(0, { timeout: 45_000 });
   expect(fixture.tokenBodies).toHaveLength(1);
   expect(fixture.tokenBodies[0]).toMatchObject({ email: user.email, password: "a long fictional passphrase" });
   expect(fixture.otpRequests).toEqual([]);
@@ -70,19 +72,21 @@ test("a wrong password shows a neutral message and keeps the learner signed out"
   expect(await page.evaluate(k => Boolean(localStorage.getItem(k)), key)).toBe(false);
 });
 
-test("login offers the method switch, account creation stays email-code only", async ({ page }) => {
+test("login offers two side-by-side methods, account creation starts with the email code", async ({ page }) => {
   await backend(page);
   await page.goto("/?mode=web");
   await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Mật khẩu", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Gửi email xác minh" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Mật khẩu", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Bước 1/3")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Gửi mã xác minh" })).toBeVisible();
 });
 
 test("the email-code method explains that the email carries both a code and a link", async ({ page }) => {
   await backend(page);
   await page.goto("/?mode=web");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Mã hoặc liên kết qua email" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("tablist", { name: "Cách đăng nhập" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Mã qua email" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("có cả mã và liên kết một lần")).toBeVisible();
 });
 
@@ -91,6 +95,8 @@ async function openSecurity(page: Page) {
   await page.locator('[data-testid="flow-fixed-footer"]').getByRole("button", { name: "Cá nhân", exact: true }).click();
   await expect(page.locator(".mcy-account-home h1")).toHaveText("Chào, Password A.");
   await page.getByRole("button", { name: /Bảo mật tài khoản/ }).click();
+  await expect(page.getByRole("button", { name: "Lưu mật khẩu" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Đặt hoặc đổi mật khẩu" }).click();
   await expect(page.getByRole("button", { name: "Lưu mật khẩu" })).toBeVisible();
 }
 
@@ -124,4 +130,95 @@ test("a server refusal to change the password is explained without leaking detai
   await page.getByLabel("Nhập lại mật khẩu mới").fill("a long fictional passphrase");
   await page.getByRole("button", { name: "Lưu mật khẩu" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "đăng nhập lại bằng mã gửi qua email" })).toBeVisible();
+});
+
+test("the device remembers the last sign-in method, never the email or the password", async ({ page }) => {
+  test.setTimeout(90_000);
+  await backend(page);
+  await openPasswordLogin(page);
+  await page.getByLabel("Địa chỉ email").fill(user.email);
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("a long fictional passphrase");
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Chào mừng bạn quay lại" })).toHaveCount(0, { timeout: 45_000 });
+  const stored = await page.evaluate(() => Object.keys(localStorage).map(k => localStorage.getItem(k) ?? "").join("|"));
+  expect(stored).not.toContain("a long fictional passphrase");
+  expect(await page.evaluate(() => localStorage.getItem("mcy.auth.last-method"))).toBe("password");
+  // A fresh visit on the same device: everything is gone except the remembered method.
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k !== "mcy.auth.last-method") localStorage.removeItem(k); });
+  await page.goto("/?mode=web");
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Mật khẩu", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("Địa chỉ email")).toHaveValue("");
+});
+
+test("forgot password switches to the email code with the typed email kept", async ({ page }) => {
+  const fixture = await backend(page, { token: { status: 400, json: { code: "invalid_credentials", error_code: "invalid_credentials", msg: "Invalid login credentials" } } });
+  await openPasswordLogin(page);
+  await page.getByLabel("Địa chỉ email").fill(user.email);
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("wrong password value");
+  await page.getByRole("button", { name: "Hiện mật khẩu" }).click();
+  await expect(page.getByLabel("Mật khẩu", { exact: true })).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Email hoặc mật khẩu chưa đúng" })).toBeVisible();
+  await page.getByRole("button", { name: "Nhận mã qua email thay vì mật khẩu" }).click();
+  await expect(page.getByRole("tab", { name: "Mã qua email" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("Địa chỉ email")).toHaveValue(user.email);
+  await expect(page.getByText("đặt mật khẩu mới trong Cá nhân")).toBeVisible();
+  await page.getByRole("button", { name: "Gửi mã", exact: true }).click();
+  await expect(page.getByLabel("Mã xác minh")).toBeVisible();
+  expect(fixture.otpRequests).toHaveLength(1);
+});
+
+async function createAccountToPasswordStep(page: Page) {
+  await page.goto("/?mode=web");
+  await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
+  await page.getByLabel("Địa chỉ email").fill(user.email);
+  await page.getByRole("button", { name: "Gửi mã xác minh" }).click();
+  await page.getByLabel("Mã xác minh").fill("12345678");
+  await page.getByRole("button", { name: "Xác minh email", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Đặt mật khẩu?" })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText("Bước 2/3")).toBeVisible();
+}
+
+test("a new account is offered a password after the email code, with errors next to the fields", async ({ page }) => {
+  test.setTimeout(90_000);
+  const fixture = await backend(page);
+  await createAccountToPasswordStep(page);
+  const save = page.getByRole("button", { name: "Lưu mật khẩu" });
+  await page.getByLabel("Mật khẩu mới", { exact: true }).fill("short");
+  await page.getByLabel("Nhập lại mật khẩu", { exact: true }).fill("short");
+  await save.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Lỗi: Mật khẩu cần ít nhất 8 ký tự" })).toBeVisible();
+  await page.getByLabel("Mật khẩu mới", { exact: true }).fill("a long fictional passphrase");
+  await page.getByLabel("Nhập lại mật khẩu", { exact: true }).fill("a different passphrase");
+  await save.click();
+  await expect(page.getByRole("alert").filter({ hasText: "chưa khớp" })).toBeVisible();
+  expect(fixture.userUpdates.filter(body => "password" in body)).toEqual([]);
+  await page.getByLabel("Nhập lại mật khẩu", { exact: true }).fill("a long fictional passphrase");
+  await save.click();
+  await expect(page.getByRole("heading", { name: "Đặt mật khẩu?" })).toHaveCount(0, { timeout: 45_000 });
+  const passwordUpdates = fixture.userUpdates.filter(body => "password" in body);
+  expect(passwordUpdates).toHaveLength(1);
+  expect(passwordUpdates[0]).toMatchObject({ password: "a long fictional passphrase" });
+  expect(await page.evaluate(() => localStorage.getItem("mcy.auth.last-method"))).toBe("password");
+});
+
+test("a new account can skip the password and keeps using the email code", async ({ page }) => {
+  test.setTimeout(90_000);
+  const fixture = await backend(page);
+  await createAccountToPasswordStep(page);
+  await page.getByRole("button", { name: "Để sau, dùng mã qua email" }).click();
+  await expect(page.getByRole("heading", { name: "Đặt mật khẩu?" })).toHaveCount(0, { timeout: 45_000 });
+  expect(fixture.userUpdates.filter(body => "password" in body)).toEqual([]);
+});
+
+test("a server refusal on the new-account password step keeps the skip path open", async ({ page }) => {
+  test.setTimeout(90_000);
+  await backend(page, { updateUser: { status: 422, json: { code: "weak_password", error_code: "weak_password", msg: "Password is too weak" } } });
+  await createAccountToPasswordStep(page);
+  await page.getByLabel("Mật khẩu mới", { exact: true }).fill("password1234");
+  await page.getByLabel("Nhập lại mật khẩu", { exact: true }).fill("password1234");
+  await page.getByRole("button", { name: "Lưu mật khẩu" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "chưa đủ mạnh" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Để sau, dùng mã qua email" })).toBeEnabled();
 });

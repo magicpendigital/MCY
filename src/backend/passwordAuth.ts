@@ -34,11 +34,11 @@ export function passwordSignInMessage(cause: unknown): string {
   return "Chưa đăng nhập được bằng mật khẩu. Hãy kiểm tra kết nối rồi thử lại, hoặc dùng mã gửi qua email.";
 }
 
-export function passwordChangeMessage(cause: unknown): string {
+export function passwordChangeMessage(cause: unknown, fallback = "Chưa lưu được mật khẩu. Hãy kiểm tra kết nối rồi thử lại."): string {
   const code = authCode(cause), text = authText(cause);
   if (code === "reauthentication_needed" || /reauthentication/i.test(text)) return "Để đổi mật khẩu, hãy đăng xuất rồi đăng nhập lại bằng mã gửi qua email, sau đó thử lại.";
   if (code === "same_password" || /different from the old password/i.test(text)) return "Mật khẩu mới cần khác mật khẩu hiện tại.";
   if (code === "weak_password" || /password (is )?(too )?(weak|short)|should contain/i.test(text)) return "Mật khẩu chưa đủ mạnh. Hãy dùng mật khẩu dài hơn, khó đoán hơn.";
   if (code === "over_request_rate_limit" || /rate.?limit|too many requests/i.test(text)) return "Bạn thao tác quá nhanh. Hãy chờ một lúc rồi thử lại.";
-  return "Chưa lưu được mật khẩu. Hãy kiểm tra kết nối rồi thử lại.";
+  return fallback;
 }

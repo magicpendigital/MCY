@@ -11,7 +11,8 @@ import { isCheckinAuthReturn } from "../../app/predicates";
 import { authErrorMessage } from "../../app/auth";
 import { useRoutes } from "../../app/navigation";
 import { useDemo } from "../../app/state";
-import { Action, Choice, DemoNote, Eyebrow } from "../../app/ui/controls";
+import { Action, DemoNote, Eyebrow } from "../../app/ui/controls";
+import { PasswordField, readLastAuthMethod, rememberAuthMethod, type AuthMethod } from "./PasswordField";
 
 export function AuthEmailScreen() {
   const flow = useFlow();
@@ -22,7 +23,9 @@ export function AuthEmailScreen() {
   const [emailLocale, setEmailLocale] = useState(() => readEmailLocale(state.locale));
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
-  const [method, setMethod] = useState<"code" | "password">("code");
+  // K1: the two sign-in methods sit side by side; the device remembers the last one used (never the email or password).
+  const [method, setMethod] = useState<AuthMethod>(readLastAuthMethod);
+  const [forgot, setForgot] = useState(false);
   const [password, setPassword] = useState("");
   const usePassword = state.authMode === "login" && method === "password";
   const submitPassword = async () => {
@@ -38,6 +41,7 @@ export function AuthEmailScreen() {
       const { data, error: authError } = await client.auth.signInWithPassword({ email: email.trim(), password });
       if (authError || !data.user) { setError(passwordSignInMessage(authError)); return; }
       setPassword("");
+      rememberAuthMethod("password");
       update({ authCode: "", signedIn: true, userId: data.user.id, accountEmail: data.user.email ?? email.trim(), backendStatus: "loading", backendError: "" });
       window.dispatchEvent(new Event(AUTH_SIGN_IN_EVENT));
       if (data.session && !Capacitor.isNativePlatform()) await syncAuthEmailLocale(data.session, readEmailLocale(state.locale));
@@ -67,6 +71,7 @@ export function AuthEmailScreen() {
         setError(authErrorMessage(authError, "Chưa gửi được email xác minh. Hãy thử lại sau."));
         return;
       }
+      if (state.authMode === "login") rememberAuthMethod("code");
       update({ accountEmail: email.trim(), authCode: "" });
       flow.replace(routes.authCode);
     } catch (cause) {
@@ -76,21 +81,28 @@ export function AuthEmailScreen() {
       setSending(false);
     }
   };
+  const chooseMethod = (next: AuthMethod) => { setMethod(next); setError(""); if (next === "password") setForgot(false); };
+  const create = state.authMode === "create";
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-auth-page">
-    <Eyebrow>{state.authMode === "create" ? "TẠO TÀI KHOẢN" : "ĐĂNG NHẬP"}</Eyebrow>
-    <h1>{state.authMode === "create" ? "Tạo tài khoản nhanh bằng email" : usePassword ? "Đăng nhập bằng mật khẩu" : "Đăng nhập nhanh qua email"}</h1>
-    {state.authMode === "create" && <p className="mcy-lead">Một Chút Yoga sẽ gửi email xác minh tới địa chỉ bạn cung cấp.</p>}
+    {create && <p className="mcy-auth-step">Bước 1/3</p>}
+    <Eyebrow>{create ? "TẠO TÀI KHOẢN" : "ĐĂNG NHẬP"}</Eyebrow>
+    <h1>{create ? "Tạo tài khoản nhanh bằng email" : "Chào mừng bạn quay lại"}</h1>
+    {create && <p className="mcy-lead">Một chút yoga gửi mã xác minh tới email của bạn. Sau đó bạn có thể đặt mật khẩu để lần sau đăng nhập nhanh hơn, hoặc bỏ qua.</p>}
+    {!create && <div className="mcy-auth-tabs" role="tablist" aria-label="Cách đăng nhập">
+      <button type="button" role="tab" aria-selected={!usePassword} className={usePassword ? "" : "selected"} disabled={sending} onClick={() => chooseMethod("code")}>Mã qua email</button>
+      <button type="button" role="tab" aria-selected={usePassword} className={usePassword ? "selected" : ""} disabled={sending} onClick={() => chooseMethod("password")}>Mật khẩu</button>
+    </div>}
     <label className="mcy-form-field">Email<KeyboardInput inputMode="email" autoComplete="email" aria-label="Địa chỉ email" placeholder="ban@example.com" value={email} onChange={event => { setEmail(event.target.value); setError(""); }} onBlur={() => keyboard.hide()} /></label>
-    {state.authMode === "login" && <div className="mcy-chip-grid mcy-auth-method" role="group" aria-label="Cách đăng nhập"><Choice selected={!usePassword} disabled={sending} onClick={() => { setMethod("code"); setError(""); }}>Mã hoặc liên kết qua email</Choice><Choice selected={usePassword} disabled={sending} onClick={() => { setMethod("password"); setError(""); }}>Mật khẩu</Choice></div>}
-    {usePassword && <label className="mcy-form-field">Mật khẩu<KeyboardInput type="password" autoComplete="current-password" aria-label="Mật khẩu" value={password} onChange={event => { setPassword(event.target.value); setError(""); }} onBlur={() => keyboard.hide()} /></label>}
+    {usePassword && <PasswordField label="Mật khẩu" autoComplete="current-password" value={password} disabled={sending} onChange={value => { setPassword(value); setError(""); }} />}
     {!usePassword && <EmailLanguageSelect value={emailLocale} disabled={sending} onChange={locale => { setEmailLocale(locale); rememberEmailLocale(locale); }} />}
     {error && <div className="mcy-form-error" role="alert">{error}</div>}
     {!backendConfigured && <div className="mcy-alert">Backend chưa kết nối ở môi trường hiện tại. Bạn vẫn có thể xem và thử luồng khách.</div>}
-    <Action disabled={sending || !backendConfigured} onClick={usePassword ? submitPassword : submit}>{usePassword ? (sending ? "Đang đăng nhập…" : "Đăng nhập") : sending ? "Đang gửi…" : state.authMode === "create" ? "Gửi email xác minh" : "Gửi mã"}</Action>
-    {state.authMode === "login" && (usePassword
-      ? <DemoNote>Chưa đặt mật khẩu? Chọn “Mã hoặc liên kết qua email” để đăng nhập, rồi đặt mật khẩu trong Cá nhân → Bảo mật tài khoản.</DemoNote>
+    <Action disabled={sending || !backendConfigured} onClick={usePassword ? submitPassword : submit}>{usePassword ? (sending ? "Đang đăng nhập…" : "Đăng nhập") : sending ? "Đang gửi…" : create ? "Gửi mã xác minh" : "Gửi mã"}</Action>
+    {usePassword && <button className="mcy-quiet-link" disabled={sending} onClick={() => { keyboard.hide(); setMethod("code"); setForgot(true); setError(""); }}>{error ? "Nhận mã qua email thay vì mật khẩu" : "Quên mật khẩu? Nhận mã qua email"}</button>}
+    {!create && !usePassword && (forgot
+      ? <DemoNote>Đăng nhập bằng mã gửi tới email này. Sau khi vào được, đặt mật khẩu mới trong Cá nhân → Bảo mật tài khoản.</DemoNote>
       : <DemoNote>Email gửi tới bạn có cả mã và liên kết một lần: nhập mã trong ứng dụng hoặc mở liên kết, dùng cách nào thuận tiện hơn.</DemoNote>)}
-    {state.authMode === "create" && isCheckinAuthReturn(state.authReturnTo) && <button className="mcy-quiet-link" onClick={() => { keyboard.hide(); flow.replace(routes.discover); }}>Xem bài học video miễn phí</button>}
-    {state.authMode === "create" && <DemoNote>Email chỉ dùng để đăng nhập. Hãy hoàn tất trên cùng thiết bị để tiếp tục đúng phiên.</DemoNote>}
+    {create && isCheckinAuthReturn(state.authReturnTo) && <button className="mcy-quiet-link" onClick={() => { keyboard.hide(); flow.replace(routes.discover); }}>Xem bài học video miễn phí</button>}
+    {create && <DemoNote>Email chỉ dùng để đăng nhập. Hãy hoàn tất trên cùng thiết bị để tiếp tục đúng phiên.</DemoNote>}
   </main></MobileScroll>;
 }
