@@ -1,0 +1,148 @@
+<title>Công tắc chuyên gia thẩm định</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Roboto:wght@400;500&display=swap">
+<style>
+/* Layout: one row of screens per audience (learner, Owner, teacher); chữ ★ (viền cam) là bản nháp chờ Owner duyệt. */
+:root{
+  --bg:#efe9dd; --phone:#fbf8f1; --ink:#22302a; --muted:#5d6a63; --forest:#2f5a45; --forest-soft:#e3ece5;
+  --cta:#b65a3a; --line:#ddd5c6; --warn:#8a5a1c; --warn-soft:#f6ead7;
+  --serif:"Source Serif 4", Georgia, serif; --ui:Roboto, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#171c19;--phone:#202722;--ink:#ecebe4;--muted:#a9b3ad;--forest:#8cc3a5;--forest-soft:#26372e;--cta:#e08a68;--line:#36403a;--warn:#e2b878;--warn-soft:#3a3122;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#171c19;--phone:#202722;--ink:#ecebe4;--muted:#a9b3ad;--forest:#8cc3a5;--forest-soft:#26372e;--cta:#e08a68;--line:#36403a;--warn:#e2b878;--warn-soft:#3a3122;color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--ui);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 48px}
+header,section{max-width:1180px;margin:0 auto 24px}
+h1{font-family:var(--serif);font-weight:600;font-size:1.7rem;margin:0 0 6px;text-wrap:balance}
+h2.band{font-family:var(--serif);font-weight:600;font-size:1.2rem;margin:28px 0 12px}
+header p{margin:0 0 8px;color:var(--muted);max-width:70ch;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+figure{margin:0;min-width:0}
+figcaption{font-size:.82rem;color:var(--muted);margin-bottom:8px;letter-spacing:.02em}
+.phone{background:var(--phone);border:1px solid var(--line);border-radius:28px;padding:22px 18px;min-height:430px;display:flex;flex-direction:column;gap:12px}
+.phone h2{font-family:var(--serif);font-weight:600;font-size:1.2rem;margin:0;line-height:1.3}
+.phone h3{font-size:.86rem;margin:6px 0 0;font-weight:500}
+.phone p,.phone li{margin:0;line-height:1.5;font-size:.92rem}
+.phone ul{margin:0;padding-left:1.1rem;display:flex;flex-direction:column;gap:4px}
+.pill{align-self:flex-start;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;padding:5px 11px;border-radius:999px;background:var(--forest-soft);color:var(--forest);font-weight:500}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.star{border-left:3px solid var(--cta);padding:2px 0 2px 10px}
+.note{font-size:.82rem;color:var(--muted)}
+.draft{background:var(--warn-soft);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:.88rem;line-height:1.45}
+.box{border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}
+.switch{width:46px;height:26px;border-radius:999px;background:var(--line);position:relative;flex:none}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--phone);box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.switch.on{background:var(--forest)}.switch.on::after{left:23px}
+.field{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.9rem;min-height:44px;box-sizing:border-box;display:flex;align-items:center}
+.btn{border-radius:14px;padding:12px;font:500 .95rem var(--ui);background:var(--cta);color:#fff;text-align:center;min-height:44px;box-sizing:border-box}
+.spacer{flex:1}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top;line-height:1.45}
+th{font-weight:500;color:var(--muted)}
+.scroll{overflow-x:auto}
+section>p{margin:0 0 8px;color:var(--muted);max-width:70ch;line-height:1.5}
+</style>
+
+<header>
+  <h1>Công tắc “chuyên gia đã thẩm định” cho từng khóa</h1>
+  <p>Bản vẽ để Owner duyệt. Chỉ Owner bật công tắc; mặc định tắt. Tắt hay bật, khóa vẫn hiện cho học viên khi Owner đã duyệt và bật hiển thị. Chữ viền cam (★) là bản nháp chờ Owner chốt. Công tắc áp cho phần “Lợi ích và lưu ý” của khóa.</p>
+</header>
+
+<section>
+  <h2 class="band">1 · Học viên (ứng dụng)</h2>
+  <div class="grid">
+    <figure><figcaption>A · Công tắc tắt (mặc định). Giữ nguyên chữ đã chốt</figcaption>
+      <div class="phone">
+        <h2>Lợi ích và lưu ý</h2>
+        <p class="draft" role="note">Nội dung đang chờ chuyên gia yoga hoặc y tế duyệt. Hãy xem đây là gợi ý chung, không phải lời khuyên y tế.</p>
+        <h3>Lợi ích có thể có</h3>
+        <ul><li>Dành vài phút chú ý tới hơi thở.</li><li>Làm quen chuyển động nhẹ ở cổ và vai.</li></ul>
+        <h3>Chống chỉ định và lưu ý an toàn</h3>
+        <ul><li>Dừng lại nếu thấy đau nhói hoặc chóng mặt.</li></ul>
+      </div>
+    </figure>
+    <figure><figcaption>B · Công tắc bật. Nhãn mới thay ghi chú chờ duyệt</figcaption>
+      <div class="phone">
+        <h2>Lợi ích và lưu ý</h2>
+        <span class="pill star">Chuyên gia đã thẩm định</span>
+        <p class="note star">Phần này đã được chuyên gia xem lại. Vẫn là gợi ý chung, không phải lời khuyên y tế.</p>
+        <h3>Lợi ích có thể có</h3>
+        <ul><li>Dành vài phút chú ý tới hơi thở.</li><li>Làm quen chuyển động nhẹ ở cổ và vai.</li></ul>
+        <h3>Chống chỉ định và lưu ý an toàn</h3>
+        <ul><li>Dừng lại nếu thấy đau nhói hoặc chóng mặt.</li></ul>
+      </div>
+    </figure>
+    <figure><figcaption>C · Khóa chưa có lợi ích/lưu ý, hoặc chưa được Owner duyệt</figcaption>
+      <div class="phone">
+        <h2>Khóa học</h2>
+        <p class="note">Không có mục “Lợi ích và lưu ý”, nên không có nhãn. Khóa chưa duyệt không hiện ở app, dù công tắc bật hay tắt.</p>
+        <div class="spacer"></div>
+        <p class="note">Nhãn chỉ gắn với phần lợi ích và lưu ý, không gắn với từng video của khóa.</p>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2 class="band">2 · Owner (trang Nội dung, khóa có lợi ích/lưu ý)</h2>
+  <div class="grid">
+    <figure><figcaption>D · Công tắc tắt</figcaption>
+      <div class="phone">
+        <h2>Khóa “Cổ, vai và hơi thở” · bản 2</h2>
+        <span class="pill warn">Đã duyệt · đang hiện</span>
+        <div class="box">
+          <div class="row"><span class="star">Chuyên gia đã thẩm định phần lợi ích và lưu ý</span><span class="switch" role="img" aria-label="Tắt"></span></div>
+          <p class="note">Tắt: học viên vẫn thấy khóa, kèm ghi chú “đang chờ chuyên gia duyệt”.</p>
+        </div>
+      </div>
+    </figure>
+    <figure><figcaption>E · Bật: ghi tên chuyên gia (chỉ Owner thấy)</figcaption>
+      <div class="phone">
+        <h2>Khóa “Cổ, vai và hơi thở” · bản 2</h2>
+        <div class="box">
+          <div class="row"><span>Chuyên gia đã thẩm định phần lợi ích và lưu ý</span><span class="switch on" role="img" aria-label="Bật"></span></div>
+          <span class="note">Tên chuyên gia đã thẩm định</span>
+          <div class="field">Nguyễn Thị Hương (ví dụ)</div>
+          <p class="star note">Tên này chỉ lưu để kiểm lại. Học viên không thấy. Bật nghĩa là bạn xác nhận đã có người đủ chuyên môn xem phần này.</p>
+          <div class="btn">Lưu</div>
+        </div>
+      </div>
+    </figure>
+    <figure><figcaption>F · Sau khi giảng viên sửa lợi ích/lưu ý (bản mới)</figcaption>
+      <div class="phone">
+        <h2>Khóa “Cổ, vai và hơi thở” · bản 3</h2>
+        <span class="pill warn">Chờ duyệt</span>
+        <div class="box">
+          <div class="row"><span>Chuyên gia đã thẩm định phần lợi ích và lưu ý</span><span class="switch" role="img" aria-label="Tắt"></span></div>
+          <p class="star note">Bản mới có chữ khác, nên công tắc về Tắt. Bản 2 giữ trạng thái Bật của nó cho tới khi bản 3 được bật hiển thị.</p>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2 class="band">3 · Giảng viên (chỉ đọc)</h2>
+  <div class="grid">
+    <figure><figcaption>G · Trong màn sửa khóa</figcaption>
+      <div class="phone">
+        <h2>Lợi ích và lưu ý</h2>
+        <p class="star">Chuyên gia chưa thẩm định phần này. Owner sẽ bật khi đã có người xem lại.</p>
+        <p class="note">Giảng viên không tự bật được. Sửa chữ ở đây luôn tạo bản mới và trạng thái “thẩm định” về Tắt.</p>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2 class="band">Rà soát thiết kế</h2>
+  <div class="scroll"><table>
+    <tr><th>Mục</th><th>Kết quả</th></tr>
+    <tr><td>Học viên mới hoặc đang cẩn trọng</td><td>đạt: nhãn nằm ngay dưới tiêu đề mục lợi ích; câu “không phải lời khuyên y tế” giữ ở cả hai trạng thái; không nói điều trị, không hứa kết quả</td></tr>
+    <tr><td>Một việc chính mỗi màn, chạm ≥ 44 px, không chỉ dùng màu</td><td>đạt: nhãn có chữ; công tắc Owner có chữ và nhãn đọc màn hình (Bật/Tắt)</td></tr>
+    <tr><td>Giảng viên trên máy tính bảng</td><td>đạt: chỉ đọc, không thêm bước</td></tr>
+    <tr><td>Hiệu năng</td><td>đạt: không thêm lần gọi mạng, cờ nằm sẵn trong ảnh chụp công khai, chỉ thêm một dòng chữ. Air1 Ultra và iOS 15: không dùng CSS mới, cần đo bằng check:ios15</td></tr>
+    <tr><td>Bảo mật, dữ liệu</td><td>R3: lưu trong kho riêng, chỉ Owner đặt qua RPC; giảng viên không đặt được; tên chuyên gia chỉ Owner đọc, không vào ảnh chụp công khai; công tắc gắn với (khóa, mã băm bản)</td></tr>
+    <tr><td>Còn mở</td><td>iPhone iOS 15 thật chưa chạy; ý nghĩa pháp lý của nhãn do Owner chịu trách nhiệm</td></tr>
+  </table></div>
+</section>
