@@ -120,4 +120,4 @@ Sau X3, người có tài khoản và đã bật "Lưu phản hồi để dùng 
 - [x] 4 Hàng chờ, gộp, nối màn (unit 9/9)
 - [x] 5 Màn đồng bộ, câu hỏi, nút xoá, privacy 0.4 (Playwright `practice-sync` 7/7)
 - [x] 6 Cổng, QC độc lập (không chặn; 7 mục nên sửa: 6 đã sửa, 1 cần Owner), gộp vào `main` cục bộ 30/11
-- [x] 7 Staging 30/11 (Owner cho phép): 3 migration `20261130030511|030555|030610`, Edge `learner-practice` v1, đọc lại quyền PASS ([biên nhận](../../docs/status/receipts/2026-11-30-x2b-x3-staging.md)); thử ghi thật bằng tài khoản Owner CHƯA CHẠY
+- [x] 7 Staging 30/11 (Owner cho phép): 3 migration `20261130030511|030555|030610`, Edge `learner-practice` v1, đọc lại quyền PASS ([biên nhận](../../docs/status/receipts/2026-11-30-x2b-x3-staging.md)); ghi thử có trần 30/11 PASS (RPC tự hủy; đường Edge có JWT thật CHƯA CHẠY)
