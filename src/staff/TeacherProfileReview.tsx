@@ -6,6 +6,7 @@ import { expertiseLabel, flaggedWords, languageLabel, type TeacherProfile } from
 // Approving changes only the teacher's name on lessons for now; the learner profile page comes in slice B3. The reminder words
 // are a prompt to read carefully, never an automatic block. Internal notes are the Owner's own and never reach the teacher.
 const OwnerCertificatesReview = lazy(() => import("./OwnerCertificatesReview"));
+const OwnerPortraitReview = lazy(() => import("./OwnerPortraitReview"));
 
 type Version = { seq: number; decision: string; submitted_at: string; decided_at: string | null; owner_note: string | null; payload?: TeacherProfile };
 type Model = { public_name: string | null; shown: Version | null; pending: Version | null; versions: Version[];
@@ -144,6 +145,7 @@ export default function TeacherProfileReview({ userId, teacherId, label, onChang
       {model.internal.updated_at && <p><small>Lưu lần cuối {day(model.internal.updated_at)}</small></p>}
     </section>
 
+    <Suspense fallback={<p role="status">Đang đọc ảnh…</p>}><OwnerPortraitReview userId={userId} teacherId={teacherId} onChanged={onChanged} /></Suspense>
     <Suspense fallback={<p role="status">Đang đọc chứng chỉ…</p>}><OwnerCertificatesReview userId={userId} teacherId={teacherId} onChanged={onChanged} /></Suspense>
 
     {error && <p className="owner-error" role="alert">{error}</p>}

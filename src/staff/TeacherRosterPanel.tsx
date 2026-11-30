@@ -42,6 +42,23 @@ export default function TeacherRosterPanel({ userId }: { userId: string }) {
     })();
     return () => { active = false; };
   }, [userId, reload]);
+  // Slice B4: portraits waiting, and approved ones whose public copy did not finish. This call also empties the portrait cleanup queue a little.
+  const [portraitWaiting, setPortraitWaiting] = useState<Record<string, "pending" | "unpublished">>({});
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const client = await getAccountBoundSupabaseClient(userId);
+        const { data, error } = await client.functions.invoke("owner-control-plane", { body: { action: "owner_portraits_pending" } });
+        if (!active || error || !data || !Array.isArray(data.items)) return;
+        const next: Record<string, "pending" | "unpublished"> = {};
+        for (const item of (Array.isArray(data.unpublished) ? data.unpublished : []) as { teacher_id?: unknown }[]) if (typeof item.teacher_id === "string") next[item.teacher_id] = "unpublished";
+        for (const item of data.items as { teacher_id?: unknown }[]) if (typeof item.teacher_id === "string") next[item.teacher_id] = "pending";
+        setPortraitWaiting(next);
+      } catch { /* no badge */ }
+    })();
+    return () => { active = false; };
+  }, [userId, reload]);
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -95,6 +112,7 @@ export default function TeacherRosterPanel({ userId }: { userId: string }) {
           <span>{t.lessons} bài · {t.courses} khóa{t.waiting > 0 ? ` · ${t.waiting} chờ duyệt` : ""}</span>
           <span className="owner-hub-actions">{profileWaiting[t.user_id] ? <b className="owner-roster-badge">Hồ sơ bản {profileWaiting[t.user_id]} chờ duyệt</b> : null}
             {certWaiting[t.user_id] ? <b className="owner-roster-badge">{certWaiting[t.user_id]} chứng chỉ chờ xem</b> : null}
+            {portraitWaiting[t.user_id] ? <b className="owner-roster-badge">{portraitWaiting[t.user_id] === "pending" ? "Ảnh chờ duyệt" : "Ảnh chưa lên trang"}</b> : null}
             <button type="button" aria-expanded={openTeacher === t.user_id} onClick={() => setOpenTeacher(open => open === t.user_id ? null : t.user_id)}>{openTeacher === t.user_id ? "Đóng hồ sơ" : "Xem hồ sơ"}</button></span>
           {openTeacher === t.user_id && <Suspense fallback={<p role="status">Đang mở hồ sơ…</p>}><TeacherProfileReview userId={userId} teacherId={t.user_id}
             label={t.label ?? "Giảng viên chưa đặt tên"} onChanged={() => setReload(v => v + 1)} onClose={() => setOpenTeacher(null)} /></Suspense>}

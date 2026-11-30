@@ -24,6 +24,7 @@ async function openTeacher(page: Page, handler: (route: Route, body: Record<stri
     if (body.action === "read_tracking" || body.action === "read_author_notes") return reply(route, 400, { error: "invalid_request" });
     // Slice B2 adds the certificate list below the profile; it is a read and is covered by teacher-certificates.spec.ts.
     if (body.action === "certificates_read") return reply(route, 200, { items: [], badge: { on: false, accepted: 0, profile_approved: false } });
+    if (body.action === "portrait_read") return reply(route, 200, { items: [] });
     return handler(route, body);
   });
   await page.goto("/?workspace=teacher");

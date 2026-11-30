@@ -3,6 +3,7 @@ import { handleContentReview } from "./contentReview.ts";
 import { handleContentWorkspace } from "./contentWorkspace.ts";
 import { handleTeacherProfile } from "./teacherProfile.ts";
 import { handleTeacherCertificates } from "./teacherCertificates.ts";
+import { handleTeacherPortraits } from "./teacherPortraits.ts";
 
 export type OwnerControlPlaneClients = {
   user: {
@@ -101,6 +102,9 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
 
       const certificates = await handleTeacherCertificates(payload, identity.user.id, server);
       if (certificates) return json(certificates.status, certificates.body);
+
+      const portraits = await handleTeacherPortraits(payload, identity.user.id, server);
+      if (portraits) return json(portraits.status, portraits.body);
 
       const review = await handleContentReview(payload, identity.user.id, server);
       if (review) return json(review.status, review.body);

@@ -12,6 +12,8 @@ export type PublishedGroup = { id: string; title: string; summary: string; lesso
 export type PublishedTeacher = {
   ref: string; name: string; tagline: string; story: string; style: string; suited_for: string; cautions: string;
   years_teaching: number | null; languages: string[]; expertise: string[]; intro_video_id: string | null; verified: boolean; verified_month: string | null;
+  /** Wave B4: the Owner-approved portrait, a random file name in the public bucket teacher-public; null shows the initial. */
+  portrait: string | null;
 };
 export type PublishedScreens = Partial<Record<"vi-VN" | "en-US", Record<string, string>>>;
 export type ContentManifest = {
