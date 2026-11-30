@@ -1,5 +1,6 @@
 import { internalWording } from "./readingPublication.ts";
 import { validPayload, validAreas, isScreenTextKey, validScreenValue } from "./contentWorkspaceContract.ts";
+import { portraitPublicName } from "./teacherPortraitContract.ts";
 import type { ContentManifest, PublishedGroup, PublishedLesson, PublishedScreens, PublishedTeacher } from "./contentManifestTypes.ts";
 export type { ContentManifest, PublishedGroup, PublishedLesson, PublishedScreens, PublishedTeacher };
 
@@ -39,12 +40,14 @@ function teacherPage(raw: unknown): PublishedTeacher | null {
     || !(years === null || (Number.isInteger(years) && (years as number) >= 0 && (years as number) <= 60))
     || !(r.intro_video_id === null || r.intro_video_id === undefined || (typeof r.intro_video_id === "string" && youtubeIdPattern.test(r.intro_video_id)))
     || typeof r.verified !== "boolean"
-    || !(r.verified_month === null || r.verified_month === undefined || (typeof r.verified_month === "string" && /^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(r.verified_month)))) return null;
+    || !(r.verified_month === null || r.verified_month === undefined || (typeof r.verified_month === "string" && /^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(r.verified_month)))
+    || !(r.portrait === null || r.portrait === undefined || (typeof r.portrait === "string" && portraitPublicName.test(r.portrait)))) return null;
   return {
     ref: r.ref, name: (r.name as string).trim(), tagline: r.tagline as string, story: (r.story ?? "") as string, style: (r.style ?? "") as string,
     suited_for: (r.suited_for ?? "") as string, cautions: (r.cautions ?? "") as string, years_teaching: years as number | null, languages, expertise,
     intro_video_id: typeof r.intro_video_id === "string" ? r.intro_video_id : null, verified: r.verified,
     verified_month: r.verified && typeof r.verified_month === "string" ? r.verified_month : null,
+    portrait: typeof r.portrait === "string" ? r.portrait : null,
   };
 }
 

@@ -5,6 +5,8 @@ import type { PublishedTeacher } from "../../supabase/functions/_shared/contentM
 import { expertiseLabel, languageOptions } from "../../supabase/functions/_shared/teacherProfileContract";
 import type { FreeCourse } from "./freeCourses";
 import { loadCatalog } from "./contentSnapshot";
+import { publicStorageBase } from "../backend/supabase";
+import { portraitPublicBucket } from "../../supabase/functions/_shared/teacherPortraitContract";
 import { lessonThumbnailUrl } from "./lessonThumbnail";
 
 // Wave B3 (Owner 29/11, mock approved on the B4 canvas): the teacher page a learner opens from a course. Only what the published
@@ -21,6 +23,20 @@ export const teacherCourses = (courses: FreeCourse[], ref: string) => courses.fi
 export function VerifiedBadge({ onOpen }: { onOpen?: () => void }) {
   if (!onOpen) return <span className="mcy-teacher-badge" role="img" aria-label={VERIFIED_LABEL}><CheckIcon aria-hidden="true" /></span>;
   return <button type="button" className="mcy-teacher-badge" aria-label={VERIFIED_LABEL} data-testid="teacher-badge" onClick={onOpen}><CheckIcon aria-hidden="true" /></button>;
+}
+
+// Wave B4: the Owner-approved portrait from the public bucket; the initial shows while there is none or when the image fails to load.
+export function portraitUrl(portrait: string | null): string | null {
+  const root = portrait ? publicStorageBase(portraitPublicBucket) : null;
+  return root && portrait ? `${root}/${portrait}` : null;
+}
+export function TeacherAvatar({ teacher }: { teacher: Pick<PublishedTeacher, "name" | "portrait"> }) {
+  const [failed, setFailed] = useState(false);
+  const src = failed ? null : portraitUrl(teacher.portrait);
+  useEffect(() => setFailed(false), [teacher.portrait]);
+  return <span className="mcy-teacher-avatar" aria-hidden="true" data-testid={src ? "teacher-portrait" : undefined}>
+    {src ? <img src={src} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} /> : teacher.name.trim().slice(0, 1).toUpperCase()}
+  </span>;
 }
 
 type TeacherScreenProps = { teacherRef: string | null; active: boolean; onOpenCourse: (courseId: string, lessonId: string | null) => void };
@@ -53,7 +69,7 @@ export default function TeacherScreen({ teacherRef, active, onOpenCourse }: Teac
 
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-teacher-page" data-testid="teacher-page">
     <header className="mcy-teacher-head">
-      <span className="mcy-teacher-avatar" aria-hidden="true">{t.name.trim().slice(0, 1).toUpperCase()}</span>
+      <TeacherAvatar teacher={t} />
       <div>
         <h1><span data-testid="teacher-name">{t.name}</span>{t.verified && <VerifiedBadge onOpen={() => setSheetOpen(true)} />}</h1>
         {facts && <p className="mcy-teacher-facts">{facts}</p>}

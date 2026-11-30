@@ -292,6 +292,7 @@
 .owner-cert-list > li { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid var(--color-border, #e3e6dc); }
 .owner-cert-list small { color: var(--owner-muted); font-size: 11px; }
 .owner-cert-list a { align-self: center; font-size: 12px; }
+.owner-portrait-thumb { display: block; width: 120px; height: 120px; margin-bottom: 6px; border-radius: 50%; object-fit: cover; }
 .owner-cert-status { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #f7efe2; color: #7a5a2e; font-size: 11px; font-weight: 600; }
 .owner-cert-status.is-accepted { background: #e9eee5; color: #2f4535; }
 .owner-cert-status.is-not_accepted, .owner-cert-status.is-revoked { background: #f3e6e2; color: #7d3b2c; }

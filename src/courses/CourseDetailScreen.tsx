@@ -15,7 +15,7 @@ import { isLessonCompleted, isLessonOpened, isLessonSaved, recordLessonOpened, r
 import { trackPlayback } from "./youtubeProgress";
 import { lessonThumbnailUrl } from "./lessonThumbnail";
 import type { PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
-import { VerifiedBadge, teacherMeta } from "./TeacherScreen";
+import { TeacherAvatar, VerifiedBadge, teacherMeta } from "./TeacherScreen";
 
 type CourseDetailScreenProps = {
   locale: AppLocale;
@@ -165,7 +165,7 @@ export default function CourseDetailScreen({
       </div>
       {lessonTeacher && onOpenTeacher
         ? <button type="button" className="mcy-teacher-card" data-testid="teacher-card" onClick={() => onOpenTeacher(lessonTeacher.ref)}>
-          <span className="mcy-teacher-avatar" aria-hidden="true">{lessonTeacher.name.trim().slice(0, 1).toUpperCase()}</span>
+          <TeacherAvatar teacher={lessonTeacher} />
           <span className="mcy-teacher-card-copy"><span className="mcy-teacher-card-name"><strong data-testid="lesson-byline">{lesson.byline}</strong>{lessonTeacher.verified && <VerifiedBadge />}</span>
             {teacherMeta(lessonTeacher) && <small>{teacherMeta(lessonTeacher)}</small>}</span>
           <ArrowRightIcon aria-hidden="true" />

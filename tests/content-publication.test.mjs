@@ -125,7 +125,8 @@ test('teacher pages publish only allow-listed keys, linked from shown content, a
   const m=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-t',['video-t'],{author_kind:'teacher',author_label:'Fictional Teacher',author_ref:'t-aaaaaaaaaaaa'})],
     [leak,page('t-bbbbbbbbbbbb')]));
   assert.deepEqual(m.teachers.map(t=>t.ref),['t-aaaaaaaaaaaa'],'a page no shown content links to is not published');
-  assert.deepEqual(Object.keys(m.teachers[0]).sort(),['cautions','expertise','intro_video_id','languages','name','ref','story','style','suited_for','tagline','verified','verified_month','years_teaching']);
+  assert.deepEqual(Object.keys(m.teachers[0]).sort(),['cautions','expertise','intro_video_id','languages','name','portrait','ref','story','style','suited_for','tagline','verified','verified_month','years_teaching']);
+  assert.equal(m.teachers[0].portrait,null);   // wave B4: absent in the source = no portrait
   assert.deepEqual([m.lessons[0].teacher_ref,m.groups[0].teacher_ref],['t-aaaaaaaaaaaa','t-aaaaaaaaaaaa']);
   const text=JSON.stringify(m);
   for(const secret of ['example.invalid','59300000','internal','RYT','x.invalid']) assert.equal(text.includes(secret),false,secret);
@@ -135,11 +136,13 @@ test('with teacher names off there are no pages and no references; a page that f
   const hidden=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[page('t-aaaaaaaaaaaa')],off));
   assert.deepEqual(['teachers' in hidden,'teacher_ref' in hidden.lessons[0],hidden.lessons[0].byline],[false,false,null]);
   for(const bad of [page('t-aaaaaaaaaaaa',{tagline:''}),page('t-aaaaaaaaaaaa',{story:'<script>'}),page('t-aaaaaaaaaaaa',{years_teaching:61}),page('t-aaaaaaaaaaaa',{intro_video_id:'bad'}),
-    page('T-AAAA'),page('t-aaaaaaaaaaaa',{verified:'yes'}),page('t-aaaaaaaaaaaa',{verified_month:'11/2026'}),page('t-aaaaaaaaaaaa',{tagline:'Bản nháp chưa duyệt'})]){
+    page('T-AAAA'),page('t-aaaaaaaaaaaa',{verified:'yes'}),page('t-aaaaaaaaaaaa',{verified_month:'11/2026'}),page('t-aaaaaaaaaaaa',{portrait:'../x.jpg'}),page('t-aaaaaaaaaaaa',{portrait:'A'.repeat(32)+'.jpg'}),page('t-aaaaaaaaaaaa',{tagline:'Bản nháp chưa duyệt'})]){
     const m=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[bad]));
     assert.deepEqual(['teachers' in m,'teacher_ref' in m.lessons[0],m.lessons[0].byline],[false,false,'Fictional Teacher'],JSON.stringify(bad));
   }
   const unverified=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[page('t-aaaaaaaaaaaa',{verified:false,verified_month:'2026-11',expertise:['gentle','unknown'],languages:['vi','fr']})]));
+  const pic=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[page('t-aaaaaaaaaaaa',{portrait:'b'.repeat(32)+'.jpg'})]));
+  assert.equal(pic.teachers[0].portrait,'b'.repeat(32)+'.jpg');
   assert.deepEqual([unverified.teachers[0].verified_month,unverified.teachers[0].expertise,unverified.teachers[0].languages],[null,['gentle'],['vi']]);
   const mcy=buildManifest(withTeachers([lesson('video-a',{author_ref:'t-aaaaaaaaaaaa'}),group('group-x',['video-a'])],[page('t-aaaaaaaaaaaa')]));
   assert.deepEqual(['teachers' in mcy,'teacher_ref' in mcy.lessons[0]],[false,false],'MCY content never links to a teacher page');

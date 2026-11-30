@@ -73,3 +73,37 @@ test("a page that fails a check leaves only the plain name", async ({ page }) =>
   await expect(page.getByTestId("teacher-card")).toHaveCount(0);
   await expect(page.getByTestId("lesson-byline")).toHaveText("Giảng viên Thử");
 });
+
+// Wave B4: the Owner-approved portrait comes from the public bucket under its random name; a missing file falls back to the initial.
+const pic = "c".repeat(32) + ".jpg";
+const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+test("an approved portrait shows on the card and the page; a missing file shows the initial", async ({ page }) => {
+  const asked: string[] = [];
+  await page.route(`**/storage/v1/object/public/teacher-public/${pic}`, route => { asked.push(route.request().url()); return route.fulfill({ status: 200, contentType: "image/png", body: pixel }); });
+  await serve(page, manifest(true, [teacher({ portrait: pic })]));
+  await openLesson(page);
+  const card = page.getByTestId("teacher-card");
+  await expect(card.getByTestId("teacher-portrait").locator("img")).toBeVisible();
+  await card.click();
+  await expect(page.getByTestId("teacher-page").getByTestId("teacher-portrait").locator("img")).toBeVisible();
+  expect(asked.length).toBeGreaterThan(0);
+  for (const url of asked) expect(url).not.toContain(ref);
+});
+
+test("a portrait that fails to load shows the initial", async ({ page }) => {
+  await page.route("**/storage/v1/object/public/teacher-public/**", route => route.fulfill({ status: 404, body: "" }));
+  await serve(page, manifest(true, [teacher({ portrait: pic })]));
+  await openLesson(page);
+  await expect(page.getByTestId("teacher-card").locator(".mcy-teacher-avatar")).toHaveText("G");
+  await expect(page.getByTestId("teacher-card").locator(".mcy-teacher-avatar img")).toHaveCount(0);
+});
+
+test("a portrait name that is not a random file name is ignored and the initial shows", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", r => { if (r.url().includes("teacher-public")) asked.push(r.url()); });
+  await serve(page, manifest(true, [teacher({ portrait: "../secret.jpg" })]));
+  await openLesson(page);
+  await expect(page.getByTestId("teacher-card").locator(".mcy-teacher-avatar")).toHaveText("G");
+  await expect(page.getByTestId("teacher-card").locator(".mcy-teacher-avatar img")).toHaveCount(0);
+  expect(asked).toEqual([]);
+});

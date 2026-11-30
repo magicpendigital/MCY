@@ -1,4 +1,5 @@
 import { publicStorageBase } from "../backend/supabase";
+import { portraitPublicName } from "../../supabase/functions/_shared/teacherPortraitContract";
 import type { ContentManifest, PublishedGroup, PublishedLesson, PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
 import type { CourseLesson, FreeCourse } from "./freeCourses";
 import { LESSON_AREAS } from "./lessonFinder";
@@ -50,11 +51,13 @@ function parseTeacher(raw: unknown): PublishedTeacher | null {
     || !Array.isArray(raw.languages) || !Array.isArray(raw.expertise) || typeof raw.verified !== "boolean"
     || !(raw.intro_video_id === null || (typeof raw.intro_video_id === "string" && youtubeId.test(raw.intro_video_id)))
     || !(raw.verified_month === null || (typeof raw.verified_month === "string" && /^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(raw.verified_month)))) return null;
+  // Wave B4: a portrait that is absent (older file) or not a plain random name shows the initial instead; the page itself stays.
   return {
     ref: raw.ref, name: raw.name, tagline: raw.tagline, story: raw.story as string, style: raw.style as string, suited_for: raw.suited_for as string, cautions: raw.cautions as string,
     years_teaching: raw.years_teaching as number | null, languages: raw.languages.filter(l => l === "vi" || l === "en"),
     expertise: raw.expertise.filter((e): e is string => typeof e === "string" && expertiseIds.includes(e)), intro_video_id: raw.intro_video_id as string | null,
     verified: raw.verified, verified_month: raw.verified ? raw.verified_month as string | null : null,
+    portrait: typeof raw.portrait === "string" && portraitPublicName.test(raw.portrait) ? raw.portrait : null,
   };
 }
 function parseTeachers(raw: unknown): PublishedTeacher[] {

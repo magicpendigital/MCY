@@ -12,6 +12,8 @@ button.mcy-teacher-badge svg { width: 16px; height: 16px; }
 
 .mcy-teacher-head { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
 .mcy-teacher-head .mcy-teacher-avatar { width: 64px; height: 64px; font-size: 28px; }
+.mcy-teacher-avatar { overflow: hidden; }
+.mcy-teacher-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; user-select: none; }
 .mcy-teacher-page h1 { display: flex; flex-wrap: wrap; align-items: center; margin: 0; font-size: 28px; }
 .mcy-teacher-facts { margin: 4px 0 0; color: var(--mcy-muted); font-size: 13px; line-height: 1.4; }
 .mcy-teacher-tagline { margin: 16px 0 12px; color: var(--mcy-ink); font: 20px/1.35 var(--font-editorial); }

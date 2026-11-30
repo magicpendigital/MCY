@@ -27,6 +27,7 @@ export const suites = {
     "test:bulk-review",
     "test:teacher-profile",
     "test:teacher-certificates",
+    "test:teacher-portraits",
     "test:invite-open",
     "test:learner-practice",
     "test:content-publication",
