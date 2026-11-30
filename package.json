@@ -73,6 +73,7 @@
     "test:owner-roster-rehearsal": "node --test tests/owner-roster-rehearsal.cjs",
     "test:teacher-profile-rehearsal": "node --test tests/teacher-profile-rehearsal.cjs",
     "test:teacher-certificates-rehearsal": "node --test tests/teacher-certificates-rehearsal.cjs",
+    "test:teacher-public-pages-rehearsal": "node --test tests/teacher-public-pages-rehearsal.cjs",
     "test:teacher-course-guidance-rehearsal": "node --test tests/teacher-course-guidance-rehearsal.cjs",
     "test:course-expert-review-rehearsal": "node --test tests/course-expert-review-rehearsal.cjs",
     "test:teacher-reading-units-rehearsal": "node --test tests/teacher-reading-units-rehearsal.cjs",

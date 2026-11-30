@@ -1,0 +1,34 @@
+/* Wave B3: teacher card on a course and the teacher page (mock approved on the B4 canvas). No :has, @container, color-mix or nesting (iOS 15). */
+.mcy-teacher-card { display: flex; width: 100%; align-items: center; gap: 12px; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--mcy-border); border-radius: 14px; background: var(--mcy-paper); color: var(--mcy-ink); text-align: left; }
+.mcy-teacher-card > svg { flex: none; color: var(--mcy-muted); }
+.mcy-teacher-card-copy { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 2px; }
+.mcy-teacher-card-name { display: flex; align-items: center; gap: 6px; font-size: 15px; line-height: 1.3; }
+.mcy-teacher-card small { color: var(--mcy-muted); font-size: 12px; line-height: 1.35; }
+.mcy-teacher-avatar { display: inline-grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 50%; background: var(--color-sage-soft); color: var(--color-forest); font: 18px/1 var(--font-editorial); }
+.mcy-teacher-badge { display: inline-grid; width: 20px; height: 20px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--color-forest); color: #fff; vertical-align: middle; }
+.mcy-teacher-badge svg { width: 13px; height: 13px; }
+button.mcy-teacher-badge { width: 28px; height: 28px; margin-left: 8px; }
+button.mcy-teacher-badge svg { width: 16px; height: 16px; }
+
+.mcy-teacher-head { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+.mcy-teacher-head .mcy-teacher-avatar { width: 64px; height: 64px; font-size: 28px; }
+.mcy-teacher-page h1 { display: flex; flex-wrap: wrap; align-items: center; margin: 0; font-size: 28px; }
+.mcy-teacher-facts { margin: 4px 0 0; color: var(--mcy-muted); font-size: 13px; line-height: 1.4; }
+.mcy-teacher-tagline { margin: 16px 0 12px; color: var(--mcy-ink); font: 20px/1.35 var(--font-editorial); }
+.mcy-teacher-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; }
+.mcy-teacher-chips li { padding: 5px 11px; border-radius: 999px; background: var(--color-sage-soft); color: var(--color-forest-dark); font-size: 13px; }
+.mcy-teacher-video { overflow: hidden; margin: 0 0 18px; border-radius: 16px; background: #1f2a22; }
+.mcy-teacher-video button { position: relative; display: block; width: 100%; height: 190px; padding: 0; border: 0; background: transparent; color: #fff; }
+.mcy-teacher-video img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: .72; }
+.mcy-teacher-video button span { position: absolute; left: 14px; bottom: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--color-terracotta-action); font-size: 14px; font-weight: 700; }
+.mcy-teacher-video iframe { display: block; width: 100%; height: 210px; border: 0; }
+.mcy-teacher-section { margin: 0 0 18px; }
+.mcy-teacher-section h2 { margin: 0 0 6px; color: var(--color-forest-dark); font: 700 15px/1.3 var(--font-sans); }
+.mcy-teacher-section p { margin: 0; color: var(--mcy-ink); font-size: 15px; line-height: 1.55; white-space: pre-line; }
+.mcy-teacher-courses { display: flex; flex-direction: column; gap: 8px; }
+.mcy-teacher-course { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--mcy-border); border-radius: 14px; background: var(--mcy-paper); color: var(--mcy-ink); text-align: left; }
+.mcy-teacher-course span { display: flex; flex-direction: column; gap: 2px; }
+.mcy-teacher-course strong { font-size: 15px; line-height: 1.3; }
+.mcy-teacher-course small { color: var(--mcy-muted); font-size: 12px; }
+.mcy-teacher-sheet p { margin: 0 0 10px; color: var(--mcy-ink); font-size: 15px; line-height: 1.55; }
+.mcy-teacher-sheet small { display: block; margin: 0 0 14px; color: var(--mcy-muted); font-size: 13px; }

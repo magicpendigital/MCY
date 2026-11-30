@@ -84,7 +84,9 @@ test('open signs for five minutes only after the database allows it; delete remo
 
   const d = harness({ rpc: name => name === 'mcy_teacher_certificate_delete' ? { data: { id: cert, path, badge: { on: false } }, error: null } : { data: { removed: 1 }, error: null } });
   const gone = await d.run({ action: 'certificate_delete', certificateId: cert });
-  assert.deepEqual([gone.status, gone.body.receipt.fileRemoved, d.calls.map(c => c.name)], [200, true, ['mcy_teacher_certificate_delete', 'mcy_storage_cleanup_done']]);
+  assert.deepEqual([gone.status, gone.body.receipt.fileRemoved, d.calls.map(c => c.name)], [200, true, ['mcy_teacher_certificate_delete', 'mcy_storage_cleanup_done', 'mcy_teacher_snapshot_refresh']]);
+  // Slice B3: a badge that turned off republishes through the teacher's refresh; the fake Storage has no upload, so it reports false.
+  assert.deepEqual([d.calls[2].args, gone.body.snapshotSynced], [{ p_actor_id: actor }, false]);
   const stuck = harness({ remove: { data: null, error: { message: 'down' } }, rpc: { data: { id: cert, path }, error: null } });
   const later = await stuck.run({ action: 'certificate_delete', certificateId: cert });
   assert.deepEqual([later.status, later.body.receipt.fileRemoved, stuck.calls.length], [200, false, 1], 'the file stays queued when Storage fails');

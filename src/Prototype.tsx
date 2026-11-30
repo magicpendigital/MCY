@@ -70,6 +70,7 @@ import { DiscoverDetailScreen } from "./screens/discover/DiscoverDetailScreen";
 import { ReadingLessonRoute, ReadingLibraryRoute, ReadingPreviewRoute, ReadingPublishRoute } from "./screens/reading/routes";
 import { MyClassesRoute } from "./screens/classes/MyClassesRoute";
 import { CourseDetailRoute } from "./screens/discover/CourseDetailRoute";
+import { TeacherRoute } from "./screens/discover/TeacherRoute";
 import { DiscoverRoute } from "./screens/discover/DiscoverRoute";
 import { JourneyRoute } from "./screens/journey/JourneyRoute";
 import { PracticeRoute } from "./screens/practice/PracticeRoute";
@@ -122,6 +123,7 @@ const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
   chutEnd: { id: "chut-end", header: () => <Header />, headerHeight: 55, render: () => <ChutEndScreen /> },
   chutPain: { id: "chut-pain", header: () => <Header back />, headerHeight: 55, render: () => <ChutPainScreen /> },
   courseDetail: { id: "course-detail", header: () => <Header title="Khóa học miễn phí" back />, headerHeight: 55, render: () => <CourseDetailRoute /> },
+  teacherPage: { id: "teacher-page", header: () => <Header title="Giảng viên" back />, headerHeight: 55, render: () => <TeacherRoute /> },
   readingPreview: { id: "reading-preview", header: () => <Header title="Xem trước nội dung" back />, headerHeight: 55, render: () => <ReadingPreviewRoute /> },
   readingLibrary: { id: "reading-library", header: () => <Header title="Bài đọc có hình" back />, headerHeight: 55, render: () => <ReadingLibraryRoute /> },
   readingLesson: { id: "reading-lesson", header: () => <Header title="Bài đọc" back />, headerHeight: 55, footer: flow => <Suspense fallback={null}><ReadingLessonFooter onBack={() => flow.pop()} /></Suspense>, footerHeight: 88, render: () => <ReadingLessonRoute /> },

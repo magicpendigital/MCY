@@ -114,3 +114,46 @@ test('a snapshot without screen texts has no screens field, so the app keeps its
   assert.equal('screens' in buildManifest(source([lesson('video-a'),group('group-x',['video-a'])])),false);
   assert.equal('screens' in buildManifest(source([lesson('video-a'),group('group-x',['video-a']),screenText('text-locked','vi-VN',{'welcome.quote':'x'})])),false);
 });
+
+// Wave B3: teacher pages. Fictional teachers only; fixtures, not role or staging evidence.
+const page=(ref,patch={})=>({ref,name:'Fictional Teacher',tagline:'Fictional calm practice',story:'Fictional story',style:'Gentle',suited_for:'Beginners',cautions:'Stop when it hurts',
+  years_teaching:6,languages:['vi'],expertise:['gentle','breath'],intro_video_id:'BBBBBBBBBBB',verified:true,verified_month:'2026-11',...patch});
+const tLesson=(id,ref,patch={})=>lesson(id,{author_kind:'teacher',author_label:'Fictional Teacher',author_ref:ref,...patch});
+const withTeachers=(items,teachers,d=display())=>({...source(items,d),teachers});
+test('teacher pages publish only allow-listed keys, linked from shown content, and bylines carry the page reference',()=>{
+  const leak={...page('t-aaaaaaaaaaaa'),email:'teacher@example.invalid',social_links:[{url:'https://x.invalid'}],teacher_id:'59300000-0000-4000-8000-000000000002',owner_note:'internal',certificates:[{title:'RYT'}]};
+  const m=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-t',['video-t'],{author_kind:'teacher',author_label:'Fictional Teacher',author_ref:'t-aaaaaaaaaaaa'})],
+    [leak,page('t-bbbbbbbbbbbb')]));
+  assert.deepEqual(m.teachers.map(t=>t.ref),['t-aaaaaaaaaaaa'],'a page no shown content links to is not published');
+  assert.deepEqual(Object.keys(m.teachers[0]).sort(),['cautions','expertise','intro_video_id','languages','name','ref','story','style','suited_for','tagline','verified','verified_month','years_teaching']);
+  assert.deepEqual([m.lessons[0].teacher_ref,m.groups[0].teacher_ref],['t-aaaaaaaaaaaa','t-aaaaaaaaaaaa']);
+  const text=JSON.stringify(m);
+  for(const secret of ['example.invalid','59300000','internal','RYT','x.invalid']) assert.equal(text.includes(secret),false,secret);
+});
+test('with teacher names off there are no pages and no references; a page that fails a check is dropped with its links',()=>{
+  const off={...display(),policies:{show_teacher_names:false,ai_image_label:true}};
+  const hidden=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[page('t-aaaaaaaaaaaa')],off));
+  assert.deepEqual(['teachers' in hidden,'teacher_ref' in hidden.lessons[0],hidden.lessons[0].byline],[false,false,null]);
+  for(const bad of [page('t-aaaaaaaaaaaa',{tagline:''}),page('t-aaaaaaaaaaaa',{story:'<script>'}),page('t-aaaaaaaaaaaa',{years_teaching:61}),page('t-aaaaaaaaaaaa',{intro_video_id:'bad'}),
+    page('T-AAAA'),page('t-aaaaaaaaaaaa',{verified:'yes'}),page('t-aaaaaaaaaaaa',{verified_month:'11/2026'}),page('t-aaaaaaaaaaaa',{tagline:'Bản nháp chưa duyệt'})]){
+    const m=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[bad]));
+    assert.deepEqual(['teachers' in m,'teacher_ref' in m.lessons[0],m.lessons[0].byline],[false,false,'Fictional Teacher'],JSON.stringify(bad));
+  }
+  const unverified=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[page('t-aaaaaaaaaaaa',{verified:false,verified_month:'2026-11',expertise:['gentle','unknown'],languages:['vi','fr']})]));
+  assert.deepEqual([unverified.teachers[0].verified_month,unverified.teachers[0].expertise,unverified.teachers[0].languages],[null,['gentle'],['vi']]);
+  const mcy=buildManifest(withTeachers([lesson('video-a',{author_ref:'t-aaaaaaaaaaaa'}),group('group-x',['video-a'])],[page('t-aaaaaaaaaaaa')]));
+  assert.deepEqual(['teachers' in mcy,'teacher_ref' in mcy.lessons[0]],[false,false],'MCY content never links to a teacher page');
+});
+test('approving a profile and deciding a certificate republish the snapshot; a refused decision does not',async()=>{
+  const teacher='59300000-0000-4000-8000-000000000002';
+  const rpc=name=>name==='mcy_content_snapshot'||name==='mcy_teacher_snapshot_refresh'?{data:withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[page('t-aaaaaaaaaaaa')]),error:null}
+    :{data:{seq:2,decision:'approved',id:'59300000-0000-4000-8000-0000000000c1',badge:{on:false}},error:null};
+  const a=harness({rpc});const r=await a.run({action:'owner_profile_decide',teacherId:teacher,seq:2,decision:'approved'});
+  assert.deepEqual([r.status,r.body.snapshotSynced,a.calls.map(c=>c.name),JSON.parse(a.uploads[0].body).teachers[0].ref],[200,true,['mcy_owner_teacher_profile_decide','mcy_content_snapshot'],'t-aaaaaaaaaaaa']);
+  const c=harness({rpc});const cr=await c.run({action:'owner_profile_decide',teacherId:teacher,seq:2,decision:'changes_requested',note:'Fictional note'});
+  assert.deepEqual([cr.status,cr.body.published,c.uploads.length],[200,false,0]);
+  const d=harness({rpc});const dr=await d.run({action:'owner_certificate_decide',teacherId:teacher,certificateId:'59300000-0000-4000-8000-0000000000c1',decision:'revoked',note:''});
+  assert.deepEqual([dr.status,dr.body.snapshotSynced,d.calls.map(x=>x.name)],[200,true,['mcy_owner_teacher_certificate_decide','mcy_content_snapshot']]);
+  const refused=harness({rpc:name=>name==='mcy_owner_teacher_profile_decide'?{data:null,error:{code:'PT409',message:'x'}}:rpc(name)});
+  assert.deepEqual([(await refused.run({action:'owner_profile_decide',teacherId:teacher,seq:2,decision:'approved'})).status,refused.uploads.length],[409,0]);
+});

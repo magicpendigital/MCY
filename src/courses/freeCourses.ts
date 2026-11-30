@@ -13,6 +13,8 @@ export type CourseLesson = {
   channelCaptionLanguages: string[];
   /** Author label decided by the server at publish time (teacher name or the Editor's choice label); absent for bundled content. */
   byline?: string | null;
+  /** Wave B3: the teacher page behind the byline (public reference), only while teacher names are shown. */
+  teacherRef?: string;
   /** Browse areas set by the author (ids of LessonArea). When absent the finder falls back to the title rules (bundled lessons). */
   areas?: readonly string[];
 };
@@ -26,6 +28,8 @@ export type FreeCourse = {
   description: string;
   guidance?: CourseGuidance;
   lessons: CourseLesson[];
+  /** Wave B3: the teacher page behind the course byline (public reference). */
+  teacherRef?: string;
 };
 
 function youtubeLesson(id: string, youtubeId: string, title: string, duration: string, orientation: CourseLesson["orientation"] = "portrait"): CourseLesson {
