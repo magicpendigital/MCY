@@ -204,6 +204,8 @@ async function browserBackend(page: Page, handle: (route: Route, path: string) =
     if (path.endsWith('/get_my_consent_policy_versions')) return route.fulfill({ json: CONSENT_POLICY_VERSIONS });
     if (path.endsWith('/checkins') || path.endsWith('/checkin_observations')) return route.fulfill({ json: [] });
     if (path.endsWith('/mcy-ai-assistant')) return route.fulfill({ json: { available: false, contractVersion: 'reviewed-practice-1' } });
+    // X3: the account copy of practice sessions (empty for this fixture account).
+    if (path.endsWith('/functions/v1/learner-practice')) return route.fulfill({ json: { result: { entries: [] } } });
     if (path.endsWith('/user')) return route.fulfill({ json: session(id).user });
     // The Profile screen asks once whether this account has reading units to preview; a learner has none.
     if (path.endsWith('/owner-control-plane')) return route.fulfill({ status: 403, json: { error: 'content_review_access_required' } });

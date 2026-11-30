@@ -34,7 +34,8 @@ test('teacher saves feedback privately and sends only after an explicit click',a
   if(b.action==='save_feedback'){savedPayload=b.payload;rows=[{id:'feedback-synthetic',kind:'session',attendance_id:'attendance-synthetic',revision:1,teacher_id:A,body:b.payload.body,provenance:b.payload.provenance,sent_at:null}];return reply(route,{id:'feedback-synthetic',revision:1,sent:false});}
   if(b.action==='send_feedback'){sends++;rows=[{...(rows[0] as object),sent_at:'2026-10-04T00:00:00Z'}];return reply(route,{sent:true});}return reply(route,{});
  });
- await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();const panel=page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'});
+ await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Menu',exact:true}).click();   // wave A: below 1024 px the sidebar folds behind Menu
+ await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();const panel=page.getByRole('region',{name:'Cộng tác giáo viên riêng tư'});
  await panel.getByLabel('Học viên được phân công').selectOption(enrollment.id);await panel.getByLabel('Buổi tập hoặc kết thúc khóa').selectOption('attendance-synthetic');
  await panel.getByLabel('Nhận xét gửi cho học viên').fill('Fictional supportive observation');await panel.getByLabel('Nguồn nội dung').selectOption('ai_assisted_teacher_confirmed');
  await expect(panel.getByRole('button',{name:'Lưu nháp nhận xét'})).toBeDisabled();

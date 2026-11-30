@@ -39,6 +39,8 @@ async function backend(page: Page, handler: Handler) {
     if (pathname.endsWith("/checkins") || pathname.endsWith("/checkin_observations")) return route.fulfill({ json: [] });
     if (pathname.endsWith("/user")) return route.fulfill({ json: session.user });
     if (pathname.endsWith("/mcy-ai-assistant")) return route.fulfill({ json: { available: false, contractVersion: "reviewed-practice-1" } });
+    // X3: the account copy of practice sessions (empty for this fixture account).
+    if (pathname.endsWith("/functions/v1/learner-practice")) return route.fulfill({ json: { result: { entries: [] } } });
     if (pathname.endsWith("/owner-control-plane")) return route.fulfill({ status: 403, json: { error: "content_review_access_required" } });
     if (request.url() === endpoint) {
       expect(request.headers().authorization).toBe("Bearer fictional-class-a");

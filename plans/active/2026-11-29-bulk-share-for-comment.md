@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Mời giảng viên góp ý nhiều bài cùng lúc
 
-Trạng thái: đã duyệt hướng (Owner 29/11: cho phép chọn nhiều bài giảng cùng lúc và share cho giảng viên thay vì từng bài). Lập trước khi sửa code; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Phần cách làm và chữ trên màn hình do agent đề xuất, Owner xem trên Preview.
+Trạng thái: xong và đã ở `main` (`25bf328`, push 29/11, CI xanh); chờ Owner thử trên Preview. Đã duyệt hướng (Owner 29/11: cho phép chọn nhiều bài giảng cùng lúc và share cho giảng viên thay vì từng bài). Lập trước khi sửa code; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Phần cách làm và chữ trên màn hình do agent đề xuất, Owner xem trên Preview.
 
 ## 1. Mục tiêu
 - Owner chọn nhiều bài video hoặc nhóm khóa MCY, chọn một giảng viên đang hoạt động và một thời hạn, rồi mời góp ý một lần cho tất cả bài đã chọn. Quy tắc từng bài giữ nguyên: giảng viên chỉ xem và góp ý, không sửa, không duyệt.
@@ -68,4 +68,5 @@ Trạng thái: đã duyệt hướng (Owner 29/11: cho phép chọn nhiều bài
 
 ## Progress
 - 29/11 lập kế hoạch.
-- 29/11 code xong: `BulkShareSection` (`src/staff/ContentSharing.tsx`), chế độ "Chọn nhiều bài" (`ContentHubPanel.tsx`), kiểu ở `owner.css`, 4 bài Playwright ở `tests/content-bulk-share.spec.ts` (đã bắt được một lỗi thật: kết quả biến mất khi xoá lựa chọn, đã sửa). Playwright 31/31 (4 mới + teacher-content + content-hub). Còn chạy npm test, check:ios15, toàn bộ Playwright. Chưa push; Owner thử trên Preview sau khi push.
+- 29/11 code xong: `BulkShareSection` (`src/staff/ContentSharing.tsx`), chế độ "Chọn nhiều bài" (`ContentHubPanel.tsx`), kiểu ở `owner.css`, 4 bài Playwright ở `tests/content-bulk-share.spec.ts` (đã bắt được một lỗi thật: kết quả biến mất khi xoá lựa chọn, đã sửa). Playwright 31/31 (4 mới + teacher-content + content-hub). - 29/11 cổng: check:quick, npm test, check:ios15 PASS; Playwright toàn bộ 267/270, 3 lỗi do tải chạy lại PASS. Merge `25bf328`, push, CI xanh (run 46233062163). Nhánh và worktree đã xoá.
+- [ ] Owner thử trên Preview (chọn nhiều bài, mời một giảng viên, thu hồi từng bài).
