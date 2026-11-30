@@ -106,4 +106,4 @@ Owner 29/11: "Merge, push. Triển khai X2." X2 trong [chiến lược chia sẻ
 - [x] 4 Rủ bạn tập cùng + công tắc link (công tắc ẩn khi tắt "Hiện chủ đề", vì link nói ra chủ đề)
 - [x] 5 Trang đích /tap/* + ảnh OG + rewrite (`scripts/make-invite-pages.mjs`, `scripts/make-invite-previews.mjs`; ảnh ghi "Vài phút" thay số phút để không lỗi thời khi danh mục đổi)
 - [ ] 6 Đếm lượt mở (Q3 = a): link đã mang `k`/`m`; **hoãn** phần ghi. Đường ghi công khai không đăng nhập trái quy tắc AGENTS.md (RPC private chỉ `service_role`; Edge bắt JWT). ⛔ Owner quyết ngoại lệ: đề xuất Edge `invite-open` `verify_jwt = false`, chỉ ghi (ngày, chủ đề, loại, mã), không IP/user agent, giới hạn tần suất, gọi RPC bằng `service_role`. Câu privacy về đếm chỉ thêm khi đếm chạy.
-- [x] 7 privacy, spec, QC, PLAN.md, gộp (`tests/invite-link.spec.ts` 6/6; gộp `main` local 29/11, chưa push)
+- [x] 7 privacy, spec, QC, PLAN.md, gộp (`tests/invite-link.spec.ts` 6/6; gộp `main` 29/11; Owner cho push, lên `origin/main` 30/11 `8d43e7d`)
