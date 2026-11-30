@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — K0: sửa chỗ đang lệch trong vòng học viên
 
-Trạng thái: chờ duyệt. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-k0-sua-cho-lech.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: đã duyệt (Owner 30/11 trong chat: "Duyệt, làm K0"; duyệt cả bản chữ ở §12). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-k0-sua-cho-lech.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner yêu cầu "Lập kế hoạch K0" (chat 30/11), sau khi duyệt bốn bảng R0–R3 cùng ngày. K0 là đợt đầu của Tái cấu trúc 1.0 ([báo cáo rà soát §8](../backlog/product-ux-review-2026-11-29.md)). Đợt này sửa những chỗ người mới đang gặp: chữ nội bộ, hàng chưa chạy, câu mâu thuẫn, màn chào hiện lại mỗi lần mở, khung trống lúc mở màn chào. K0 không làm lại Hôm nay/Khám phá và chương trình 7 ngày; phần đó là K2 theo bảng R1. Người hưởng lợi là khách lần đầu và học viên quay lại, trên web, Android và iOS 15.
@@ -124,7 +124,7 @@ Owner yêu cầu "Lập kế hoạch K0" (chat 30/11), sau khi duyệt bốn b�
 - Không có thao tác ra ngoài: không push, deploy, cài máy hay Play. Mỗi việc đó cần Owner yêu cầu riêng.
 
 ## Progress
-- [ ] 1. Owner duyệt kế hoạch và bản chữ
+- [x] 1. Owner duyệt kế hoạch và bản chữ (30/11)
 - [ ] 2. Màn chào: khung trống, dấu tách
 - [ ] 3. HV-10 + câu Khám phá
 - [ ] 4. HV-09

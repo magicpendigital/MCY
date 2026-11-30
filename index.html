@@ -11,6 +11,15 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- K0 (Owner 30/11): calm placeholder while the app bundle loads on a slow network, instead of an empty frame.
+         Pure CSS: hidden as soon as React draws into #root. Sits outside #root so the 10 s fallback below still works. -->
+    <style>
+      .mcy-boot { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fffcf7; color: #283d31; font: 600 26px/1.2 Georgia, "Times New Roman", serif; }
+      .mcy-boot img { width: 56px; height: 56px; margin-bottom: 14px; }
+      .mcy-boot small { margin-top: 8px; font: 400 15px/1.4 -apple-system, Roboto, sans-serif; color: #455d4a; }
+      #root:not(:empty) ~ .mcy-boot { display: none; }
+    </style>
+    <div class="mcy-boot" aria-hidden="true"><img src="/favicon.svg" alt="" width="56" height="56" />Một chút yoga<small>Vạn chút an yên</small></div>
     <script>
       // iOS Safari zooms the page when a text field gets focus. Every field is at least 16px (tests/input-font-size.test.mjs), and this adds
       // maximum-scale=1 on iOS only as a second guard (INC-005): Safari on iOS 10+ still allows pinch zoom, and Android keeps its own zoom.
