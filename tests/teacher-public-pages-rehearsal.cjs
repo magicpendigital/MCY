@@ -1,5 +1,5 @@
 // Replays the migration chain applied on mcy-staging (through 20261130065700, course expert review) and then
-// 20261130120000_teacher_public_pages.sql LAST, with fictional platform scaffolding. Wave B, slice B3 (Owner 29/11): the content
+// 20261130140259_teacher_public_pages.sql LAST, with fictional platform scaffolding. Wave B, slice B3 (Owner 29/11): the content
 // snapshot lists teachers with a random public reference, the approved public profile text only and the verify badge; a teacher can
 // ask for the snapshot to be rebuilt. Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
 const { test } = require('node:test');
@@ -13,7 +13,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261129153729_transfer_reading_units.sql', '20261129161719_teacher_certificates.sql', '20261130015023_teacher_course_guidance.sql',
   '20261130021317_teacher_reading_units.sql', '20261130030511_invite_open_count.sql', '20261130030555_practice_entries.sql',
   '20261130030610_wellbeing_consent_0_2.sql', '20261130065700_course_expert_review.sql'];
-const candidate = '20261130120000_teacher_public_pages.sql';
+const candidate = '20261130140259_teacher_public_pages.sql';
 
 const id = n => `59300000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const O = id(1), T = id(2), U = id(3), E = id(4), L = id(5);
