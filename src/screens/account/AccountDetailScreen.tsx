@@ -8,6 +8,9 @@ import { checkNewPassword, PASSWORD_CHECK_MESSAGES, passwordChangeMessage } from
 import { CONSENT_POLICY_VERSIONS, deleteMyAccount, saveConsentEvent, type ConsentPurpose } from "../../backend/learnerData";
 import { rememberedPace } from "../../practice/feedbackMemory";
 import { clearPracticeLog } from "../../chut/practiceLog";
+import { clearAccountPractice, clearPracticeOutbox, deleteAccountPractice } from "../../chut/practiceSync";
+import { practiceStorage } from "../../chut/usePracticeSync";
+import { sendLearnerPractice } from "../../backend/learnerPractice";
 import { clearShareData } from "../../share/sharePhoto";
 import type { DemoState } from "../../app/model";
 import { useDemo } from "../../app/state";
@@ -40,6 +43,22 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
   const [deleteWord, setDeleteWord] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [deleteNotice, setDeleteNotice] = useState("");
+  // X3 Q5 (Owner 30/11): "Xóa nhịp tập trong tài khoản", with a confirmation.
+  const [practiceDeleteOpen, setPracticeDeleteOpen] = useState(false);
+  const [practiceDeleting, setPracticeDeleting] = useState(false);
+  const [practiceNotice, setPracticeNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const deletePractice = async () => {
+    if (!state.userId || practiceDeleting) return;
+    const userId = state.userId;
+    setPracticeDeleting(true);
+    const deleted = await deleteAccountPractice(userId, sendLearnerPractice, practiceStorage());
+    setPracticeDeleting(false);
+    if (deleted) {
+      keyboard.hide();
+      setPracticeDeleteOpen(false);
+    }
+    setPracticeNotice(deleted ? { tone: "ok", text: "Đã xóa nhịp tập trong tài khoản." } : { tone: "error", text: "Chưa xóa được. Hãy kiểm tra kết nối rồi thử lại." });
+  };
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordSaving, setPasswordSaving] = useState(false);
@@ -118,6 +137,8 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       await shared?.auth.signOut({ scope: "local" });
       // The device practice log (Tuần này, Lần trước) goes with the account, so the next person on this phone starts empty.
       clearPracticeLog();
+      clearPracticeOutbox(expectedUserId, practiceStorage());
+      clearAccountPractice();
       clearShareData();
       setDeleteNotice("Đã xóa tài khoản và dữ liệu của bạn trên máy chủ. Bạn đang ở chế độ khách.");
     } catch {
@@ -142,7 +163,7 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
   };
   const screen = (eyebrow: string, title: string, description: string, content: React.ReactNode) => <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-account-detail"><Eyebrow>{eyebrow}</Eyebrow><h1>{title}</h1><p className="mcy-lead">{description}</p>{consentPending && <p role="status">Đang lưu lựa chọn quyền…</p>}{content}<DemoNote>Hồ sơ và lựa chọn quyền được đồng bộ khi dịch vụ đã kết nối. Nếu một tính năng chưa sẵn sàng, ứng dụng sẽ thông báo rõ trước khi bạn sử dụng.</DemoNote></main></MobileScroll>;
   if (panel === "edit") return screen("HỒ SƠ", "Thông tin tối thiểu, do bạn sửa.", "Tên tùy chọn, cài đặt hiển thị và các trường chỉ hỏi khi thật sự cần.", <><label className="mcy-form-field">Tên hiển thị<KeyboardInput autoComplete="nickname" aria-label="Tên hiển thị" value={name} onChange={event => setName(event.target.value)} onBlur={() => keyboard.hide()} placeholder="Tên gọi trong ứng dụng" /></label><div className="mcy-account-panel"><strong>Ngôn ngữ</strong>{import.meta.env.DEV ? <><div className="mcy-chip-grid"><Choice selected={editLocale === "vi-VN"} onClick={() => setEditLocale("vi-VN")}>Tiếng Việt</Choice><Choice selected={editLocale === "en-US"} onClick={() => setEditLocale("en-US")}>English · đang hoàn thiện</Choice></div><small className="mcy-locale-note">{editLocale === "en-US" ? "English is in progress. Welcome, the main practice loop and Journey are translated; account, consent, support and knowledge screens remain in Vietnamese." : "Tiếng Anh hiện đang được hoàn thiện. Chào mừng, luồng tập chính và Hành trình đã có bản dịch; tài khoản, đồng ý, hỗ trợ và nội dung kiến thức vẫn dùng tiếng Việt."}</small></> : <p className="mcy-device-timezone">Tiếng Việt</p>}<p className="mcy-device-timezone">Múi giờ thiết bị: {deviceTimeZone}</p></div><div className="mcy-account-panel"><strong>Hình body map</strong><BodyStylePicker value={state.bodyStyle} onChange={bodyStyle => update({ bodyStyle })} /></div>{error && <div className="mcy-form-error" role="alert">{error}</div>}<Action onClick={() => { void saveProfileChanges(); }}>Lưu thay đổi</Action><button className="mcy-quiet-link" onClick={() => flow.pop()}>Hủy</button></>);
-  if (panel === "memory") return screen(state.aiCapability === "ready" ? "AI VÀ ĐIỀU ĐƯỢC NHỚ" : "ĐIỀU ĐƯỢC NHỚ", "Bạn xem được nguồn của mọi điều được nhớ.", "Không có suy luận sức khỏe dài hạn. Một phản hồi khó chịu hơn không thành sở thích mặc định.", <><div className="mcy-account-panel"><span className="mcy-tag">TRẠNG THÁI</span>{latest && state.rememberPace ? <><strong>Nhịp buổi trước hơi nhanh</strong><p>Nguồn: phản hồi sau buổi · phạm vi: gợi ý nhịp lần kế tiếp · dữ liệu chỉ trong phiên.</p><button className="mcy-toggle" aria-pressed={state.rememberPace} onClick={() => update({ rememberPace: false, usePreviousFeedback: false })}>Tắt và xóa ghi nhớ</button></> : <><strong>Chưa có ghi nhớ đang bật</strong><p>Phản hồi sau buổi hiện chỉ nằm trong phiên; chưa được lưu vào tài khoản.</p></>}</div><div className="mcy-account-panel"><strong>Trợ lý AI</strong><p>{state.aiCapability === "ready" ? "Trợ lý sẵn sàng cho phiên này. Chỉ gửi lựa chọn khi bạn đồng ý AI hiện hành và chủ động xác nhận." : "Trợ lý chưa sẵn sàng cho phiên này. Bạn vẫn có thể xem khóa học và tự chọn bài."}</p><button className="mcy-toggle" aria-pressed={state.aiConsent} disabled={consentPending} onClick={() => { void changeConsent("ai_processing", !state.aiConsent, { aiConsent: !state.aiConsent, usePreviousFeedback: false }); }}>{state.aiConsent ? "Rút đồng ý AI" : "Đồng ý cho xử lý khi tính năng được mở"}</button></div><AccountRow title="Xem quyền theo mục đích" detail="Rút đồng ý và xem ảnh hưởng" onClick={() => flow.push(routes.privacy)} />{error && <div className="mcy-form-error" role="alert">{error}</div>}</>);
+  if (panel === "memory") return screen(state.aiCapability === "ready" ? "AI VÀ ĐIỀU ĐƯỢC NHỚ" : "ĐIỀU ĐƯỢC NHỚ", "Bạn xem được nguồn của mọi điều được nhớ.", "Không có suy luận sức khỏe dài hạn. Một phản hồi khó chịu hơn không thành sở thích mặc định.", <><div className="mcy-account-panel"><span className="mcy-tag">TRẠNG THÁI</span>{latest && state.rememberPace ? <><strong>Nhịp buổi trước hơi nhanh</strong><p>Nguồn: phản hồi sau buổi · phạm vi: gợi ý nhịp lần kế tiếp · dữ liệu chỉ trong phiên.</p><button className="mcy-toggle" aria-pressed={state.rememberPace} onClick={() => update({ rememberPace: false, usePreviousFeedback: false })}>Tắt và xóa ghi nhớ</button></> : <><strong>Chưa có ghi nhớ đang bật</strong><p>Ứng dụng chưa ghi nhớ điều gì từ phản hồi sau buổi để gợi ý cho bạn.</p></>}</div><div className="mcy-account-panel"><strong>Trợ lý AI</strong><p>{state.aiCapability === "ready" ? "Trợ lý sẵn sàng cho phiên này. Chỉ gửi lựa chọn khi bạn đồng ý AI hiện hành và chủ động xác nhận." : "Trợ lý chưa sẵn sàng cho phiên này. Bạn vẫn có thể xem khóa học và tự chọn bài."}</p><button className="mcy-toggle" aria-pressed={state.aiConsent} disabled={consentPending} onClick={() => { void changeConsent("ai_processing", !state.aiConsent, { aiConsent: !state.aiConsent, usePreviousFeedback: false }); }}>{state.aiConsent ? "Rút đồng ý AI" : "Đồng ý cho xử lý khi tính năng được mở"}</button></div><AccountRow title="Xem quyền theo mục đích" detail="Rút đồng ý và xem ảnh hưởng" onClick={() => flow.push(routes.privacy)} />{error && <div className="mcy-form-error" role="alert">{error}</div>}</>);
   if (panel === "privacy") return screen(
     "QUYỀN RIÊNG TƯ",
     "Mỗi mục đích có phạm vi riêng.",
@@ -154,7 +175,9 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
         <p>{state.termsAccepted && state.privacyAccepted ? "Đã ghi lựa chọn điều khoản và quyền riêng tư cho tài khoản này." : "Chưa ghi nhận đồng ý trong tài khoản."} Nội dung sẽ được cập nhật khi chính sách chính thức được phê duyệt.</p>
       </div>
       <PrivacyToggle title="Dùng check-in với trợ lý AI" detail={AI_OFF_PRIVACY_DETAIL} actionLabels={{ active: "Rút đồng ý", inactive: "Đồng ý" }} value={state.aiConsent} disabled={consentPending} onToggle={value => { void changeConsent("ai_processing", value, { aiConsent: value, usePreviousFeedback: false }); }} />
-      <PrivacyToggle title="Lưu check-in trong hành trình" detail="Cho phép lưu check-in mới; phản hồi sau buổi được giữ trong phiên hiện tại." value={state.saveFeedbackConsent} disabled={consentPending} onToggle={value => { void changeConsent("wellbeing_data", value, { saveFeedbackConsent: value, rememberPace: value ? state.rememberPace : false, usePreviousFeedback: false }); }} />
+      <PrivacyToggle title="Lưu phản hồi để dùng về sau" detail="Cho phép lưu check-in mới, các buổi tập và câu trả lời sau buổi vào tài khoản để xem lại trên máy khác. Ghi chú sau buổi chỉ giữ trong phiên." value={state.saveFeedbackConsent} disabled={consentPending} onToggle={value => { void changeConsent("wellbeing_data", value, { saveFeedbackConsent: value, rememberPace: value ? state.rememberPace : false, usePreviousFeedback: false }); }} />
+      {state.signedIn && <div className="mcy-account-panel" data-testid="practice-delete-panel"><button className="mcy-toggle danger" onClick={() => { keyboard.hide(); setPracticeNotice(null); setPracticeDeleteOpen(true); }}>Xóa nhịp tập trong tài khoản</button>{practiceNotice && <div className={practiceNotice.tone === "ok" ? "mcy-inline-note" : "mcy-form-error"} role={practiceNotice.tone === "ok" ? "status" : "alert"}>{practiceNotice.text}</div>}</div>}
+      <BottomSheet open={practiceDeleteOpen} onOpenChange={open => { if (!practiceDeleting) setPracticeDeleteOpen(open); }} title="Xóa nhịp tập trong tài khoản" description="Xóa mọi buổi tập và câu trả lời đã lưu trong tài khoản? Không hoàn tác được." snap={0.4}><div className="mcy-sheet-actions" data-testid="practice-delete-sheet"><button className="mcy-action danger" disabled={practiceDeleting} onClick={() => { void deletePractice(); }}>{practiceDeleting ? "Đang xóa…" : "Xóa"}</button><button className="mcy-quiet-link" disabled={practiceDeleting} onClick={() => setPracticeDeleteOpen(false)}>Thôi</button>{practiceNotice?.tone === "error" && <div className="mcy-form-error" role="alert">{practiceNotice.text}</div>}</div></BottomSheet>
       <PrivacyToggle title="Đồng ý chia sẻ với giáo viên" detail={state.teacherShareConsent ? "Chưa có lớp được kết nối. Bạn có thể rút lựa chọn đã lưu; hiện không có dữ liệu nào được gửi." : "Chưa có lớp được kết nối nên chưa thể cấp đồng ý chia sẻ. Khi có người nhận, bạn sẽ chọn rõ phạm vi và thời hạn."} value={state.teacherShareConsent} disabled={consentPending || !state.teacherShareConsent} onToggle={value => { if (!value) void changeConsent("teacher_sharing", false, { teacherShareConsent: false }); }} />
       <PrivacyToggle title="Tin nội dung và marketing" detail="Tách khỏi thông báo dịch vụ và nhắc tập." value={state.marketingConsent} disabled={consentPending} onToggle={value => { void changeConsent("marketing", value, { marketingConsent: value }); }} />
       {error && <div className="mcy-form-error" role="alert">{error}</div>}

@@ -19,6 +19,8 @@ export type Snapshot = {
   status: BodyStatus; observations: Observation[]; remoteId?: string;
   lessonTitle?: string;
   outcome?: Outcome; pace?: Pace; note?: string; endedEarly?: boolean; feedbackSkipped?: boolean;
+  /** X3: id of the matching practice row (device log and account), so a session is never counted twice. */
+  practiceId?: string;
 };
 
 export type DemoState = {

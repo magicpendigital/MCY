@@ -3,7 +3,7 @@ import type { Snapshot } from "../app/model";
 // X0 (plan 2026-11-29, Owner Q2/Q3/Q5 29/11): a device-only log of practice sessions, so Today, the Chút end screen and
 // Journey can say honestly what the learner did this week, even when they skipped the feedback question.
 // One entry per Chút sequence with at least one clip watched: local date, Chút area (or none), clips watched / total,
-// seconds watched. No identifiers, no feedback answers (those keep their own paths). At most 60 entries, none older than
+// seconds watched, and (X3) a random entry id that names no person. No feedback answers (those keep their own paths). At most 60 entries, none older than
 // 8 weeks. A signed-in learner without the feedback-saving consent gets no area stored. Blocked storage keeps the log in
 // memory for this app run only. The week starts on Monday, local time. Course lessons count through their existing
 // "Sau tập" record ("Tôi đã thực hành"), merged at read time, never copied here.
@@ -17,7 +17,9 @@ const MAX_SECONDS = 24 * 60 * 60;
 const MAX_CLIPS = 100;
 const DAY_MS = 86_400_000;
 
-export type PracticeEntry = { day: string; regionId: string | null; watched: number; total: number; seconds: number };
+/** `id` (X3, plan 2026-11-30): a random id made on this device so the account copy is never saved twice; older entries
+ * have none until they are offered to the account. */
+export type PracticeEntry = { id?: string; day: string; regionId: string | null; watched: number; total: number; seconds: number };
 /** One counted session, from the log or from a course "Sau tập" record. */
 export type PracticeSession = { day: string; regionId: string | null; seconds: number };
 export type WeekSummary = { count: number; seconds: number; topRegionId: string | null; days: boolean[]; todayIndex: number };
@@ -25,6 +27,7 @@ type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const REGION_PATTERN = /^[a-z][a-z-]{0,39}$/;
+const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** "YYYY-MM-DD" of a moment in the device's local time. */
 export function localDay(date: Date = new Date()): string {
@@ -45,7 +48,7 @@ const whole = (value: unknown, max: number): value is number => typeof value ===
 function validEntry(value: unknown): value is PracticeEntry {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
-  return validDay(item.day)
+  return (item.id === undefined || (typeof item.id === "string" && ID_PATTERN.test(item.id))) && validDay(item.day)
     && (item.regionId === null || (typeof item.regionId === "string" && REGION_PATTERN.test(item.regionId)))
     && whole(item.total, MAX_CLIPS) && whole(item.watched, MAX_CLIPS) && item.watched >= 1 && item.watched <= item.total
     && whole(item.seconds, MAX_SECONDS);
@@ -65,21 +68,26 @@ export function parsePracticeLog(raw: string | null, today: string = localDay())
   try {
     const data = JSON.parse(raw) as { version?: unknown; entries?: unknown } | null;
     if (!data || typeof data !== "object" || data.version !== VERSION || !Array.isArray(data.entries)) return [];
-    const entries = data.entries.filter(validEntry).map(entry => ({ day: entry.day, regionId: entry.regionId, watched: entry.watched, total: entry.total, seconds: entry.seconds }));
+    const entries = data.entries.filter(validEntry).map(copyEntry);
     return prunePracticeLog(entries, today);
   } catch {
     return [];
   }
 }
 
+function copyEntry(entry: PracticeEntry): PracticeEntry {
+  const copy: PracticeEntry = { day: entry.day, regionId: entry.regionId, watched: entry.watched, total: entry.total, seconds: entry.seconds };
+  return entry.id ? { id: entry.id, ...copy } : copy;
+}
+
 export function serializePracticeLog(entries: readonly PracticeEntry[]): string {
-  return JSON.stringify({ version: VERSION, entries: entries.map(entry => ({ day: entry.day, regionId: entry.regionId, watched: entry.watched, total: entry.total, seconds: entry.seconds })) });
+  return JSON.stringify({ version: VERSION, entries: entries.map(copyEntry) });
 }
 
 /** Adds one session; sessions with no clip watched are not practice and are ignored. */
 export function appendPractice(entries: readonly PracticeEntry[], entry: PracticeEntry, today: string = localDay()): PracticeEntry[] {
   if (!validEntry(entry)) return [...entries];
-  return prunePracticeLog([...entries, { ...entry }], today);
+  return prunePracticeLog([...entries, copyEntry(entry)], today);
 }
 
 /** Chút sessions from the log plus course lessons the learner marked as practised ("Sau tập" records that are not a
@@ -179,6 +187,15 @@ export function savePracticeLog(entries: PracticeEntry[], storage: StorageLike |
 
 export function recordPractice(entry: PracticeEntry, storage: StorageLike | null = defaultStorage(), today: string = localDay()): PracticeEntry[] {
   const next = appendPractice(loadPracticeLog(storage, today), entry, today);
+  savePracticeLog(next, storage);
+  return next;
+}
+
+/** Gives every entry without an id the next id from `makeId` and stores the log (X3 Q3: before offering it to the account). */
+export function assignPracticeIds(makeId: () => string, storage: StorageLike | null = defaultStorage(), today: string = localDay()): PracticeEntry[] {
+  const log = loadPracticeLog(storage, today);
+  if (log.every(entry => entry.id)) return log;
+  const next = log.map(entry => entry.id ? entry : { id: makeId(), ...copyEntry(entry) });
   savePracticeLog(next, storage);
   return next;
 }

@@ -28,6 +28,8 @@ async function backend(page: Page, deleteResponse: { status: number; json?: unkn
     if (pathname.endsWith("/owner-control-plane")) return route.fulfill({ status: 403, json: { error: "content_review_access_required" } });
     if (pathname.endsWith("/teacher-collaboration")) return route.fulfill({ status: 404, json: { error: "collaboration_unavailable" } });
     if (pathname.endsWith("/mcy-ai-assistant")) return route.fulfill({ json: { available: false, contractVersion: "reviewed-practice-1" } });
+    // X3: the account copy of practice sessions (empty for this fixture account).
+    if (pathname.endsWith("/functions/v1/learner-practice")) return route.fulfill({ json: { result: { entries: [] } } });
     if (pathname.endsWith("/delete_my_account")) {
       deletes.push(request.postDataJSON());
       return route.fulfill(deleteResponse.json === undefined ? { status: deleteResponse.status, body: "" } : { status: deleteResponse.status, json: deleteResponse.json });

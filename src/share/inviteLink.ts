@@ -83,6 +83,15 @@ export function readInviteParams(search: string): InviteParams | null {
   return { regionId, kind: code ? kind : null, code };
 }
 
+export type InviteOpenBody = { topic: string; kind: InviteKind; code: string };
+
+/** X2b: the JSON body for the anonymous `invite-open` count, or null when the link has no kind/code (nothing is sent). */
+export function inviteOpenBody(invite: InviteParams | null): InviteOpenBody | null {
+  if (!invite || !invite.kind || !invite.code) return null;
+  const topic = inviteSlug(invite.regionId);
+  return topic ? { topic, kind: invite.kind, code: invite.code } : null;
+}
+
 /** The search string without the invite parameters, so a reload opens Hôm nay and the greeting is not shown twice. */
 export function withoutInviteParams(search: string): string {
   let params: URLSearchParams;

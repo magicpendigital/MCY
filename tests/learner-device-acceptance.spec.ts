@@ -66,6 +66,8 @@ async function backend(page: Page) {
     if(pathname.endsWith('/owner-control-plane')) return route.fulfill({status:403,json:{error:'content_review_access_required'}});
     if(pathname.endsWith('/teacher-collaboration')) return route.fulfill({status:404,json:{error:'collaboration_unavailable'}});
     if(pathname.endsWith('/mcy-ai-assistant')) return route.fulfill({json:{available:false,contractVersion:'reviewed-practice-1'}});
+    // X3: the account copy of practice sessions; this spec checks check-ins, not practice rows.
+    if(pathname.endsWith('/functions/v1/learner-practice')) return route.fulfill({json:{result:{entries:[]}}});
     if (pathname.endsWith("/content-published/manifest.json")) return route.fulfill({ status: 404, body: "" });
     unexpected.push(pathname);return route.fulfill({status:500,json:{message:'Unexpected fixture request'}});
   });
@@ -93,7 +95,7 @@ test('reload restores the saved actor and current consent without writing accept
   const fixture=await backend(page);await page.goto('/?mode=web');await account(page);
   await page.reload();await account(page);
   await page.getByRole('button',{name:/Quyền riêng tư và đồng ý/}).click();
-  await expect(page.locator('.mcy-toggle-row').filter({hasText:'Lưu check-in trong hành trình'}).getByRole('button')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.mcy-toggle-row').filter({hasText:'Lưu phản hồi để dùng về sau'}).getByRole('button')).toHaveAttribute('aria-pressed','true');
   expect(fixture.reads.get(A)).toBeGreaterThanOrEqual(2);
   expect(fixture.consentWrites).toHaveLength(0);expect(fixture.saves).toHaveLength(0);expect(fixture.unexpected).toEqual([]);
 });
@@ -129,13 +131,13 @@ test('account switch and reload do not expose the previous actor saved check-in'
 test('wellbeing revocation survives reload and prevents a new save request',async({page})=>{
   const fixture=await backend(page);await page.goto('/?mode=web');await account(page);
   await page.getByRole('button',{name:/Quyền riêng tư và đồng ý/}).click();
-  const wellbeing=page.locator('.mcy-toggle-row').filter({hasText:'Lưu check-in trong hành trình'});
+  const wellbeing=page.locator('.mcy-toggle-row').filter({hasText:'Lưu phản hồi để dùng về sau'});
   await wellbeing.getByRole('button').click();
   await expect(wellbeing.getByRole('button')).toHaveAttribute('aria-pressed','false');
   expect(fixture.consent.get(A)?.wellbeing_data).toBe(false);expect(fixture.consentWrites).toHaveLength(1);
   await page.reload();await account(page);
   await page.getByRole('button',{name:/Quyền riêng tư và đồng ý/}).click();
-  await expect(page.locator('.mcy-toggle-row').filter({hasText:'Lưu check-in trong hành trình'}).getByRole('button')).toHaveAttribute('aria-pressed','false');
+  await expect(page.locator('.mcy-toggle-row').filter({hasText:'Lưu phản hồi để dùng về sau'}).getByRole('button')).toHaveAttribute('aria-pressed','false');
   await page.getByRole('button',{name:'Quay lại',exact:true}).click();await beginCheckin(page);
   await saveOnly(page).click();
   await expect(page.getByRole('heading',{name:'Hành trình của bạn',exact:true})).toBeVisible();

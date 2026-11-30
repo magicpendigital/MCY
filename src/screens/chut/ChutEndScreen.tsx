@@ -10,7 +10,10 @@ import { hasStoredAuthSession } from "../../backend/supabase";
 import type { Outcome } from "../../app/model";
 import { approxMinutes, CHUT_REGIONS, chutRegion } from "../../chut/sequences";
 import { claimChutSessionCount, startChutRun, useChutRun } from "../../chut/chutRun";
-import { localDay, recordPractice, suggestNextRegion } from "../../chut/practiceLog";
+import { localDay, recordPractice, suggestNextRegion, type PracticeEntry } from "../../chut/practiceLog";
+import { chutAccountEntry, outcomeCode } from "../../chut/practiceSync";
+import { practiceSyncEligible, sendPracticeRows } from "../../chut/usePracticeSync";
+import { newId } from "../../compat";
 import { useChutSummaries } from "./ChutCard";
 import { usePracticeWeek, WeekBlock } from "./PracticeWeek";
 import { SHARE_CARDS_ENABLED, ShareSheet, type ShareData } from "../../share/ShareSheet";
@@ -18,6 +21,8 @@ import { InviteButton, makeInviteLink } from "../../share/InviteButton";
 import { inviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, recordSession, updateChutMemory } from "../../chut/chutMemory";
 
 type EndChoice = Exclude<Outcome, null> | "skip";
+// X3: the practice row recorded for each run, so the answer given afterwards is saved under the same id.
+const recordedRuns = new Map<number, { entry: PracticeEntry; recordedAt: string }>();
 const CHOICES: { value: EndChoice; label: string }[] = [
   { value: "Dễ chịu hơn", label: "Dễ chịu hơn" },
   { value: "Như cũ", label: "Như cũ" },
@@ -54,7 +59,12 @@ export function ChutEndScreen() {
     const finished = run?.result;
     if (run && finished && finished.watched >= 1) {
       const areasAllowed = !state.signedIn || state.saveFeedbackConsent;
-      recordPractice({ day: localDay(), regionId: areasAllowed ? run.regionId : null, watched: finished.watched, total: Math.max(finished.total, finished.watched), seconds: Math.max(0, Math.round(finished.seconds)) });
+      const entry: PracticeEntry = { id: newId(), day: localDay(), regionId: areasAllowed ? run.regionId : null, watched: finished.watched, total: Math.max(finished.total, finished.watched), seconds: Math.max(0, Math.round(finished.seconds)) };
+      const recordedAt = new Date().toISOString();
+      recordPractice(entry);
+      recordedRuns.set(run.id, { entry, recordedAt });
+      // X3: signed in with the wellbeing-data consent, the session goes to the account now; the answer follows.
+      if (practiceSyncEligible(state)) sendPracticeRows(state.userId, [chutAccountEntry(entry, null, recordedAt)]);
     }
   }, [run?.id]);
 
@@ -98,9 +108,13 @@ export function ChutEndScreen() {
     keyboard.hide();
     const outcome: Outcome = choice === "skip" ? null : choice;
     const lessonTitle = `Chuỗi ${region?.label ?? "bài ngắn"}`;
+    const recorded = run ? recordedRuns.get(run.id) : undefined;
     if (state.signedIn) {
+      // X3: the answer goes to the account under the session's id; never a guess when there is none.
+      // "Bỏ qua" says "Không ghi gì": the session row keeps no answer, nothing more is sent.
+      if (recorded && choice !== "skip" && practiceSyncEligible(state)) sendPracticeRows(state.userId, [chutAccountEntry(recorded.entry, outcomeCode(choice), recorded.recordedAt)]);
       if (choice !== "skip") {
-        const entry = makeSnapshot("Sau tập", null, [], { lessonTitle, outcome, pace: null, note: "", endedEarly, feedbackSkipped: false });
+        const entry = makeSnapshot("Sau tập", null, [], { lessonTitle, outcome, pace: null, note: "", endedEarly, feedbackSkipped: false, ...(recorded?.entry.id ? { practiceId: recorded.entry.id } : {}) });
         setState(previous => previous.signedIn && previous.backendStatus !== "loading" ? { ...previous, ...appendSessionFeedback(previous, [entry], entry) } : previous);
         flow.replace(routes.sync);
         return;

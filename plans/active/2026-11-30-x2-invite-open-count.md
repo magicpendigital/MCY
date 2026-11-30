@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — X2b đếm lượt mở link rủ bạn tập
 
-Trạng thái: chờ duyệt. Owner 30/11 "Đồng ý phương án đề xuất": cho ngoại lệ một hàm máy chủ `invite-open` không cần đăng nhập, chỉ ghi. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-x2-invite-open-count.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt 30/11 ("Duyệt theo đề xuất"); đang viết mã. Owner 30/11 "Đồng ý phương án đề xuất": cho ngoại lệ một hàm máy chủ `invite-open` không cần đăng nhập, chỉ ghi. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-x2-invite-open-count.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 QS5 (Owner 29/11) và Q3 = a của [kế hoạch X2](2026-11-29-x2-invite-links.md): đếm số lần link rủ bạn tập được mở, ẩn danh, để biết thẻ chia sẻ (S1) hay nút "Rủ bạn tập cùng" (S4) đem người mới tới. Link X2 đã mang `k` (s1/s4) và `m` (mã ngẫu nhiên 8 ký tự); X2 chưa ghi gì. Ngoại lệ Owner cho ngày 30/11: một Edge Function công khai (không JWT), chỉ ghi, vì quy tắc chung bắt mọi Edge phải có JWT và RPC riêng tư chỉ cho `service_role`.
@@ -14,7 +14,7 @@ QS5 (Owner 29/11) và Q3 = a của [kế hoạch X2](2026-11-29-x2-invite-links.
 - `npm run check:quick`, `npm test`, `check:ios15`, `tests/invite-link.spec.ts` xanh; tập dượt PGlite đạt.
 
 ## 3. Phạm vi sửa
-- `supabase/migrations/<version>_invite_open_count.sql` (mới): `private.invite_opens`, `public.record_invite_open(p_topic, p_kind, p_code)` `security definer`, `search_path` rỗng, EXECUTE chỉ `service_role`.
+- `supabase/migrations/<version>_invite_open_count.sql` (mới): `private.invite_opens`, `public.mcy_record_invite_open(p_topic, p_kind, p_code)` `security definer`, `search_path` rỗng, EXECUTE chỉ `service_role`.
 - `supabase/functions/invite-open/index.ts` (mới) và `[functions.invite-open] verify_jwt = false` trong `supabase/config.toml`.
 - `src/share/inviteOpen.ts` (mới) gọi hàm khi app mở từ link; `src/Prototype.tsx` (`InviteLinkRouter`, một dòng gọi).
 - `public/privacy.html`: câu đã duyệt "Chúng tôi đếm số lần link được mở, không biết ai mở và ai gửi." (bản X2 Q3).
@@ -73,10 +73,14 @@ QS5 (Owner 29/11) và Q3 = a của [kế hoạch X2](2026-11-29-x2-invite-links.
 - Câu privacy "Chúng tôi đếm số lần link được mở, không biết ai mở và ai gửi." (đã ở kế hoạch X2 Q3).
 - Thao tác ra ngoài, mỗi thứ cần Owner yêu cầu: áp migration lên `mcy-staging`, deploy Edge `invite-open`, push `main`.
 
+## Ghi chú triển khai (30/11)
+- Cửa sổ chống lặp theo **mã** trong 10 phút (mục 6) nên nhiều người mở cùng một link trong 10 phút chỉ tính 1 dòng, khác câu "cùng mã từ máy khác ghi thêm một dòng" ở mục 2. Máy đã tự nhớ mã nên có thể rút cửa sổ ngắn lại; cần Owner chọn.
+- Origin Preview chỉ nhận `mcy-…-magicpens-projects.vercel.app`; bỏ `keepalive` (yêu cầu cần preflight).
+
 ## Progress
-- [ ] 1 Owner duyệt
-- [ ] 2 Migration + PGlite
-- [ ] 3 Edge + test
-- [ ] 4 App, privacy, spec
-- [ ] 5 Cổng, gộp
+- [x] 1 Owner duyệt (30/11)
+- [x] 2 Migration + PGlite
+- [x] 3 Edge + test (unit 7/7)
+- [x] 4 App, privacy, spec (`invite-link` 7/7)
+- [x] 5 Cổng, gộp vào `main` cục bộ 30/11
 - [ ] 6 Staging (khi Owner cho phép)
