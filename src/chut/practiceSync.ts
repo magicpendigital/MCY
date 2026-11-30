@@ -234,7 +234,8 @@ async function runFlush(userId: string, send: PracticeTransport, storage: Storag
         emit();
         continue;
       }
-      if (result.status === 403) {
+      // 403: no wellbeing consent. 409: "Lưu vào tài khoản" is off (R3). Either way the rows stay on this device only.
+      if (result.status === 403 || result.status === 409) {
         const dropped = readOutbox(userId, storage);
         writeOutbox(userId, [], storage);
         dropped.forEach(row => statuses.set(row.id, "local"));
@@ -281,8 +282,9 @@ export async function loadAccountPractice(userId: string, send: PracticeTranspor
   }
 }
 
-/** "Xóa nhịp tập trong tài khoản": every row of this account, then the outbox on this device. */
-export async function deleteAccountPractice(userId: string, send: PracticeTransport, storage: StorageLike | null): Promise<boolean> {
+/** Deletes every journal row of this account, then the outbox on this device. R3 "Xóa dữ liệu đã lưu" passes
+ * `data_delete`, which also deletes the saved lessons in the account. */
+export async function deleteAccountPractice(userId: string, send: PracticeTransport, storage: StorageLike | null, action: "delete_all" | "data_delete" = "delete_all"): Promise<boolean> {
   // Hold the outbox back and let a save already on its way finish first, so it cannot bring rows back after the delete.
   deleting.add(userId);
   const held = readOutbox(userId, storage);
@@ -290,7 +292,7 @@ export async function deleteAccountPractice(userId: string, send: PracticeTransp
   let result: SendResult;
   try {
     await flushRuns.get(userId);
-    try { result = await send(userId, { action: "delete_all" }); } catch { result = { ok: false, status: 0 }; }
+    try { result = await send(userId, { action }); } catch { result = { ok: false, status: 0 }; }
   } finally {
     deleting.delete(userId);
   }

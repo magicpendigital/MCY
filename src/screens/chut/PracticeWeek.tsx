@@ -7,6 +7,7 @@ import { lastSession, localDay, practiceSessions, WEEKDAY_SHORT_VI, weekdayLabel
 import { usePracticeLog } from "../../chut/usePracticeLog";
 import { accountSessions } from "../../chut/practiceSync";
 import { useAccountPractice } from "../../chut/usePracticeSync";
+import { useAccountSyncEffects } from "../../sync/AccountSyncCard";
 
 // X0 (plan 2026-11-29, copy approved by the Owner 29/11): what the learner did this week, read from the device practice
 // log plus course lessons marked "Tôi đã thực hành". Counts only, Monday to Sunday: no streaks, no percentages, no red.
@@ -17,6 +18,8 @@ export function usePracticeWeek() {
   const snapshots = useMemo(() => [...state.history, ...(guest ? state.guestJournal : [])], [state.history, state.guestJournal, guest]);
   // X3: sessions saved in the account (another phone, or before this device's data was cleared) that this device does not
   // already count by id.
+  // R3: the "Lưu vào tài khoản" choice is read here too (Home, Journey and the end screen all show this week).
+  useAccountSyncEffects(state);
   const account = useAccountPractice(state);
   const sessions = useMemo(() => [
     ...practiceSessions(entries, snapshots),

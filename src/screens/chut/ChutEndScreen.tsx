@@ -11,8 +11,9 @@ import type { Outcome } from "../../app/model";
 import { approxMinutes, CHUT_REGIONS, chutRegion } from "../../chut/sequences";
 import { claimChutSessionCount, startChutRun, useChutRun } from "../../chut/chutRun";
 import { localDay, recordPractice, suggestNextRegion, type PracticeEntry } from "../../chut/practiceLog";
-import { chutAccountEntry, outcomeCode } from "../../chut/practiceSync";
-import { practiceSyncEligible, sendPracticeRows } from "../../chut/usePracticeSync";
+import { chutAccountEntry, outcomeCode, practiceSyncStatus } from "../../chut/practiceSync";
+import { practiceSyncEligible, sendPracticeRows, usePracticeSyncVersion } from "../../chut/usePracticeSync";
+import { msg } from "../../i18n";
 import { newId } from "../../compat";
 import { useChutSummaries } from "./ChutCard";
 import { usePracticeWeek, WeekBlock } from "./PracticeWeek";
@@ -48,6 +49,8 @@ export function ChutEndScreen() {
   const [saved, setSaved] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [answeredId, setAnsweredId] = useState<string | null>(null);
+  usePracticeSyncVersion();
 
   const practice = usePracticeWeek();
   const summaries = useChutSummaries();
@@ -92,6 +95,9 @@ export function ChutEndScreen() {
     weekCount: practice.week.count,
     inviteUrl: practice.areasAllowed ? makeInviteLink(run?.regionId, "s1") : null,
   } : null, [canShare, practice.areasAllowed, practice.sessions, practice.week.count, region?.label, watched, result?.seconds, run?.regionId]);
+  // Same mapping as the sync screen: without the consent (or with the account choice off) the answer is session-only.
+  const syncStatus = state.signedIn && saved && answeredId ? practiceSyncStatus(answeredId, practiceSyncEligible(state)) : null;
+  const syncShown = state.signedIn && saved ? (syncStatus && syncStatus !== "local" ? syncStatus : "session") : null;
   const openShare = () => { if (inviteOpen) return; keyboard.hide(); setShareOpen(true); };
 
   const maybeInvite = () => {
@@ -113,11 +119,13 @@ export function ChutEndScreen() {
       // X3: the answer goes to the account under the session's id; never a guess when there is none.
       // "Bỏ qua" says "Không ghi gì": the session row keeps no answer, nothing more is sent.
       if (recorded && choice !== "skip" && practiceSyncEligible(state)) sendPracticeRows(state.userId, [chutAccountEntry(recorded.entry, outcomeCode(choice), recorded.recordedAt)]);
+      // R3 HV-03 (Owner 30/11): stay on this screen (week, share, next area) and say here where the answer is kept,
+      // with the approved sync-screen wording, instead of replacing the screen with the sync screen.
       if (choice !== "skip") {
         const entry = makeSnapshot("Sau tập", null, [], { lessonTitle, outcome, pace: null, note: "", endedEarly, feedbackSkipped: false, ...(recorded?.entry.id ? { practiceId: recorded.entry.id } : {}) });
         setState(previous => previous.signedIn && previous.backendStatus !== "loading" ? { ...previous, ...appendSessionFeedback(previous, [entry], entry) } : previous);
-        flow.replace(routes.sync);
-        return;
+        setAnsweredId(recorded?.entry.id ?? null);
+        setSaved(true);
       }
       setAnswered(choice);
       return;
@@ -155,7 +163,7 @@ export function ChutEndScreen() {
     </div>
     {answered
       ? <>
-        <div className="mcy-chut-thanks" role="status">{saved && <p>Cảm ơn bạn đã ghi lại.</p>}</div>
+        <div className="mcy-chut-thanks" role="status">{saved && <p>Cảm ơn bạn đã ghi lại.</p>}{syncShown && <p className="mcy-chut-sync" data-testid="sync-lead" data-status={syncShown}>{msg(state.locale, syncShown === "session" ? "sync.lead" : `sync.${syncShown}Lead`)}</p>}</div>
         {worse && <p className="mcy-chut-rest" data-testid="chut-rest">Nghỉ ngơi cũng là một lựa chọn tốt. Nếu khó chịu kéo dài, hãy hỏi ý kiến người có chuyên môn.</p>}
         <WeekBlock week={practice.week} light={worse} />
         {canShare && <button type="button" className="mcy-chut-secondary mcy-chut-share" data-testid="chut-share" onClick={openShare}>Chia sẻ buổi này</button>}
