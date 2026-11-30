@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — X3 lưu buổi tập và cảm nhận vào tài khoản
 
-Trạng thái: chờ duyệt (Q1–Q6, chữ ★, mock). Mock: [x3-mock.html](x3-mock.html) (bản xem: https://claude.ai/artifact/GLHBUDbB7kpKpfMCLS52yx). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-x3-account-practice-sync.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt 30/11 ("Duyệt theo đề xuất": Q1–Q6, chữ ★, mock); đang viết mã. Mock: [x3-mock.html](x3-mock.html) (bản xem: https://claude.ai/artifact/GLHBUDbB7kpKpfMCLS52yx). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-x3-account-practice-sync.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner 30/11: "Triển khai tiếp X3". X3 trong [chiến lược chia sẻ](../backlog/social-sharing-strategy-2026-11-29.md) sửa U7, U10, U16:
@@ -102,11 +102,20 @@ Sau X3, người có tài khoản và đã bật "Lưu phản hồi để dùng 
   - ★ Hành trình khi đã đăng nhập: "Xóa tất cả" thêm dòng "Chỉ xoá trên máy này. Buổi trong tài khoản xoá ở Tài khoản."
 - Thao tác ra ngoài, mỗi thứ cần Owner yêu cầu: áp migration lên `mcy-staging`, deploy Edge `learner-practice`, một lần thử ghi thật bằng tài khoản thử, push `main`.
 
+## Ghi chú triển khai (30/11, khác kế hoạch)
+- Bài khoá học chỉ gửi ngày và câu trả lời, **không** gửi mã bài (`lesson_ref` bỏ khỏi bảng): ít dữ liệu hơn Q1.
+- Tên RPC thật: `public.mcy_practice_entries_save|list|delete` (Edge `learner-practice`, JWT bắt buộc).
+- "Bỏ qua" ở màn kết thúc Chút giữ lời "Không ghi gì": buổi vẫn lên tài khoản nhưng không có câu trả lời. "Bỏ qua" ở bài khoá học vẫn lưu là `skipped` (5 trạng thái riêng).
+- Không có đồng ý dữ liệu sức khỏe: câu trả lời không được giữ sau phiên, nên màn đồng bộ giữ chữ cũ "chỉ trong phiên" và không hiện "Chỉ trên máy này" (chữ ★ đó hiện chưa có chỗ dùng; cần Owner quyết).
+- Máy dùng chung: buổi một tài khoản đã gửi từ máy này không được mời đưa vào tài khoản khác (danh sách mã trên máy `mcy.practice.sent.v1`).
+- Giữ 12 tháng: xóa dòng cũ khi lưu và khi đọc; tài khoản không mở app nữa thì dòng cũ còn đến khi có lịch xóa định kỳ (backlog).
+- Chữ mới cần Owner xem: tên và mô tả công tắc đồng ý, mô tả ở màn đồng ý, hai câu báo kết quả xóa, dòng "Ứng dụng chưa ghi nhớ…", câu giữ 12 tháng trong privacy, bản tiếng Anh.
+
 ## Progress
-- [ ] 1 Mock + Owner duyệt Q1–Q6, chữ ★
-- [ ] 2 Migration + PGlite
-- [ ] 3 Edge + test
-- [ ] 4 Hàng chờ, gộp, nối màn
-- [ ] 5 Màn đồng bộ, câu hỏi, nút xoá, privacy
-- [ ] 6 Cổng, QC, gộp
+- [x] 1 Mock + Owner duyệt Q1–Q6, chữ ★ (30/11)
+- [x] 2 Migration + PGlite (diễn tập 5/5)
+- [x] 3 Edge + test (5/5)
+- [x] 4 Hàng chờ, gộp, nối màn (unit 9/9)
+- [x] 5 Màn đồng bộ, câu hỏi, nút xoá, privacy 0.4 (Playwright `practice-sync` 7/7)
+- [x] 6 Cổng, QC độc lập (không chặn; 7 mục nên sửa: 6 đã sửa, 1 cần Owner), gộp vào `main` cục bộ 30/11
 - [ ] 7 Staging (khi Owner cho phép)

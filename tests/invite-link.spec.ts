@@ -74,6 +74,38 @@ test("the /tap page drops counting parameters of the wrong shape", async ({ page
   await expect(current(page).getByTestId("chut-sequence")).toBeVisible();
 });
 
+test("X2b: opening an invite link counts once, anonymously, and never waits for the count", async ({ page }) => {
+  await prepare(page);
+  const opens: { body: unknown; headers: Record<string, string> }[] = [];
+  let answer: "ok" | "fail" = "fail";
+  await page.route("https://mcy-playwright.invalid/functions/v1/invite-open", route => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST" } });
+    opens.push({ body: request.postDataJSON(), headers: request.headers() });
+    return answer === "ok" ? route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } }) : route.abort("internetdisconnected");
+  });
+  // The count fails: the sequence still opens.
+  await page.goto("/tap/co-vai.html?k=s4&m=ab12cd34");
+  await expect(current(page).getByTestId("chut-sequence")).toBeVisible();
+  await expect.poll(() => opens.length).toBe(1);
+  expect(opens[0].body).toEqual({ topic: "co-vai", kind: "s4", code: "ab12cd34" });
+  expect(opens[0].headers.authorization).toBeUndefined();
+  expect(opens[0].headers.apikey).toBeUndefined();
+  // The same code on this device is never counted twice; a new code is.
+  answer = "ok";
+  await page.goto("/tap/co-vai.html?k=s4&m=ab12cd34");
+  await expect(current(page).getByTestId("chut-sequence")).toBeVisible();
+  await page.goto("/tap/lung.html?k=s1&m=zz99yy88");
+  await expect(current(page).getByTestId("chut-sequence")).toBeVisible();
+  await expect.poll(() => opens.length).toBe(2);
+  expect(opens[1].body).toEqual({ topic: "lung", kind: "s1", code: "zz99yy88" });
+  // A topic-only link (no kind or code) sends nothing.
+  await page.goto("/?chuoi=hong-chan");
+  await expect(current(page).getByTestId("chut-invited")).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(opens).toHaveLength(2);
+});
+
 test("an unknown topic opens the usual welcome, a reload after an invite opens Hôm nay without the greeting", async ({ page }) => {
   await prepare(page);
   await page.goto("/?chuoi=abc");

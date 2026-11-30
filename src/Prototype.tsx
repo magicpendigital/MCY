@@ -19,7 +19,7 @@ import {
   ArrowLeftIcon, CheckIcon,
 } from "@radix-ui/react-icons";
 import { Carousel, FlowStack, type FlowScreen, useFlow } from "./mobile";
-import { backendConfigured, getSupabaseClient, shouldInitializeAuthForCurrentLaunch } from "./backend/supabase";
+import { backendConfigured, getSupabaseClient, publicFunctionUrl, shouldInitializeAuthForCurrentLaunch } from "./backend/supabase";
 import { observeLearnerSession } from "./backend/learnerSession";
 import { rememberNativeAuthUrl } from "./backend/nativeAuth";
 import { isWebAuthCallback } from "./backend/authRouting";
@@ -74,7 +74,8 @@ import { PracticeRoute } from "./screens/practice/PracticeRoute";
 import { ChutSequenceHeader, ChutSequenceScreen } from "./screens/chut/ChutSequenceScreen";
 import { ChutEndScreen } from "./screens/chut/ChutEndScreen";
 import { startChutRun } from "./chut/chutRun";
-import { readInviteParams, withoutInviteParams, type InviteParams } from "./share/inviteLink";
+import { inviteOpenBody, readInviteParams, withoutInviteParams, type InviteParams } from "./share/inviteLink";
+import { recordInviteOpen } from "./share/inviteOpen";
 import { ChutPainScreen } from "./screens/chut/ChutPainScreen";
 import { PracticeCapabilityObserver } from "./app/PracticeCapabilityObserver";
 
@@ -410,6 +411,10 @@ function InviteLinkRouter({ invite }: { invite: InviteParams | null }) {
     }
     startChutRun(invite.regionId, { invited: true });
     flow.push(ROUTES.chutSequence);
+    // X2b: anonymous count of this opening, once per device and link; never awaited.
+    let storage: Storage | null = null;
+    try { storage = window.localStorage; } catch { storage = null; }
+    recordInviteOpen(inviteOpenBody(invite), publicFunctionUrl("invite-open"), storage, typeof window.fetch === "function" ? (input, init) => window.fetch(input, init) : null);
   }, [flow, invite]);
   return null;
 }
