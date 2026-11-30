@@ -573,3 +573,83 @@ test("a teacher reads an MCY lesson they were invited to and sends a comment on 
   expect(calls.find(c => c.action === "share_note")).toEqual({ action: "share_note", itemId: "video-mcy1111111111111", seq: 3, note: "Nên nói chậm hơn ở phút đầu." });
   await expect(item.getByLabel("Góp ý bạn đã gửi")).toContainText("Nên nói chậm hơn ở phút đầu.");
 });
+
+// E2/E3 (Owner 30/11): a teacher edits the text and the order or blocks of a reading unit they own; images and fixed fields stay.
+const readingUnit = () => ({
+  unitId: "mcy.pose.test", revision: "r1", locale: "vi-VN", title: "Bài đọc thử", intro: "Mở đầu cũ.", stopGuidance: "Đau hoặc choáng thì dừng.",
+  learningObjectives: ["Nhìn phần nền"], prerequisites: [], preparation: ["Thảm phẳng"], readTimeNote: "Ước lượng.", productionStatus: "media_draft", blockers: ["Chờ duyệt."],
+  steps: [
+    { id: "step-1", order: 1, title: "Bước một", body: "Nội dung một.", entry: "Vào một", exit: "Ra một", mediaIds: ["img-1"] },
+    { id: "step-2", order: 2, title: "Bước hai", body: "Nội dung hai.", entry: "", exit: "" },
+  ],
+  media: [{ id: "img-1", stepId: "step-1", status: "draft_present", sha256: "a".repeat(64), mime: "image/webp", width: 100, height: 100, alt: "Mô tả ảnh một.", caption: "Chú thích." }],
+});
+test("a teacher edits a reading unit's text and steps; images and fixed fields stay, and the edit warns that a new version needs approval", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  const reading = row({ item_id: "reading-testtesttest", kind: "reading_unit", title: "Bài đọc thử", seq: 1, status: "submitted", review: { decision: "approved", revision: 1 } });
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [approvedLesson, reading] });
+    if (body.action === "read_content") return reply(r, 200, { version: version(reading, readingUnit()), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [{ seq: 1, note: "Hãy làm rõ phần dừng.", at: "2026-11-09T01:00:00Z" }] });
+    writes.push(body);
+    return reply(r, 200, { receipt: { item_id: "reading-testtesttest", seq: 2, status: body.action === "submit_content" ? "submitted" : "draft" } });
+  });
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  const list = page.getByRole("list", { name: "Bài đọc của tôi" });
+  await expect(list.getByRole("listitem")).toHaveCount(1);                               // only reading units; never the video lesson
+  await list.getByRole("button", { name: /Bài đọc thử/ }).click();
+  const detail = page.getByRole("article", { name: "Bài đọc · Bài đọc thử" });
+  await expect(detail).toContainText("Bước một");
+  await detail.getByRole("button", { name: "Sửa (phiên bản mới)" }).click();
+  const editor = page.getByTestId("reading-editor");
+  await expect(editor.getByTestId("edit-approved-note")).toContainText("bản đã duyệt đang hiện vẫn giữ nguyên");
+  await expect(editor.getByTestId("owner-note-in-editor")).toContainText("Hãy làm rõ phần dừng.");
+  await expect(editor.getByTestId("reading-changes")).toContainText("Chưa có thay đổi");
+  await expect(editor.getByRole("button", { name: "Lưu và gửi Owner duyệt" })).toBeDisabled();
+  // text, order and number of steps
+  await editor.getByLabel("Tên bài").fill("Bài đọc thử (sửa)");
+  await editor.getByTestId("reading-step-1").getByLabel("Nội dung").fill("Nội dung một đã viết lại.");
+  await editor.getByRole("button", { name: "Đưa bước 2 lên trên" }).click();
+  await editor.getByRole("button", { name: "Thêm bước" }).click();
+  const third = editor.getByTestId("reading-step-3");
+  await third.getByLabel("Tên bước").fill("Bước thêm");
+  await third.getByLabel("Nội dung").fill("Bước viết thêm, chưa có ảnh.");
+  await expect(editor.getByTestId("reading-changes")).toContainText("thêm 1 bước");
+  await expect(editor.getByTestId("reading-changes")).toContainText("thứ tự bước");
+  // the step that kept its image says so; reordering does not detach it
+  await expect(editor.getByTestId("reading-step-2")).toContainText("Có 1 ảnh đi cùng bước này");
+  // a link in learner text is refused locally, before anything is sent
+  await third.getByLabel("Nội dung").fill("Xem https://example.com");
+  await editor.getByRole("button", { name: "Lưu nháp" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "không chứa đường link" })).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await third.getByLabel("Nội dung").fill("Bước viết thêm, chưa có ảnh.");
+  await editor.getByRole("button", { name: "Lưu và gửi Owner duyệt" }).click();
+  await expect(page.getByText("Đã lưu và gửi cho Owner duyệt.")).toBeVisible();
+  const save = writes.find(w => w.action === "save_content")!;
+  expect([save.kind, save.itemId, save.expectedSeq, save.title]).toEqual(["reading_unit", "reading-testtesttest", 1, "Bài đọc thử (sửa)"]);
+  const before = readingUnit();
+  expect(save.payload.steps.map((s: any) => [s.id, s.order])).toEqual([["step-2", 1], ["step-1", 2], ["step-3", 3]]);
+  expect(save.payload.steps[1].body).toBe("Nội dung một đã viết lại.");
+  expect(save.payload.media).toEqual(before.media);                                       // images untouched
+  expect(save.payload.steps[1].mediaIds).toEqual(["img-1"]);                              // the image follows its step
+  expect(save.payload.steps[1].entry).toBe("Vào một");                                    // fixed fields untouched
+  expect(["unitId", "revision", "locale", "readTimeNote", "productionStatus", "blockers"].every(k => JSON.stringify(save.payload[k]) === JSON.stringify((before as any)[k]))).toBe(true);
+  expect(save.payload.steps[2]).toEqual({ id: "step-3", order: 3, title: "Bước thêm", body: "Bước viết thêm, chưa có ảnh." });
+  expect(writes.some(w => w.action === "submit_content" && w.expectedSeq === 2)).toBe(true);
+});
+
+test("editing an approved lesson warns that the new version needs approval again, and shows the Owner's latest request", async ({ page }) => {
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [approvedLesson] });
+    if (body.action === "read_content") return reply(r, 200, { version: version(approvedLesson, lessonPayload), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [{ seq: 1, note: "Thêm một câu về nhịp thở.", at: "2026-11-09T01:00:00Z" }, { seq: 1, note: "Ghi chú cũ hơn.", at: "2026-11-08T01:00:00Z" }] });
+    return reply(r, 400, { error: "unexpected" });
+  });
+  await page.getByRole("list", { name: "Bài của tôi" }).getByRole("button", { name: /Bài đã duyệt/ }).click();
+  await page.getByRole("article", { name: "Bài · Bài đã duyệt" }).getByRole("button", { name: "Sửa (phiên bản mới)" }).click();
+  await expect(lessonForm(page)).toBeVisible();
+  await expect(page.getByTestId("edit-approved-note")).toContainText("cần Owner duyệt và bật hiển thị lại");
+  await expect(page.getByTestId("edit-approved-note")).toContainText("bản đã duyệt đang hiện vẫn giữ nguyên");
+  await expect(page.getByTestId("owner-note-in-editor")).toContainText("Thêm một câu về nhịp thở.");
+});

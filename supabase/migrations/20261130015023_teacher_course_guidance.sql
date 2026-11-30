@@ -1,3 +1,4 @@
+-- Applied on mcy-staging 2026-11-30 as remote version 20261130015023 (Owner asked for staging per slice).
 -- E1 (plan plans/active/2026-11-29-teacher-editing-reading-units-guidance.md, Owner 2026-11-30): a teacher may write and edit the
 -- "benefits / cautions" (guidance) of their OWN course. The text never counts as reviewed by the author: the stored flag must be
 -- exactly `false`, so the learner screen keeps its "waiting for review" note, and nothing reaches learners until the Owner approves

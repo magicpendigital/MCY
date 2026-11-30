@@ -1,5 +1,5 @@
 // Replays the migration chain applied on mcy-staging (through 20261129161719 is not needed here: only the save function matters,
-// so the chain runs through 20261128190142) and then the E1 migration 20261130010000_teacher_course_guidance.sql LAST, with
+// so the chain runs through 20261128190142) and then the E1 migration 20261130015023_teacher_course_guidance.sql LAST, with
 // fictional platform scaffolding. A teacher may write and edit the guidance (benefits/cautions) of their own course, always stored as
 // reviewed:false and bounded; every other S1 rule stays; an approved and switched-on version reaches the public snapshot with
 // reviewed:false. Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
@@ -11,7 +11,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261110175347_content_snapshot_screens.sql', '20261127031613_teacher_control_plane_rpcs.sql', '20261127072022_teacher_invite_account_kind.sql',
   '20261128030007_teacher_course_groups.sql', '20261128043923_teacher_content_tracking.sql', '20261128053426_content_review_shares.sql',
   '20261128190142_owner_teacher_roster.sql'];
-const candidate = '20261130010000_teacher_course_guidance.sql';
+const candidate = '20261130015023_teacher_course_guidance.sql';
 
 const id = n => `5a000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const O = id(1), T = id(2), U = id(3), S = id(4);

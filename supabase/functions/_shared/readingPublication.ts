@@ -13,10 +13,12 @@ export type PublishedUnit = {
   v: 1; id: string; version: string; title: string; locale: string; intro?: string; audience?: string;
   prerequisites: string[]; preparation: string[]; learningObjectives: string[]; stopGuidance: string[]; steps: PublishedStep[];
 };
+// A reading unit as published: the registry shape plus the database version number (absent or 0 for a registry-only unit).
+export type PublishableUnit = ReadingUnitCandidate & { seq?: number };
 export type ManifestUnit = { id: string; version: string; title: string; steps: number; images: "complete" | "none" | "partial"; imageHashes: string[]; path: string };
 export type Manifest = { v: 1; generatedAt: string; units: ManifestUnit[] };
 
-export type HoldReason = "not_approved" | "switch_off" | "needs_images" | "copy_pass" | "media_unverified" | "media_copy_failed" | "upload_failed";
+export type HoldReason = "superseded" | "not_approved" | "switch_off" | "needs_images" | "copy_pass" | "media_unverified" | "media_copy_failed" | "upload_failed";
 export type TextOnlyMode = "inherit" | "allow" | "require";
 export type PublicationRow = { candidate_id: string; content_version: string; visible: boolean; text_only_allowed: boolean | null; updated_at?: string };
 export type PublicationSnapshot = {
@@ -151,7 +153,7 @@ export type SyncResult =
 // Idempotent rebuild of the public snapshot from the database state. Order matters: images, then unit files, and the
 // manifest last, so a learner can never read a manifest that points at a file that is not there yet. A unit whose
 // files cannot be written is simply left out; withdrawals always proceed.
-export async function syncPublication(storage: PublicationStorage | undefined, candidates: readonly ReadingUnitCandidate[], snapshot: PublicationSnapshot, now = new Date()): Promise<SyncResult> {
+export async function syncPublication(storage: PublicationStorage | undefined, candidates: readonly PublishableUnit[], snapshot: PublicationSnapshot, now = new Date()): Promise<SyncResult> {
   if (!storage) return { ok: false, error: "storage_unavailable" };
   const published = storage.from(PUBLISHED_BUCKET);
   const preview = storage.from(PREVIEW_BUCKET);
@@ -159,9 +161,13 @@ export async function syncPublication(storage: PublicationStorage | undefined, c
 
   const held: Array<{ id: string; reason: HoldReason | "ok" }> = [];
   const shown: Array<{ candidate: ReadingUnitCandidate; unit: PublishedUnit }> = [];
-  for (const candidate of candidates) {
-    const result = evaluateUnit(candidate, snapshot);
+  // Only the newest shown version of a unit is published. An older approved version stays up until a newer one is approved AND switched on.
+  const evaluated = candidates.map(candidate => ({ candidate, result: evaluateUnit(candidate, snapshot) }));
+  const newest = new Map<string, number>();
+  for (const { candidate, result } of evaluated) if (result.show && result.projection?.ok) newest.set(candidate.id, Math.max(newest.get(candidate.id) ?? 0, candidate.seq ?? 0));
+  for (const { candidate, result } of evaluated) {
     if (!result.show || !result.projection?.ok) { held.push({ id: candidate.id, reason: result.reason }); continue; }
+    if ((candidate.seq ?? 0) < (newest.get(candidate.id) ?? 0)) { held.push({ id: candidate.id, reason: "superseded" }); continue; }
     const unit = result.projection.unit;
     let failed: HoldReason | null = null;
     try {

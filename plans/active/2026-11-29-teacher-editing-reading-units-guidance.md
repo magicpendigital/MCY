@@ -106,11 +106,13 @@ Kết quả muốn có: GV1 sửa được mọi bài video, khóa và bài đ�
 
 ## Progress
 - [x] 30/11 Quyết định Owner ghi ở mục 0
-- [ ] E1.1 Rehearsal + migration `guidance` + trường lợi ích/lưu ý trong CourseWizard
-- [ ] E1.2 Áp staging + biên nhận
-- [ ] E2.1 Xác minh bản đã duyệt vẫn hiện
-- [ ] E2.2 Máy chủ cho giảng viên sửa bài đọc của mình
-- [ ] E2.3 Trình sửa bài đọc
-- [ ] E2.4 Áp staging + Edge + Owner thử
-- [ ] E3 Trải nghiệm sửa bài đã duyệt
-- [ ] Cuối: PLAN.md, gộp main
+- [x] E1.1 Rehearsal + migration `guidance` + trường lợi ích/lưu ý trong CourseWizard
+- [x] E1.2 Áp staging + biên nhận
+- [x] E2.1 Xác minh bản đã duyệt vẫn hiện
+- [x] E2.2 Máy chủ cho giảng viên sửa bài đọc của mình
+- [x] E2.3 Trình sửa bài đọc
+- [x] E2.4 Áp staging + Edge + Owner thử
+- [x] E3 Trải nghiệm sửa bài đã duyệt
+- [x] Cuối: PLAN.md, gộp main (30/11, chưa push)
+
+**Làm xong 30/11:** E1 áp staging `20261130015023` ([biên nhận](../../docs/status/receipts/2026-11-30-teacher-course-guidance-staging.md)); E2 áp staging `20261130021317` + Edge `owner-control-plane` v23, `teacher-control-plane` v5 ([biên nhận](../../docs/status/receipts/2026-11-30-teacher-reading-units-staging.md)). E2 thiết kế: bản đã duyệt trong DB (`mcy_reading_unit_versions`) hợp với danh sách tĩnh chưa có bản DB; mỗi bài chỉ hiện bản mới nhất đã duyệt và đang bật, bản cũ giữ tới khi bản mới bật rồi mới `superseded`. Trình sửa cho sửa chữ, thêm/xóa/sắp lại bước; **không** đổi mã bài, ngôn ngữ, ghi chú thời gian, trạng thái sản xuất, ảnh hay mục vào/ra của bước cũ; bước thêm mới chỉ có chữ (ảnh thành "một phần", công tắc chỉ-chữ của Owner quyết). E3: banner cảnh báo khi sửa bài đã duyệt và ghi chú của Owner trong màn sửa; "so sánh" chỉ là tóm tắt thay đổi cho bài đọc (video/khóa chỉ có banner). ⛔ chờ Owner/GV1 thử trên Preview.
