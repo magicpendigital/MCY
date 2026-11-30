@@ -138,7 +138,7 @@ export function CourseWizard({ userId, initial, initialStep, lessons, statusLabe
         <Field label="Lưu ý khi tập (không bắt buộc, mỗi dòng một ý)" hint="Ví dụ khi nào nên dừng, ai nên hỏi thầy cô hoặc bác sĩ trước.">
           <textarea maxLength={GUIDANCE_MAX_LINES * (GUIDANCE_MAX_LENGTH + 1)} value={form.cautions} onChange={e => set({ cautions: e.target.value })} />
         </Field>
-        <p className="tw-note">Khóa miễn phí. Phần lợi ích và lưu ý là lời của bạn; học viên chỉ thấy sau khi Owner duyệt và bật khóa, và màn học viên ghi rõ phần này đang chờ chuyên gia duyệt.</p>
+        <p className="tw-note">Khóa miễn phí. Phần lợi ích và lưu ý là lời của bạn; học viên chỉ thấy sau khi Owner duyệt và bật khóa. Nhãn "Chuyên gia đã thẩm định" chỉ Owner bật được, cho đúng phiên bản; mỗi lần bạn sửa chữ là một phiên bản mới và nhãn bắt đầu ở trạng thái tắt.</p>
       </>}
 
       {step === 2 && <div className="tw-pick">

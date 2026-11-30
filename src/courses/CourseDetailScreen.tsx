@@ -206,7 +206,8 @@ export default function CourseDetailScreen({
     </section>
     {locale !== "en-US" && course.guidance && <section className="mcy-course-guidance" aria-labelledby="course-guidance-heading" data-testid="course-guidance">
       <h2 id="course-guidance-heading">Lợi ích và lưu ý</h2>
-      {!course.guidance.reviewed && <p className="mcy-course-guidance-draft" role="note">Nội dung đang chờ chuyên gia yoga hoặc y tế duyệt. Hãy xem đây là gợi ý chung, không phải lời khuyên y tế.</p>}
+      {/* Owner 30/11: the label shows only when the Owner switched "expert reviewed" on for this exact version; when it is off there is no label and no note. */}
+      {course.guidance.reviewed && <p className="mcy-course-guidance-expert" role="note"><strong>Chuyên gia đã thẩm định</strong><span>Phần này đã được chuyên gia xem lại. Vẫn là gợi ý chung, không phải lời khuyên y tế.</span></p>}
       <h3>Lợi ích có thể có</h3>
       <ul>{course.guidance.benefits.map(item => <li key={item}>{item}</li>)}</ul>
       <h3>Chống chỉ định và lưu ý an toàn</h3>

@@ -10,7 +10,7 @@ import { syncContentSnapshot, type ContentStorage, type SnapshotSource } from ".
 type Server = ReturnType<OwnerControlPlaneDependencies["clients"]>["server"];
 type Result = { status: number; body: Record<string, unknown> };
 
-const actions = ["list_content", "read_content", "save_content", "submit_content", "review_content", "import_catalog", "read_display", "save_display", "set_visibility", "sync_content_snapshot", "read_author_notes", "save_author_note", "read_tracking", "share_set", "share_read", "shared_list", "share_note", "legacy_lessons", "teacher_roster"];
+const actions = ["list_content", "read_content", "save_content", "submit_content", "review_content", "import_catalog", "read_display", "save_display", "set_visibility", "sync_content_snapshot", "read_author_notes", "save_author_note", "read_tracking", "share_set", "share_read", "shared_list", "share_note", "legacy_lessons", "teacher_roster", "read_expert_review", "set_expert_review"];
 const allowedKeys: Record<string, string[]> = {
   list_content: ["action"],
   read_content: ["action", "itemId", "seq"],
@@ -31,6 +31,8 @@ const allowedKeys: Record<string, string[]> = {
   share_note: ["action", "itemId", "seq", "note"],
   legacy_lessons: ["action"],
   teacher_roster: ["action"],
+  read_expert_review: ["action", "itemId"],
+  set_expert_review: ["action", "itemId", "seq", "reviewed", "expertName"],
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const itemId = /^[a-z0-9_-]{1,80}$/;
@@ -56,8 +58,8 @@ function failure(error: { code?: string; message?: string } | null): Result {
     if (m === "content_not_submitted") return { status: 409, body: { error: "content_not_submitted" } };
     if (m === "content_item_not_found") return { status: 404, body: { error: "content_item_not_found" } };
     if (m === "review_checks_incomplete") return { status: 400, body: { error: "review_checks_incomplete" } };
-    if (m === "content_not_approved" || m === "editors_choice_not_shown") return { status: 409, body: { error: m } };
-    if (m === "invalid_display_config" || m === "invalid_visibility" || m === "invalid_note" || m === "invalid_share") return { status: 400, body: { error: m } };
+    if (m === "content_not_approved" || m === "editors_choice_not_shown" || m === "expert_review_not_applicable") return { status: 409, body: { error: m } };
+    if (m === "invalid_display_config" || m === "invalid_visibility" || m === "invalid_note" || m === "invalid_share" || m === "invalid_expert_review") return { status: 400, body: { error: m } };
     return { status: 400, body: { error: "invalid_content" } };
   }
   return { status: 503, body: { error: "content_result_uncertain" } };
@@ -191,6 +193,23 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
   if (action === "set_visibility") {
     if (typeof payload.itemId !== "string" || !itemId.test(payload.itemId) || !natural(payload.seq, 1) || typeof payload.visible !== "boolean") return { status: 400, body: { error: "invalid_visibility" } };
     const { data, error } = await server.rpc("mcy_content_set_visibility", { p_actor_id: actor, p_item_id: payload.itemId, p_seq: payload.seq, p_visible: payload.visible });
+    if (error || !plain(data)) return failure(error);
+    return { status: 200, body: { receipt: data, snapshotSynced: await publishSnapshot(actor, server) } };
+  }
+
+  // Owner 30/11: the per-version "expert reviewed" switch of a course's guidance. Owner only (the RPCs re-check the actor); a name is
+  // required to turn it on and stays private to the Owner. Publishing the snapshot afterwards is what changes the learner app.
+  if (action === "read_expert_review") {
+    if (typeof payload.itemId !== "string" || !itemId.test(payload.itemId)) return { status: 400, body: { error: "invalid_request" } };
+    const { data, error } = await server.rpc("mcy_content_expert_read", { p_actor_id: actor, p_item_id: payload.itemId });
+    return error || !plain(data) || !Array.isArray(data.rows) ? failure(error) : { status: 200, body: { rows: data.rows } };
+  }
+  if (action === "set_expert_review") {
+    const name = typeof payload.expertName === "string" ? payload.expertName.trim() : "";
+    if (typeof payload.itemId !== "string" || !itemId.test(payload.itemId) || !natural(payload.seq, 1) || typeof payload.reviewed !== "boolean"
+      || (payload.expertName !== undefined && typeof payload.expertName !== "string") || name.length > 80 || /[<>]|https?:|www\./i.test(name)
+      || (payload.reviewed && name.length < 2)) return { status: 400, body: { error: "invalid_expert_review" } };
+    const { data, error } = await server.rpc("mcy_content_expert_set", { p_actor_id: actor, p_item_id: payload.itemId, p_seq: payload.seq, p_reviewed: payload.reviewed, p_expert_name: name || null });
     if (error || !plain(data)) return failure(error);
     return { status: 200, body: { receipt: data, snapshotSynced: await publishSnapshot(actor, server) } };
   }
