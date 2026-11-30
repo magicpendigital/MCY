@@ -8,6 +8,7 @@ import { ReadingUnitPreview } from "./ReadingUnitPreview";
 import { AreaPicker } from "./AreaPicker";
 import { lessonAreas } from "../courses/lessonFinder";
 import { BulkShareSection, LegacyLessonsPanel, OwnerShareSection, type ShareState } from "./ContentSharing";
+import { BulkReviewPanel } from "./BulkReviewPanel";
 import "./owner.css";
 
 // Owner content hub (phase 2): every item in the versioned content store in one list, a "see it as a learner" view,
@@ -42,7 +43,7 @@ const emptyChecks = () => Object.fromEntries(reviewChecks.map(k => [k, false])) 
 const editorChoice = "Lựa chọn của biên tập · MCY biên soạn";
 const errorText: Record<string, string> = {
   content_conflict: "Nội dung vừa thay đổi ở nơi khác. Tải lại trước khi lưu tiếp.",
-  content_limit_reached: "Đã đạt giới hạn thao tác trong 24 giờ. Thử lại sau.",
+  content_limit_reached: "Đã đạt giới hạn thao tác trong 24 giờ (duyệt: tối đa 20 lượt mỗi 24 giờ). Thử lại sau.",
   content_access_required: "Tài khoản này chưa có quyền với nội dung này.",
   owner_access_required: "Chỉ Owner làm được thao tác này.",
   content_kind_not_allowed: "Loại nội dung này không được phép.",
@@ -52,7 +53,11 @@ const errorText: Record<string, string> = {
   review_checks_incomplete: "Cần chọn đủ các tiêu chí trước khi duyệt.",
   content_not_submitted: "Tác giả chưa gửi duyệt phiên bản này.",
   content_item_not_found: "Không tìm thấy nội dung.",
+  invalid_expert_review: "Tên chuyên gia chưa hợp lệ: cần 2–80 ký tự, không có đường dẫn hay ký hiệu < >.",
+  expert_review_not_applicable: "Công tắc này chỉ dành cho khóa có phần lợi ích và lưu ý.",
 };
+// Owner 30/11: per course version "expert reviewed" switch; the expert's name is read by the Owner only.
+type ExpertRow = { seq: number; content_hash: string; reviewed: boolean; expert_name: string | null; updated_at: string };
 // W2 (Owner 28/11, Q5): what still waits for the Owner. "Shown" comes from read_tracking; without it only the review queue is known.
 type Track = { shown_seq: number | null; on_app: boolean };
 type StatusFilter = "all" | "attention" | "waiting" | "fix" | "approved" | "draft";
@@ -127,15 +132,22 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
   const [importConfirm, setImportConfirm] = useState(false);
   const [visibilityRows, setVisibilityRows] = useState<{ item_id: string; seq: number; effective: boolean }[]>([]);
   const [visConfirm, setVisConfirm] = useState(false);
+  const [expertRows, setExpertRows] = useState<ExpertRow[] | null>(null);
+  const [expertName, setExpertName] = useState("");
+  const [expertAsk, setExpertAsk] = useState(false);
   const [authorNote, setAuthorNote] = useState("");
   const [notes, setNotes] = useState<{ seq: number; note: string; at: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setErrorState] = useState("");
+  // The ref holds the newest message synchronously, so a batch can keep its reason across the list reload that clears it.
+  const errorShown = useRef("");
+  const setError = useCallback((m: string) => { errorShown.current = m; setErrorState(m); }, []);
   const [notice, setNotice] = useState("");
   const [share, setShare] = useState<ShareState | null>(null);
   // Owner 29/11: pick many MCY lessons / course groups and invite one teacher to comment on all of them.
   const [selectMode, setSelectMode] = useState(false);
+  const [bulkReview, setBulkReview] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [legacy, setLegacy] = useState<{ key: number; items: { item_id: string; seq: number; title: string; payload: Record<string, unknown> }[] } | null>(null);
   const pending = useRef(false);
@@ -222,6 +234,13 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     // The switch state lives in the display tables; an older backend without them simply shows no switch state.
     const display = await run({ action: "read_display" }, false);
     if (display && Array.isArray(display.visibility)) setVisibilityRows(display.visibility as typeof visibilityRows);
+    // The "expert reviewed" switch exists only for a course version that has benefits and cautions; an older backend shows no switch.
+    setExpertRows(null); setExpertName(""); setExpertAsk(false);
+    const opened = data?.version as Version | undefined;
+    if (opened && opened.kind === "course_group" && opened.payload.guidance && typeof opened.payload.guidance === "object") {
+      const e = await quietRead({ action: "read_expert_review", itemId: opened.item_id });
+      if (e && Array.isArray(e.rows)) { const list = e.rows as ExpertRow[]; setExpertRows(list); setExpertName(list.find(r => r.seq === opened.seq)?.expert_name ?? ""); }
+    }
   };
   useEffect(() => {
     const r = version?.review;
@@ -292,6 +311,15 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     const data = await run({ action: "set_visibility", itemId: version.item_id, seq: version.seq, visible }, true);
     if (data?.receipt) { setNotice(`${visible ? "Đã bật hiển thị cho phiên bản này và ghi nhật ký." : "Đã tắt hiển thị và ghi nhật ký."} ${data.snapshotSynced === true ? "Bản công khai cho học viên đã cập nhật; app thấy thay đổi ở lần mở sau." : data.snapshotSynced === false ? "Chưa cập nhật được bản công khai nên học viên chưa thấy thay đổi này." : "Máy chủ này chưa bật bản công khai; app học viên dùng nội dung đi kèm."}`); await open(version.item_id, version.seq, true); }
   };
+  const setExpert = async (reviewed: boolean) => {
+    if (!version || uncertain) return;
+    const name = expertName.trim();
+    const data = await run({ action: "set_expert_review", itemId: version.item_id, seq: version.seq, reviewed, ...(name ? { expertName: name } : {}) }, true);
+    if (data?.receipt) {
+      setNotice(`${reviewed ? "Đã bật \"chuyên gia đã thẩm định\" cho phiên bản này." : "Đã tắt \"chuyên gia đã thẩm định\" cho phiên bản này."} ${data.snapshotSynced === true ? "Bản công khai cho học viên đã cập nhật; app thấy thay đổi ở lần mở sau." : data.snapshotSynced === false ? "Chưa cập nhật được bản công khai nên học viên chưa thấy thay đổi này." : "Máy chủ này chưa bật bản công khai; app học viên dùng nội dung đi kèm."}`);
+      await open(version.item_id, version.seq, true);
+    }
+  };
   const needsAll = reviewChecks.every(k => checks[k] || exemptChecks.includes(k) || decision !== "approved");
   const canReview = Boolean(version && version.status === "submitted" && version.seq === version.latest_seq);
   const set = (patch: Partial<Draft>) => setDraft(d => d ? { ...d, ...patch } : d);
@@ -338,9 +366,12 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     {/* W1 (Owner 28/11): the open item sits beside the list on wide screens and above it on narrow ones, never below the list. */}
     <div className={`owner-split${draft || version || legacy ? " is-open" : ""}${legacy && !draft && !version ? " is-long" : ""}`}><div className="owner-split-list">
       {rows && rows.length > 0 && <div className="owner-hub-select-bar">
-        <button type="button" aria-pressed={selectMode} disabled={busy} onClick={() => { setSelectMode(m => !m); setSelected(new Set()); }}>{selectMode ? "Thoát chọn nhiều" : "Chọn nhiều bài"}</button>
+        <button type="button" aria-pressed={selectMode} disabled={busy} onClick={() => { setSelectMode(m => !m); setSelected(new Set()); setBulkReview(false); }}>{selectMode ? "Thoát chọn nhiều" : "Chọn nhiều bài"}</button>
+        <button type="button" aria-pressed={bulkReview} disabled={busy} onClick={() => { setBulkReview(m => !m); setSelectMode(false); setSelected(new Set()); }}>{bulkReview ? "Thoát duyệt hàng loạt" : "Duyệt hàng loạt"}</button>
         {selectMode && <label className="owner-hub-legacy-all"><input type="checkbox" disabled={busy || pickable.length === 0} checked={pickable.length > 0 && selectedItems.length === pickable.length} onChange={e => setSelected(e.target.checked ? new Set(pickable.map(r => r.item_id)) : new Set())} /> Chọn tất cả đang lọc ({selectedItems.length}/{pickable.length})</label>}
       </div>}
+      {bulkReview && rows && <BulkReviewPanel rows={rows} labels={checkLabels} run={run} disabled={busy || uncertain} onOpen={id => void open(id)}
+        onDone={async () => { const kept = errorShown.current; await loadList(); if (kept) setError(kept); }} />}
       {selectMode && rows && <>
         {pickable.length === 0 && <p className="owner-hub-note">Không có bài video hoặc nhóm khóa MCY nào trong bộ lọc hiện tại để mời góp ý.</p>}
         <BulkShareSection items={selectedItems} run={run} read={quietRead} disabled={busy || uncertain} onDone={(_message, stopped) => { if (!stopped) setSelected(new Set()); }} />
@@ -394,7 +425,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
           <span className="mcy-tag">{kindLabel[version.kind]}</span><strong>{version.title}</strong><small>{byline(version)}</small>
           {version.kind === "video_lesson" && <><p>{String(version.payload.summary ?? "")}</p><p><small>{String(version.payload.durationLabel ?? "")} · {version.payload.orientation === "landscape" ? "khung ngang" : "khung dọc"} · YouTube {String(version.payload.youtubeId ?? "")}</small></p></>}
           {version.kind === "course_group" && <><p>{String(version.payload.summary ?? "")}</p><ol>{asStrings(version.payload.lessonIds).map(id => <li key={id}>{titleOf(id)}</li>)}</ol>
-            {Boolean(version.payload.guidance) && <><p><small>{(version.payload.guidance as { reviewed?: boolean }).reviewed ? "Lợi ích và lưu ý đã được duyệt." : "Lợi ích và lưu ý đang chờ chuyên gia yoga hoặc y tế duyệt."}</small></p>
+            {Boolean(version.payload.guidance) && <><p><small>{expertRows?.find(r => r.seq === version.seq)?.reviewed ? "Học viên thấy nhãn \"Chuyên gia đã thẩm định\" ở phần lợi ích và lưu ý." : "Học viên thấy phần lợi ích và lưu ý không có nhãn chuyên gia."}</small></p>
               <ul>{asStrings((version.payload.guidance as Record<string, unknown>).benefits).map(t => <li key={t}>{t}</li>)}</ul><ul>{asStrings((version.payload.guidance as Record<string, unknown>).cautions).map(t => <li key={t}>{t}</li>)}</ul></>}</>}
           {version.kind === "screen_text" && <dl>{Object.entries((version.payload.entries ?? {}) as Record<string, string>).map(([k, t]) => <div key={k}><dt>{k}</dt><dd>{t}</dd></div>)}</dl>}
         </div>}
@@ -413,6 +444,22 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
             <p className="owner-hub-note">Công tắc chỉ có hiệu lực khi bật sau lần duyệt gần nhất. Mỗi nội dung chỉ có một phiên bản đang bật. App học viên đọc bản công khai mới nhất của kho nội dung; khi chưa có bản công khai, app dùng nội dung đi kèm.</p></>;
         })()}
       </section>
+
+      {version.kind === "course_group" && expertRows && (() => {
+        const cur = expertRows.find(r => r.seq === version.seq);
+        const on = cur?.reviewed === true;
+        const nameOk = expertName.trim().length >= 2 && expertName.trim().length <= 80;
+        return <section className="owner-hub-expert" aria-label="Chuyên gia đã thẩm định"><h4>Chuyên gia đã thẩm định</h4>
+          <p>{on ? `Đang bật cho phiên bản ${version.seq}: học viên thấy nhãn "Chuyên gia đã thẩm định" ở phần lợi ích và lưu ý.` : `Đang tắt cho phiên bản ${version.seq}: học viên vẫn thấy khóa khi đã bật hiển thị, nhưng không có nhãn và không có ghi chú về chuyên gia.`}</p>
+          <button type="button" role="switch" aria-checked={on} aria-label="Chuyên gia đã thẩm định phần lợi ích và lưu ý" disabled={busy || uncertain}
+            onClick={() => { if (on) void setExpert(false); else setExpertAsk(true); }}>{on ? "Bật · bấm để tắt" : "Tắt · bấm để bật"}</button>
+          {(expertAsk || on) && <>
+            <label className="owner-field">Tên chuyên gia đã thẩm định (chỉ Owner thấy)<input aria-label="Tên chuyên gia đã thẩm định" maxLength={80} value={expertName} onChange={e => setExpertName(e.target.value)} /></label>
+            <p className="owner-hub-note">Tên này chỉ lưu để kiểm lại, học viên không thấy. Bật nghĩa là bạn xác nhận đã có người đủ chuyên môn xem phần này.</p>
+            <button type="button" className="owner-primary" disabled={busy || uncertain || !nameOk} onClick={() => void setExpert(true)}>{on ? "Lưu tên" : "Bật và lưu"}</button>
+            {!on && <button type="button" onClick={() => setExpertAsk(false)}>Hủy</button>}</>}
+          <p className="owner-hub-note">Công tắc gắn với đúng phiên bản này. Khi giảng viên hoặc Owner sửa chữ, phiên bản mới bắt đầu ở trạng thái tắt; phiên bản cũ giữ trạng thái của nó cho tới khi phiên bản mới được bật hiển thị. Công tắc không quyết định khóa có hiện hay không.</p></section>;
+      })()}
 
       {share && share.item_id === version.item_id && <OwnerShareSection key={version.item_id} share={share} run={run} disabled={busy || uncertain} onChanged={async message => { setNotice(message); await loadShare(version); }} />}
 

@@ -232,7 +232,7 @@ export function TeacherWorkspace() {
   // W1 sidebar (Owner 28/11). "Bài video của tôi" opens first: it is the only place a lesson (with its YouTube link) can be sent
   // to the Owner. The lessons panel stays mounted while another section is open, so a half-written form is never lost.
   // Wave A (Owner 29/11): the first page is "Việc của tôi"; the guide is a page of its own.
-  const [section, setSection] = useState<"home" | "lessons" | "courses" | "tracking" | "profile" | "guide" | "scripts" | "review">("home");
+  const [section, setSection] = useState<"home" | "lessons" | "courses" | "readings" | "tracking" | "profile" | "guide" | "scripts" | "review">("home");
   const [menuOpen, setMenuOpen] = useState(false);
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
   const [form, setForm] = useState<DraftForm | null>(null);
@@ -488,7 +488,7 @@ export function TeacherWorkspace() {
     ? { ...current, segments: current.segments.filter((_, segmentIndex) => segmentIndex !== index) }
     : current);
 
-  const panelView = section === "home" || section === "lessons" || section === "courses" || section === "tracking" ? section : null;
+  const panelView = section === "home" || section === "lessons" || section === "courses" || section === "readings" || section === "tracking" ? section : null;
   const go = (id: typeof section) => { setSection(id); setMenuOpen(false); };
   const navItem = (id: typeof section, name: string) => <button type="button" aria-current={section === id ? "page" : undefined} onClick={() => go(id)}>{name}</button>;
   return <div className="teacher-shell">
@@ -514,7 +514,7 @@ export function TeacherWorkspace() {
     {backendConfigured && session && <main className="teacher-main">
       <section className="teacher-intro teacher-workspace-intro teacher-intro-compact"><span className="teacher-kicker">KHÔNG GIAN SOẠN BÀI</span><h1>Bài học của bạn.</h1><div className="teacher-staging-badge"><i />MÔI TRƯỜNG STAGING · KHÔNG PHẢI PRODUCTION</div></section>
       <div className="teacher-layout"><div className="teacher-nav-wrap"><button type="button" className="teacher-menu-button" aria-expanded={menuOpen} aria-controls="teacher-sidebar" onClick={() => setMenuOpen(open => !open)}>Menu</button>
-        <nav id="teacher-sidebar" className={menuOpen ? "teacher-sidebar is-open" : "teacher-sidebar"} aria-label="Chức năng giáo viên">{navItem("home", "Việc của tôi")}{navItem("lessons", "Bài video của tôi")}{navItem("courses", "Khóa học của tôi")}{navItem("tracking", "Theo dõi")}{navItem("profile", "Hồ sơ của tôi")}<span className="teacher-sidebar-group" aria-hidden="true">Trợ giúp</span>{navItem("guide", "Hướng dẫn")}<span className="teacher-sidebar-group" aria-hidden="true">Khác</span>{navItem("scripts", "Kịch bản nháp")}{navItem("review", "Duyệt nội dung được giao")}</nav></div><div className="teacher-layout-main">
+        <nav id="teacher-sidebar" className={menuOpen ? "teacher-sidebar is-open" : "teacher-sidebar"} aria-label="Chức năng giáo viên">{navItem("home", "Việc của tôi")}{navItem("lessons", "Bài video của tôi")}{navItem("courses", "Khóa học của tôi")}{navItem("readings", "Bài đọc của tôi")}{navItem("tracking", "Theo dõi")}{navItem("profile", "Hồ sơ của tôi")}<span className="teacher-sidebar-group" aria-hidden="true">Trợ giúp</span>{navItem("guide", "Hướng dẫn")}<span className="teacher-sidebar-group" aria-hidden="true">Khác</span>{navItem("scripts", "Kịch bản nháp")}{navItem("review", "Duyệt nội dung được giao")}</nav></div><div className="teacher-layout-main">
       <div hidden={!panelView}>{loadingWorkspace || accessState === "unknown" ? <section className="teacher-state-card" role="status"><h2>Đang xác minh quyền giảng viên…</h2></section> : accessState === "denied" ? <section className="teacher-state-card"><span className="teacher-kicker">QUYỀN TRUY CẬP</span><h2>Chưa có lời mời giáo viên.</h2><p>{error}</p><p>Email đã xác minh không tự cấp quyền giáo viên. Nếu bạn nghĩ đây là nhầm lẫn, hãy liên hệ Owner qua kênh hỗ trợ đã được xác nhận.</p></section> : <Suspense fallback={<p role="status">Đang mở bài video của tôi…</p>}><TeacherContentPanel key={session.user.id} userId={session.user.id} view={panelView ?? "lessons"} onView={go} /></Suspense>}</div>
       {section === "guide" && <Suspense fallback={<p role="status">Đang mở hướng dẫn…</p>}><TeacherGuide /></Suspense>}
       {section === "profile" && (accessState === "denied" ? <section className="teacher-state-card"><span className="teacher-kicker">QUYỀN TRUY CẬP</span><h2>Chưa có lời mời giáo viên.</h2></section> : <Suspense fallback={<p role="status">Đang mở hồ sơ…</p>}><TeacherProfilePanel key={session.user.id} userId={session.user.id} /><TeacherCertificates key={`c-${session.user.id}`} userId={session.user.id} /></Suspense>)}

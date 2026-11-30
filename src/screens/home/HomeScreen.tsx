@@ -10,6 +10,7 @@ import { chutRegion } from "../../chut/sequences";
 import { dayLabel } from "../../chut/practiceLog";
 import { ChutCard } from "../chut/ChutCard";
 import { usePracticeWeek, WeekBlock } from "../chut/PracticeWeek";
+import { PracticeOfferSheet } from "../chut/PracticeOfferSheet";
 
 // X0 (plan 2026-11-29, Owner 29/11): the Chút card is the one main path. A new learner also sees the photo and the three
 // steps; a returning learner sees the last session and this week instead. Check-in stays optional, as a link.
@@ -39,5 +40,6 @@ export function HomeScreen() {
       </>}
     <button type="button" className="mcy-quiet-link mcy-home-checkin-link" onClick={() => flow.push(routes.checkin)}>{returning ? "Ghi nhận hôm nay" : "Bắt đầu check-in"}</button>
     <DemoNote>Khi đăng nhập, hồ sơ, lựa chọn quyền và check-in đã đồng ý lưu sẽ được kết nối với tài khoản của bạn.</DemoNote>
+    <PracticeOfferSheet entries={practice.entries} account={practice.account} />
   </main></MobileScroll>;
 }

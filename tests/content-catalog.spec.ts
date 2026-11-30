@@ -1,5 +1,12 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
+// K0 HV-07: the welcome shows on the first open only; a second visit in the same test opens Hôm nay directly.
+async function startAsGuest(page: Page) {
+  const start = page.getByRole("button", { name: "Trải nghiệm thử" });
+  await expect(start.or(page.getByTestId("chut-card"))).toBeVisible();
+  if (await start.isVisible()) await start.click();
+}
+
 // The learner catalogue reads one public snapshot written after the Owner approved and switched content on. These specs use a
 // fictional snapshot on the isolated .invalid backend; whatever is wrong with the file, the bundled catalogue must be used.
 test.use({ viewport: { width: 390, height: 844 } });
@@ -16,7 +23,7 @@ const manifest = (patch: Record<string, unknown> = {}) => ({
 const serve = (page: Page, body: unknown | null) => page.route("**/content-published/manifest.json", (route: Route) => body === null ? route.fulfill({ status: 404, contentType: "application/json", body: "{}" }) : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));
 async function openDiscover(page: Page) {
   await page.goto("/?mode=web");
-  await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  await startAsGuest(page);
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
   await expect(page.getByTestId("lesson-finder")).toBeVisible();
@@ -46,6 +53,27 @@ test("a valid snapshot replaces the groups, shows the Editor's choice first and 
   await picks.getByRole("button", { name: /Bài của giảng viên thử/ }).click();
   await expect(page.locator(".mcy-course-featured-copy h2")).toHaveText("Bài của giảng viên thử");
   await expect(page.getByTestId("lesson-byline")).toHaveText("Giảng viên Thử");
+});
+
+test("the expert-reviewed label shows only when the version's switch is on; off shows neither label nor note, and the course stays visible", async ({ page }) => {
+  const group = (reviewed: boolean) => ({ id: "group-demo", title: "Nhóm thử nghiệm của biên tập", summary: "Fictional group summary", lesson_ids: ["video-demo-a", "video-demo-b"], byline: "Lựa chọn của biên tập · MCY biên soạn", guidance: { reviewed, benefits: ["Dễ thở hơn"], cautions: ["Dừng khi đau"] } });
+  for (const reviewed of [true, false]) {
+    await serve(page, manifest({ groups: [group(reviewed)] }));
+    await openDiscover(page);
+    await page.getByTestId("free-course-catalog").getByRole("button", { name: /Nhóm thử nghiệm của biên tập/ }).click();
+    const guidance = page.locator('[data-flow-current="true"]').getByTestId("course-guidance");
+    await guidance.scrollIntoViewIfNeeded();
+    await expect(guidance).toContainText("Dễ thở hơn");
+    await expect(guidance).toContainText("Dừng khi đau");
+    if (reviewed) {
+      await expect(guidance.getByRole("note")).toContainText("Chuyên gia đã thẩm định");
+      await expect(guidance.getByRole("note")).toContainText("không phải lời khuyên y tế");
+    } else {
+      await expect(guidance.getByRole("note")).toHaveCount(0);
+      await expect(guidance).not.toContainText("chuyên gia");
+    }
+    await page.unroute("**/content-published/manifest.json");
+  }
 });
 
 test("the teacher name is not shown when the policy is off, and a bundled lesson has no byline", async ({ page }) => {

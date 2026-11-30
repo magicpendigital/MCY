@@ -1,10 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 
+// K0 HV-07: the welcome shows on the first open only; a second visit in the same test opens Hôm nay directly.
+async function startAsGuest(page: Page) {
+  const start = page.getByRole("button", { name: "Trải nghiệm thử" });
+  await expect(start.or(page.getByTestId("chut-card"))).toBeVisible();
+  if (await start.isVisible()) await start.click();
+}
+
 test.use({ viewport: { width: 390, height: 844 } });
 
 async function openDiscover(page: Page) {
   await page.goto("/?mode=web");
-  await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  await startAsGuest(page);
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
   await expect(page.getByTestId("lesson-finder")).toBeVisible();
@@ -61,7 +68,7 @@ test("welcome shows the Owner-approved benefit lines (2026-10-23)", async ({ pag
 
 test("a guest goes from the body map straight to the finder, with a shortcut the learner can take or ignore", async ({ page }) => {
   await page.goto("/?mode=web");
-  await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  await startAsGuest(page);
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await expect(page.locator(".mcy-step-count")).not.toContainText("Bước");
   await expect(page.locator(".mcy-checkin-progress")).toHaveCount(0);
@@ -93,14 +100,14 @@ test("a guest goes from the body map straight to the finder, with a shortcut the
 
 test("a guest can skip the body check-in and land on the finder, or save a note without choosing a lesson", async ({ page }) => {
   await page.goto("/?mode=web");
-  await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  await startAsGuest(page);
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await page.getByRole("button", { name: "Bỏ qua ghi nhận cơ thể", exact: true }).click();
   await expect(page.getByTestId("lesson-finder")).toBeVisible();
   await expect(page.getByTestId("finder-checkin-suggestion")).toHaveCount(0);
 
   await page.goto("/?mode=web");
-  await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  await startAsGuest(page);
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await page.locator(".mcy-body-status-actions").getByRole("button", { name: "Mệt", exact: true }).click();
   await page.getByRole("button", { name: "Chỉ ghi lại", exact: true }).click();
@@ -115,7 +122,7 @@ test("a guest can skip the body check-in and land on the finder, or save a note 
 
 test("the invitation after a guest save opens account creation and returns to Journey", async ({ page }) => {
   await page.goto("/?mode=web");
-  await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  await startAsGuest(page);
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await page.locator(".mcy-body-status-actions").getByRole("button", { name: "Mệt", exact: true }).click();
   await page.getByRole("button", { name: "Chỉ ghi lại", exact: true }).click();

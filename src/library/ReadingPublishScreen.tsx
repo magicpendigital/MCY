@@ -7,6 +7,7 @@ import "./reading-learner.css";
 // the server's image and wording checks, makes a unit visible to learners. Every switch starts off.
 const reasonText: Record<PublicationReason, string> = {
   ok: "Đang hiện cho học viên",
+  superseded: "Đã có bản mới hơn đang hiện, bản này không còn hiện",
   not_approved: "Chưa duyệt đúng phiên bản này",
   switch_off: "Đang tắt",
   needs_images: "Giữ lại: còn thiếu hình",
@@ -61,17 +62,17 @@ export default function ReadingPublishScreen({ userId }: { userId: string }) {
       </fieldset>}
       <p className="mcy-rp2-count" role="status">{shown} bài đang hiện · {data.units.length - shown} bài giữ lại hoặc đang tắt</p>
       {data.units.length === 0 && <p className="mcy-inline-note" role="status">Chưa có bài nào được giao cho tài khoản này.</p>}
-      <div className="mcy-rp2-list">{data.units.map(unit => <div key={unit.id} className="mcy-rp2-row">
+      <div className="mcy-rp2-list">{data.units.map(unit => <div key={`${unit.id}:${unit.version}`} className="mcy-rp2-row">
         <div className="mcy-rp2-main">
           <strong>{unit.title}</strong>
-          <small>{unit.decision === "approved" ? "Đã duyệt" : "Chưa duyệt"} · {unit.steps} bước · {imageText[unit.images]}</small>
+          <small>{unit.seq > 1 ? `Bản ${unit.seq} · ` : ""}{unit.decision === "approved" ? "Đã duyệt" : "Chưa duyệt"} · {unit.steps} bước · {imageText[unit.images]}</small>
           <small className={unit.show ? "good" : "held"}>{reasonText[unit.reason]}</small>
           {unit.decision === "approved" && unit.images !== "complete" && <label className="mcy-rp2-mode">Bài này chưa đủ hình
             <select value={unit.textOnlyMode} disabled={busy} onChange={event => { void apply(() => setUnitPublication(userId, unit, unit.switchOn, event.target.value as TextOnlyMode)); }}>
               <option value="inherit">Theo cài đặt chung</option><option value="allow">Cho phép hiện chỉ chữ</option><option value="require">Giữ lại cho đến khi đủ hình</option>
             </select></label>}
         </div>
-        <button type="button" role="switch" aria-checked={unit.switchOn} aria-label={`Hiện cho học viên: ${unit.title}`} className={`mcy-rp2-switch${unit.switchOn ? " on" : ""}`} disabled={busy || unit.decision !== "approved"}
+        <button type="button" role="switch" aria-checked={unit.switchOn} aria-label={`Hiện cho học viên: ${unit.title}${unit.seq > 1 ? ` (bản ${unit.seq})` : ""}`} className={`mcy-rp2-switch${unit.switchOn ? " on" : ""}`} disabled={busy || unit.decision !== "approved"}
           onClick={() => { if (unit.switchOn) void apply(() => setUnitPublication(userId, unit, false, unit.textOnlyMode)); else setConfirming(unit); }}><span /></button>
       </div>)}</div>
       {confirming && <div className="mcy-rp2-confirm" role="alertdialog" aria-labelledby="rp2-confirm-title" aria-describedby="rp2-confirm-body">

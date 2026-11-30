@@ -19,7 +19,8 @@ import {
   ArrowLeftIcon, CheckIcon,
 } from "@radix-ui/react-icons";
 import { Carousel, FlowStack, type FlowScreen, useFlow } from "./mobile";
-import { backendConfigured, getSupabaseClient, shouldInitializeAuthForCurrentLaunch } from "./backend/supabase";
+import { backendConfigured, getSupabaseClient, hasStoredAuthSession, publicFunctionUrl, shouldInitializeAuthForCurrentLaunch } from "./backend/supabase";
+import { hasSeenWelcome } from "./app/welcomeSeen";
 import { observeLearnerSession } from "./backend/learnerSession";
 import { rememberNativeAuthUrl } from "./backend/nativeAuth";
 import { isWebAuthCallback } from "./backend/authRouting";
@@ -59,6 +60,7 @@ import { ReflectionFooter } from "./screens/reflection/ReflectionFooter";
 import { SyncScreen } from "./screens/reflection/SyncScreen";
 import { AuthEmailScreen } from "./screens/auth/AuthEmailScreen";
 import { AuthCodeScreen } from "./screens/auth/AuthCodeScreen";
+import { AuthSetPasswordScreen } from "./screens/auth/AuthSetPasswordScreen";
 import { PrivacyToggle } from "./screens/account/PrivacyToggle";
 import type { HelpArticleId } from "./screens/help/articles";
 import { ProfileScreen } from "./screens/account/ProfileScreen";
@@ -74,6 +76,9 @@ import { JourneyRoute } from "./screens/journey/JourneyRoute";
 import { PracticeRoute } from "./screens/practice/PracticeRoute";
 import { ChutSequenceHeader, ChutSequenceScreen } from "./screens/chut/ChutSequenceScreen";
 import { ChutEndScreen } from "./screens/chut/ChutEndScreen";
+import { startChutRun } from "./chut/chutRun";
+import { inviteOpenBody, readInviteParams, withoutInviteParams, type InviteParams } from "./share/inviteLink";
+import { recordInviteOpen } from "./share/inviteOpen";
 import { ChutPainScreen } from "./screens/chut/ChutPainScreen";
 import { PracticeCapabilityObserver } from "./app/PracticeCapabilityObserver";
 
@@ -101,6 +106,7 @@ const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
   profile: { id: "profile", header: () => <Header />, headerHeight: 55, footer: () => <BottomNav />, footerHeight: 68, render: () => <ProfileScreen /> },
   authEmail: { id: "auth-email", header: () => <Header title="Tài khoản" back />, headerHeight: 55, render: () => <AuthEmailScreen /> },
   authCode: { id: "auth-code", header: () => <Header title="Xác minh email" back />, headerHeight: 55, render: () => <AuthCodeScreen /> },
+  authPassword: { id: "auth-password", header: () => <Header title="Tạo tài khoản" />, headerHeight: 55, render: () => <AuthSetPasswordScreen /> },
   consent: { id: "consent", header: () => <Header title="Quyền dữ liệu" back />, headerHeight: 55, footer: () => <ConsentFooter />, footerHeight: 164, render: () => <ConsentScreen /> },
   onboarding: { id: "onboarding", header: () => <Header title="Bắt đầu vừa đủ" back />, headerHeight: 55, render: () => <OnboardingScreen /> },
   editProfile: { id: "edit-profile", header: () => <Header title="Hồ sơ của bạn" back />, headerHeight: 55, render: () => <AccountDetailScreen panel="edit" /> },
@@ -175,6 +181,11 @@ function TeacherWorkspacePortal() {
 
 function LearnerPrototype() {
   const reviewConsentScreen = import.meta.env.DEV && new URLSearchParams(window.location.search).get("review-screen") === "consent";
+  // X2: `?chuoi=<topic>` (from /tap/<topic>) opens that Chút sequence straight away, as a guest or with the current account.
+  const [invite] = useState<InviteParams | null>(() => reviewConsentScreen ? null : readInviteParams(window.location.search));
+  // K0 HV-07: a returning guest starts on Hôm nay. A stored session still starts on the welcome screen, which shows the
+  // restore status and then forwards (AuthSessionRouter), so consent re-asks and onboarding keep working.
+  const [returningGuest] = useState(() => !reviewConsentScreen && hasSeenWelcome() && !hasStoredAuthSession());
   const [state, setState] = useState<DemoState>(() => {
     if (reviewConsentScreen) return {
       ...initialState,
@@ -389,18 +400,46 @@ function LearnerPrototype() {
       void appUrlListener?.remove();
     };
   }, [reviewConsentScreen, authInitNonce]);
-  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : ROUTES.welcome}><AuthSessionRouter /><FlowRouteFocusManager /><PracticeCapabilityObserver /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
+  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite || returningGuest ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><FlowRouteFocusManager /><PracticeCapabilityObserver /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
 }
 
-function AuthSessionRouter() {
+// X2: Hôm nay sits under the sequence, so "Quay lại" lands there. The parameters leave the address bar at once, so a reload
+// opens Hôm nay and the greeting shows only for the opening from the link.
+function InviteLinkRouter({ invite }: { invite: InviteParams | null }) {
+  const flow = useFlow();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!invite || opened.current) return;
+    opened.current = true;
+    try {
+      const { pathname, search, hash } = window.location;
+      window.history.replaceState(window.history.state, "", `${pathname}${withoutInviteParams(search)}${hash}`);
+    } catch {
+      // The address keeps the parameters; the sequence still opens.
+    }
+    startChutRun(invite.regionId, { invited: true });
+    flow.push(ROUTES.chutSequence);
+    // X2b: anonymous count of this opening, once per device and link; never awaited.
+    let storage: Storage | null = null;
+    try { storage = window.localStorage; } catch { storage = null; }
+    recordInviteOpen(inviteOpenBody(invite), publicFunctionUrl("invite-open"), storage, typeof window.fetch === "function" ? (input, init) => window.fetch(input, init) : null);
+  }, [flow, invite]);
+  return null;
+}
+
+function AuthSessionRouter({ invited = false }: { invited?: boolean }) {
   const { state } = useDemo();
   const flow = useFlow();
   useEffect(() => {
     if (!state.signedIn || state.backendStatus !== "ready") return;
-    if (![ROUTES.welcome.id, ROUTES.authEmail.id, ROUTES.authCode.id].includes(flow.current.id)) return;
+    // X2: an invite link starts on Hôm nay → chuỗi. A restored session still owes the consent re-ask and onboarding.
+    const invitedRoute = invited && [ROUTES.home.id, ROUTES.chutSequence.id].includes(flow.current.id);
+    // K1: the optional "Đặt mật khẩu?" step holds the session here until the learner saves or skips it.
+    const authRoutes = [ROUTES.welcome.id, ROUTES.authEmail.id, ROUTES.authCode.id, ...(state.authPasswordStep ? [] : [ROUTES.authPassword.id])];
+    if (!invitedRoute && !authRoutes.includes(flow.current.id)) return;
     if (!hasCurrentRequiredConsent(consentStateForDemo(state), state.consentPolicyVersions)) flow.replace(ROUTES.consent);
     else if (!state.onboardingComplete) flow.replace(ROUTES.onboarding);
-    else finishAtAuthDestination(flow, ROUTES, normalizeAuthDestination(state.authReturnTo));
-  }, [flow, state.authReturnTo, state.backendStatus, state.consentPolicyVersions, state.onboardingComplete, state.privacyAccepted, state.signedIn, state.termsAccepted]);
+    else if (!invitedRoute) finishAtAuthDestination(flow, ROUTES, normalizeAuthDestination(state.authReturnTo));
+  }, [flow, invited, state.authPasswordStep, state.authReturnTo, state.backendStatus, state.consentPolicyVersions, state.onboardingComplete, state.privacyAccepted, state.signedIn, state.termsAccepted]);
   return null;
 }

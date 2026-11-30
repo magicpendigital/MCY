@@ -156,3 +156,30 @@ export async function saveImage(png: Blob, filename: string): Promise<SaveOutcom
 export function shareFilename(day: string, kind: "s1" | "s2"): string {
   return `mot-chut-yoga-${kind === "s2" ? "tuan-" : ""}${day}.png`;
 }
+
+export type InviteOutcome = "shared" | "copied" | "cancelled" | "failed";
+
+/**
+ * X2 "Rủ bạn tập cùng": the system share sheet with the invite text and link when there is one, otherwise both are
+ * copied. Called straight from the tap (nothing is awaited first) so the browser still sees the gesture.
+ */
+export async function shareInviteLink(message: string, url: string): Promise<InviteOutcome> {
+  if (isNativeShare()) {
+    try {
+      await Share.share({ text: message, url, dialogTitle: "Rủ bạn tập cùng" });
+      return "shared";
+    } catch (error) {
+      if (isAbort(error)) return "cancelled";
+    }
+  } else if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+    try {
+      await navigator.share({ text: message, url });
+      return "shared";
+    } catch (error) {
+      // Only a real cancel stops here. A refused share (NotAllowedError) falls back to copying, so the tap never does nothing.
+      const name = (error as { name?: string } | null)?.name ?? "";
+      if (name === "AbortError") return "cancelled";
+    }
+  }
+  return (await copyText(`${message}\n${url}`)) ? "copied" : "failed";
+}

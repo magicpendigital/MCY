@@ -27,7 +27,7 @@ For learner data changes, trace the serialized client payload all the way throug
 
 For learner UI changes, inspect the current E2E coverage in `tests/learner-ux.spec.ts` and the Playwright test match/config before deciding which path is covered. The English locale is still an internal partial preview; its main-loop test now also exercises Journey sample and comparison states, but does not establish full English support: consent, account, support and knowledge screens remain Vietnamese. A simulator/browser pass does not establish physical Android/iOS behavior.
 
-Read [review-matrix.md](references/review-matrix.md) when selecting or auditing gates. For visual/copy/interaction work, also use [mcy-brand-ux](../mcy-brand-ux/SKILL.md). Use specialized provider/SDK skills only when the task actually involves them and they are available; avoid skills for other repositories.
+Read [review-matrix.md](references/review-matrix.md) when selecting or auditing gates. Before coding anything a user sees or does, pass the [design gate](../mcy-design-gate/SKILL.md): an Owner-approved prototype on the design canvas, or a new design reviewed for target users, performance and security and approved first. For visual/copy/interaction work, also use [mcy-brand-ux](../mcy-brand-ux/SKILL.md). Use specialized provider/SDK skills only when the task actually involves them and they are available; avoid skills for other repositories.
 
 
 ## Release evidence workflow - 2026-10-04

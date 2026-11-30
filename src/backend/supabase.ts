@@ -31,6 +31,17 @@ export function publicStorageBase(bucket: string): string | null {
   }
 }
 
+/** URL of a public Edge function of this project (no sign-in; X2b `invite-open`), or null without a backend. */
+export function publicFunctionUrl(name: string): string | null {
+  if (!url || !/^[a-z0-9-]+$/.test(name)) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" ? `${parsed.origin}/functions/v1/${name}` : null;
+  } catch {
+    return null;
+  }
+}
+
 /** True when the browser/WebView still holds a persisted Auth session for this project. */
 export function hasStoredAuthSession(): boolean {
   try {

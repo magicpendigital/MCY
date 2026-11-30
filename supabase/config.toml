@@ -15,6 +15,14 @@ verify_jwt = true
 [functions.teacher-collaboration]
 verify_jwt = true
 
+# X2b (Owner exception 30/11): the only public function. Write-only anonymous invite-link count; the handler checks
+# origin, shape and size, and the service-only RPC keeps its own limits.
+[functions.invite-open]
+verify_jwt = false
+
+[functions.learner-practice]
+verify_jwt = true
+
 # MCY managed Auth email templates — VI/EN; notification enablement is separate.
 [auth.email.template.confirmation]
 subject = "{{- $saved := printf \"%v\" .Data.locale -}}{{- $en := or (eq $saved \"en-US\") (eq $saved \"en\") -}}{{- $redirect := printf \"%v\" .RedirectTo -}}{{- if eq $redirect \"https://motchutyoga.magicpendigital.com/auth/callback?email_locale=en-US\" \"https://motchutyoga.magicpendigital.com/auth/callback?workspace=owner&email_locale=en-US\" \"https://motchutyoga.magicpendigital.com/auth/callback?workspace=teacher&email_locale=en-US\" \"http://localhost:5174/auth/callback?email_locale=en-US\" \"http://localhost:5174/auth/callback?workspace=owner&email_locale=en-US\" \"http://localhost:5174/auth/callback?workspace=teacher&email_locale=en-US\" \"http://127.0.0.1:5174/auth/callback?email_locale=en-US\" \"http://127.0.0.1:5174/auth/callback?workspace=owner&email_locale=en-US\" \"http://127.0.0.1:5174/auth/callback?workspace=teacher&email_locale=en-US\" -}}{{- $en = true -}}{{- else if eq $redirect \"https://motchutyoga.magicpendigital.com/auth/callback?email_locale=vi-VN\" \"https://motchutyoga.magicpendigital.com/auth/callback?workspace=owner&email_locale=vi-VN\" \"https://motchutyoga.magicpendigital.com/auth/callback?workspace=teacher&email_locale=vi-VN\" \"http://localhost:5174/auth/callback?email_locale=vi-VN\" \"http://localhost:5174/auth/callback?workspace=owner&email_locale=vi-VN\" \"http://localhost:5174/auth/callback?workspace=teacher&email_locale=vi-VN\" \"http://127.0.0.1:5174/auth/callback?email_locale=vi-VN\" \"http://127.0.0.1:5174/auth/callback?workspace=owner&email_locale=vi-VN\" \"http://127.0.0.1:5174/auth/callback?workspace=teacher&email_locale=vi-VN\" -}}{{- $en = false -}}{{- end -}}{{ if $en }}Confirm your email · A Little Yoga{{ else }}Xác minh email của bạn · Một chút yoga{{ end }}"
@@ -41,6 +49,8 @@ subject = "{{- $saved := printf \"%v\" .Data.locale -}}{{- $en := or (eq $saved 
 content_path = "./supabase/templates/reauthentication.html"
 
 [auth.email.notification.password_changed]
+# Owner 30/11 (K1): the only notification switched ON; applied to mcy-staging alone, see docs/status/receipts/2026-11-30-k1-password-changed-staging.md.
+enabled = true
 subject = "{{- $en := eq (printf \"%v\" .Data.locale) \"en-US\" \"en\" -}}{{ if $en }}Your password was changed · A Little Yoga{{ else }}Mật khẩu đã được thay đổi · Một chút yoga{{ end }}"
 content_path = "./supabase/templates/password_changed_notification.html"
 

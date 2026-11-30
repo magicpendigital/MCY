@@ -237,6 +237,39 @@ test("the Owner page opens on Nội dung and lists what waits for the Owner; a r
   expect(calls.some(c => ["review_content", "set_visibility", "save_content"].includes(c))).toBe(false);
 });
 
+test("the Owner turns the expert-reviewed switch of one course version on with a private name, and off again", async ({ page }) => {
+  const guidancePayload = { summary: "Fictional group summary", lessonIds: [teacherRow.item_id], guidance: { reviewed: false, benefits: ["Fictional benefit"], cautions: ["Fictional caution"] } };
+  let reviewed = false, name: string | null = null;
+  const writes: Record<string, any>[] = [];
+  await setup(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "owner", items: rows, published: false });
+    if (body.action === "read_expert_review") return reply(r, 200, { rows: [{ seq: 1, content_hash: hash("c"), reviewed, expert_name: name, updated_at: "2026-11-30T00:00:00Z" }] });
+    if (body.action === "set_expert_review") { writes.push(body); reviewed = body.reviewed; name = body.expertName ?? name; return reply(r, 200, { receipt: { item_id: body.itemId, seq: body.seq, reviewed, unchanged: false }, snapshotSynced: true }); }
+    return reply(r, 200, { version: version(mcyRow, guidancePayload), published: false });
+  });
+  await page.getByRole("list", { name: "Danh sách nội dung" }).getByRole("button", { name: /Fictional group/ }).click();
+  const section = page.getByRole("region", { name: "Chuyên gia đã thẩm định" });
+  const toggle = section.getByRole("switch");
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(section).toContainText("không có nhãn và không có ghi chú về chuyên gia");
+  // Turning it on needs a name; nothing is sent before then.
+  await toggle.click();
+  const save = section.getByRole("button", { name: "Bật và lưu" });
+  await expect(save).toBeDisabled();
+  expect(writes).toHaveLength(0);
+  await section.getByLabel("Tên chuyên gia đã thẩm định").fill("Chuyên gia thử nghiệm");
+  await save.click();
+  await expect(page.getByText("Đã bật \"chuyên gia đã thẩm định\" cho phiên bản này.")).toBeVisible();
+  expect(writes).toEqual([{ action: "set_expert_review", itemId: mcyRow.item_id, seq: 1, reviewed: true, expertName: "Chuyên gia thử nghiệm" }]);
+  await expect(section.getByRole("switch")).toHaveAttribute("aria-checked", "true");
+  await expect(section.getByLabel("Tên chuyên gia đã thẩm định")).toHaveValue("Chuyên gia thử nghiệm");
+  // One click turns it off again for the same version.
+  await section.getByRole("switch").click();
+  await expect(page.getByText("Đã tắt \"chuyên gia đã thẩm định\" cho phiên bản này.")).toBeVisible();
+  expect(writes[1]).toMatchObject({ reviewed: false, seq: 1 });
+  await expect(section.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+});
+
 test("an older server without read_tracking shows only the review queue in Cần Owner xử lý, with no error", async ({ page }) => {
   const calls: string[] = [];
   await openWithTracking(page, null, calls);

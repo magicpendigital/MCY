@@ -10,13 +10,19 @@ import { hasStoredAuthSession } from "../../backend/supabase";
 import type { Outcome } from "../../app/model";
 import { approxMinutes, CHUT_REGIONS, chutRegion } from "../../chut/sequences";
 import { claimChutSessionCount, startChutRun, useChutRun } from "../../chut/chutRun";
-import { localDay, recordPractice, suggestNextRegion } from "../../chut/practiceLog";
+import { localDay, recordPractice, suggestNextRegion, type PracticeEntry } from "../../chut/practiceLog";
+import { chutAccountEntry, outcomeCode } from "../../chut/practiceSync";
+import { practiceSyncEligible, sendPracticeRows } from "../../chut/usePracticeSync";
+import { newId } from "../../compat";
 import { useChutSummaries } from "./ChutCard";
 import { usePracticeWeek, WeekBlock } from "./PracticeWeek";
 import { SHARE_CARDS_ENABLED, ShareSheet, type ShareData } from "../../share/ShareSheet";
+import { InviteButton, makeInviteLink } from "../../share/InviteButton";
 import { inviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, recordSession, updateChutMemory } from "../../chut/chutMemory";
 
 type EndChoice = Exclude<Outcome, null> | "skip";
+// X3: the practice row recorded for each run, so the answer given afterwards is saved under the same id.
+const recordedRuns = new Map<number, { entry: PracticeEntry; recordedAt: string }>();
 const CHOICES: { value: EndChoice; label: string }[] = [
   { value: "Dễ chịu hơn", label: "Dễ chịu hơn" },
   { value: "Như cũ", label: "Như cũ" },
@@ -53,7 +59,12 @@ export function ChutEndScreen() {
     const finished = run?.result;
     if (run && finished && finished.watched >= 1) {
       const areasAllowed = !state.signedIn || state.saveFeedbackConsent;
-      recordPractice({ day: localDay(), regionId: areasAllowed ? run.regionId : null, watched: finished.watched, total: Math.max(finished.total, finished.watched), seconds: Math.max(0, Math.round(finished.seconds)) });
+      const entry: PracticeEntry = { id: newId(), day: localDay(), regionId: areasAllowed ? run.regionId : null, watched: finished.watched, total: Math.max(finished.total, finished.watched), seconds: Math.max(0, Math.round(finished.seconds)) };
+      const recordedAt = new Date().toISOString();
+      recordPractice(entry);
+      recordedRuns.set(run.id, { entry, recordedAt });
+      // X3: signed in with the wellbeing-data consent, the session goes to the account now; the answer follows.
+      if (practiceSyncEligible(state)) sendPracticeRows(state.userId, [chutAccountEntry(entry, null, recordedAt)]);
     }
   }, [run?.id]);
 
@@ -69,6 +80,8 @@ export function ChutEndScreen() {
   const worse = answered === "Khó chịu hơn";
   // X1 (Owner 29/11): S1 only after an answer that is not "Khó chịu hơn" and at least one clip watched.
   const canShare = SHARE_CARDS_ENABLED && Boolean(answered) && !worse && watched >= 1;
+  // X2 S4 (Owner 29/11): same gate as S1, but it does not depend on the share-card switch.
+  const canInvite = Boolean(answered) && !worse && watched >= 1 && Boolean(region);
   const shareData = useMemo<ShareData | null>(() => canShare ? {
     kind: "s1",
     day: localDay(),
@@ -77,7 +90,8 @@ export function ChutEndScreen() {
     seconds: Math.max(0, Math.round(result?.seconds ?? 0)),
     sessionDays: practice.sessions.map(session => session.day),
     weekCount: practice.week.count,
-  } : null, [canShare, practice.areasAllowed, practice.sessions, practice.week.count, region?.label, watched, result?.seconds]);
+    inviteUrl: practice.areasAllowed ? makeInviteLink(run?.regionId, "s1") : null,
+  } : null, [canShare, practice.areasAllowed, practice.sessions, practice.week.count, region?.label, watched, result?.seconds, run?.regionId]);
   const openShare = () => { if (inviteOpen) return; keyboard.hide(); setShareOpen(true); };
 
   const maybeInvite = () => {
@@ -94,9 +108,13 @@ export function ChutEndScreen() {
     keyboard.hide();
     const outcome: Outcome = choice === "skip" ? null : choice;
     const lessonTitle = `Chuỗi ${region?.label ?? "bài ngắn"}`;
+    const recorded = run ? recordedRuns.get(run.id) : undefined;
     if (state.signedIn) {
+      // X3: the answer goes to the account under the session's id; never a guess when there is none.
+      // "Bỏ qua" says "Không ghi gì": the session row keeps no answer, nothing more is sent.
+      if (recorded && choice !== "skip" && practiceSyncEligible(state)) sendPracticeRows(state.userId, [chutAccountEntry(recorded.entry, outcomeCode(choice), recorded.recordedAt)]);
       if (choice !== "skip") {
-        const entry = makeSnapshot("Sau tập", null, [], { lessonTitle, outcome, pace: null, note: "", endedEarly, feedbackSkipped: false });
+        const entry = makeSnapshot("Sau tập", null, [], { lessonTitle, outcome, pace: null, note: "", endedEarly, feedbackSkipped: false, ...(recorded?.entry.id ? { practiceId: recorded.entry.id } : {}) });
         setState(previous => previous.signedIn && previous.backendStatus !== "loading" ? { ...previous, ...appendSessionFeedback(previous, [entry], entry) } : previous);
         flow.replace(routes.sync);
         return;
@@ -133,7 +151,7 @@ export function ChutEndScreen() {
     <h1>Buổi vừa rồi</h1>
     <div className="mcy-chut-summary" data-testid="chut-summary" data-ended-early={endedEarly ? "true" : undefined}>
       <p className="mcy-chut-summary-main">{summary}</p>
-      {!answered && <p className="mcy-chut-summary-week">{`Tuần này: ${practice.week.count} buổi`}</p>}
+      {!answered && <p className="mcy-chut-summary-week">{`Tuần này: ${practice.week.count} buổi tập`}</p>}
     </div>
     {answered
       ? <>
@@ -141,6 +159,7 @@ export function ChutEndScreen() {
         {worse && <p className="mcy-chut-rest" data-testid="chut-rest">Nghỉ ngơi cũng là một lựa chọn tốt. Nếu khó chịu kéo dài, hãy hỏi ý kiến người có chuyên môn.</p>}
         <WeekBlock week={practice.week} light={worse} />
         {canShare && <button type="button" className="mcy-chut-secondary mcy-chut-share" data-testid="chut-share" onClick={openShare}>Chia sẻ buổi này</button>}
+        {canInvite && run && <InviteButton regionId={run.regionId} minutes={run.totalSeconds > 0 ? approxMinutes(run.totalSeconds) : ""} className="mcy-chut-secondary mcy-chut-invite-friend" />}
         {!worse && nextRegion && <section className="mcy-chut-next" aria-labelledby="chut-next-heading" data-testid="chut-next">
           <small>Gợi ý cho lần sau</small>
           <h2 id="chut-next-heading">{`Lần sau, thử ${nextRegion.label}?`}</h2>

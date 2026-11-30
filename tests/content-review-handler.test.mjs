@@ -12,7 +12,7 @@ function harness(options={}) {
   const calls=[];
   const handler=createOwnerControlPlaneHandler({
     env:key=>key==='SUPABASE_URL'?'https://mhumbczqrzutdnraafhs.supabase.co':undefined,
-    clients:()=>({user:{auth:{getUser:async()=>({data:{user:options.identity===false?null:{id:actor,email_confirmed_at:'2026-10-01'}},error:null})}},server:{storage:options.storage,rpc:async(name,args)=>{calls.push({name,args});if(name==='mcy_content_review_read')return options.read??{data:queue,error:null};if(options.throwWrite)throw new Error('private failure must not leak');return options.write??{data:{candidate_id:candidate.id,content_version:candidate.version,revision:1,published:false},error:null};}}}),
+    clients:()=>({user:{auth:{getUser:async()=>({data:{user:options.identity===false?null:{id:actor,email_confirmed_at:'2026-10-01'}},error:null})}},server:{storage:options.storage,rpc:async(name,args)=>{if(name==='mcy_reading_unit_versions')return {data:[],error:null};calls.push({name,args});if(name==='mcy_content_review_read')return options.read??{data:queue,error:null};if(options.throwWrite)throw new Error('private failure must not leak');return options.write??{data:{candidate_id:candidate.id,content_version:candidate.version,revision:1,published:false},error:null};}}}),
     readModels:async()=>{throw new Error('Review must not call provider');},readJson:(r)=>r.json(),isBodyTooLarge:()=>false,isBodyTimeout:()=>false
   });
   return {calls,run:async(body,token=true)=>{const r=await handler(new Request('https://edge.invalid',{method:'POST',headers:{'content-type':'application/json',...(token?{authorization:'Bearer fictional-only'}:{})},body:JSON.stringify(body)}));return {status:r.status,body:await r.json()};}};

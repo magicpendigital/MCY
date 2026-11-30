@@ -133,12 +133,13 @@ test("S1: no share button after Khó chịu hơn", async ({ page }) => {
   await expect(current(page).getByTestId("chut-share")).toHaveCount(0);
 });
 
-test("S1: no share button when no clip was watched", async ({ page }) => {
+test("S1: no share button when no clip was watched (K0 HV-11: stopping at 0 goes straight back to Hôm nay)", async ({ page }) => {
   await enterAsGuest(page);
   await current(page).getByTestId("chut-card").getByRole("button", { name: /^Cổ và vai/ }).click();
   await current(page).getByRole("button", { name: "Dừng chuỗi" }).click();
-  await answer(page, "Dễ chịu hơn");
-  await expect(current(page).getByTestId("chut-share")).toHaveCount(0);
+  await expect(current(page).getByTestId("chut-card")).toBeVisible();
+  await expect(page.getByTestId("chut-end")).toHaveCount(0);
+  await expect(page.getByTestId("chut-share")).toHaveCount(0);
 });
 
 test("S1: hiding the topic drops it from the sheet; the photo stays on the device only when asked", async ({ page }) => {

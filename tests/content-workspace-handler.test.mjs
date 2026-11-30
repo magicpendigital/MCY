@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createOwnerControlPlaneHandler} from '../supabase/functions/_shared/ownerControlPlane.ts';
-import {validPayload} from '../supabase/functions/_shared/contentWorkspaceContract.ts';
+import {validPayload, validReadingUnit, readingEditProblem} from '../supabase/functions/_shared/contentWorkspaceContract.ts';
 import {videoCatalogItems} from '../supabase/functions/_shared/videoCatalogCandidates.ts';
 import {readingUnitCandidates} from '../supabase/functions/_shared/readingUnitCandidates.ts';
 import {reviewChecks} from '../supabase/functions/_shared/contentReviewContract.ts';
@@ -176,4 +176,73 @@ test('teacher_roster (W2) reads the Owner roster with the actor from the token, 
   assert.deepEqual(await refused.run({ action: 'teacher_roster' }), { status: 403, body: { error: 'owner_access_required' } });
   const odd = harness({ rpc: { data: { teachers: null }, error: null } });
   assert.equal((await odd.run({ action: 'teacher_roster' })).status, 503);
+});
+
+// E2 (Owner 30/11): a teacher edits the text and the order or blocks of a reading unit; images, identity and language stay.
+const baseUnit=()=>JSON.parse(JSON.stringify(readingUnitCandidates.find(c=>c.id==='reading-cobra').unit));
+const readingSave=(unit,patch={})=>({action:'save_content',kind:'reading_unit',itemId:'reading-cobra',title:unit.title,payload:unit,expectedSeq:1,...patch});
+test('every prepared reading unit is a valid reading_unit payload and an unchanged save is an allowed edit',()=>{
+  for(const c of readingUnitCandidates){const u=JSON.parse(JSON.stringify(c.unit));assert.equal(validReadingUnit(u),true,c.id);assert.equal(readingEditProblem(u,u),null,c.id);assert.ok(JSON.stringify(u).length<20000,c.id);}
+});
+test('a reading unit payload is strict: markup, links, unknown keys, duplicate or misnumbered steps and a missing stop guidance are refused',()=>{
+  const bad=[u=>{u.extra=1},u=>{u.title='<b>x</b>'},u=>{u.intro='Xem https://example.com'},u=>{u.steps[0].body='www.example.com'},u=>{u.steps[0].extra=1},u=>{u.steps[1].id=u.steps[0].id},u=>{u.steps[1].order=5},u=>{u.steps=[]},
+    u=>{u.steps[0].body=''},u=>{u.steps[0].body='x'.repeat(2001)},u=>{delete u.stopGuidance},u=>{u.stopGuidance=''},u=>{u.locale='fr FR'},u=>{u.steps[0].id='Bad Id'},u=>{u.steps=Array.from({length:41},(_,i)=>({id:'s'+i,order:i+1,title:'t',body:'b'}))}];
+  for(const mutate of bad){const u=baseUnit();mutate(u);assert.equal(validReadingUnit(u),false,String(mutate));}
+});
+test('the edit rule lets the text and the steps change but locks identity, language, media and the media of existing steps',()=>{
+  const before=baseUnit();
+  const edited=baseUnit();edited.title='Tên mới';edited.steps[0].body='Nội dung mới';edited.steps.reverse().forEach((s,i)=>{s.order=i+1});
+  assert.equal(readingEditProblem(before,edited),null,'text and order are editable');
+  const added=baseUnit();added.steps.push({id:'step-9',order:6,title:'Bước thêm',body:'Nội dung thêm'});assert.equal(readingEditProblem(before,added),null,'a new text-only step is allowed');
+  const removed=baseUnit();removed.steps.pop();assert.equal(readingEditProblem(before,removed),null,'removing a step is allowed');
+  const locked=[[u=>{u.unitId='other'},'unitId_locked'],[u=>{u.locale='en-US'},'locale_locked'],[u=>{u.revision='r99'},'revision_locked'],[u=>{u.media=[]},'media_locked'],[u=>{u.productionStatus='approved'},'productionStatus_locked'],[u=>{u.steps[0].mediaIds=[]},'step_mediaIds_locked'],
+    [u=>{u.steps[0].entry='tư thế khác'},'step_entry_locked'],[u=>{u.steps.push({id:'step-9',order:6,title:'t',body:'b',mediaIds:[u.media[0].id]})},'new_step_has_media'],[u=>{u.steps.push({id:'step-9',order:6,title:'t',body:'b',exit:'x'})},'new_step_has_media']];
+  for(const [mutate,reason] of locked){const u=baseUnit();mutate(u);assert.equal(readingEditProblem(before,u),reason,reason);}
+});
+test('save_content for a reading unit needs an existing item, reads the previous version and refuses a locked change before any write',async()=>{
+  const previous=baseUnit();
+  const rpc=(name)=>name==='mcy_content_read_version'?{data:{item_id:'reading-cobra',seq:1,payload:previous},error:null}:undefined;
+  const ok=baseUnit();ok.steps[0].body='Nội dung mới do giảng viên viết';
+  const h=harness({rpc});const r=await h.run(readingSave(ok));
+  assert.deepEqual([r.status,h.calls.map(c=>c.name),h.calls[0].args.p_seq,h.calls[1].args.p_kind],[200,['mcy_content_read_version','mcy_content_save_version'],null,'reading_unit']);
+  const create=harness({rpc});assert.equal((await create.run(readingSave(ok,{itemId:undefined}))).status,400);assert.equal(create.calls.length,0);
+  const lockedUnit=baseUnit();lockedUnit.media=[];const l=harness({rpc});const lr=await l.run(readingSave(lockedUnit));assert.deepEqual([lr.status,lr.body.error,l.calls.map(c=>c.name)],[400,'invalid_content',['mcy_content_read_version']]);
+  const invalid=baseUnit();invalid.steps[0].body='<script>';const iv=harness({rpc});assert.equal((await iv.run(readingSave(invalid))).status,400);assert.equal(iv.calls.length,0);
+  const denied=harness({rpc:name=>name==='mcy_content_read_version'?{data:null,error:{code:'42501',message:'Private detail'}}:undefined});const d=await denied.run(readingSave(ok));assert.deepEqual([d.status,d.body.error],[403,'content_access_required']);assert.deepEqual(denied.calls.map(c=>c.name),['mcy_content_read_version']);
+});
+test('set_expert_review validates, sends the verified actor and the exact version, and never takes an actor from the body', async () => {
+  const good = { action: 'set_expert_review', itemId: 'course-neck', seq: 2, reviewed: true, expertName: '  Chuyên gia thử nghiệm  ' };
+  const bad = [{ ...good, itemId: 'Bad Id' }, { ...good, seq: 0 }, { ...good, seq: 1.5 }, { ...good, reviewed: 'true' }, { ...good, reviewed: undefined }, { ...good, expertName: undefined }, { ...good, expertName: 'x' },
+    { ...good, expertName: 7 }, { ...good, expertName: 'x'.repeat(81) }, { ...good, expertName: '<b>Tên</b>' }, { ...good, expertName: 'Xem https://example.invalid' }, { ...good, expertName: 'www.example.invalid' },
+    { ...good, actorId: actor }, { ...good, extra: 1 }];
+  for (const body of bad) { const h = harness(); const r = await h.run(body); assert.equal(r.status, 400, JSON.stringify(body)); assert.equal(h.calls.length, 0, JSON.stringify(body)); }
+  const ok = harness({ rpc: name => name === 'mcy_content_expert_set' ? { data: { item_id: 'course-neck', seq: 2, reviewed: true, unchanged: false }, error: null } : undefined });
+  const r = await ok.run(good);
+  assert.equal(r.status, 200);
+  assert.deepEqual([ok.calls[0].name, ok.calls[0].args.p_actor_id, ok.calls[0].args.p_item_id, ok.calls[0].args.p_seq, ok.calls[0].args.p_reviewed, ok.calls[0].args.p_expert_name], ['mcy_content_expert_set', actor, 'course-neck', 2, true, 'Chuyên gia thử nghiệm']);
+  assert.equal(r.body.receipt.reviewed, true);
+  // Turning it off needs no name and sends none.
+  const off = harness({ rpc: name => name === 'mcy_content_expert_set' ? { data: { item_id: 'course-neck', seq: 2, reviewed: false, unchanged: false }, error: null } : undefined });
+  const o = await off.run({ action: 'set_expert_review', itemId: 'course-neck', seq: 2, reviewed: false });
+  assert.deepEqual([o.status, off.calls[0].args.p_expert_name, off.calls[0].args.p_reviewed], [200, null, false]);
+});
+test('set_expert_review maps refusals to stable codes and never echoes database detail', async () => {
+  const cases = [[{ code: '42501', message: 'owner_access_required' }, 403, 'owner_access_required'], [{ code: '42501', message: 'content_review_access_required' }, 403, 'content_access_required'],
+    [{ code: '22023', message: 'invalid_expert_review' }, 400, 'invalid_expert_review'], [{ code: '22023', message: 'expert_review_not_applicable' }, 409, 'expert_review_not_applicable'],
+    [{ code: '22023', message: 'content_item_not_found' }, 404, 'content_item_not_found'], [{ code: 'PT429', message: 'display_limit_reached' }, 429, 'content_limit_reached'], [{ code: 'XX000', message: 'Private detail' }, 503, 'content_result_uncertain']];
+  for (const [error, status, code] of cases) {
+    const h = harness({ rpc: { data: null, error } }); const x = await h.run({ action: 'set_expert_review', itemId: 'course-neck', seq: 1, reviewed: false });
+    assert.deepEqual([x.status, x.body.error], [status, code], code); assert.ok(!JSON.stringify(x.body).includes('Private detail'));
+  }
+});
+test('read_expert_review is Owner data: validated, actor from the token, rows only', async () => {
+  for (const body of [{ action: 'read_expert_review' }, { action: 'read_expert_review', itemId: 'Bad Id' }, { action: 'read_expert_review', itemId: 'course-neck', extra: 1 }, { action: 'read_expert_review', itemId: 'course-neck', actorId: actor }]) {
+    const h = harness(); assert.deepEqual([(await h.run(body)).status, h.calls.length], [400, 0]);
+  }
+  const rows = [{ seq: 2, content_hash: 'a'.repeat(64), reviewed: true, expert_name: 'Chuyên gia thử nghiệm', updated_at: '2026-11-30T00:00:00Z' }];
+  const ok = harness({ rpc: { data: { rows }, error: null } }); const r = await ok.run({ action: 'read_expert_review', itemId: 'course-neck' });
+  assert.deepEqual([r.status, ok.calls[0].name, ok.calls[0].args.p_actor_id, ok.calls[0].args.p_item_id, r.body.rows.length], [200, 'mcy_content_expert_read', actor, 'course-neck', 1]);
+  const denied = harness({ rpc: { data: null, error: { code: '42501', message: 'owner_access_required' } } }); const d = await denied.run({ action: 'read_expert_review', itemId: 'course-neck' });
+  assert.deepEqual([d.status, d.body.error], [403, 'owner_access_required']);
+  const unauth = harness({ identity: false }); assert.equal((await unauth.run({ action: 'read_expert_review', itemId: 'course-neck' }, false)).status, 401);
 });

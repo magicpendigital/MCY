@@ -12,7 +12,7 @@ const read = file => readFileSync(file, 'utf8');
 const walk = dir => readdirSync(dir).flatMap(n => { const f = path.join(dir, n); return statSync(f).isDirectory() ? walk(f) : [f]; });
 
 test('the core MCY skills exist in the folder Claude loads', () => {
-  for (const required of ['mcy-change-review', 'mcy-brand-ux', 'mcy-release-sync', 'mcy-ios-compat', 'mcy-supabase-rollout']) assert.ok(names.includes(required), `missing .claude/skills/${required}`);
+  for (const required of ['mcy-change-review', 'mcy-brand-ux', 'mcy-release-sync', 'mcy-ios-compat', 'mcy-supabase-rollout', 'mcy-design-gate']) assert.ok(names.includes(required), `missing .claude/skills/${required}`);
 });
 test('each skill has matching frontmatter and a useful description', () => {
   for (const name of names) {

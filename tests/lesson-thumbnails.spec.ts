@@ -43,13 +43,16 @@ test("a thumbnail that fails to load disappears and the play icon and title rema
   await expect(screen.getByRole("button", { name: /Phát bài học/ })).toBeVisible();
 });
 
-test("each course ends with provisional benefits and cautions, labelled as awaiting expert review", async ({ page }) => {
+// Owner 30/11: a bundled course has no expert-reviewed switch (always off), so it shows neither the label nor the old waiting note.
+test("each course ends with benefits and cautions, with no expert label and no waiting note while the switch is off", async ({ page }) => {
   await page.route("https://i.ytimg.com/**", route => route.fulfill({ status: 404, body: "" }));
   await openCourse(page);
   const guidance = page.locator('[data-flow-current="true"]').getByTestId("course-guidance");
   await guidance.scrollIntoViewIfNeeded();
   await expect(guidance.getByRole("heading", { level: 2, name: "Lợi ích và lưu ý" })).toBeVisible();
-  await expect(guidance.getByRole("note")).toContainText("đang chờ chuyên gia yoga hoặc y tế duyệt");
+  await expect(guidance.getByRole("note")).toHaveCount(0);
+  await expect(guidance).not.toContainText("Chuyên gia đã thẩm định");
+  await expect(guidance).not.toContainText("chờ chuyên gia");
   await expect(guidance.getByRole("heading", { level: 3, name: "Chống chỉ định và lưu ý an toàn" })).toBeVisible();
   await expect(guidance).toContainText("Dừng ngay nếu đau tăng, tê, choáng hoặc khó thở");
   // the section sits below the lesson list, and never claims to treat or cure anything

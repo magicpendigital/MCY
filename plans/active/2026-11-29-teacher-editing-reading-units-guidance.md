@@ -1,7 +1,17 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Bổ sung tính năng chỉnh sửa cho workspace giảng viên (bài đọc, hướng dẫn của khóa)
 
-Trạng thái: chờ duyệt (Owner 29/11: "kế hoạch bổ sung tính năng chỉnh sửa edit cho workspace giảng viên"). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Chỉ là kế hoạch: chưa đổi mã hay dữ liệu. Liên quan: [teacher-workspace-v2](../backlog/teacher-workspace-v2-2026-11-29.md) (giao diện v2) và [chuyển bài giảng sang GV1](2026-11-29-transfer-lectures-to-teacher.md).
+Trạng thái: **Owner đã quyết 30/11 (mục 0), đang làm theo từng lát E1 → E2 → E3**, mỗi lát áp staging riêng. Lập trước khi sửa code; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Liên quan: [teacher-workspace-v2](../backlog/teacher-workspace-v2-2026-11-29.md) (giao diện v2) và [chuyển bài giảng sang GV1](2026-11-29-transfer-lectures-to-teacher.md).
+
+## 0. Quyết định của Owner (30/11, thay mục 12 và các tiêu chí E1/E2 bên dưới nếu khác)
+1. Bài chuyển sang giảng viên: giảng viên có **toàn quyền như thể chính họ tạo** (sửa, gửi duyệt, xem theo dõi); Owner chỉ duyệt, bật hiển thị và tạo bài mới.
+2. **Cơ sở dữ liệu là nguồn** của mọi bài do giảng viên và Owner tạo; `content/` là bản gốc đóng băng, không nạp lại.
+3. **Cho GV1 sửa bài đọc (E2).**
+4. **E1:** giảng viên tự viết "lợi ích / lưu ý" (`guidance`) của khóa. Máy chủ **luôn lưu `reviewed:false`** (giảng viên không tự đặt "đã duyệt"); phần này chỉ tới học viên khi Owner đã duyệt và bật phiên bản khóa đó (mã băm gồm cả `guidance`). Ghi chú "đang chờ chuyên gia duyệt" ở màn học viên **giữ nguyên** (câu hỏi còn mở: Owner duyệt có đủ để bỏ ghi chú đó không; chưa đổi, hỏi Owner sau).
+5. Trình sửa bài đọc cho sửa **cả chữ lẫn thứ tự / khối** của các bước.
+6. Áp migration/Edge lên staging **cho từng lát** theo `mcy-supabase-rollout` (không `db push`, không push `main`).
+
+**Phát hiện E2.1 (đọc mã 30/11):** đường công bố bài đọc hiện đọc từ **danh sách tĩnh `readingUnitCandidates`** (`contentReview.ts`, `readingPublication.ts`: `evaluateUnit`, `projectUnit`, `syncPublication`), không đọc phiên bản trong cơ sở dữ liệu. Vì vậy một bản bài đọc do giảng viên lưu trong DB sẽ **không** tới học viên nếu chỉ nới quyền lưu. E2 phải thêm: (a) validator bài đọc, (b) cho giảng viên lưu `reading_unit` của chính mình (không tạo mới), (c) nối đường đánh giá/công bố bài đọc sang phiên bản DB đã duyệt và đang bật (bản cũ đã duyệt vẫn hiện tới khi bản mới được duyệt và bật), (d) trình sửa. Đây là phần R3 lớn hơn dự kiến; thiết kế chi tiết ghi tại đầu lát E2 trước khi viết mã.
 
 ## 1. Mục tiêu
 Sau khi chuyển 38 bài video, 3 khóa và 14 bài đọc sang giảng viên GV1 (29/11), GV1 là tác giả trong dữ liệu nhưng **chưa sửa được hết những gì mình phụ trách**. Ba khoảng trống đã đo:
@@ -12,7 +22,7 @@ Sau khi chuyển 38 bài video, 3 khóa và 14 bài đọc sang giảng viên GV
 Kết quả muốn có: GV1 sửa được mọi bài video, khóa và bài đọc mình sở hữu; Owner vẫn là người duyệt và bật hiển thị; không đổi nội dung đã chốt.
 
 ## 2. Tiêu chí xong
-- **Lát E1 (khóa):** GV1 lưu được bản mới của khóa có sẵn `guidance` mà không mất phần đó; GV1 **không thể thêm hay đổi** `guidance` (máy chủ từ chối nếu khác bản trước); khóa mới của giảng viên vẫn không có `guidance` như S1.
+- **Lát E1 (khóa):** GV1 lưu được bản mới của khóa, giữ hoặc **tự viết/sửa** `guidance` (tối đa 8 ý × 300 ký tự mỗi mục lợi ích và lưu ý); máy chủ từ chối `reviewed` khác `false` và hình dạng sai; quy tắc bài video của chính mình giữ nguyên.
 - **Lát E2 (bài đọc):** GV1 mở danh sách thấy 14 bài đọc của mình, mở bản xem thử đúng như học viên, sửa phần chữ cho phép, lưu thành bản mới (nháp), gửi duyệt; Owner thấy bản mới chờ duyệt. Giảng viên **không tạo được bài đọc mới** (chỉ sửa bài mình đã sở hữu) và không đổi cấu trúc đã chốt.
 - **Lát E3 (trải nghiệm sửa):** thông báo rõ khi sửa bài đã duyệt; hiện ghi chú "cần sửa" của Owner ngay trong màn sửa; so sánh được với bản trước.
 - Rehearsal PGlite cho mọi lát có migration; test hợp đồng Edge; spec fixture cho giao diện; `check:quick`, `npm test`, `check:ios15` xanh; đọc lại quyền hàm trên staging sau khi áp.
@@ -95,11 +105,14 @@ Kết quả muốn có: GV1 sửa được mọi bài video, khóa và bài đ�
 5. Áp migration/Edge lên staging cho từng lát: cần yêu cầu của Owner trong tác vụ đó; không `supabase db push`; không push `main`.
 
 ## Progress
-- [ ] E1.1 Rehearsal + migration `guidance` + giữ nguyên trong CourseWizard
-- [ ] E1.2 Áp staging + biên nhận
-- [ ] E2.1 Xác minh bản đã duyệt vẫn hiện
-- [ ] E2.2 Máy chủ cho giảng viên sửa bài đọc của mình
-- [ ] E2.3 Trình sửa bài đọc
-- [ ] E2.4 Áp staging + Edge + Owner thử
-- [ ] E3 Trải nghiệm sửa bài đã duyệt
-- [ ] Cuối: PLAN.md, gộp main
+- [x] 30/11 Quyết định Owner ghi ở mục 0
+- [x] E1.1 Rehearsal + migration `guidance` + trường lợi ích/lưu ý trong CourseWizard
+- [x] E1.2 Áp staging + biên nhận
+- [x] E2.1 Xác minh bản đã duyệt vẫn hiện
+- [x] E2.2 Máy chủ cho giảng viên sửa bài đọc của mình
+- [x] E2.3 Trình sửa bài đọc
+- [x] E2.4 Áp staging + Edge + Owner thử
+- [x] E3 Trải nghiệm sửa bài đã duyệt
+- [x] Cuối: PLAN.md, gộp main (30/11, chưa push)
+
+**Làm xong 30/11:** E1 áp staging `20261130015023` ([biên nhận](../../docs/status/receipts/2026-11-30-teacher-course-guidance-staging.md)); E2 áp staging `20261130021317` + Edge `owner-control-plane` v23, `teacher-control-plane` v5 ([biên nhận](../../docs/status/receipts/2026-11-30-teacher-reading-units-staging.md)). E2 thiết kế: bản đã duyệt trong DB (`mcy_reading_unit_versions`) hợp với danh sách tĩnh chưa có bản DB; mỗi bài chỉ hiện bản mới nhất đã duyệt và đang bật, bản cũ giữ tới khi bản mới bật rồi mới `superseded`. Trình sửa cho sửa chữ, thêm/xóa/sắp lại bước; **không** đổi mã bài, ngôn ngữ, ghi chú thời gian, trạng thái sản xuất, ảnh hay mục vào/ra của bước cũ; bước thêm mới chỉ có chữ (ảnh thành "một phần", công tắc chỉ-chữ của Owner quyết). E3: banner cảnh báo khi sửa bài đã duyệt và ghi chú của Owner trong màn sửa; "so sánh" chỉ là tóm tắt thay đổi cho bài đọc (video/khóa chỉ có banner). ⛔ chờ Owner/GV1 thử trên Preview.

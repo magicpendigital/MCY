@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — X2 link rủ bạn tập (mở thẳng chuỗi trên web)
 
-Trạng thái: chờ duyệt. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-x2-invite-links.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt 29/11 ("Duyệt theo đề xuất": mock, chữ ★, Q1 link `/tap/<chủ đề>`, Q3 = a, Q4 bật); mã xong 29/11 trừ phần ghi đếm (bước 6, chờ Owner quyết ngoại lệ). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-x2-invite-links.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner 29/11: "Merge, push. Triển khai X2." X2 trong [chiến lược chia sẻ](../backlog/social-sharing-strategy-2026-11-29.md) (U14, vòng lan truyền mục 4): người tập gửi cho bạn một **link mở thẳng chuỗi Chút** (Cổ và vai, Lưng, Hông và chân, Toàn thân) trên web. Người bạn bấm link → thấy đúng chuỗi đó, bấm "Phát bài học" là tập, **không cần tài khoản, không cài app, ≤ 3 chạm**. Link gửi qua Zalo/Messenger hiện **ảnh xem trước tĩnh theo chủ đề** (không chứa dữ liệu người dùng). Thêm S4 "Rủ bạn tập cùng" ở màn kết thúc buổi và màn chuỗi, và công tắc "Kèm link rủ bạn tập" trong bảng chia sẻ X1 (chữ đã duyệt ở mục 9a bản 2). QS5: đếm lượt mở link ẩn danh (mã ngẫu nhiên theo loại thẻ, không gắn người gửi) — cách làm ở Q3.
@@ -100,10 +100,10 @@ Owner 29/11: "Merge, push. Triển khai X2." X2 trong [chiến lược chia sẻ
 - Thao tác ra ngoài: push `main` (sau khi Owner thử), áp migration lên staging (chỉ Q3 = a, Owner cho phép riêng). Android cập nhật khi xong mọi lát X (Owner 29/11).
 
 ## Progress
-- [ ] 1 Mock ảnh xem trước, dòng chào, nút; Owner duyệt chữ ★ và Q1–Q4 ([mock X2](https://claude.ai/artifact/A73bfFYgtbBEVq6aQzVmmw), 29/11, chờ duyệt)
-- [ ] 2 inviteLink.ts + unit test
-- [ ] 3 Mở thẳng chuỗi từ link
-- [ ] 4 Rủ bạn tập cùng + công tắc link
-- [ ] 5 Trang đích /tap/* + ảnh OG + rewrite
-- [ ] 6 Đếm lượt mở (nếu Q3 = a)
-- [ ] 7 privacy, spec, QC, PLAN.md, gộp
+- [x] 1 Mock ảnh xem trước, dòng chào, nút; Owner duyệt chữ ★ và Q1–Q4 ([mock X2](https://claude.ai/artifact/A73bfFYgtbBEVq6aQzVmmw), Owner duyệt 29/11)
+- [x] 2 inviteLink.ts + unit test (`tests/invite-link.test.mjs` 8/8)
+- [x] 3 Mở thẳng chuỗi từ link (khách vào Hôm nay rồi chuỗi; tham số bị xoá khỏi thanh địa chỉ)
+- [x] 4 Rủ bạn tập cùng + công tắc link (công tắc ẩn khi tắt "Hiện chủ đề", vì link nói ra chủ đề)
+- [x] 5 Trang đích /tap/* + ảnh OG + rewrite (`scripts/make-invite-pages.mjs`, `scripts/make-invite-previews.mjs`; ảnh ghi "Vài phút" thay số phút để không lỗi thời khi danh mục đổi)
+- [ ] 6 Đếm lượt mở (Q3 = a): link đã mang `k`/`m`; **hoãn** phần ghi. Đường ghi công khai không đăng nhập trái quy tắc AGENTS.md (RPC private chỉ `service_role`; Edge bắt JWT). ⛔ Owner quyết ngoại lệ: đề xuất Edge `invite-open` `verify_jwt = false`, chỉ ghi (ngày, chủ đề, loại, mã), không IP/user agent, giới hạn tần suất, gọi RPC bằng `service_role`. Câu privacy về đếm chỉ thêm khi đếm chạy.
+- [x] 7 privacy, spec, QC, PLAN.md, gộp (`tests/invite-link.spec.ts` 6/6; gộp `main` 29/11; Owner cho push, lên `origin/main` 30/11 `8d43e7d`)

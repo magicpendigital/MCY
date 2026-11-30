@@ -3,6 +3,7 @@ import test from 'node:test';
 import {createOwnerControlPlaneHandler} from '../supabase/functions/_shared/ownerControlPlane.ts';
 import {readingUnitCandidates} from '../supabase/functions/_shared/readingUnitCandidates.ts';
 import {reviewChecks} from '../supabase/functions/_shared/contentReviewContract.ts';
+import {databaseReadingUnits,mergeReadingUnits,newestPerUnit,loadReadingUnits} from '../supabase/functions/_shared/readingUnitSource.ts';
 import {evaluateUnit,imageCoverage,internalWording,learnerCaption,projectUnit,syncPublication,unitPath,imagePath,MANIFEST_PATH,PREVIEW_BUCKET,PUBLISHED_BUCKET} from '../supabase/functions/_shared/readingPublication.ts';
 
 const byId=id=>readingUnitCandidates.find(c=>c.id===id);
@@ -135,6 +136,7 @@ function harness(options={}){
       if(name==='mcy_reading_publication_snapshot')return options.snapshotError?{data:null,error:{code:'XX000'}}:{data:snapshot,error:null};
       if(name==='mcy_reading_publication_set'||name==='mcy_reading_publication_set_default'){if(options.setError)return {data:null,error:options.setError};if(name==='mcy_reading_publication_set')snapshot={...snapshot,rows:[row(cobra,{visible:args.p_visible,text_only_allowed:null,updated_at:T1})]};return {data:{ok:true},error:null};}
       if(name==='mcy_content_review_save')return {data:{candidate_id:cobra.id,content_version:cobra.version,revision:2,decision:'withdrawn'},error:null};
+      if(name==='mcy_reading_unit_versions'&&options.dbUnits)return {data:options.dbUnits,error:null};
       throw new Error('unexpected rpc '+name);
     }}}),
     readModels:async()=>{throw new Error('no provider');},readJson:r=>r.json(),isBodyTooLarge:()=>false,isBodyTimeout:()=>false,
@@ -180,4 +182,83 @@ test('sync_reading_publication is Owner-only; saving a review of a reading unit 
   const w=harness();const wr=await w.run(withdraw);assert.equal(wr.status,200);assert.equal(wr.body.publicationSynced,true);assert.equal(wr.body.published,false);
   assert.equal(w.calls.filter(c=>c.name==='mcy_reading_publication_snapshot').length>=1,true);
   const none=harness({noStorage:true});const nr=await none.run(withdraw);assert.equal(nr.status,200);assert.equal('publicationSynced' in nr.body,false);assert.equal(none.calls.some(c=>c.name==='mcy_reading_publication_snapshot'),false);
+});
+
+// ---- E2: the database is the source of the reading text ----
+const hashOf=n=>String(n).repeat(64).slice(0,64);
+const dbRow=(c,seq,patch={},unitPatch={})=>({item_id:c.id,seq,content_hash:seq===1?c.version:hashOf(seq),title:patch.title??c.title,payload:{...JSON.parse(JSON.stringify(c.unit)),...unitPatch}});
+const v2Text='Nội dung do giảng viên viết lại ở bản 2.';
+const cobraV2=()=>{const u=JSON.parse(JSON.stringify(cobra.unit));u.steps[0].body=v2Text;return {item_id:cobra.id,seq:2,content_hash:hashOf(2),title:cobra.title,payload:u};};
+const unitFile=(f,id,version)=>JSON.parse(f.buckets[PUBLISHED_BUCKET].get(unitPath(id,version)));
+
+test('database rows become candidates only when they are well formed and valid; the registry fills the rest',()=>{
+  const good=dbRow(cobra,1);
+  const bad=[{...good,item_id:'Bad Id'},{...good,seq:0},{...good,content_hash:'x'},{...good,title:' '},{...good,payload:{...good.payload,extra:1}},{...good,payload:null},null,'x'];
+  assert.deepEqual(databaseReadingUnits(bad),[]);assert.deepEqual(databaseReadingUnits('nope'),[]);
+  const merged=mergeReadingUnits(databaseReadingUnits([good,cobraV2()]));
+  assert.equal(merged.length,readingUnitCandidates.length+1,'v1 of cobra is covered by the database copy, v2 is added');
+  assert.deepEqual(merged.filter(c=>c.id===cobra.id).map(c=>c.seq).sort(),[1,2]);
+  assert.equal(merged.find(c=>c.id===lunge.id).seq,0);
+  assert.deepEqual(newestPerUnit(merged).filter(c=>c.id===cobra.id).map(c=>c.seq),[2]);
+});
+
+test('a new approved version replaces the shown one only after it is switched on; the old one stays until then',async()=>{
+  const units=mergeReadingUnits(databaseReadingUnits([dbRow(cobra,1),cobraV2()]));
+  const v2=units.find(c=>c.id===cobra.id&&c.seq===2);
+  // v2 approved but its switch is still off: the old approved version stays published.
+  const f=fakeStorage();
+  let r=await syncPublication(f.storage,units,snap({approved:[...approved(cobra),...approved(v2)],rows:[row(cobra)]}));
+  assert.deepEqual(r.shown,[cobra.id]);assert.equal(JSON.parse(f.buckets[PUBLISHED_BUCKET].get(MANIFEST_PATH)).units[0].version,cobra.version);
+  // v2 not approved yet: same.
+  r=await syncPublication(fakeStorage().storage,units,snap({approved:approved(cobra),rows:[row(cobra),row(v2)]}));assert.deepEqual(r.shown,[cobra.id]);
+  // v2 approved and switched on: only v2 is published, v1 is held as superseded and its files are removed.
+  r=await syncPublication(f.storage,units,snap({approved:[...approved(cobra),...approved(v2)],rows:[row(cobra),row(v2)]}));
+  assert.deepEqual(r.shown,[cobra.id]);assert.deepEqual(r.held.filter(h=>h.id===cobra.id),[{id:cobra.id,reason:'superseded'}]);
+  const manifest=JSON.parse(f.buckets[PUBLISHED_BUCKET].get(MANIFEST_PATH));
+  assert.deepEqual(manifest.units.map(u=>[u.id,u.version]),[[cobra.id,v2.version]]);
+  assert.equal(unitFile(f,cobra.id,v2.version).steps[0].body,v2Text);
+  assert.equal(f.buckets[PUBLISHED_BUCKET].has(unitPath(cobra.id,cobra.version)),false);
+  // The images stay: the edit kept every step's media.
+  assert.equal(manifest.units[0].images,'complete');
+});
+
+test('a step added by a teacher has no image, so images become partial and the text-only switch decides',()=>{
+  const u=JSON.parse(JSON.stringify(cobra.unit));u.steps.push({id:'step-9',order:6,title:'Bước thêm',body:'Một bước viết thêm, chưa có hình minh họa.'});
+  const units=mergeReadingUnits(databaseReadingUnits([dbRow(cobra,1),{item_id:cobra.id,seq:2,content_hash:hashOf(2),title:cobra.title,payload:u}]));
+  const v2=units.find(c=>c.seq===2);
+  assert.equal(imageCoverage(v2).state,'partial');
+  assert.equal(evaluateUnit(v2,snap({approved:approved(v2),rows:[row(v2)]})).reason,'needs_images');
+  assert.equal(evaluateUnit(v2,snap({approved:approved(v2),rows:[row(v2,{text_only_allowed:true})]})).reason,'ok');
+});
+
+test('loadReadingUnits falls back to the registry when the database read fails or returns nothing usable',async()=>{
+  for(const rpc of [async()=>({data:null,error:{code:'XX000'}}),async()=>{throw new Error('down');},async()=>({data:'junk',error:null})]){
+    const units=await loadReadingUnits(actor,rpc);assert.equal(units.length,readingUnitCandidates.length);assert.ok(units.every(c=>c.seq===0));
+  }
+  const withDb=await loadReadingUnits(actor,async(name,args)=>{assert.deepEqual([name,args],['mcy_reading_unit_versions',{p_actor_id:actor}]);return {data:[cobraV2()],error:null};});
+  assert.equal(withDb.length,readingUnitCandidates.length+1);
+});
+
+test('handler: publication and preview use the database versions; the screen lists every approved version with its number',async()=>{
+  const v2c=databaseReadingUnits([cobraV2()])[0];
+  const items=[cobra,{...v2c}].map(c=>({candidate_id:c.id,content_version:c.version,state:{revision:1,decision:'approved'},assignments:[]}));
+  const h=harness({dbUnits:[dbRow(cobra,1),cobraV2()],items,snapshot:snap({approved:[...approved(cobra),...approved(v2c)],rows:[row(cobra),row(v2c)]})});
+  const list=await h.run({action:'read_reading_publication'});
+  assert.equal(list.status,200);assert.deepEqual(list.body.units.map(u=>[u.id,u.seq,u.show,u.reason]),[[cobra.id,1,false,'superseded'],[cobra.id,2,true,'ok']]);
+  const sync=await h.run({action:'sync_reading_publication'});assert.equal(sync.status,200);assert.deepEqual(sync.body.shown,[cobra.id]);
+  assert.equal(unitFile(h.f,cobra.id,v2c.version).steps[0].body,v2Text);
+  // preview: the newest admitted version of the unit is the one opened
+  const preview=await h.run({action:'read_reading_preview',candidateId:cobra.id});
+  assert.equal(preview.status,200);assert.equal(preview.body.unit.version,v2c.version);assert.equal(preview.body.unit.content.steps[0].body,v2Text);
+  const light=await h.run({action:'read_reading_preview'});assert.deepEqual(light.body.units.map(u=>[u.id,u.version]),[[cobra.id,v2c.version]]);
+  // switching the new version works through the same fixed-metadata path
+  const set1=await h.run({action:'set_reading_publication',candidateId:cobra.id,contentVersion:v2c.version,visible:true,textOnlyMode:'inherit'});assert.equal(set1.status,200);
+  assert.deepEqual(h.calls.find(c=>c.name==='mcy_reading_publication_set').args.p_candidate,{id:cobra.id,scope:'learning_reading',title:cobra.title,version:v2c.version});
+});
+
+test('the review queue is read in chunks of at most 25 candidates and merged',async()=>{
+  const many=Array.from({length:30},(_,i)=>({item_id:'extra-'+i,seq:1,content_hash:String(i).padStart(2,'0').repeat(32),title:'Extra '+i,payload:JSON.parse(JSON.stringify(cobra.unit))}));
+  const h=harness({dbUnits:many});await h.run({action:'read_reading_publication'});
+  const reads=h.calls.filter(c=>c.name==='mcy_content_review_read');
+  assert.ok(reads.length>=2);assert.ok(reads.every(c=>c.args.p_candidates.length<=25));
 });

@@ -19,6 +19,8 @@ export type Snapshot = {
   status: BodyStatus; observations: Observation[]; remoteId?: string;
   lessonTitle?: string;
   outcome?: Outcome; pace?: Pace; note?: string; endedEarly?: boolean; feedbackSkipped?: boolean;
+  /** X3: id of the matching practice row (device log and account), so a session is never counted twice. */
+  practiceId?: string;
 };
 
 export type DemoState = {
@@ -71,6 +73,8 @@ export type DemoState = {
   authReturnTo: string;
   authMode: "create" | "login";
   authCode: string;
+  /** K1: true while a just-created account is on the optional "Đặt mật khẩu?" step; the session router waits for it. */
+  authPasswordStep: boolean;
   displayName: string;
   onboardingComplete: boolean;
   termsAccepted: boolean;
