@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createOwnerControlPlaneHandler} from '../supabase/functions/_shared/ownerControlPlane.ts';
-import {validPayload} from '../supabase/functions/_shared/contentWorkspaceContract.ts';
+import {validPayload, validReadingUnit, readingEditProblem} from '../supabase/functions/_shared/contentWorkspaceContract.ts';
 import {videoCatalogItems} from '../supabase/functions/_shared/videoCatalogCandidates.ts';
 import {readingUnitCandidates} from '../supabase/functions/_shared/readingUnitCandidates.ts';
 import {reviewChecks} from '../supabase/functions/_shared/contentReviewContract.ts';
@@ -176,4 +176,37 @@ test('teacher_roster (W2) reads the Owner roster with the actor from the token, 
   assert.deepEqual(await refused.run({ action: 'teacher_roster' }), { status: 403, body: { error: 'owner_access_required' } });
   const odd = harness({ rpc: { data: { teachers: null }, error: null } });
   assert.equal((await odd.run({ action: 'teacher_roster' })).status, 503);
+});
+
+// E2 (Owner 30/11): a teacher edits the text and the order or blocks of a reading unit; images, identity and language stay.
+const baseUnit=()=>JSON.parse(JSON.stringify(readingUnitCandidates.find(c=>c.id==='reading-cobra').unit));
+const readingSave=(unit,patch={})=>({action:'save_content',kind:'reading_unit',itemId:'reading-cobra',title:unit.title,payload:unit,expectedSeq:1,...patch});
+test('every prepared reading unit is a valid reading_unit payload and an unchanged save is an allowed edit',()=>{
+  for(const c of readingUnitCandidates){const u=JSON.parse(JSON.stringify(c.unit));assert.equal(validReadingUnit(u),true,c.id);assert.equal(readingEditProblem(u,u),null,c.id);assert.ok(JSON.stringify(u).length<20000,c.id);}
+});
+test('a reading unit payload is strict: markup, links, unknown keys, duplicate or misnumbered steps and a missing stop guidance are refused',()=>{
+  const bad=[u=>{u.extra=1},u=>{u.title='<b>x</b>'},u=>{u.intro='Xem https://example.com'},u=>{u.steps[0].body='www.example.com'},u=>{u.steps[0].extra=1},u=>{u.steps[1].id=u.steps[0].id},u=>{u.steps[1].order=5},u=>{u.steps=[]},
+    u=>{u.steps[0].body=''},u=>{u.steps[0].body='x'.repeat(2001)},u=>{delete u.stopGuidance},u=>{u.stopGuidance=''},u=>{u.locale='fr FR'},u=>{u.steps[0].id='Bad Id'},u=>{u.steps=Array.from({length:41},(_,i)=>({id:'s'+i,order:i+1,title:'t',body:'b'}))}];
+  for(const mutate of bad){const u=baseUnit();mutate(u);assert.equal(validReadingUnit(u),false,String(mutate));}
+});
+test('the edit rule lets the text and the steps change but locks identity, language, media and the media of existing steps',()=>{
+  const before=baseUnit();
+  const edited=baseUnit();edited.title='Tên mới';edited.steps[0].body='Nội dung mới';edited.steps.reverse().forEach((s,i)=>{s.order=i+1});
+  assert.equal(readingEditProblem(before,edited),null,'text and order are editable');
+  const added=baseUnit();added.steps.push({id:'step-9',order:6,title:'Bước thêm',body:'Nội dung thêm'});assert.equal(readingEditProblem(before,added),null,'a new text-only step is allowed');
+  const removed=baseUnit();removed.steps.pop();assert.equal(readingEditProblem(before,removed),null,'removing a step is allowed');
+  const locked=[[u=>{u.unitId='other'},'unitId_locked'],[u=>{u.locale='en-US'},'locale_locked'],[u=>{u.revision='r99'},'revision_locked'],[u=>{u.media=[]},'media_locked'],[u=>{u.productionStatus='approved'},'productionStatus_locked'],[u=>{u.steps[0].mediaIds=[]},'step_mediaIds_locked'],
+    [u=>{u.steps[0].entry='tư thế khác'},'step_entry_locked'],[u=>{u.steps.push({id:'step-9',order:6,title:'t',body:'b',mediaIds:[u.media[0].id]})},'new_step_has_media'],[u=>{u.steps.push({id:'step-9',order:6,title:'t',body:'b',exit:'x'})},'new_step_has_media']];
+  for(const [mutate,reason] of locked){const u=baseUnit();mutate(u);assert.equal(readingEditProblem(before,u),reason,reason);}
+});
+test('save_content for a reading unit needs an existing item, reads the previous version and refuses a locked change before any write',async()=>{
+  const previous=baseUnit();
+  const rpc=(name)=>name==='mcy_content_read_version'?{data:{item_id:'reading-cobra',seq:1,payload:previous},error:null}:undefined;
+  const ok=baseUnit();ok.steps[0].body='Nội dung mới do giảng viên viết';
+  const h=harness({rpc});const r=await h.run(readingSave(ok));
+  assert.deepEqual([r.status,h.calls.map(c=>c.name),h.calls[0].args.p_seq,h.calls[1].args.p_kind],[200,['mcy_content_read_version','mcy_content_save_version'],null,'reading_unit']);
+  const create=harness({rpc});assert.equal((await create.run(readingSave(ok,{itemId:undefined}))).status,400);assert.equal(create.calls.length,0);
+  const lockedUnit=baseUnit();lockedUnit.media=[];const l=harness({rpc});const lr=await l.run(readingSave(lockedUnit));assert.deepEqual([lr.status,lr.body.error,l.calls.map(c=>c.name)],[400,'invalid_content',['mcy_content_read_version']]);
+  const invalid=baseUnit();invalid.steps[0].body='<script>';const iv=harness({rpc});assert.equal((await iv.run(readingSave(invalid))).status,400);assert.equal(iv.calls.length,0);
+  const denied=harness({rpc:name=>name==='mcy_content_read_version'?{data:null,error:{code:'42501',message:'Private detail'}}:undefined});const d=await denied.run(readingSave(ok));assert.deepEqual([d.status,d.body.error],[403,'content_access_required']);assert.deepEqual(denied.calls.map(c=>c.name),['mcy_content_read_version']);
 });

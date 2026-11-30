@@ -1,6 +1,6 @@
 import type { OwnerControlPlaneDependencies } from "./ownerControlPlane.ts";
 import { reviewChecks } from "./contentReviewContract.ts";
-import { authorableKinds, validDisplayConfig, validPayload } from "./contentWorkspaceContract.ts";
+import { authorableKinds, readingEditProblem, validDisplayConfig, validPayload } from "./contentWorkspaceContract.ts";
 import { readingUnitCandidates } from "./readingUnitCandidates.ts";
 import { videoCatalogItems } from "./videoCatalogCandidates.ts";
 import { syncContentSnapshot, type ContentStorage, type SnapshotSource } from "./contentPublication.ts";
@@ -136,6 +136,14 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
       || !natural(payload.expectedSeq, 0)
       || (payload.itemId !== undefined && payload.itemId !== null && (typeof payload.itemId !== "string" || !itemId.test(payload.itemId)))
       || !validPayload(kind, payload.payload) || JSON.stringify(payload.payload).length > 20000) return { status: 400, body: { error: "invalid_content" } };
+    // A reading unit is only ever edited, never created here (the import creates it). A new version may change the text and the
+    // steps' order and number; identity, language, the media list and the existing steps' media stay as the previous version had them.
+    if (kind === "reading_unit") {
+      if (typeof payload.itemId !== "string") return { status: 400, body: { error: "invalid_content" } };
+      const { data: previous, error: previousError } = await server.rpc("mcy_content_read_version", { p_actor_id: actor, p_item_id: payload.itemId, p_seq: null });
+      if (previousError || !plain(previous)) return failure(previousError);
+      if (!plain(previous.payload) || readingEditProblem(previous.payload, payload.payload as Record<string, unknown>)) return { status: 400, body: { error: "invalid_content" } };
+    }
     const { data, error } = await server.rpc("mcy_content_save_version", {
       p_actor_id: actor, p_item_id: payload.itemId ?? null, p_kind: kind, p_title: payload.title.trim(), p_payload: payload.payload, p_expected_seq: payload.expectedSeq,
     });

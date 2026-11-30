@@ -6,15 +6,34 @@ import { writeLocal } from "./localDraft";
 // Step 2 is built for a teacher with many lessons: search, status chips, "Chọn tất cả (n)" on the filtered list, whole-row
 // tap targets, and an order list that can be dragged with a finger or reordered with Lên/Xuống. Group classes and 1-1 sessions
 // show as "sắp có" cards only (wave D). Changes are kept on this device until the teacher saves or sends in step 4.
-export type CourseForm = { id: string | null; seq: number; title: string; summary: string; lessonIds: string[] };
+// benefits / cautions: one idea per line. They are the teacher's own wording (Owner 30/11) and are always sent as unreviewed:
+// the server refuses any other flag, and nothing reaches learners until the Owner approves and switches on this course version.
+export type CourseForm = { id: string | null; seq: number; title: string; summary: string; lessonIds: string[]; benefits: string; cautions: string };
 export type CourseStep = 1 | 2 | 3 | 4;
 export type CourseChoice = "submit" | "draft";
-export const blankCourse: CourseForm = { id: null, seq: 0, title: "", summary: "", lessonIds: [] };
+export const blankCourse: CourseForm = { id: null, seq: 0, title: "", summary: "", lessonIds: [], benefits: "", cautions: "" };
+export const GUIDANCE_MAX_LINES = 8, GUIDANCE_MAX_LENGTH = 300;
+const lines = (text: string) => text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+export const guidanceToText = (v: unknown): string => Array.isArray(v) ? v.filter((s): s is string => typeof s === "string").join("\n") : "";
+// The guidance sent with a course; absent when both boxes are empty (a course without guidance stays valid).
+export const guidanceOf = (form: Pick<CourseForm, "benefits" | "cautions">): { reviewed: false; benefits: string[]; cautions: string[] } | null => {
+  const benefits = lines(form.benefits), cautions = lines(form.cautions);
+  return benefits.length || cautions.length ? { reviewed: false, benefits, cautions } : null;
+};
+export const guidanceProblem = (form: Pick<CourseForm, "benefits" | "cautions">): string => {
+  for (const [name, text] of [["Lợi ích", form.benefits], ["Lưu ý", form.cautions]] as const) {
+    const list = lines(text);
+    if (list.length > GUIDANCE_MAX_LINES) return `${name}: tối đa ${GUIDANCE_MAX_LINES} dòng.`;
+    if (list.some(l => l.length > GUIDANCE_MAX_LENGTH)) return `${name}: mỗi dòng tối đa ${GUIDANCE_MAX_LENGTH} ký tự.`;
+  }
+  return "";
+};
 export type LocalCourse = { form: CourseForm; step: CourseStep; at: string };
 export const validLocalCourse = (v: unknown): v is LocalCourse => {
   const d = v as LocalCourse;
   return !!d && typeof d === "object" && !!d.form && typeof d.form.title === "string" && typeof d.form.summary === "string" && Array.isArray(d.form.lessonIds)
-    && d.form.lessonIds.every(id => typeof id === "string") && [1, 2, 3, 4].includes(d.step) && typeof d.at === "string";
+    && d.form.lessonIds.every(id => typeof id === "string") && [1, 2, 3, 4].includes(d.step) && typeof d.at === "string"
+    && (d.form.benefits === undefined || typeof d.form.benefits === "string") && (d.form.cautions === undefined || typeof d.form.cautions === "string");
 };
 export type LessonChoice = { item_id: string; title: string; status: "draft" | "submitted"; review: { decision: string } };
 type Bucket = "all" | "approved" | "submitted" | "draft" | "changes";
@@ -27,7 +46,7 @@ export function CourseWizard({ userId, initial, initialStep, lessons, statusLabe
   userId: string; initial: CourseForm; initialStep: CourseStep; lessons: LessonChoice[]; statusLabel: (l: LessonChoice) => string;
   busy: boolean; stale: boolean; authorLabel: string | null; onError: (message: string) => void; onSend: (form: CourseForm, choice: CourseChoice) => void; onClose: () => void;
 }) {
-  const [form, setForm] = useState(initial);
+  const [form, setForm] = useState<CourseForm>({ ...blankCourse, ...initial });   // older drafts on this device have no benefits/cautions
   const [step, setStep] = useState<CourseStep>(initialStep);
   const [reached, setReached] = useState<CourseStep>(initial.id ? 4 : initialStep);
   const [choice, setChoice] = useState<CourseChoice>("submit");
@@ -80,6 +99,7 @@ export function CourseWizard({ userId, initial, initialStep, lessons, statusLabe
 
   const problemFor = (to: CourseStep): string => {
     if (to >= 2 && (!form.title.trim() || !form.summary.trim())) return "Khóa cần tên và mô tả.";
+    if (to >= 2 && guidanceProblem(form)) return guidanceProblem(form);
     if (to >= 3 && !form.lessonIds.length) return "Chọn ít nhất một bài video của bạn.";
     return "";
   };
@@ -112,7 +132,13 @@ export function CourseWizard({ userId, initial, initialStep, lessons, statusLabe
         <Field label="Mô tả: khóa dành cho ai, học được gì">
           <textarea maxLength={1000} value={form.summary} onChange={e => set({ summary: e.target.value })} />
         </Field>
-        <p className="tw-note">Khóa miễn phí. Lời về lợi ích và lưu ý sức khỏe do MCY biên soạn và duyệt riêng, không nhập ở đây.</p>
+        <Field label="Lợi ích của khóa (không bắt buộc, mỗi dòng một ý)" hint={`Tối đa ${GUIDANCE_MAX_LINES} dòng, mỗi dòng ${GUIDANCE_MAX_LENGTH} ký tự. Viết cảm nhận và mục đích tập, không hứa chữa hay điều trị bệnh.`}>
+          <textarea maxLength={GUIDANCE_MAX_LINES * (GUIDANCE_MAX_LENGTH + 1)} value={form.benefits} onChange={e => set({ benefits: e.target.value })} />
+        </Field>
+        <Field label="Lưu ý khi tập (không bắt buộc, mỗi dòng một ý)" hint="Ví dụ khi nào nên dừng, ai nên hỏi thầy cô hoặc bác sĩ trước.">
+          <textarea maxLength={GUIDANCE_MAX_LINES * (GUIDANCE_MAX_LENGTH + 1)} value={form.cautions} onChange={e => set({ cautions: e.target.value })} />
+        </Field>
+        <p className="tw-note">Khóa miễn phí. Phần lợi ích và lưu ý là lời của bạn; học viên chỉ thấy sau khi Owner duyệt và bật khóa, và màn học viên ghi rõ phần này đang chờ chuyên gia duyệt.</p>
       </>}
 
       {step === 2 && <div className="tw-pick">
@@ -153,6 +179,9 @@ export function CourseWizard({ userId, initial, initialStep, lessons, statusLabe
           <b>{form.title.trim()}</b>
           <span className="tw-card-author">{authorLabel ? `Giảng viên: ${authorLabel}` : "Tên giảng viên hiện khi hồ sơ được kích hoạt"}</span>
           <span>{form.summary.trim()}</span>
+          {guidanceOf(form) && <div data-testid="course-guidance-preview"><b>Lợi ích và lưu ý</b>
+            {lines(form.benefits).length > 0 && <ul aria-label="Lợi ích">{lines(form.benefits).map((l, i) => <li key={i}>{l}</li>)}</ul>}
+            {lines(form.cautions).length > 0 && <ul aria-label="Lưu ý">{lines(form.cautions).map((l, i) => <li key={i}>{l}</li>)}</ul>}</div>}
           <ol>{form.lessonIds.map(id => <li key={id}>{titleOf(id)}{rowOf(id)?.review.decision === "approved" ? "" : " · chưa hiện với học viên cho tới khi bài được duyệt"}</li>)}</ol>
         </div></div>
         <p className="tw-note" data-testid="course-approved-count">{countLine}</p>

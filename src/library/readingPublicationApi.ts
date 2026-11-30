@@ -3,9 +3,9 @@ import { getAccountBoundSupabaseClient } from "../backend/supabase";
 // Reviewer-side switches for which approved reading units learners can see. The server decides what is shown; this
 // module only reads the effective state and sends the reviewer's choices.
 export type TextOnlyMode = "inherit" | "allow" | "require";
-export type PublicationReason = "ok" | "not_approved" | "switch_off" | "needs_images" | "copy_pass" | "media_unverified" | "media_copy_failed" | "upload_failed";
+export type PublicationReason = "ok" | "superseded" | "not_approved" | "switch_off" | "needs_images" | "copy_pass" | "media_unverified" | "media_copy_failed" | "upload_failed";
 export type PublicationUnit = {
-  id: string; version: string; title: string; decision: string; steps: number; images: "complete" | "partial" | "none";
+  id: string; version: string; seq: number; title: string; decision: string; steps: number; images: "complete" | "partial" | "none";
   switchOn: boolean; textOnlyMode: TextOnlyMode; show: boolean; reason: PublicationReason; contentReady: boolean;
 };
 export type PublicationList =
@@ -13,7 +13,7 @@ export type PublicationList =
   | { status: "denied" } | { status: "unavailable" };
 export type PublicationChange = { status: "ok"; synced: boolean } | { status: "error"; code: string };
 
-const reasons: readonly string[] = ["ok", "not_approved", "switch_off", "needs_images", "copy_pass", "media_unverified", "media_copy_failed", "upload_failed"];
+const reasons: readonly string[] = ["ok", "superseded", "not_approved", "switch_off", "needs_images", "copy_pass", "media_unverified", "media_copy_failed", "upload_failed"];
 const plain = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 
 async function call(userId: string, body: Record<string, unknown>): Promise<{ data: unknown } | { code: string; denied: boolean }> {
@@ -39,7 +39,7 @@ export async function readPublication(userId: string): Promise<PublicationList> 
     const units = data.units.filter(plain).flatMap((unit): PublicationUnit[] => {
       if (typeof unit.id !== "string" || typeof unit.version !== "string" || typeof unit.title !== "string" || !reasons.includes(unit.reason as string)) return [];
       return [{
-        id: unit.id, version: unit.version, title: unit.title, decision: typeof unit.decision === "string" ? unit.decision : "pending",
+        id: unit.id, version: unit.version, seq: Number.isInteger(unit.seq) ? Number(unit.seq) : 0, title: unit.title, decision: typeof unit.decision === "string" ? unit.decision : "pending",
         steps: Number.isInteger(unit.steps) ? Number(unit.steps) : 0, images: unit.images === "complete" || unit.images === "partial" ? unit.images : "none",
         switchOn: unit.switchOn === true, textOnlyMode: unit.textOnlyMode === "allow" || unit.textOnlyMode === "require" ? unit.textOnlyMode : "inherit",
         show: unit.show === true, reason: unit.reason as PublicationReason, contentReady: unit.contentReady === true,

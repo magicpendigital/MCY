@@ -4,8 +4,11 @@ import { validPayload } from "../../supabase/functions/_shared/contentWorkspaceC
 import { lessonAreas } from "../courses/lessonFinder";
 import { youtubeIdFrom } from "./youtubeInput";
 import { LessonWizard, blankLesson, validLocalLesson, type LessonForm, type LessonStep, type SendChoice } from "./LessonWizard";
-import { CourseWizard, blankCourse, validLocalCourse, type CourseChoice, type CourseForm, type CourseStep } from "./CourseWizard";
+import { CourseWizard, blankCourse, guidanceOf, guidanceProblem, guidanceToText, validLocalCourse, type CourseChoice, type CourseForm, type CourseStep } from "./CourseWizard";
 import { TeacherHome, type HomeRow } from "./TeacherHome";
+import { ReadingEditor, type ReadingChoice } from "./ReadingEditor";
+import { ReadingUnitPreview } from "./ReadingUnitPreview";
+import type { ReadingUnitContent } from "../../supabase/functions/_shared/readingUnitCandidates";
 import { readLocal, removeLocal } from "./localDraft";
 import "./owner.css";
 import "./teacher-wave-a.css";
@@ -19,8 +22,9 @@ type Note = { seq: number; note: string; at: string };
 // Wave A (Owner 29/11): a lesson is written in the four-step LessonWizard and a course in the four-step CourseWizard; both keep
 // unsent work on this device. The first page, "Việc của tôi", says what waits for the teacher and for the Owner.
 type Work<F, S> = { initial: F; step: S; nonce: number };
-// A free course (S1): the teacher's own video lessons in order. The server accepts only the teacher's own lessons and no
-// benefit/caution guidance (that is MCY-reviewed wording); the Owner reviews and switches the course on like a lesson.
+// A free course (S1): the teacher's own video lessons in order, plus optional benefits/cautions in the teacher's own words (E1,
+// Owner 30/11). The server accepts only the teacher's own lessons and guidance flagged reviewed:false; the Owner reviews and
+// switches the course on like a lesson, and the learner screen keeps its "waiting for review" note on that guidance.
 const ids = (v: unknown): string[] => Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 const errorText: Record<string, string> = {
   content_conflict: "Nội dung vừa thay đổi ở nơi khác. Tải lại trước khi lưu tiếp.",
@@ -39,7 +43,7 @@ const validTrack = (t: unknown): t is Track => !!t && typeof t === "object" && t
 type Filter = "all" | "draft" | "submitted" | "changes" | "approved";
 const filterLabel: Record<Filter, string> = { all: "Tất cả", draft: "Nháp", submitted: "Chờ duyệt", changes: "Cần sửa", approved: "Đã duyệt" };
 const decisionText: Record<string, string> = { approved: "đã duyệt", changes_requested: "yêu cầu sửa", withdrawn: "rút kết quả duyệt", pending: "chờ duyệt" };
-export type TeacherView = "home" | "lessons" | "courses" | "tracking";
+export type TeacherView = "home" | "lessons" | "courses" | "readings" | "tracking";
 const statusLabel = (r: { status: Row["status"]; review: { decision: string } }) => r.status === "draft" ? "Nháp, chưa gửi" : r.review.decision === "approved" ? "Đã được Owner duyệt" : r.review.decision === "changes_requested" ? "Cần chỉnh sửa" : r.review.decision === "withdrawn" ? "Kết quả duyệt đã rút" : "Đã gửi, chờ Owner duyệt";
 
 export default function TeacherContentPanel({ userId, view = "lessons", onView = () => undefined }: { userId: string; view?: TeacherView; onView?: (view: TeacherView | "guide") => void }) {
@@ -59,6 +63,8 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [courseWork, setCourseWork] = useState<Work<CourseForm, CourseStep> | null>(null);
+  // E2 (Owner 30/11): a reading unit the teacher owns is edited, never created; the editor holds the version being edited.
+  const [readingWork, setReadingWork] = useState<{ unit: ReadingUnitContent; title: string; id: string; seq: number; approved: boolean; nonce: number } | null>(null);
   const refreshLocal = () => { setLocalLesson(readLocal(userId, "lesson", validLocalLesson)); setLocalCourse(readLocal(userId, "course", validLocalCourse)); };
   const pending = useRef(false);
   const generation = useRef(0);
@@ -123,7 +129,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const loadList = useCallback(async () => {
     const data = await call({ action: "list_content" }, false);
     if (data && Array.isArray(data.items)) {
-      const items = (data.items as Row[]).filter(r => r.kind === "video_lesson" || r.kind === "course_group");
+      const items = (data.items as Row[]).filter(r => r.kind === "video_lesson" || r.kind === "course_group" || r.kind === "reading_unit");
       setRows(items); setStale(false); void loadTracking(); void loadOwnerNotes(items);
     }
   }, [call, loadTracking, loadOwnerNotes]);
@@ -131,7 +137,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
 
   const open = async (itemId: string, keepNotice = false, showTab: "content" | "tracking" = "content") => {
     if (!keepNotice) setNotice("");
-    setLessonWork(null); setCourseWork(null); setTab(showTab);
+    setLessonWork(null); setCourseWork(null); setReadingWork(null); setTab(showTab);
     const data = await call({ action: "read_content", itemId }, false);
     const read = data && data.version ? data.version as Version : null;
     if (read) setVersion(read);
@@ -142,7 +148,8 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const edit = (v: Version) => {
     const p = v.payload;
     setNotice(""); setError("");
-    if (kindOf(v) === "course_group") { setCourseWork({ initial: { id: v.item_id, seq: v.latest_seq, title: v.title, summary: String(p.summary ?? ""), lessonIds: ids(p.lessonIds) }, step: 1, nonce: ++nonce.current }); return; }
+    if (kindOf(v) === "reading_unit") { setLessonWork(null); setCourseWork(null); setReadingWork({ unit: p as unknown as ReadingUnitContent, title: v.title, id: v.item_id, seq: v.latest_seq, approved: v.review.decision === "approved", nonce: ++nonce.current }); return; }
+    if (kindOf(v) === "course_group") { setCourseWork({ initial: { id: v.item_id, seq: v.latest_seq, title: v.title, summary: String(p.summary ?? ""), lessonIds: ids(p.lessonIds), benefits: guidanceToText((p.guidance as { benefits?: unknown } | undefined)?.benefits), cautions: guidanceToText((p.guidance as { cautions?: unknown } | undefined)?.cautions) }, step: 1, nonce: ++nonce.current }); return; }
     setLessonWork({ initial: { id: v.item_id, seq: v.latest_seq, title: v.title, youtubeId: String(p.youtubeId ?? ""), summary: String(p.summary ?? ""), duration: String(p.durationLabel ?? ""), orientation: p.orientation === "landscape" ? "landscape" : "portrait", tags: Array.isArray(p.tags) ? (p.tags as string[]).join(", ") : "", areas: Array.isArray(p.areas) ? (p.areas as string[]) : lessonAreas({ title: v.title }, "gentle") }, step: 2, nonce: ++nonce.current });
   };
   const sendLesson = async (f: LessonForm, choice: SendChoice) => {
@@ -158,19 +165,21 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   };
   const sendCourse = async (c: CourseForm, choice: CourseChoice) => {
     if (stale) return;
-    const payload = { summary: c.summary.trim(), lessonIds: c.lessonIds };
+    const guidance = guidanceOf(c);
+    const payload = { summary: c.summary.trim(), lessonIds: c.lessonIds, ...(guidance ? { guidance } : {}) };
+    if (guidanceProblem(c)) { setError(guidanceProblem(c)); return; }
     if (!c.title.trim() || !c.lessonIds.length || !validPayload("course_group", payload)) { setError(errorText.course_input); return; }
     await commit("course_group", "course", c.id, c.seq, c.title.trim(), payload, choice === "submit",
       (itemId, seq) => setCourseWork({ initial: { ...c, id: itemId, seq }, step: 4, nonce: ++nonce.current }), () => setCourseWork(null));
   };
   // Saves a new version, optionally sends it to the Owner, then shows it. Once the server holds the version, the copy kept on this
   // device is dropped. If sending fails the wizard stays open on the saved version. Returns the item id when everything succeeded.
-  const commit = async (kind: "video_lesson" | "course_group", local: "lesson" | "course", itemId: string | null, seq: number, title: string, payload: Record<string, unknown>, andSubmit: boolean,
+  const commit = async (kind: "video_lesson" | "course_group" | "reading_unit", local: "lesson" | "course" | null, itemId: string | null, seq: number, title: string, payload: Record<string, unknown>, andSubmit: boolean,
     keepOpen: (id: string, seq: number) => void, close: () => void): Promise<string | null> => {
     const saved = await call({ action: "save_content", itemId, kind, title, payload, expectedSeq: seq }, true);
     const receipt = saved?.receipt as { item_id?: string; seq?: number } | undefined;
     if (!saved || !receipt || typeof receipt.item_id !== "string" || !Number.isInteger(receipt.seq)) return null;
-    removeLocal(userId, local); refreshLocal();
+    if (local) { removeLocal(userId, local); refreshLocal(); }
     let message = "Đã lưu phiên bản mới (nháp). Owner chưa thấy cho tới khi bạn gửi.";
     if (andSubmit) {
       const sent = await call({ action: "submit_content", itemId: receipt.item_id, expectedSeq: receipt.seq }, true);
@@ -180,6 +189,12 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     close(); setNotice(message); await loadList(); await open(receipt.item_id, true);
     return receipt.item_id;
   };
+  const sendReading = async (unit: ReadingUnitContent, title: string, choice: ReadingChoice) => {
+    if (stale || !readingWork) return;
+    const { id, seq } = readingWork;
+    await commit("reading_unit", null, id, seq, title, unit as unknown as Record<string, unknown>, choice === "submit",
+      (itemId, saved) => setReadingWork(w => w ? { ...w, id: itemId, seq: saved, nonce: ++nonce.current } : w), () => setReadingWork(null));
+  };
   const submitOnly = async () => {
     if (!version) return;
     const sent = await call({ action: "submit_content", itemId: version.item_id, expectedSeq: version.latest_seq }, true);
@@ -188,6 +203,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const label = rows?.find(r => r.author_label)?.author_label ?? null;
   const lessons = (rows ?? []).filter(r => r.kind === "video_lesson");
   const courses = (rows ?? []).filter(r => r.kind === "course_group");
+  const readings = (rows ?? []).filter(r => r.kind === "reading_unit");
   const lessonRow = (lessonId: string) => lessons.find(l => l.item_id === lessonId);
   const approvedCount = (list: string[]) => list.filter(id => lessonRow(id)?.review.decision === "approved").length;
   const courseLine = (list: string[]) => `${approvedCount(list)}/${list.length} bài đã được Owner duyệt. Học viên chỉ thấy những bài đã duyệt, sau khi Owner duyệt và bật hiển thị khóa.`;
@@ -196,9 +212,11 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const resumeLesson = () => { const d = readLocal(userId, "lesson", validLocalLesson); if (!d) { refreshLocal(); return; } setVersion(null); setCourseWork(null); setLessonWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("lessons"); };
   const resumeCourse = () => { const d = readLocal(userId, "course", validLocalCourse); if (!d) { refreshLocal(); return; } setVersion(null); setLessonWork(null); setCourseWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("courses"); };
   const dropLocal = (name: "lesson" | "course") => { removeLocal(userId, name); refreshLocal(); };
-  const fixItem = async (r: HomeRow) => { onView(r.kind === "course_group" ? "courses" : "lessons"); const v = await open(r.item_id); if (v) edit(v); };
+  const viewOf = (kind: string): TeacherView => kind === "course_group" ? "courses" : kind === "reading_unit" ? "readings" : "lessons";
+  const fixItem = async (r: HomeRow) => { onView(viewOf(r.kind)); const v = await open(r.item_id); if (v) edit(v); };
   const titleOf = (lessonId: string) => lessons.find(l => l.item_id === lessonId)?.title ?? lessonId;
   const isCourse = version ? kindOf(version) === "course_group" : false;
+  const isReading = version ? kindOf(version) === "reading_unit" : false;
 
   const bucketOf = (r: Pick<Row, "status" | "review">): Filter => r.status === "draft" ? "draft" : r.review.decision === "approved" ? "approved" : r.review.decision === "changes_requested" ? "changes" : "submitted";
   const reviewText = (r: Pick<Row, "status" | "review">) => r.status === "draft" ? "Nháp" : r.review.decision === "withdrawn" ? "Chờ duyệt lại" : filterLabel[bucketOf(r)];
@@ -211,10 +229,10 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     return "Chưa hiện";
   };
   const filtered = (list: Row[]) => filter === "all" ? list : list.filter(r => bucketOf(r) === filter);
-  const showDetail = !!version && !lessonWork && !courseWork && (view === "courses" ? isCourse : view === "lessons" ? !isCourse : false);
-  const workOpen = view === "lessons" ? !!lessonWork || showDetail : view === "courses" ? !!courseWork || showDetail : false;
+  const showDetail = !!version && !lessonWork && !courseWork && !readingWork && (view === "courses" ? isCourse : view === "readings" ? isReading : view === "lessons" ? !isCourse && !isReading : false);
+  const workOpen = view === "lessons" ? !!lessonWork || showDetail : view === "courses" ? !!courseWork || showDetail : view === "readings" ? !!readingWork || showDetail : false;
   const workRef = useRef<HTMLDivElement>(null);
-  const workKey = `${view}|${lessonWork ? lessonWork.nonce : ""}|${courseWork ? courseWork.nonce : ""}|${version?.item_id ?? ""}`;
+  const workKey = `${view}|${lessonWork ? lessonWork.nonce : ""}|${courseWork ? courseWork.nonce : ""}|${readingWork ? readingWork.nonce : ""}|${version?.item_id ?? ""}`;
   // The open item is shown at the top of the working area (beside the list on wide screens, above it on narrow ones), never
   // below the list (Owner 28/11: a form appearing far below looked like the app had failed).
   useEffect(() => { if (workOpen && workRef.current && typeof workRef.current.scrollIntoView === "function") workRef.current.scrollIntoView({ block: "nearest" }); }, [workKey, workOpen]);
@@ -232,10 +250,18 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const filterBox = <label className="owner-field owner-filter">Lọc theo trạng thái<select value={filter} onChange={e => setFilter(e.target.value as Filter)}>
     {(Object.keys(filterLabel) as Filter[]).map(f => <option key={f} value={f}>{filterLabel[f]}</option>)}</select></label>;
 
-  const lessonForm = lessonWork && <LessonWizard key={lessonWork.nonce} userId={userId} initial={lessonWork.initial} initialStep={lessonWork.step} busy={busy} stale={stale} authorLabel={label}
-    onError={setError} onSend={(f, choice) => void sendLesson(f, choice)} onClose={() => { setLessonWork(null); setError(""); refreshLocal(); }} />;
-  const courseForm = courseWork && <CourseWizard key={courseWork.nonce} userId={userId} initial={courseWork.initial} initialStep={courseWork.step} lessons={lessons} statusLabel={statusLabel}
-    busy={busy} stale={stale} authorLabel={label} onError={setError} onSend={(c, choice) => void sendCourse(c, choice)} onClose={() => { setCourseWork(null); setError(""); refreshLocal(); }} />;
+  // E3 (Owner 30/11): while editing, the teacher sees what an edit does to an approved item and the Owner's latest request.
+  const ownerNoteOf = (itemId: string | null) => version && itemId && version.item_id === itemId ? [...notes].sort((a, b) => b.seq - a.seq)[0]?.note ?? null : null;
+  const editBanner = (itemId: string | null, approved: boolean) => <>
+    {approved && <p className="owner-inline-warning" role="note" data-testid="edit-approved-note">Mục này đã được Owner duyệt. Lưu sẽ tạo phiên bản mới cần Owner duyệt và bật hiển thị lại; trong lúc chờ, bản đã duyệt đang hiện vẫn giữ nguyên với học viên.</p>}
+    {ownerNoteOf(itemId) && <p className="owner-hub-note" role="note" data-testid="owner-note-in-editor"><strong>Owner nhờ bạn sửa:</strong> {ownerNoteOf(itemId)}</p>}</>;
+  const lessonForm = lessonWork && <>{editBanner(lessonWork.initial.id, version?.item_id === lessonWork.initial.id && version.review.decision === "approved")}<LessonWizard key={lessonWork.nonce} userId={userId} initial={lessonWork.initial} initialStep={lessonWork.step} busy={busy} stale={stale} authorLabel={label}
+    onError={setError} onSend={(f, choice) => void sendLesson(f, choice)} onClose={() => { setLessonWork(null); setError(""); refreshLocal(); }} /></>;
+  const courseForm = courseWork && <>{editBanner(courseWork.initial.id, version?.item_id === courseWork.initial.id && version.review.decision === "approved")}<CourseWizard key={courseWork.nonce} userId={userId} initial={courseWork.initial} initialStep={courseWork.step} lessons={lessons} statusLabel={statusLabel}
+    busy={busy} stale={stale} authorLabel={label} onError={setError} onSend={(c, choice) => void sendCourse(c, choice)} onClose={() => { setCourseWork(null); setError(""); refreshLocal(); }} /></>;
+
+  const readingForm = readingWork && <ReadingEditor key={readingWork.nonce} initial={readingWork.unit} title={readingWork.title} seq={readingWork.seq} approved={readingWork.approved}
+    ownerNote={ownerNoteOf(readingWork.id)} busy={busy} stale={stale} onError={setError} onSend={(u, t, choice) => void sendReading(u, t, choice)} onClose={() => { setReadingWork(null); setError(""); }} />;
 
   const trackingDetail = <section aria-label="Theo dõi bài sau khi gửi">
     {!tracking ? <p className="owner-hub-note" data-testid="tracking-unavailable">Máy chủ chưa trả dữ liệu theo dõi (cần bản cập nhật máy chủ). Không đoán bài có đang hiện hay không.</p>
@@ -252,7 +278,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
       </>}
   </section>;
 
-  const detail = version && <article className="owner-hub-detail" aria-label={`${isCourse ? "Khóa" : "Bài"} · ${version.title}`}>
+  const detail = version && <article className="owner-hub-detail" aria-label={`${isCourse ? "Khóa" : isReading ? "Bài đọc" : "Bài"} · ${version.title}`}>
     <div className="owner-hub-detail-head"><div><h3>{version.title}</h3><p>Phiên bản {version.seq}/{version.latest_seq} · {statusLabel({ status: version.status, review: version.review as Row["review"] })}</p></div>
       {version.seq === version.latest_seq && <button type="button" disabled={busy} onClick={() => edit(version)}>Sửa (phiên bản mới)</button>}
       {version.status === "draft" && version.seq === version.latest_seq && <button type="button" className="owner-primary" disabled={busy || stale} onClick={() => void submitOnly()}>Gửi duyệt</button>}</div>
@@ -260,10 +286,16 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
       <button type="button" aria-pressed={tab === "content"} onClick={() => setTab("content")}>Nội dung</button>
       <button type="button" aria-pressed={tab === "tracking"} onClick={() => setTab("tracking")}>Theo dõi</button></div>
     {tab === "tracking" ? trackingDetail : <>
-      <p>{String(version.payload.summary ?? "")}</p>
-      {isCourse ? <><ol aria-label="Bài trong khóa">{ids(version.payload.lessonIds).map(lessonId => { const r = lessonRow(lessonId);
+      {!isReading && <p>{String(version.payload.summary ?? "")}</p>}
+      {isReading ? <><ReadingUnitPreview unit={version.payload as unknown as ReadingUnitContent} />
+          <p className="owner-hub-note">Bạn chỉ sửa được chữ và thứ tự các bước. Ảnh do Owner quản lý. Mỗi lần lưu là một phiên bản mới cần Owner duyệt.</p></>
+        : isCourse ? <><ol aria-label="Bài trong khóa">{ids(version.payload.lessonIds).map(lessonId => { const r = lessonRow(lessonId);
           return <li key={lessonId}>{titleOf(lessonId)} <span className="owner-hub-note">({r ? statusLabel(r) : "không còn trong danh sách bài của bạn"})</span></li>; })}</ol>
-          <p className="owner-hub-note" data-testid="course-approved-count">{courseLine(ids(version.payload.lessonIds))}</p></>
+          <p className="owner-hub-note" data-testid="course-approved-count">{courseLine(ids(version.payload.lessonIds))}</p>
+          {(ids((version.payload.guidance as { benefits?: unknown } | undefined)?.benefits).length > 0 || ids((version.payload.guidance as { cautions?: unknown } | undefined)?.cautions).length > 0) && <section aria-label="Lợi ích và lưu ý của khóa" data-testid="course-guidance-detail"><h4>Lợi ích và lưu ý</h4>
+            <ul aria-label="Lợi ích">{ids((version.payload.guidance as { benefits?: unknown }).benefits).map((t, i) => <li key={i}>{t}</li>)}</ul>
+            <ul aria-label="Lưu ý">{ids((version.payload.guidance as { cautions?: unknown }).cautions).map((t, i) => <li key={i}>{t}</li>)}</ul>
+            <p className="owner-hub-note">Chữ của bạn, chưa được Owner duyệt là chưa hiện với học viên; sau khi hiện, màn học viên ghi phần này đang chờ chuyên gia duyệt.</p></section>}</>
         : <><p className="owner-hub-note">{String(version.payload.durationLabel ?? "")} · YouTube {String(version.payload.youtubeId ?? "")}</p>
           <p className="owner-hub-note">Bài chỉ tới học viên khi nằm trong một khóa đã được Owner duyệt và bật hiển thị.{" "}
             <button type="button" disabled={busy || stale} onClick={() => { startCourse([version.item_id]); onView("courses"); }}>Tạo khóa với bài này</button></p></>}
@@ -275,10 +307,11 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const work = <div className="owner-split-work" ref={workRef}>
     {view === "lessons" && (lessonForm || (showDetail && detail))}
     {view === "courses" && (courseForm || (showDetail && detail))}
-    {!workOpen && <p className="owner-hub-note owner-split-empty">{view === "courses" ? "Chọn một khóa để xem chi tiết, hoặc bấm “Tạo khóa mới”." : "Chọn một bài để xem chi tiết, hoặc bấm “Soạn bài mới”."}</p>}
+    {view === "readings" && (readingForm || (showDetail && detail))}
+    {!workOpen && <p className="owner-hub-note owner-split-empty">{view === "courses" ? "Chọn một khóa để xem chi tiết, hoặc bấm “Tạo khóa mới”." : view === "readings" ? "Chọn một bài đọc để xem và sửa." : "Chọn một bài để xem chi tiết, hoặc bấm “Soạn bài mới”."}</p>}
   </div>;
 
-  const heading = view === "home" ? "Việc của tôi" : view === "courses" ? "Khóa học của tôi" : view === "tracking" ? "Theo dõi" : "Bài video của tôi";
+  const heading = view === "home" ? "Việc của tôi" : view === "courses" ? "Khóa học của tôi" : view === "readings" ? "Bài đọc của tôi" : view === "tracking" ? "Theo dõi" : "Bài video của tôi";
   const localCard = (name: "lesson" | "course") => {
     const d = name === "lesson" ? localLesson : localCourse;
     if (!d || (name === "lesson" ? lessonWork : courseWork)) return null;
@@ -291,7 +324,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     {view === "home" && <TeacherHome userId={userId} label={label} rows={rows} notes={ownerNotes}
       localLesson={localLesson ? { title: localLesson.form.title, at: localLesson.at } : null} localCourse={localCourse ? { title: localCourse.form.title, at: localCourse.at } : null}
       onNewLesson={() => { startLesson(); onView("lessons"); }} onNewCourse={() => { startCourse([]); onView("courses"); }} onGuide={() => onView("guide")}
-      onFix={r => void fixItem(r)} onOpen={r => { onView(r.kind === "course_group" ? "courses" : "lessons"); void open(r.item_id); }}
+      onFix={r => void fixItem(r)} onOpen={r => { onView(viewOf(r.kind)); void open(r.item_id); }}
       onResumeLesson={resumeLesson} onResumeCourse={resumeCourse} onDropLocal={dropLocal} />}
     {view === "lessons" && <div className="owner-panel-heading"><div><h2>Bài video của tôi</h2>
       <p>Bạn soạn và gửi bài cho Owner duyệt. Owner quyết định bài có hiện trong ứng dụng hay không. Bạn chỉ thấy bài của chính mình.</p></div>
@@ -299,6 +332,8 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     {view === "courses" && <div className="owner-panel-heading"><div><h2>Khóa học của tôi</h2>
       <p>Gom các bài video của bạn thành một khóa miễn phí, theo thứ tự học. Khóa và từng bài trong khóa đều cần Owner duyệt và bật hiển thị; học viên chỉ thấy những bài đã duyệt.</p></div>
       <button type="button" className="owner-primary" disabled={busy || lessons.length === 0} onClick={() => startCourse([])}>Tạo khóa mới</button></div>}
+    {view === "readings" && <div className="owner-panel-heading"><div><h2>Bài đọc của tôi</h2>
+      <p>Các bài đọc do bạn phụ trách. Bạn sửa chữ và thứ tự các bước, rồi gửi Owner duyệt. Bản đã duyệt đang hiện vẫn giữ nguyên cho tới khi Owner duyệt và bật bản mới. Bạn không tạo bài đọc mới ở đây.</p></div></div>}
     {view === "tracking" && <div className="owner-panel-heading"><div><h2>Theo dõi</h2>
       <p>Bài và khóa của bạn sau khi gửi: kết quả duyệt, có đang hiện trong ứng dụng không, lần gửi gần nhất. Bấm tên để xem lịch sử.</p></div></div>}
     {view === "lessons" && <details className="owner-howto" open={rows !== null && lessons.length === 0}><summary>Cách đưa một bài video lên</summary>
@@ -333,13 +368,21 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
       {work}
     </div>}
 
+    {view === "readings" && <div className={`owner-split${workOpen ? " is-open" : ""}${readingWork ? " is-wizard" : ""}`}>
+      <div className="owner-split-list">
+        {rows && readings.length === 0 && <p className="owner-hub-note">Chưa có bài đọc nào được giao cho bạn.</p>}
+        {readings.length > 0 && <>{filterBox}{listOf(readings, "Bài đọc của tôi")}</>}
+      </div>
+      {work}
+    </div>}
+
     {view === "tracking" && rows && <>
       {!tracking && <p className="owner-inline-warning" data-testid="tracking-unavailable">Máy chủ chưa trả dữ liệu theo dõi (cần bản cập nhật máy chủ). Cột “Trên app” ghi “Chưa rõ” thay vì đoán.</p>}
       {rows.length === 0 ? <p className="owner-hub-note">Bạn chưa có bài hay khóa nào.</p>
         : <table className="owner-track-table" aria-label="Theo dõi bài và khóa"><thead><tr><th scope="col">Tên</th><th scope="col">Loại</th><th scope="col">Duyệt</th><th scope="col">Trên app</th><th scope="col">Gửi gần nhất</th></tr></thead>
           <tbody>{rows.map(r => { const sent = lastSent(r.item_id); return <tr key={r.item_id}>
-            <th scope="row"><button type="button" disabled={busy} onClick={() => { onView(r.kind === "course_group" ? "courses" : "lessons"); void open(r.item_id, false, "tracking"); }}>{r.title}</button></th>
-            <td>{r.kind === "course_group" ? "Khóa" : "Bài"}</td><td>{reviewText(r)} · bản {r.seq}</td><td>{appText(r)}</td><td>{sent ? when(sent) : tracking ? "Chưa gửi" : "Chưa rõ"}</td></tr>; })}</tbody></table>}
+            <th scope="row"><button type="button" disabled={busy} onClick={() => { onView(viewOf(r.kind)); void open(r.item_id, false, "tracking"); }}>{r.title}</button></th>
+            <td>{r.kind === "course_group" ? "Khóa" : r.kind === "reading_unit" ? "Bài đọc" : "Bài"}</td><td>{reviewText(r)} · bản {r.seq}</td><td>{appText(r)}</td><td>{sent ? when(sent) : tracking ? "Chưa gửi" : "Chưa rõ"}</td></tr>; })}</tbody></table>}
     </>}
   </section>;
 }
