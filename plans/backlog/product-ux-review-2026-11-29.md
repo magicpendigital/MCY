@@ -389,6 +389,25 @@ Thứ tự là đề xuất; cỡ là ước lượng thô (nhỏ = vài ngày, 
 11. **Người duyệt chuyên môn** cho dòng lưu ý an toàn của từng bài: vẫn là tài khoản Owner?
 12. Hai mục đang chờ từ trước mà K4 phụ thuộc: chính sách vắng/hủy và thứ tự LC0 (thiết kế lớp trực tiếp §11–§12).
 
+### 9a. Owner trả lời ngày 30/11
+
+| # | Quyết định |
+|---|---|
+| 1 | Đồng ý: dồn sức cho phía người học (K0–K2); workspace chỉ làm VH-A, VH-B; hoãn đợt C, D của workspace. |
+| 2 | Đồng ý giữ 4 tab và đổi việc từng tab như mục 7.4; không đổi tên tab. |
+| 3 | Chương trình 7 ngày (ghép từ clip sẵn có) **đưa vào 1.0**. Dòng phạm vi 1.0 "không thêm buổi tập mới" đổi tương ứng. |
+| 4 | Bài dài 5–15 phút: GV1 đang quay, dự kiến xong trong tháng 1/2027 (email GV1 không ghi vào repo). |
+| 5 | Đo ẩn danh (T2) **lên trước 1.0**, kèm cập nhật chính sách riêng tư và chữ đồng ý. |
+| 6 | Cho người học **tự chọn** đưa bài đã lưu và nhật ký buổi vào tài khoản (thay quyết định 29/11 "nhật ký buổi là của máy": mặc định vẫn ở máy, bật đồng bộ là lựa chọn riêng). |
+| 7 | Gửi thư cho giảng viên và Owner **từng lần** khi bài đổi trạng thái; thêm **trung tâm thông báo trong app** (workspace và app người học). |
+| 8 | Đồng ý: xác thực hai lớp cho tài khoản nhân sự và một Owner dự phòng. |
+| 9 | Giới hạn duyệt tăng lên **50 lượt / 24 giờ**; khi chạm giới hạn, thông báo phải nổi bật, nói rõ đây là giới hạn chứ không phải lỗi, và khi nào làm tiếp được. |
+| 10 | Kênh hỗ trợ: email Owner đã công bố ở `public/privacy.html`. |
+| 11 | Người duyệt chuyên môn là Owner. |
+| 12 | Chính sách vắng/hủy và thứ tự LC0 triển khai theo phương án đề xuất. |
+
+Bản vẽ cho các quyết định này: trang "Tái cấu trúc 1.0" trên [canvas thiết kế](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-tai-cau-truc-1-0) (chờ Owner duyệt trước khi viết mã, theo cổng thiết kế mới `mcy-design-gate`).
+
 ---
 
 ## 10. Chưa kiểm và giới hạn
