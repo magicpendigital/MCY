@@ -406,7 +406,7 @@ Thứ tự là đề xuất; cỡ là ước lượng thô (nhỏ = vài ngày, 
 | 11 | Người duyệt chuyên môn là Owner. |
 | 12 | Chính sách vắng/hủy và thứ tự LC0 triển khai theo phương án đề xuất. |
 
-Bản vẽ cho các quyết định này: trang "Tái cấu trúc 1.0" trên [canvas thiết kế](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-tai-cau-truc-1-0) (chờ Owner duyệt trước khi viết mã, theo cổng thiết kế mới `mcy-design-gate`).
+Bản vẽ cho các quyết định này: trang "Tái cấu trúc 1.0" trên [canvas thiết kế](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-tai-cau-truc-1-0) (Owner duyệt 4 bảng R0–R3 ngày 30/11; Owner dự phòng đã được chỉ định, email không ghi vào repo, theo cổng thiết kế mới `mcy-design-gate`).
 
 ---
 
