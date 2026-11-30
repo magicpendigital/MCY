@@ -73,6 +73,7 @@ export function ProfileScreen() {
     </div>}
     <div className="mcy-account-group"><span className="mcy-section-label">TRỢ GIÚP VÀ YÊU CẦU</span>
       <AccountRow title="Hướng dẫn và liên hệ" detail="Đọc hướng dẫn và cách liên hệ MCY" onClick={() => flow.push(routes.help)} />
+      <AccountRow title="Xem lại màn chào" detail="Màn giới thiệu lúc mới mở ứng dụng" onClick={() => flow.push(routes.welcome)} />
       {state.signedIn && <AccountRow title="Xóa tài khoản và dữ liệu" detail="Trong Bảo mật tài khoản · không hoàn tác được" onClick={() => flow.push(routes.security)} />}
     </div>
     <DemoNote>Hồ sơ, lựa chọn quyền và check-in được lưu theo trạng thái tài khoản. Nếu một tính năng chưa có kết nối, ứng dụng sẽ nói rõ trước khi bạn gửi dữ liệu.</DemoNote>
