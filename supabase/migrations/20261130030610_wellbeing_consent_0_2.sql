@@ -1,5 +1,5 @@
 -- Wellbeing-data consent version 0.2 (Owner 30/11): the reviewed text now also covers syncing practice sessions and
--- after-session answers to the account (X3). Practice sync requires 0.2 (20261130100100_practice_entries.sql).
+-- after-session answers to the account (X3). Practice sync requires 0.2 (20261130030555_practice_entries.sql).
 -- Check-in saves keep accepting the 0.1 grant as well, so a learner on an older app build (which still asks for 0.1)
 -- does not lose check-in sync; the current app asks again and records 0.2.
 -- Drift guard: patch the actor-bound check-in writer only if each expected text occurs exactly once.

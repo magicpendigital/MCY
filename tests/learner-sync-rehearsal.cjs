@@ -1,8 +1,8 @@
 // Replays the migration chain applied on mcy-staging (through 20261129153729, transfer reading units) and then the two
 // candidates of 30/11 LAST, with fictional platform scaffolding:
-//   20261130100000_invite_open_count.sql  (X2b: anonymous invite-link count, written only by the public Edge `invite-open`)
-//   20261130100100_practice_entries.sql   (X3: practice sessions and answers follow the account, wellbeing consent required)
-//   20261130100200_wellbeing_consent_0_2.sql (wellbeing consent 0.2: practice needs 0.2, check-ins accept 0.1 or 0.2)
+//   20261130030511_invite_open_count.sql  (X2b: anonymous invite-link count, written only by the public Edge `invite-open`)
+//   20261130030555_practice_entries.sql   (X3: practice sessions and answers follow the account, wellbeing consent required)
+//   20261130030610_wellbeing_consent_0_2.sql (wellbeing consent 0.2: practice needs 0.2, check-ins accept 0.1 or 0.2)
 // Proves effective privileges (tables locked, RPCs service-only), the count limits, the consent gate, idempotent saves,
 // the answer-only update, the daily cap, 12-month retention, learner delete and cascade on account deletion.
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
@@ -15,7 +15,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261128030007_teacher_course_groups.sql', '20261128043923_teacher_content_tracking.sql', '20261128053426_content_review_shares.sql',
   '20261128190142_owner_teacher_roster.sql', '20261129152639_transfer_content_to_teacher.sql', '20261129153526_teacher_profiles.sql',
   '20261129153729_transfer_reading_units.sql'];
-const candidates = ['20261130100000_invite_open_count.sql', '20261130100100_practice_entries.sql', '20261130100200_wellbeing_consent_0_2.sql'];
+const candidates = ['20261130030511_invite_open_count.sql', '20261130030555_practice_entries.sql', '20261130030610_wellbeing_consent_0_2.sql'];
 
 const id = n => `59000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const A = id(1), B = id(2), G = id(3);
@@ -248,6 +248,6 @@ test('wellbeing consent 0.2: practice sync needs 0.2; check-in saves accept the 
     await assert.rejects(() => saveCheckin(db, O, 'old-build-key-0002'), e => e.code === '42501');
     // The drift guard refuses a changed writer.
     await db.exec('reset role;');
-    await assert.rejects(() => db.exec(read('20261130100200_wellbeing_consent_0_2.sql')), /drift guard/);
+    await assert.rejects(() => db.exec(read('20261130030610_wellbeing_consent_0_2.sql')), /drift guard/);
   } finally { await db.close(); }
 });

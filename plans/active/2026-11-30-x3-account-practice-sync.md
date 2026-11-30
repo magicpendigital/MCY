@@ -110,7 +110,7 @@ Sau X3, người có tài khoản và đã bật "Lưu phản hồi để dùng 
 - Máy dùng chung: buổi một tài khoản đã gửi từ máy này không được mời đưa vào tài khoản khác (danh sách mã trên máy `mcy.practice.sent.v1`).
 - Giữ 12 tháng: xóa dòng cũ khi lưu và khi đọc; tài khoản không mở app nữa thì dòng cũ còn đến khi có lịch xóa định kỳ (backlog).
 - Chữ mới (công tắc đồng ý, mô tả ở màn đồng ý, hai câu báo kết quả xóa, dòng "Ứng dụng chưa ghi nhớ…", câu giữ 12 tháng trong privacy, bản tiếng Anh): Owner duyệt trong chat 30/11 ("Duyệt chữ mới").
-- Owner quyết 30/11: nâng đồng ý dữ liệu sức khỏe lên `wellbeing-data-review-0.2` (migration `20261130100200_wellbeing_consent_0_2.sql`, có drift guard): đồng bộ buổi tập đòi 0.2; lưu check-in nhận 0.1 hoặc 0.2 để bản Android cũ không mất đồng bộ check-in; app hiện tại hỏi lại và ghi 0.2. Diễn tập PGlite 6/6.
+- Owner quyết 30/11: nâng đồng ý dữ liệu sức khỏe lên `wellbeing-data-review-0.2` (migration `20261130030610_wellbeing_consent_0_2.sql`, có drift guard): đồng bộ buổi tập đòi 0.2; lưu check-in nhận 0.1 hoặc 0.2 để bản Android cũ không mất đồng bộ check-in; app hiện tại hỏi lại và ghi 0.2. Diễn tập PGlite 6/6.
 - Owner quyết 30/11: giữ cửa sổ chặn lặp 10 phút mỗi mã ở X2b.
 
 ## Progress
@@ -120,4 +120,4 @@ Sau X3, người có tài khoản và đã bật "Lưu phản hồi để dùng 
 - [x] 4 Hàng chờ, gộp, nối màn (unit 9/9)
 - [x] 5 Màn đồng bộ, câu hỏi, nút xoá, privacy 0.4 (Playwright `practice-sync` 7/7)
 - [x] 6 Cổng, QC độc lập (không chặn; 7 mục nên sửa: 6 đã sửa, 1 cần Owner), gộp vào `main` cục bộ 30/11
-- [ ] 7 Staging (khi Owner cho phép)
+- [x] 7 Staging 30/11 (Owner cho phép): 3 migration `20261130030511|030555|030610`, Edge `learner-practice` v1, đọc lại quyền PASS ([biên nhận](../../docs/status/receipts/2026-11-30-x2b-x3-staging.md)); thử ghi thật bằng tài khoản Owner CHƯA CHẠY
