@@ -15,7 +15,9 @@ declare def text; expected text := '''author_label'', case when i.author_kind = 
 begin
   select pg_get_functiondef('public.mcy_content_snapshot(uuid)'::regprocedure) into def;
   if def is null or length(def) - length(replace(def, expected, '')) <> length(expected)
-    or position('''screen_text''' in def) = 0 then
+    or position('''screen_text''' in def) = 0
+    -- Expert-reviewed switch (20261130065700): the payload expression the build below reproduces must be there, once.
+    or length(def) - length(replace(def, 'private.mcy_content_expert_review', '')) <> length('private.mcy_content_expert_review') then
     raise exception using errcode = '55000', message = 'snapshot_function_drift';
   end if;
 end $guard$;
@@ -81,7 +83,10 @@ begin
       and private.mcy_content_effective(v.item_id, v.content_hash);
   perform private.mcy_teacher_public_ref(a) from unnest(authors) a;
   return jsonb_build_object('display', d.config, 'display_version', d.version_no, 'items', coalesce((
-    select jsonb_agg(jsonb_build_object('item_id', i.item_id, 'kind', i.kind, 'seq', v.seq, 'content_hash', v.content_hash, 'title', v.title, 'payload', v.payload,
+    select jsonb_agg(jsonb_build_object('item_id', i.item_id, 'kind', i.kind, 'seq', v.seq, 'content_hash', v.content_hash, 'title', v.title,
+      'payload', case when i.kind = 'course_group' and pg_catalog.jsonb_typeof(v.payload -> 'guidance') = 'object'
+        then pg_catalog.jsonb_set(v.payload, '{guidance,reviewed}', to_jsonb(coalesce((select e.reviewed from private.mcy_content_expert_review e where e.item_id = v.item_id and e.content_hash = v.content_hash), false)))
+        else v.payload end,
       'author_kind', i.author_kind, 'origin', v.origin,
       'author_label', case when i.author_kind = 'teacher' then (select t.public_name from public.teachers t where t.user_id = i.author_id and t.active) end,
       'author_ref', case when i.author_kind = 'teacher' and i.author_id = any (authors) then (select x.public_ref from private.mcy_teacher_public_refs x where x.teacher_id = i.author_id) end)

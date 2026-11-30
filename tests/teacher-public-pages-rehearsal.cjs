@@ -1,5 +1,5 @@
-// Replays the migration chain applied on mcy-staging (through 20261129161719, teacher certificates) and then
-// 20261129190000_teacher_public_pages.sql LAST, with fictional platform scaffolding. Wave B, slice B3 (Owner 29/11): the content
+// Replays the migration chain applied on mcy-staging (through 20261130065700, course expert review) and then
+// 20261130120000_teacher_public_pages.sql LAST, with fictional platform scaffolding. Wave B, slice B3 (Owner 29/11): the content
 // snapshot lists teachers with a random public reference, the approved public profile text only and the verify badge; a teacher can
 // ask for the snapshot to be rebuilt. Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
 const { test } = require('node:test');
@@ -10,8 +10,10 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261110175347_content_snapshot_screens.sql', '20261127031613_teacher_control_plane_rpcs.sql', '20261127072022_teacher_invite_account_kind.sql',
   '20261128030007_teacher_course_groups.sql', '20261128043923_teacher_content_tracking.sql', '20261128053426_content_review_shares.sql',
   '20261128190142_owner_teacher_roster.sql', '20261129152639_transfer_content_to_teacher.sql', '20261129153526_teacher_profiles.sql',
-  '20261129153729_transfer_reading_units.sql', '20261129161719_teacher_certificates.sql'];
-const candidate = '20261129190000_teacher_public_pages.sql';
+  '20261129153729_transfer_reading_units.sql', '20261129161719_teacher_certificates.sql', '20261130015023_teacher_course_guidance.sql',
+  '20261130021317_teacher_reading_units.sql', '20261130030511_invite_open_count.sql', '20261130030555_practice_entries.sql',
+  '20261130030610_wellbeing_consent_0_2.sql', '20261130065700_course_expert_review.sql'];
+const candidate = '20261130120000_teacher_public_pages.sql';
 
 const id = n => `59300000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const O = id(1), T = id(2), U = id(3), E = id(4), L = id(5);
@@ -163,5 +165,23 @@ test('the badge follows accepted certificates, and a teacher can rebuild the sam
       await assert.rejects(refresh(db, T), e => e.code === '42501');
       await assert.rejects(snapshot(db, O), e => e.code === '42501');
     }
+  } finally { await db.close(); }
+});
+
+test('the rebuilt snapshot keeps the per-version expert-reviewed flag of course guidance (20261130065700)', async () => {
+  const { db } = await fixture();
+  try {
+    const hash = require('node:crypto').createHash('sha256').update('group-g').digest('hex');
+    await asAdmin(db, async () => {
+      await db.query(`insert into private.mcy_content_items(item_id,kind,author_kind,author_id) values('group-g','course_group','mcy',null)`);
+      await db.query(`insert into private.mcy_content_versions(item_id,seq,content_hash,title,payload,status) values('group-g',1,$1,'Fictional group',$2::jsonb,'submitted')`,
+        [hash, JSON.stringify({ summary: 'Fictional group', lessonIds: [], guidance: { benefits: ['Fictional benefit'], cautions: [] } })]);
+      await db.query(`insert into private.mcy_content_review_states(candidate_id,content_version,title,scope,decision,updated_at) values('group-g',$1,'Fictional group','course_group','approved',now()-interval '1 minute')`, [hash]);
+      await db.query(`insert into private.mcy_content_visibility(item_id,content_hash,visible) values('group-g',$1,true)`, [hash]);
+    });
+    const reviewed = async () => (await snapshot(db, O)).items.find(i => i.item_id === 'group-g').payload.guidance.reviewed;
+    assert.equal(await reviewed(), false);
+    await asAdmin(db, () => db.query(`insert into private.mcy_content_expert_review(item_id,content_hash,reviewed,expert_name) values('group-g',$1,true,'Fictional Expert')`, [hash]));
+    assert.equal(await reviewed(), true);
   } finally { await db.close(); }
 });
