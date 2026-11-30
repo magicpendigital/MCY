@@ -573,7 +573,7 @@ test("learner app defers course and Journey route chunks until navigation", asyn
   expect(pageErrors).toEqual([]);
 });
 
-test("account access distinguishes free courses from paid purchases", async ({ page }, testInfo) => {
+test("profile hides rows for features that do not work yet (K0 HV-09)", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?mode=web");
   await openGuestCheckin(page);
@@ -581,16 +581,13 @@ test("account access distinguishes free courses from paid purchases", async ({ p
   await expect(page.locator(".mcy-course-card")).toHaveCount(3);
 
   await page.getByRole("button", { name: "Cá nhân" }).click();
-  await page.getByRole("button", { name: /Nội dung và quyền đang có/ }).click();
-  await expect(page.getByRole("heading", { name: "Những gì đang mở cho bạn." })).toBeVisible();
-  await expect(page.getByTestId("flow-current").last().locator(".mcy-account-detail > .mcy-eyebrow")).toHaveText("QUYỀN NỘI DUNG");
-  await expect(page.getByTestId("flow-current").last()).not.toContainText(/\bL\d{2}\s·/);
-  await expect(page.locator(".mcy-account-detail")).toContainText("Khóa học miễn phí có thể học không cần giao dịch");
-  await expect(page.locator(".mcy-account-detail")).toContainText("Chưa có khóa học trả phí");
-  await expect(page.locator(".mcy-account-detail")).toContainText("Giao dịch, thời hạn học và quyền lợi đi kèm hiện chưa được cung cấp");
-  await expect(page.locator(".mcy-account-detail")).not.toContainText("Chưa có khóa học hoặc giao dịch");
-  await expect.poll(() => page.locator(".flow-screen[data-flow-current='true']").evaluate(element => Math.round(element.getBoundingClientRect().left))).toBe(0);
-  await page.screenshot({ path: testInfo.outputPath("account-access-04.png"), fullPage: true });
+  const profile = page.getByTestId("flow-current").last();
+  await expect(profile.getByRole("button", { name: /Bảo mật tài khoản/ })).toBeVisible();
+  for (const hidden of [/Nhắc tập và thông báo/, /Nội dung và quyền đang có/, /Chia sẻ với giáo viên/, /Xuất hoặc xóa dữ liệu/]) await expect(profile.getByRole("button", { name: hidden })).toHaveCount(0);
+  await expect(profile).not.toContainText(/chưa tiếp nhận|chưa gửi được yêu cầu|Supabase|Backend/);
+  // A guest has no account to delete, so the delete row only appears after sign-in.
+  await expect(profile.getByRole("button", { name: /Xóa tài khoản và dữ liệu/ })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("profile-k0-rows.png"), fullPage: true });
 });
 
 test("profile shows the actual time zone and clearly labels the development-only English preview", async ({ page }, testInfo) => {
@@ -698,7 +695,7 @@ test("course guidance has honest scope and does not invent editorial or review m
 
   await expect(page.getByRole("heading", { name: "Tự chọn nội dung theo điều bạn cần hôm nay." })).toBeVisible();
   await expect.poll(() => page.locator(".flow-screen[data-flow-current='true']").evaluate(element => Math.round(element.getBoundingClientRect().left))).toBe(0);
-  await expect(page.locator(".flow-screen[data-flow-current='true'] .mcy-article-body")).toContainText("MCY chưa tự ghép video thành buổi tập");
+  await expect(page.locator(".flow-screen[data-flow-current='true'] .mcy-article-body")).toContainText("MCY chưa chọn bài dựa trên check-in");
   await expect(page.getByText(/nhóm nội dung MCY|ngày rà soát|nguồn và ngày rà soát/i)).toHaveCount(0);
   await expect(page.getByText("Đây là hướng dẫn sử dụng chung, không phải tư vấn y tế.")).toBeVisible();
 

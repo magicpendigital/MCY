@@ -29,10 +29,10 @@ export function usePracticeWeek() {
   return { entries, sessions, week, last: lastSession(sessions), areasAllowed, account };
 }
 
-/** "Tuần này: {k} buổi · khoảng {n} phút", or the zero-week line. */
+/** "Tuần này: {k} buổi tập · khoảng {n} phút", or the zero-week line. K0 HV-12: says "buổi tập" so it never reads against Journey's "lần ghi cảm nhận". */
 export function weekLine(week: WeekSummary): string {
-  if (!week.count) return "Tuần này chưa có buổi nào. Một chút là đủ.";
-  return week.seconds > 0 ? `Tuần này: ${week.count} buổi · khoảng ${approxMinutes(week.seconds)} phút` : `Tuần này: ${week.count} buổi`;
+  if (!week.count) return "Tuần này chưa có buổi tập nào. Một chút là đủ.";
+  return week.seconds > 0 ? `Tuần này: ${week.count} buổi tập · khoảng ${approxMinutes(week.seconds)} phút` : `Tuần này: ${week.count} buổi tập`;
 }
 
 export function WeekBlock({ week, light = false, showTopArea = false, action }: { week: WeekSummary; light?: boolean; showTopArea?: boolean; action?: ReactNode }) {

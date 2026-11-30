@@ -18,7 +18,10 @@ async function laterIfInvited(page: Page) {
 }
 async function enterAsGuest(page: Page) {
   await page.goto("/?mode=web");
-  await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  // K0 HV-07: the welcome shows on the first open only; a reload of a returning guest opens Hôm nay directly.
+  const start = page.getByRole("button", { name: "Trải nghiệm thử" });
+  await expect(start.or(page.getByTestId("chut-card"))).toBeVisible();
+  if (await start.isVisible()) await start.click();
 }
 async function guestSave(page: Page, status: "Mệt" | "Khó chịu") {
   await enterAsGuest(page);

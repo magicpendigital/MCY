@@ -1,5 +1,12 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
+// K0 HV-07: the welcome shows on the first open only; a second visit in the same test opens Hôm nay directly.
+async function startAsGuest(page: Page) {
+  const start = page.getByRole("button", { name: "Trải nghiệm thử" });
+  await expect(start.or(page.getByTestId("chut-card"))).toBeVisible();
+  if (await start.isVisible()) await start.click();
+}
+
 // The learner catalogue reads one public snapshot written after the Owner approved and switched content on. These specs use a
 // fictional snapshot on the isolated .invalid backend; whatever is wrong with the file, the bundled catalogue must be used.
 test.use({ viewport: { width: 390, height: 844 } });
@@ -16,7 +23,7 @@ const manifest = (patch: Record<string, unknown> = {}) => ({
 const serve = (page: Page, body: unknown | null) => page.route("**/content-published/manifest.json", (route: Route) => body === null ? route.fulfill({ status: 404, contentType: "application/json", body: "{}" }) : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));
 async function openDiscover(page: Page) {
   await page.goto("/?mode=web");
-  await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  await startAsGuest(page);
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
   await expect(page.getByTestId("lesson-finder")).toBeVisible();

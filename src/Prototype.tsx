@@ -19,7 +19,8 @@ import {
   ArrowLeftIcon, CheckIcon,
 } from "@radix-ui/react-icons";
 import { Carousel, FlowStack, type FlowScreen, useFlow } from "./mobile";
-import { backendConfigured, getSupabaseClient, publicFunctionUrl, shouldInitializeAuthForCurrentLaunch } from "./backend/supabase";
+import { backendConfigured, getSupabaseClient, hasStoredAuthSession, publicFunctionUrl, shouldInitializeAuthForCurrentLaunch } from "./backend/supabase";
+import { hasSeenWelcome } from "./app/welcomeSeen";
 import { observeLearnerSession } from "./backend/learnerSession";
 import { rememberNativeAuthUrl } from "./backend/nativeAuth";
 import { isWebAuthCallback } from "./backend/authRouting";
@@ -178,6 +179,9 @@ function LearnerPrototype() {
   const reviewConsentScreen = import.meta.env.DEV && new URLSearchParams(window.location.search).get("review-screen") === "consent";
   // X2: `?chuoi=<topic>` (from /tap/<topic>) opens that Chút sequence straight away, as a guest or with the current account.
   const [invite] = useState<InviteParams | null>(() => reviewConsentScreen ? null : readInviteParams(window.location.search));
+  // K0 HV-07: a returning guest starts on Hôm nay. A stored session still starts on the welcome screen, which shows the
+  // restore status and then forwards (AuthSessionRouter), so consent re-asks and onboarding keep working.
+  const [returningGuest] = useState(() => !reviewConsentScreen && hasSeenWelcome() && !hasStoredAuthSession());
   const [state, setState] = useState<DemoState>(() => {
     if (reviewConsentScreen) return {
       ...initialState,
@@ -392,7 +396,7 @@ function LearnerPrototype() {
       void appUrlListener?.remove();
     };
   }, [reviewConsentScreen, authInitNonce]);
-  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><FlowRouteFocusManager /><PracticeCapabilityObserver /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
+  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite || returningGuest ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><FlowRouteFocusManager /><PracticeCapabilityObserver /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
 }
 
 // X2: Hôm nay sits under the sequence, so "Quay lại" lands there. The parameters leave the address bar at once, so a reload
