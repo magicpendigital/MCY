@@ -95,6 +95,9 @@ export function ChutSequenceScreen() {
     const watchedClips = clips.filter((_, position) => seen.current.has(position));
     const watched = watchedClips.length;
     const endedEarly = stoppedByLearner || watched < clips.length;
+    // K0 HV-11 (board R2-1, Owner 30/11): stopping before the first clip ends is not a session. Back to Hôm nay without
+    // asking how it felt and without recording anything (the run keeps no result, so nothing is counted).
+    if (stoppedByLearner && watched === 0) { flow.replace(routes.home); return; }
     finishChutRun({ total: clips.length, watched, endedEarly, seconds: watchedClips.reduce((total, item) => total + item.seconds, 0) });
     flow.replace(routes.chutEnd);
   };

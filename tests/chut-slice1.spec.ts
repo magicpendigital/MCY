@@ -28,7 +28,10 @@ async function stubYouTube(page: Page) {
 }
 async function enterAsGuest(page: Page) {
   await page.goto("/?mode=web");
-  await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  // K0 HV-07: the welcome shows on the first open only; a reload of a returning guest opens Hôm nay directly.
+  const start = page.getByRole("button", { name: "Trải nghiệm thử" });
+  await expect(start.or(page.getByTestId("chut-card"))).toBeVisible();
+  if (await start.isVisible()) await start.click();
   await expect(page.getByTestId("chut-card")).toBeVisible();
 }
 async function openRegion(page: Page, label: string) {
@@ -45,9 +48,17 @@ async function playToEnd(page: Page) {
     player.state = 0; player.options.events.onStateChange({ data: 0 });
   });
 }
+const stubbed = new WeakSet<Page>();
 /** One session that ends early on the sequence screen, then an answer on the end screen. */
 async function sessionWithAnswer(page: Page, label: string, answer: string) {
+  // K0 HV-11: the end screen asks only after at least one clip was watched, so watch the first clip with the fake player.
+  if (!stubbed.has(page)) { await stubYouTube(page); stubbed.add(page); }
   await openRegion(page, label);
+  // A player left from the previous session in this page must not answer for the new one.
+  await page.evaluate(() => { delete (window as unknown as { __yt?: unknown }).__yt; });
+  await current(page).getByRole("button", { name: /^Phát bài học/ }).click();
+  await playToEnd(page);
+  await current(page).getByTestId("chut-countdown").getByRole("button", { name: "Dừng lại" }).click();
   await current(page).getByRole("button", { name: "Dừng chuỗi" }).click();
   await expect(current(page).getByTestId("chut-end")).toBeVisible();
   await current(page).getByRole("button", { name: new RegExp(`^${answer}`) }).click();
@@ -310,4 +321,13 @@ test("without the YouTube API the learner moves on and finishes with their own t
   }
   await screen.getByRole("button", { name: "Xong chuỗi", exact: true }).click();
   await expect(current(page).getByTestId("chut-end").getByTestId("chut-summary")).toContainText("Đã xem 3/3 bài");
+});
+
+test("stopping before the first clip ends goes back to Hôm nay without asking (K0 HV-11)", async ({ page }) => {
+  await enterAsGuest(page);
+  await openRegion(page, "Cổ và vai");
+  await current(page).getByRole("button", { name: "Dừng chuỗi" }).click();
+  await expect(current(page).getByTestId("chut-card")).toBeVisible();
+  await expect(page.getByTestId("chut-end")).toHaveCount(0);
+  await expect(current(page).last()).not.toContainText("Đã xem 0/");
 });
