@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Đồng bộ dữ liệu: "Lưu vào tài khoản" (bài đã lưu + nhật ký buổi)
 
-Trạng thái: chờ duyệt. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-dong-bo-du-lieu.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt Q1–Q6 ngày 30/11 ("Duyệt theo đề xuất"); đang làm bước 1 (bảng R2b chờ Owner duyệt) và bước 2–3 (backend, không phải mã giao diện). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-dong-bo-du-lieu.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner 30/11: "Đồng bộ dữ liệu." Đây là việc tiếp theo của trang [Tái cấu trúc 1.0](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-tai-cau-truc-1-0), theo bảng R2 "Hành trình · Cá nhân" (Owner duyệt 30/11). Owner quyết trong §9a của [báo cáo rà soát](../backlog/product-ux-review-2026-11-29.md): người học **tự chọn** đưa **bài đã lưu** và **nhật ký buổi** lên tài khoản. Bảng R0 xếp việc này vào R3.
@@ -46,16 +46,13 @@ Kế hoạch này làm đúng bảng R2 bằng cách dùng lại X3, không xây
 
 ## 3. Phạm vi sửa
 - **Backend** (skill `mcy-supabase-rollout`; một migration cho mỗi thay đổi, chỉ mở rộng):
-  - `supabase/migrations/<ver>_account_sync_choice.sql`:
-    - `private.account_sync_choice (user_id pk → auth.users on delete cascade, enabled bool, copy_version text, changed_at)`;
-    - RPC `public.mcy_account_sync_get|set(p_user_id, …)`, chỉ `service_role`.
-  - `supabase/migrations/<ver>_saved_lessons.sql`:
-    - `private.saved_lessons (user_id → auth.users on delete cascade, course_id text, lesson_id text, saved_at timestamptz, primary key (user_id, course_id, lesson_id))`;
-    - mỗi mã có ràng buộc mẫu `^[a-z0-9-]{1,40}$`; tối đa 200 bài mỗi người;
-    - RPC `public.mcy_saved_lessons_put|remove|list|delete_all`;
-    - mọi ghi đều kiểm `account_sync_choice.enabled = true`, nếu không thì trả `PT409`.
-  - Theo Q2: một migration có drift guard cho `mcy_practice_entries_save`, để ghi khi `account_sync_choice.enabled` **hoặc** đồng ý `wellbeing_data` 0.2 (giữ người đã bật qua X3).
-  - Edge: thêm hành động `sync_get`, `sync_set`, `saved_put`, `saved_remove`, `saved_list`, `saved_delete_all` vào `learner-practice`. Tên hàm Edge giữ nguyên để tránh thêm một Edge và một biến JWT nữa.
+  - Một migration `supabase/migrations/20261130120000_account_sync.sql` (đổi tên theo phiên bản từ xa khi áp), đã viết và tập dượt:
+    - `private.account_sync_choice (user_id pk → auth.users on delete cascade, enabled, copy_version, changed_at)`;
+    - `private.saved_lessons (user_id → auth.users on delete cascade, course_id, lesson_id, saved, changed_at, updated_at; khóa (user_id, course_id, lesson_id))`; mã theo mẫu `^[A-Za-z0-9_-]{1,40}$` (mã bài có dạng `04`, khóa học dạng `gentle`); `saved=false` là dấu bỏ lưu, giữ 90 ngày; ai ghi sau (theo giờ máy, giờ quá xa ở tương lai bị kẹp về now + 1 ngày) thì thắng; tối đa 200 bài đã lưu (`PT429`), 20 thay đổi mỗi lần gọi;
+    - RPC chỉ `service_role`: `mcy_account_sync_get`, `mcy_account_sync_set`, `mcy_saved_lessons_put`, `mcy_saved_lessons_list`, `mcy_account_data_delete` (xóa bài đã lưu và nhật ký buổi; chạy được cả khi tắt hay không có đồng ý);
+    - "Đang bật" = lựa chọn đã chọn; nếu chưa chọn thì bằng trạng thái đồng ý dữ liệu sức khỏe 0.2 (Q2). Tắt thì `saved_put` và ghi nhật ký trả `PT409 account_sync_off`; đọc và xóa vẫn được.
+    - Drift guard cho `mcy_practice_entries_save`: chèn kiểm "lựa chọn bị tắt" ngay trước dòng kiểm đồng ý; điều kiện đồng ý `wellbeing_data` 0.2 giữ nguyên. Ai bật "Lưu vào tài khoản" mà từ chối dữ liệu sức khỏe thì chỉ bài đã lưu đi lên, nhật ký buổi ở lại máy.
+  - Edge: thêm hành động `sync_get`, `sync_set`, `saved_put`, `saved_list`, `data_delete` vào `learner-practice` (đã viết, test handler). Tên hàm Edge giữ nguyên để tránh thêm một Edge và một biến JWT nữa. `delete_all` cũ của X3 giữ lại cho bản app cũ.
     - JWT bắt buộc; `user_id` lấy từ JWT; kiểm chặt đầu vào; thân yêu cầu tối đa 16 KB; mỗi lô tối đa 20 dòng.
 - **App:**
   - `src/courses/lessonMemory.ts`: thêm `savedAt` cho mỗi bài lưu, đọc được dữ liệu cũ chưa có trường này.
@@ -74,7 +71,7 @@ Kế hoạch này làm đúng bảng R2 bằng cách dùng lại X3, không xây
 - Mức rủi ro cao nhất: **R3** theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì đây là lựa chọn dữ liệu (đồng ý), migration và RPC mới, sửa RPC đang chạy và dữ liệu cá nhân của người học.
 - Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): bảng [R2 Hành trình · Cá nhân](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-tai-cau-truc-1-0), điểm 2–4, Owner duyệt 30/11.
   - Rà soát R0 (UX, hiệu năng, bảo mật) cũng duyệt 30/11.
-  - Bảng R2 **chưa vẽ** các trạng thái "Đang lưu x/y", lỗi mạng, lựa chọn đã tắt có dữ liệu trên máy chủ, và hỏi lại khi xóa. Bước 1 vẽ bổ sung các trạng thái này trên canvas để Owner duyệt trước khi viết mã.
+  - Bảng R2 **chưa vẽ** các trạng thái "Đang lưu x/y", lỗi mạng, lựa chọn đã tắt có dữ liệu trên máy chủ, và hỏi lại khi xóa. Bước 1 vẽ bổ sung các trạng thái này trên canvas để Owner duyệt trước khi viết mã: bảng [R2b · Lưu vào tài khoản: trạng thái bổ sung](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-R2b-Dong-bo-trang-thai) (30/11, **chờ Owner duyệt**; có 3 chữ nháp mới ở điểm 3: hỏi đồng ý dữ liệu sức khỏe khi thiếu).
 - Hiện trạng: commit `8bf2fb8`, nhánh `claude/sync-plan`; không có tệp dở của người khác.
   - Phải giữ: khách không đổi gì; X3 vẫn chạy với người đã bật dữ liệu sức khỏe; check-in tài khoản (`save_my_checkin_for_current_user_with_current_consent`) giữ nguyên; nhật ký là của máy, đăng xuất vẫn giữ (Owner 29/11).
 
@@ -94,7 +91,7 @@ Kế hoạch này làm đúng bảng R2 bằng cách dùng lại X3, không xây
 | Cá nhân › Riêng tư và dữ liệu | Dòng mới, bảng, nút xóa | Người đăng nhập; các công tắc đồng ý cũ | spec + `consent-policy`, `learner-ux:576` |
 | X3 (`learner-practice`, `practice_entries`) | Thêm điều kiện ghi; thêm hành động Edge | Người đã bật dữ liệu sức khỏe | `practice-sync` 7/7, rehearsal X3 |
 | Xóa tài khoản | Xóa dây chuyền 2 bảng mới | Mọi tài khoản | PGlite, `account-deletion` |
-| Supabase staging | 2–3 migration, Edge cập nhật | Không ai khác | đọc lại quyền sau khi áp |
+| Supabase staging | 1 migration, Edge cập nhật | Không ai khác | đọc lại quyền sau khi áp |
 | privacy.html | 0.5 | Công khai | xem tay |
 | iOS 15 (INC-001) | Mã mới phía app | Safari 15 | `check:ios15`; máy thật CHƯA CHẠY |
 
@@ -141,10 +138,13 @@ Xét: giao diện và trợ năng (bảng có nhãn, nút ≥ 44 px, giảm chuy
 - HV-03 (người đăng nhập xong chuỗi Chút bị đưa sang màn đồng bộ, mất thẻ tuần và nút chia sẻ) nằm ngay cạnh lát này. Đề xuất sửa luôn ở bước 5: chữ của màn đồng bộ đi vào màn kết thúc. Nếu Owner muốn tách thành việc riêng thì nói ở Q6.
 - Playwright dùng backend giả nên không chứng minh RLS, JWT hay lựa chọn thật. Phải đọc lại quyền và thử thật trên staging.
 - Gộp bài đã lưu giữa hai máy dùng thời điểm của máy. Đồng hồ máy sai có thể làm một lần bỏ lưu bị "sống lại"; máy chủ chỉ chặn thời điểm ở tương lai xa.
+- Theo Q2, người đã bật đồng ý dữ liệu sức khỏe qua X3 mà chưa chọn gì được coi là đang bật, nên khi bản app mới chạy, bài đã lưu của họ sẽ đi lên tài khoản mà họ chưa thấy bảng "cái gì được lưu". Đề xuất: app vẫn hiện thẻ một lần cho nhóm này (thông báo, có nút tắt). Owner xác nhận khi duyệt R2b.
 - Air1 Ultra (máy yếu): lô 20 dòng chưa đo trên máy thật (R0 ghi "cần đo").
 - iPhone iOS 15 thật chưa kiểm.
 
 ## 12. Cần duyệt
+**Owner duyệt 30/11 ("Duyệt theo đề xuất"): Q1–Q6 theo đề xuất, gồm cả chữ nháp ở Q6.** HV-03 sửa luôn ở bước 5 (Owner không tách). Còn chờ: Owner duyệt bảng R2b (trạng thái bổ sung) trước khi viết mã giao diện; các thao tác ra ngoài ở dòng cuối.
+
 - **Q1. Ghi chú tự do trong nhật ký.** Bảng R2 ghi "Nhật ký buổi: bài, thời lượng, cảm nhận, ghi chú của bạn", nhưng X3 (Owner duyệt Q1 cùng ngày) **không** gửi ghi chú tự do và không gửi mã bài.
   - Đề xuất: giữ như X3 (không ghi chú, không mã bài) và sửa chữ bảng thành "Nhật ký buổi: ngày, vùng, thời lượng, cảm nhận của bạn". Ít dữ liệu nhạy cảm hơn.
   - Nếu Owner muốn gửi ghi chú: cần thêm cột, giới hạn độ dài và một lần rà soát dữ liệu sức khỏe nữa.
@@ -167,9 +167,9 @@ Xét: giao diện và trợ năng (bảng có nhãn, nút ≥ 44 px, giảm chuy
 - Thao tác ra ngoài, mỗi thứ cần Owner yêu cầu riêng: áp migration lên `mcy-staging`, deploy Edge `learner-practice`, một lần thử ghi thật có trần, push `main`.
 
 ## Progress
-- [ ] 1 Vẽ bổ sung trạng thái + Owner duyệt Q1–Q6
-- [ ] 2 Migration + PGlite
-- [ ] 3 Edge + test
+- [ ] 1 Vẽ bổ sung trạng thái (bảng R2b, chờ Owner duyệt) + Owner duyệt Q1–Q6 (xong 30/11)
+- [x] 2 Migration + PGlite (30/11: `tests/account-sync-rehearsal.cjs` 6/6 PASS; X3 `learner-sync-rehearsal` 6/6 PASS; chưa áp staging)
+- [x] 3 Edge + test (30/11: `tests/learner-practice-handler.test.mjs` 8/8 PASS; chưa deploy)
 - [ ] 4 lessonMemory + accountSync + unit
 - [ ] 5 Màn, privacy 0.5, Playwright
 - [ ] 6 Cổng, QC, gộp main

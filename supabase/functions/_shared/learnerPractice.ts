@@ -67,7 +67,25 @@ function exactKeys(payload: Record<string, unknown>, allowed: string[]) {
   return Object.keys(payload).every(key => allowed.includes(key));
 }
 
+const LESSON_ID = /^[A-Za-z0-9_-]{1,40}$/;
+const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$/;
+const COPY_VERSION = /^[a-z0-9][a-z0-9.-]{0,39}$/;
+const SAVED_KEYS = ["at", "courseId", "lessonId", "saved"];
+
+/** One saved-lesson change {courseId, lessonId, saved, at} (R3 "Lưu vào tài khoản"); the database repeats these rules. */
+export function validSavedLessonChange(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const item = value as Record<string, unknown>;
+  const keys = Object.keys(item).sort();
+  if (keys.length !== SAVED_KEYS.length || keys.some((key, index) => key !== SAVED_KEYS[index])) return false;
+  return typeof item.courseId === "string" && LESSON_ID.test(item.courseId)
+    && typeof item.lessonId === "string" && LESSON_ID.test(item.lessonId)
+    && typeof item.saved === "boolean"
+    && typeof item.at === "string" && AT.test(item.at) && !Number.isNaN(Date.parse(item.at));
+}
+
 function mapError(error: { code?: string; message?: string }) {
+  if (error.code === "PT409" && error.message === "account_sync_off") return json(409, { error: "account_sync_off" });
   if (error.code === "42501" && error.message === "wellbeing_consent_required") return json(403, { error: "consent_required" });
   if (error.code === "42501") return json(401, { error: "authentication_required" });
   if (error.code === "22023") return json(400, { error: "invalid_request" });
@@ -126,6 +144,45 @@ export function createLearnerPracticeHandler(dependencies: LearnerPracticeDepend
         const { data, error } = await server.rpc("mcy_practice_entries_delete", { p_user_id: userId });
         if (error) return mapError(error);
         return json(200, { result: data as Record<string, unknown> });
+      }
+
+      // R3 "Lưu vào tài khoản" (plan 2026-11-30-dong-bo-du-lieu): one choice for saved lessons and the journal.
+      const call = async (name: string, args: Record<string, unknown>) => {
+        const { data, error } = await server.rpc(name, { p_user_id: userId, ...args });
+        if (error) return mapError(error);
+        return json(200, { result: data as Record<string, unknown> });
+      };
+
+      if (payload.action === "sync_get") {
+        if (!exactKeys(payload, ["action"])) return json(400, { error: "invalid_request" });
+        return await call("mcy_account_sync_get", {});
+      }
+
+      if (payload.action === "sync_set") {
+        if (!exactKeys(payload, ["action", "enabled", "copyVersion"]) || typeof payload.enabled !== "boolean"
+          || typeof payload.copyVersion !== "string" || !COPY_VERSION.test(payload.copyVersion)) {
+          return json(400, { error: "invalid_request" });
+        }
+        return await call("mcy_account_sync_set", { p_enabled: payload.enabled, p_copy_version: payload.copyVersion });
+      }
+
+      if (payload.action === "saved_put") {
+        const items = payload.items;
+        if (!exactKeys(payload, ["action", "items"]) || !Array.isArray(items) || items.length < 1
+          || items.length > LEARNER_PRACTICE_MAX_ENTRIES || !items.every(validSavedLessonChange)) {
+          return json(400, { error: "invalid_request" });
+        }
+        return await call("mcy_saved_lessons_put", { p_items: items });
+      }
+
+      if (payload.action === "saved_list") {
+        if (!exactKeys(payload, ["action"])) return json(400, { error: "invalid_request" });
+        return await call("mcy_saved_lessons_list", {});
+      }
+
+      if (payload.action === "data_delete") {
+        if (!exactKeys(payload, ["action"])) return json(400, { error: "invalid_request" });
+        return await call("mcy_account_data_delete", {});
       }
 
       return json(400, { error: "invalid_request" });

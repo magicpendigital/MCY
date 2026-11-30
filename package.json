@@ -78,6 +78,7 @@
     "test:course-expert-review-rehearsal": "node --test tests/course-expert-review-rehearsal.cjs",
     "test:teacher-reading-units-rehearsal": "node --test tests/teacher-reading-units-rehearsal.cjs",
     "test:learner-sync-rehearsal": "node --test tests/learner-sync-rehearsal.cjs",
+    "test:account-sync-rehearsal": "node --test tests/account-sync-rehearsal.cjs",
     "test:content-transfer-rehearsal": "node --test tests/content-transfer-rehearsal.cjs",
     "test:owner-conflict-migration-contract": "node --test tests/owner-conflict-migration-contract.test.mjs",
     "test:owner-conflict-sql-rehearsal": "node --test tests/owner-conflict-migration-rehearsal.cjs tests/owner-conflict-full-schema-rehearsal.cjs",
