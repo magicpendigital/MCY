@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Thứ tự triển khai sau rà soát (bước 1: sửa nhỏ #2, #3, #9, #10)
 
-Trạng thái: đã duyệt hướng (24/11). Bước 1 đang làm; bước 2 trở đi chưa duyệt. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Theo TASK_LIFECYCLE, mỗi bước phải xong QC độc lập, kiểm cuối và được Owner xem rồi mới sang bước sau.
+Trạng thái: đã duyệt hướng (24/11). Bước 1 (PR #3), bước 2 (PR #4) và bước 3 (Chút lát 1, PR #5) đã gộp vào `main` (xem `PLAN.md`); bước 4–7 chưa làm theo kế hoạch này. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Theo TASK_LIFECYCLE, mỗi bước phải xong QC độc lập, kiểm cuối và được Owner xem rồi mới sang bước sau.
 
 ## 1. Mục tiêu
 Owner viết ngày 24/11: "Tôi đồng ý với các phân tích và phương án đã đề xuất. Hãy tiến hành sắp xếp và tiến hành điều chỉnh / bổ sung theo thứ tự triển khai đề xuất." Nguồn của thứ tự là [rà soát 18/11](../backlog/ux-audit-2026-11-18.md) (mục "Thứ tự gợi ý"), [thiết kế Chút](../backlog/ai-assistant-central-design.md) mục 9, [mô hình trả phí](../backlog/paid-tier-ux-2026-11-18.md) mục 9 và [vai người duyệt](../backlog/reviewer-role-design.md). Kế hoạch này xếp toàn bộ việc thành một hàng duy nhất, rồi làm bước 1.
@@ -79,4 +79,4 @@ Owner viết ngày 24/11: "Tôi đồng ý với các phân tích và phương �
 ## Progress
 - [x] 1 Sửa 4 mục (24/11)
 - [x] 2 QC độc lập (FAIL lần đầu: test tiếng Anh, tiêu đề chưa dịch, snapshotSynced chưa rõ; đã sửa, chạy lại PASS)
-- [x] 3 PLAN.md, commit trên nhánh (chưa gộp `main`, chưa push: chờ Owner)
+- [x] 3 PLAN.md, commit; đã gộp vào `main` (bước 1: PR #3, merge `ef47ab6`, 24/11)

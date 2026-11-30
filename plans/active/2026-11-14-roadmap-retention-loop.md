@@ -95,7 +95,7 @@ Mốc ngày và cỡ việc là ước tính của agent cho một người làm
 
 ## Progress
 - [x] 1 Ghi kế hoạch hướng đi, cập nhật `PLAN.md`
-- [ ] A Đóng 1.0 (chờ Owner yêu cầu phát hành 1.0.7)
+- [x] A Đóng 1.0: 1.0.7 (versionCode 9, commit 98e598a) phát hành 15/11; còn ⬜ iPhone iOS 15 thật (CHƯA CHẠY)
 - [ ] B Vá vòng lặp (chờ kế hoạch riêng)
 - [ ] C Closed testing và vòng quay lại
 - [ ] D Tăng trưởng hữu cơ và Production

@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Workspace giảng viên v2, đợt A "Dễ dùng ngay"
 
-Trạng thái: Owner duyệt bản vẽ 29/11 ("Duyệt, làm mã"), đang làm mã. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-teacher-workspace-wave-a.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt bản vẽ 29/11 ("Duyệt, làm mã"); mã bước 1–8 xong và đã lên `origin/main` (`6e62cc4`, 29/11); còn bước 9 (GV1 thử). Menu thu gọn dưới 1024 px làm 2 test hẹp đỏ trên CI; đã sửa phía test 30/11. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-teacher-workspace-wave-a.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Giảng viên yoga (không rành máy tính, hay dùng máy tính bảng) tự tạo được bài video và khóa video mà không cần hỏi. Nguồn: góp ý 1, 3, 5 của Owner ngày 29/11 và quyết định 29/11 ([đề xuất v2 §6](../backlog/teacher-workspace-v2-2026-11-29.md)): làm đợt A trước, **bản vẽ để Owner duyệt trước khi làm mã**, thời lượng lấy bằng cách A (trình phát YouTube), hướng dẫn là bài viết có ảnh.
