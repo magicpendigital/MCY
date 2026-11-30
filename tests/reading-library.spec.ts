@@ -2,6 +2,13 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { readingUnitCandidates } from "../supabase/functions/_shared/readingUnitCandidates";
 import { buildManifest, internalWording, projectUnit } from "../supabase/functions/_shared/readingPublication";
 
+// K0 HV-07: the welcome shows on the first open only; a second visit in the same test opens Hôm nay directly.
+async function startAsGuest(page: Page) {
+  const start = page.getByRole("button", { name: "Trải nghiệm thử" });
+  await expect(start.or(page.getByTestId("chut-card"))).toBeVisible();
+  if (await start.isVisible()) await start.click();
+}
+
 // Guest reading flow against fictional public files on the isolated .invalid backend. It exercises the learner screens
 // (Khám phá entry, overview, steps, text-only, done, error states); it is not evidence about the real bucket or CDN.
 test.use({ viewport: { width: 390, height: 844 } });
@@ -33,7 +40,7 @@ async function files(page: Page, config: Files) {
 const manifestOf = (...units: Array<[typeof imageUnit, "complete" | "none"]>) => ({ v: 1, generatedAt: "2026-11-02T00:00:00.000Z", units: units.map(([unit, images]) => entry(unit, images)) });
 async function openDiscover(page: Page) {
   await page.goto("/?mode=web");
-  await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  await startAsGuest(page);
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
   // The first run compiles the lazy Khám phá chunk on a cold dev server, so allow it extra time.
