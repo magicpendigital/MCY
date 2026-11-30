@@ -13,6 +13,7 @@ Trạng thái: {{chờ duyệt | đã duyệt (ngày) | xong}}. Lập **trước
 ## 3. Phạm vi sửa
 - {{tệp / thư mục được sửa; vùng trong bản đồ vùng của AGENTS.md}}
 - Mức rủi ro cao nhất: {{R0–R3}} theo [review matrix](../.claude/skills/mcy-change-review/references/review-matrix.md), vì {{lý do}}.
+- Thiết kế (cổng [mcy-design-gate](../.claude/skills/mcy-design-gate/SKILL.md)): {{liên kết bảng vẽ đã được Owner duyệt + ngày | "chưa có, vẽ trước" | "miễn: lý do"}}.
 - Hiện trạng: commit {{sha}}, tệp đang dở của người khác: {{có/không}}; hành vi đang chạy phải giữ: {{…}}.
 
 ## 4. Cố ý không đụng

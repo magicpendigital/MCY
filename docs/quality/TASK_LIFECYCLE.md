@@ -14,6 +14,8 @@ Record the following before changing implementation. The intake is a plan file: 
 4. **Risk and regression plan:** choose the highest R0–R3 tier from the matrix, including control changes. Map each changed behavior and preserved adjacent behavior to an appropriate check, expected result and environment. Inspect current package scripts, test source and config/testMatch; select meaningful affected tests plus applicable baseline gates. Record missing coverage and live/device prerequisites. Do not run unrelated full suites by default or downgrade risk because tests are absent.
 5. **Execution boundary:** file ownership, implementer, reviewer/QC and final verifier; stop conditions, source-only rollback or compatible disable/forward-recovery path; external effects/caps/cost/target if any. Existing live-operation approval rules still apply. A plan or fixture test does not authorize a cloud write, email, native installation or deployment.
 
+**Design gate (Owner 2026-11-30):** for anything a user sees or does, the intake names the Owner-approved prototype board on the design canvas before any code is written. If there is none, or the change departs from it, design it on the canvas first, review it for the target users, performance and security, and wait for the Owner's approval; see the [design-gate skill](../../.claude/skills/mcy-design-gate/SKILL.md) for steps and exemptions.
+
 The coordinator checks that intake is complete before handing implementation over. If new evidence expands scope or risk, update intake and the test plan before that work. Ask only when required information or authorization is actually missing; preserve explicit per-step approval boundaries.
 
 ## Implementation and bounded verification
