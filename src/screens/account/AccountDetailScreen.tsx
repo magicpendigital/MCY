@@ -171,7 +171,7 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
     <>
       <div className="mcy-consent-card required">
         <span className="mcy-tag">BẮT BUỘC KHI ĐĂNG NHẬP</span>
-        <strong>Điều khoản dịch vụ · phiên bản 0.1</strong>
+        <strong>Điều khoản dịch vụ</strong>
         <p>{state.termsAccepted && state.privacyAccepted ? "Đã ghi lựa chọn điều khoản và quyền riêng tư cho tài khoản này." : "Chưa ghi nhận đồng ý trong tài khoản."} Nội dung sẽ được cập nhật khi chính sách chính thức được phê duyệt.</p>
       </div>
       <PrivacyToggle title="Dùng check-in với trợ lý AI" detail={AI_OFF_PRIVACY_DETAIL} actionLabels={{ active: "Rút đồng ý", inactive: "Đồng ý" }} value={state.aiConsent} disabled={consentPending} onToggle={value => { void changeConsent("ai_processing", value, { aiConsent: value, usePreviousFeedback: false }); }} />
@@ -182,9 +182,7 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       <PrivacyToggle title="Tin nội dung và marketing" detail="Tách khỏi thông báo dịch vụ và nhắc tập." value={state.marketingConsent} disabled={consentPending} onToggle={value => { void changeConsent("marketing", value, { marketingConsent: value }); }} />
       {error && <div className="mcy-form-error" role="alert">{error}</div>}
       <div className="mcy-policy-meta">
-        <span>Điều khoản: phiên bản 0.1 · vi-VN</span>
-        <span>Quyền riêng tư: phiên bản 0.1 · vi-VN</span>
-        <span>AI: ai-processing-review-1.0 · bản rà soát, chưa phải văn bản pháp lý cuối cùng</span>
+        <span>Điều khoản, quyền riêng tư và AI: bản rà soát, chưa phải văn bản pháp lý cuối cùng</span>
         <span>Chưa có quyền giáo viên được cấp</span>
       </div>
       <div className="mcy-policy-links"><a href={PRIVACY_POLICY_WEB_URL} target="_blank" rel="noopener noreferrer">Chính sách quyền riêng tư (web)</a><a href={TERMS_WEB_URL} target="_blank" rel="noopener noreferrer">Điều khoản sử dụng (web)</a></div>

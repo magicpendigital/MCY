@@ -91,6 +91,6 @@ export function AuthEmailScreen() {
       ? <DemoNote>Chưa đặt mật khẩu? Chọn “Mã hoặc liên kết qua email” để đăng nhập, rồi đặt mật khẩu trong Cá nhân → Bảo mật tài khoản.</DemoNote>
       : <DemoNote>Email gửi tới bạn có cả mã và liên kết một lần: nhập mã trong ứng dụng hoặc mở liên kết, dùng cách nào thuận tiện hơn.</DemoNote>)}
     {state.authMode === "create" && isCheckinAuthReturn(state.authReturnTo) && <button className="mcy-quiet-link" onClick={() => { keyboard.hide(); flow.replace(routes.discover); }}>Xem bài học video miễn phí</button>}
-    {state.authMode === "create" && <DemoNote>Email xác minh chỉ dùng qua Supabase Auth. Hãy hoàn tất trên cùng thiết bị để tiếp tục đúng phiên.</DemoNote>}
+    {state.authMode === "create" && <DemoNote>Email chỉ dùng để đăng nhập. Hãy hoàn tất trên cùng thiết bị để tiếp tục đúng phiên.</DemoNote>}
   </main></MobileScroll>;
 }

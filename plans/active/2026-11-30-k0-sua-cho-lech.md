@@ -125,8 +125,8 @@ Owner yêu cầu "Lập kế hoạch K0" (chat 30/11), sau khi duyệt bốn b�
 
 ## Progress
 - [x] 1. Owner duyệt kế hoạch và bản chữ (30/11)
-- [ ] 2. Màn chào: khung trống, dấu tách
-- [ ] 3. HV-10 + câu Khám phá
+- [x] 2. Màn chào: khung trống, dấu tách (khung chờ tĩnh trong index.html; câu nghiêng chờ font)
+- [x] 3. HV-10 + câu Khám phá (thêm: bỏ chữ "Supabase" ở Cá nhân, Đồng ý, Đăng nhập)
 - [ ] 4. HV-09
 - [ ] 5. HV-07
 - [ ] 6. HV-11

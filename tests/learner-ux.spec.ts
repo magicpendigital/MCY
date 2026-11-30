@@ -698,7 +698,7 @@ test("course guidance has honest scope and does not invent editorial or review m
 
   await expect(page.getByRole("heading", { name: "Tự chọn nội dung theo điều bạn cần hôm nay." })).toBeVisible();
   await expect.poll(() => page.locator(".flow-screen[data-flow-current='true']").evaluate(element => Math.round(element.getBoundingClientRect().left))).toBe(0);
-  await expect(page.locator(".flow-screen[data-flow-current='true'] .mcy-article-body")).toContainText("MCY chưa tự ghép video thành buổi tập");
+  await expect(page.locator(".flow-screen[data-flow-current='true'] .mcy-article-body")).toContainText("MCY chưa chọn bài dựa trên check-in");
   await expect(page.getByText(/nhóm nội dung MCY|ngày rà soát|nguồn và ngày rà soát/i)).toHaveCount(0);
   await expect(page.getByText("Đây là hướng dẫn sử dụng chung, không phải tư vấn y tế.")).toBeVisible();
 
