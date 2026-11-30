@@ -127,9 +127,9 @@ Owner yêu cầu "Lập kế hoạch K0" (chat 30/11), sau khi duyệt bốn b�
 - [x] 1. Owner duyệt kế hoạch và bản chữ (30/11)
 - [x] 2. Màn chào: khung trống, dấu tách (khung chờ tĩnh trong index.html; câu nghiêng chờ font)
 - [x] 3. HV-10 + câu Khám phá (thêm: bỏ chữ "Supabase" ở Cá nhân, Đồng ý, Đăng nhập)
-- [ ] 4. HV-09
-- [ ] 5. HV-07
-- [ ] 6. HV-11
-- [ ] 7. HV-12 + HV-13
-- [ ] 8. Spec và cổng kiểm
+- [x] 4. HV-09 (dòng xóa ghi "Xóa vĩnh viễn, không hoàn tác được")
+- [x] 5. HV-07 (khách quay lại vào thẳng Hôm nay; còn phiên đăng nhập thì vẫn qua màn chào để khôi phục)
+- [x] 6. HV-11
+- [x] 7. HV-12 + HV-13 (HV-13: mã hiện tại đã là chữ ngà trên xanh đậm, đo ~12:1; thêm kiểm hồi quy, không đổi CSS)
+- [x] 8. Spec và cổng kiểm (test:unit, check:ios15, check:runtime PASS; spec trình duyệt liên quan PASS)
 - [ ] 9. PLAN.md, merge, báo Owner
