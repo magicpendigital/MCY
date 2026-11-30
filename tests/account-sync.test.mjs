@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ACCOUNT_SYNC_COPY_VERSION, ACCOUNT_SYNC_ENABLED, ACCOUNT_SYNC_PREFIX, ACCOUNT_SYNC_SNOOZE_MS, accountCardSnoozed, clearAccountSyncRun,
-  deleteAccountData, flushSavedOutbox, forgetAccountSync, getAccountSyncChoice, getUploadProgress, journalSyncBlocked, loadAccountSyncChoice,
+  deleteAccountData, deviceListOwner, flushSavedOutbox, forgetAccountSync, getAccountSyncChoice, getUploadProgress, journalSyncBlocked, loadAccountSyncChoice,
   mergeSavedLessons, pullSavedLessons, queueSavedChanges, readSavedOutbox, resetAccountSyncForRun, runAccountUpload, savedUploadAllowed,
   setAccountSync, snoozeAccountCard, validSavedChange,
 } from "../src/sync/accountSync.ts";
@@ -100,7 +100,7 @@ test("the outbox keeps the latest change per lesson, sends batches of 20 and sto
   const thrown = transport(() => { throw new Error("offline"); });
   assert.equal(await flushSavedOutbox(USER, thrown.send, storage), "waiting");
   const refused = transport(() => ({ ok: false, status: 400 }));
-  assert.equal(await flushSavedOutbox(USER, refused.send, storage), "done");
+  assert.equal(await flushSavedOutbox(USER, refused.send, storage), "dropped", "never reported as saved");
   assert.deepEqual(readSavedOutbox(USER, storage), [], "a shape the server refuses is not retried forever");
 });
 
@@ -246,11 +246,91 @@ test("Để sau hides the card 30 days on this device, then it shows once more a
   assert.equal(accountCardSnoozed(USER, storage, now), false);
 });
 
-test("sign-out forgets the choice of this run", async () => {
+test("sign-out forgets the choice of this run, including a read still in flight", async () => {
   fresh();
   await loadAccountSyncChoice(USER, transport(() => ok(state({ enabled: true, explicit: true }))).send);
   assert.equal(savedUploadAllowed(USER), true);
   clearAccountSyncRun();
   assert.equal(getAccountSyncChoice(USER), null);
   assert.equal(savedUploadAllowed(USER), false);
+
+  let answer;
+  const slow = { send: () => new Promise(resolve => { answer = resolve; }) };
+  const pending = loadAccountSyncChoice(USER, slow.send);
+  clearAccountSyncRun();
+  answer(ok(state({ enabled: true, explicit: true })));
+  assert.equal(await pending, null);
+  assert.equal(getAccountSyncChoice(USER), null, "a late answer after sign-out sets nothing");
+});
+
+test("another account on the same device never uploads or merges the lessons and sessions left here", async () => {
+  fresh();
+  const storage = memoryStorage();
+  const lessons = store([{ courseId: "gentle", lessonId: "01", savedAt: T0 }]);
+  const turnOn = body => (body.action === "sync_set" ? ok(state({ enabled: true, explicit: true })) : ok({ items: [change("02", true, T1)] }));
+  assert.equal(await runAccountUpload(USER, { send: transport(turnOn).send, storage, store: lessons }), true);
+  assert.equal(deviceListOwner(storage), USER, "the first account that turns it on here claims the device list");
+
+  const other = transport(turnOn);
+  const journal = { queued: 0, queue() { this.queued += 1; return 1; }, async flush() { return "done"; } };
+  assert.equal(await runAccountUpload(OTHER, { send: other.send, storage, store: lessons, journal }), true);
+  assert.deepEqual(other.calls.map(call => call.body.action), ["sync_set"], "no saved_put of the first account's lessons");
+  assert.equal(journal.queued, 0, "the device journal is not queued under the other account");
+  assert.equal(await pullSavedLessons(OTHER, other.send, storage, lessons), false);
+  assert.deepEqual(lessons.get().map(item => item.lessonId), ["01"], "nothing of the other account is mixed in");
+});
+
+test("turning off clears an old 'Thử lại', and an off during the upload is never switched back on", async () => {
+  fresh();
+  const storage = memoryStorage();
+  const offline = transport(body => (body.action === "sync_set" ? ok(state({ enabled: body.enabled, explicit: true })) : { ok: false, status: 0 }));
+  assert.equal(await runAccountUpload(USER, { send: offline.send, storage, store: store([{ courseId: "gentle", lessonId: "01", savedAt: T0 }]) }), false);
+  assert.equal(getUploadProgress(USER).phase, "error");
+  await setAccountSync(USER, false, offline.send, storage);
+  assert.equal(getUploadProgress(USER).phase, "idle", "no Thử lại left that would turn it back on");
+
+  fresh();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const racing = transport(async body => {
+    if (body.action === "sync_set") return ok(state({ enabled: body.enabled, explicit: true }));
+    await gate;
+    return ok({});
+  });
+  const run = runAccountUpload(USER, { send: racing.send, storage, store: store([{ courseId: "gentle", lessonId: "01", savedAt: T0 }]) });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await setAccountSync(USER, false, racing.send, storage);
+  release();
+  assert.equal(await run, false);
+  assert.equal(savedUploadAllowed(USER), false, "still off");
+  assert.equal(getUploadProgress(USER).phase, "idle", "no 'Đã lưu vào tài khoản.'");
+});
+
+test("a batch the server refuses (429 over 200 saved) is not reported as saved", async () => {
+  fresh();
+  const storage = memoryStorage();
+  const full = transport(body => (body.action === "sync_set" ? ok(state({ enabled: true, explicit: true })) : { ok: false, status: 429 }));
+  assert.equal(await runAccountUpload(USER, { send: full.send, storage, store: store([{ courseId: "gentle", lessonId: "01", savedAt: T0 }]) }), false);
+  assert.equal(getUploadProgress(USER).phase, "error");
+});
+
+test("Xóa dữ liệu đã lưu waits for a saved_put already on its way, and a failure keeps newer changes", async () => {
+  fresh();
+  const storage = memoryStorage();
+  const order = [];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const put = transport(async () => { order.push("put:start"); await gate; order.push("put:end"); return ok({}); });
+  queueSavedChanges(USER, [change("04")], storage);
+  const flushing = flushSavedOutbox(USER, put.send, storage);
+  const deleting = deleteAccountData(USER, storage, async () => { order.push("delete"); return true; });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  release();
+  assert.equal(await deleting, true);
+  await flushing;
+  assert.deepEqual(order, ["put:start", "put:end", "delete"]);
+
+  queueSavedChanges(USER, [change("05", true, T0), change("06", true, T0)], storage);
+  assert.equal(await deleteAccountData(USER, storage, async () => { queueSavedChanges(USER, [change("05", false, T1)], storage); return false; }), false);
+  assert.deepEqual(readSavedOutbox(USER, storage), [change("06", true, T0), change("05", false, T1)], "the newer unsave of 05 wins over the held save");
 });

@@ -43,7 +43,8 @@ const time = (at: string | undefined) => (at ? Date.parse(at) : Number.NaN);
 let choice: { userId: string; value: AccountSyncChoice } | null = null;
 let choiceLoading: { userId: string; promise: Promise<AccountSyncChoice | null> } | null = null;
 let progress: { userId: string; value: UploadProgress } | null = null;
-const flushing = new Set<string>();
+type FlushResult = "done" | "dropped" | "waiting" | "off" | "busy";
+const flushing = new Map<string, Promise<FlushResult>>();
 const listeners = new Set<() => void>();
 let version = 0;
 const emit = () => { version += 1; listeners.forEach(listener => listener()); };
@@ -113,8 +114,32 @@ export async function setAccountSync(userId: string, enabled: boolean, send: Pra
   const value = parseChoice(result.data);
   const before = getAccountSyncChoice(userId);
   setChoice(userId, value ?? { enabled, explicit: true, journalConsent: before?.journalConsent ?? false, savedCount: before?.savedCount ?? 0, journalCount: before?.journalCount ?? 0 });
-  if (!enabled) writeLocal(userId, { ...readLocal(userId, storage), outbox: [] }, storage);
+  if (!enabled) {
+    writeLocal(userId, { ...readLocal(userId, storage), outbox: [] }, storage);
+    // An old "Thử lại" must not turn uploads back on behind the learner's back.
+    if (progress?.userId === userId) { progress = null; emit(); }
+  }
   return true;
+}
+
+/** Explicitly off: changes made while the choice was unknown stay on this device only (Q5). */
+export function dropSavedOutbox(userId: string, storage: StorageLike | null) {
+  writeLocal(userId, { ...readLocal(userId, storage), outbox: [] }, storage);
+}
+
+// ---------- whose lessons are on this device ----------
+// The saved list and the session journal on a device are not tied to an account. The first account that turns
+// "Lưu vào tài khoản" on here claims them; another account signed in later never uploads or merges that list.
+const OWNER_KEY = "mcy.accountSyncOwner.v1";
+export function deviceListOwner(storage: StorageLike | null): string | null {
+  try { return storage?.getItem(OWNER_KEY) ?? null; } catch { return null; }
+}
+export function deviceListIsMine(userId: string, storage: StorageLike | null): boolean {
+  const owner = deviceListOwner(storage);
+  return owner === null || owner === userId;
+}
+function claimDeviceList(userId: string, storage: StorageLike | null) {
+  try { if (storage && deviceListOwner(storage) === null) storage.setItem(OWNER_KEY, userId); } catch { /* blocked storage */ }
 }
 
 // ---------- per-account storage on this device ----------
@@ -161,15 +186,16 @@ export function queueSavedChanges(userId: string, changes: readonly SavedChange[
 }
 
 /** Sends waiting changes in batches of 20. 409 means the choice is off (nothing more is sent); 400 or 429 drop that
- * batch (a retry cannot fix them); anything else waits for the next open or the network coming back. */
+ * batch (a retry cannot fix them) and the result is "dropped", never "done"; anything else waits for the next open or
+ * the network coming back. */
 export async function flushSavedOutbox(userId: string, send: PracticeTransport, storage: StorageLike | null,
-  onBatch?: (sent: number) => void): Promise<"done" | "waiting" | "off" | "busy"> {
+  onBatch?: (sent: number) => void): Promise<FlushResult> {
   if (flushing.has(userId)) return "busy";
-  flushing.add(userId);
-  try {
+  const run = (async (): Promise<FlushResult> => {
+    let dropped = false;
     for (;;) {
       const queue = readSavedOutbox(userId, storage);
-      if (!queue.length) return "done";
+      if (!queue.length) return dropped ? "dropped" : "done";
       const batch = queue.slice(0, BATCH);
       let result: SendResult;
       try { result = await send(userId, { action: "saved_put", items: batch }); } catch { result = { ok: false, status: 0 }; }
@@ -177,6 +203,7 @@ export async function flushSavedOutbox(userId: string, send: PracticeTransport, 
       if (result.ok || result.status === 400 || result.status === 429) {
         writeLocal(userId, { ...readLocal(userId, storage), outbox: rest() }, storage);
         if (result.ok) onBatch?.(batch.length);
+        else dropped = true;
         continue;
       }
       if (result.status === 409) {
@@ -187,8 +214,21 @@ export async function flushSavedOutbox(userId: string, send: PracticeTransport, 
       }
       return "waiting";
     }
+  })();
+  flushing.set(userId, run);
+  try {
+    return await run;
   } finally {
-    flushing.delete(userId);
+    if (flushing.get(userId) === run) flushing.delete(userId);
+  }
+}
+
+/** A send already running (another screen, the network coming back) is waited for instead of counted as a failure. */
+async function whenFree<T extends string>(attempt: () => Promise<T>, tries = 40): Promise<T> {
+  for (let i = 0; ; i += 1) {
+    const result = await attempt();
+    if (result !== "busy" || i >= tries) return result;
+    await new Promise(resolve => setTimeout(resolve, 250));
   }
 }
 
@@ -222,12 +262,14 @@ export type SavedStore = { get(): readonly SavedLesson[]; set(list: readonly Sav
 
 /** Reads the account copy of saved lessons and merges it in. Only while the choice is on. */
 export async function pullSavedLessons(userId: string, send: PracticeTransport, storage: StorageLike | null, store: SavedStore): Promise<boolean> {
-  if (!savedUploadAllowed(userId)) return false;
+  // The list on this device belongs to another account: never mix this account's lessons into it.
+  if (!savedUploadAllowed(userId) || !deviceListIsMine(userId, storage)) return false;
   let result: SendResult;
   try { result = await send(userId, { action: "saved_list" }); } catch { result = { ok: false, status: 0 }; }
   const items = result.ok && result.data && typeof result.data === "object" && Array.isArray((result.data as { items?: unknown }).items)
     ? (result.data as { items: unknown[] }).items.filter(validSavedChange) : null;
-  if (!items || !savedUploadAllowed(userId)) return false;
+  if (!items || !savedUploadAllowed(userId) || !deviceListIsMine(userId, storage)) return false;
+  claimDeviceList(userId, storage);
   store.set(mergeSavedLessons(store.get(), items, readSavedOutbox(userId, storage), store.max));
   return true;
 }
@@ -250,10 +292,13 @@ function setProgress(userId: string, value: UploadProgress) {
  * "Đang lưu x/y". On failure what was not sent waits on this device and the card offers "Thử lại". */
 export async function runAccountUpload(userId: string, deps: UploadDeps): Promise<boolean> {
   const at = (deps.now ?? new Date()).toISOString();
-  const saved = deps.store.get();
+  // Lessons and sessions left on this device by another account are never sent under this one.
+  const mine = deviceListIsMine(userId, deps.storage);
+  const saved = mine ? deps.store.get() : [];
   const changes: SavedChange[] = saved.map(item => ({ courseId: item.courseId, lessonId: item.lessonId, saved: true, at: item.savedAt ?? at })).filter(validSavedChange);
   const waiting = readSavedOutbox(userId, deps.storage).filter(item => !changes.some(change => keyOf(change) === keyOf(item))).length;
-  const journalRows = deps.journal ? deps.journal.queue() : 0;
+  const journal = mine ? deps.journal : undefined;
+  const journalRows = journal ? journal.queue() : 0;
   const total = changes.length + waiting + journalRows;
   let done = 0;
   setProgress(userId, { phase: "saving", done, total });
@@ -261,22 +306,29 @@ export async function runAccountUpload(userId: string, deps: UploadDeps): Promis
   if (!(getAccountSyncChoice(userId)?.explicit && getAccountSyncChoice(userId)?.enabled)) {
     if (!await setAccountSync(userId, true, deps.send, deps.storage)) return fail();
   }
+  if (mine) claimDeviceList(userId, deps.storage);
+  // Turned off in Cá nhân while this ran: stop, show nothing, and never switch it back on.
+  const stillOn = () => Boolean(getAccountSyncChoice(userId)?.enabled);
+  const stopped = () => { clearUploadProgress(userId); return false; };
   // Every lesson saved here goes with the time it was saved (pre-R3 saves: now); the server keeps the newest change.
   queueSavedChanges(userId, changes, deps.storage);
-  const savedResult = await flushSavedOutbox(userId, deps.send, deps.storage, sent => {
+  const savedResult = await whenFree(() => flushSavedOutbox(userId, deps.send, deps.storage, sent => {
     done = Math.min(total, done + sent);
     setProgress(userId, { phase: "saving", done, total });
-  });
+  }));
+  if (!stillOn()) return stopped();
   if (savedResult !== "done") return fail();
   done = changes.length + waiting;
-  if (deps.journal && journalRows) {
-    const journalResult = await deps.journal.flush();
+  if (journal && journalRows) {
+    const journalResult = await whenFree(() => journal.flush());
+    if (!stillOn()) return stopped();
     if (journalResult !== "done") return fail();
     done = total;
   }
-  setProgress(userId, { phase: "done" });
   const before = getAccountSyncChoice(userId);
-  if (before) setChoice(userId, { ...before, enabled: true, explicit: true, savedCount: Math.max(before.savedCount, changes.length) });
+  if (!before?.enabled) return stopped();
+  setProgress(userId, { phase: "done" });
+  setChoice(userId, { ...before, savedCount: Math.max(before.savedCount, changes.length) });
   return true;
 }
 
@@ -290,9 +342,16 @@ export function clearUploadProgress(userId: string) {
 export async function deleteAccountData(userId: string, storage: StorageLike | null, deleteOnServer: () => Promise<boolean>): Promise<boolean> {
   const held = readSavedOutbox(userId, storage);
   writeLocal(userId, { ...readLocal(userId, storage), outbox: [] }, storage);
+  // A saved_put already on its way must land before the delete, or its lessons would come back after it.
+  const running = flushing.get(userId);
+  if (running) { try { await running; } catch { /* it ends either way */ } }
   const ok = await deleteOnServer();
   if (!ok) {
-    queueSavedChanges(userId, held, storage);
+    // Changes queued meanwhile are newer than the held ones and win.
+    const newer = new Set(readSavedOutbox(userId, storage).map(keyOf));
+    const current = readSavedOutbox(userId, storage);
+    writeLocal(userId, { ...readLocal(userId, storage), outbox: [] }, storage);
+    queueSavedChanges(userId, [...held.filter(item => !newer.has(keyOf(item))), ...current], storage);
     return false;
   }
   const before = getAccountSyncChoice(userId);
@@ -322,9 +381,10 @@ export function forgetAccountSync(userId: string, storage: StorageLike | null) {
 
 /** Sign-out or another account: forget what this run read. */
 export function clearAccountSyncRun() {
+  // A read still in flight is dropped too: its late answer must not set the choice after sign-out.
+  choiceLoading = null;
   if (!choice && !progress) return;
   choice = null;
-  choiceLoading = null;
   progress = null;
   emit();
 }

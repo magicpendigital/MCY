@@ -13,8 +13,8 @@ import { accountPracticeEntries, flushPracticeOutbox, markPracticeOfferAsked, qu
 import { practiceStorage } from "../chut/usePracticeSync";
 import { deviceRowsWithAnswers } from "../screens/chut/PracticeOfferSheet";
 import {
-  ACCOUNT_SYNC_ENABLED, accountCardSnoozed, accountSyncVersion, clearAccountSyncRun, clearUploadProgress, flushSavedOutbox,
-  getAccountSyncChoice, getUploadProgress, loadAccountSyncChoice, pullSavedLessons, queueSavedChanges, runAccountUpload,
+  ACCOUNT_SYNC_ENABLED, accountCardSnoozed, accountSyncVersion, clearAccountSyncRun, clearUploadProgress, dropSavedOutbox, flushSavedOutbox,
+  getAccountSyncChoice, getUploadProgress, journalSyncBlocked, loadAccountSyncChoice, pullSavedLessons, queueSavedChanges, runAccountUpload,
   savedUploadAllowed, setAccountSync, snoozeAccountCard, subscribeAccountSync, type SavedChange, type SavedStore,
 } from "./accountSync";
 
@@ -47,6 +47,8 @@ export function useAccountSyncEffects(state: Pick<DemoState, "signedIn" | "userI
     let alive = true;
     const sync = async (again: boolean) => {
       await loadAccountSyncChoice(userId, sendLearnerPractice);
+      // Explicitly off: what was queued while the choice was still unknown stays on this device only (Q5).
+      if (journalSyncBlocked(userId)) dropSavedOutbox(userId, practiceStorage());
       if (!alive || !savedUploadAllowed(userId)) return;
       await flushSavedOutbox(userId, sendLearnerPractice, practiceStorage());
       if (!alive || (pulledFor.has(userId) && !again)) return;
@@ -64,9 +66,11 @@ export function useAccountSyncEffects(state: Pick<DemoState, "signedIn" | "userI
 /** Q5: while the choice is on, saving or unsaving a lesson also changes it in the account; while off, only on this device. */
 export function recordSavedLessonChange(change: SavedChange) {
   const userId = activeUserId;
-  if (!userId || !savedUploadAllowed(userId)) return;
+  // Explicitly off: this device only. While the choice is still unknown (slow or no network) the change waits here,
+  // so a later pull cannot bring back a lesson the learner just unsaved; it is dropped if the choice turns out off.
+  if (!userId || journalSyncBlocked(userId)) return;
   queueSavedChanges(userId, [change], practiceStorage());
-  void flushSavedOutbox(userId, sendLearnerPractice, practiceStorage());
+  if (savedUploadAllowed(userId)) void flushSavedOutbox(userId, sendLearnerPractice, practiceStorage());
 }
 
 /** The X3 journal rows of this device not yet in the account, queued now; the X3 flush sends them. */

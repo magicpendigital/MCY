@@ -139,6 +139,10 @@ Xét: giao diện và trợ năng (bảng có nhãn, nút ≥ 44 px, giảm chuy
 - Playwright dùng backend giả nên không chứng minh RLS, JWT hay lựa chọn thật. Phải đọc lại quyền và thử thật trên staging.
 - Gộp bài đã lưu giữa hai máy dùng thời điểm của máy. Đồng hồ máy sai có thể làm một lần bỏ lưu bị "sống lại"; máy chủ chỉ chặn thời điểm ở tương lai xa.
 - Theo Q2, người đã bật đồng ý dữ liệu sức khỏe qua X3 mà chưa chọn gì được coi là đang bật, nên khi bản app mới chạy, bài đã lưu của họ sẽ đi lên tài khoản mà họ chưa thấy bảng "cái gì được lưu". Cách xử lý (không đổi máy chủ): app chỉ gửi bài đã lưu sau khi người học tự bấm bật (lựa chọn đã chọn rõ); nhật ký buổi của họ vẫn đồng bộ như X3 cho tới khi họ tắt. **Lệch cần Owner quyết:** câu này từng ghi "nhóm X3 vẫn thấy thẻ R2 như mọi người", còn bảng R2b (Owner duyệt sau) ghi nhóm X3 không thấy thẻ. Mã làm theo bảng R2b: nhóm X3 không thấy thẻ, bài đã lưu của họ chỉ lên tài khoản khi họ bật ở Cá nhân › Quyền riêng tư và đồng ý. Nếu Owner muốn họ thấy thẻ thì phải sửa chữ thẻ, vì "đang chỉ ở máy này" không đúng với nhật ký buổi của họ.
+- QC độc lập (1/12) tìm 9 điểm; đã sửa 8 (có test unit cho từng điểm). Còn lại:
+  - Bỏ lưu một bài trong lúc đang tắt (thay đổi chỉ ở máy) rồi bật lại: bài đó có thể "quay lại" từ tài khoản khi gộp. Theo Q5 không gửi gì khi tắt, nên chấp nhận và báo Owner.
+  - Máy dùng chung: danh sách bài đã lưu và nhật ký trên máy thuộc tài khoản đầu tiên bật đồng bộ ở máy đó. Tài khoản thứ hai bật được, nhưng app không gửi danh sách của máy lên tài khoản thứ hai và không gộp bài của tài khoản thứ hai vào máy (tránh trộn dữ liệu hai người).
+  - Lô bị máy chủ từ chối (400 sai dạng, 429 quá 200 bài) hiện chữ lỗi chung của R2b ("…vì mất mạng"), không đúng hẳn trường hợp này. Cần Owner duyệt chữ riêng nếu muốn.
 - Air1 Ultra (máy yếu): lô 20 dòng chưa đo trên máy thật (R0 ghi "cần đo").
 - iPhone iOS 15 thật chưa kiểm.
 
@@ -172,5 +176,5 @@ Xét: giao diện và trợ năng (bảng có nhãn, nút ≥ 44 px, giảm chuy
 - [x] 3 Edge + test (30/11: `tests/learner-practice-handler.test.mjs` 8/8 PASS; chưa deploy)
 - [x] 4 lessonMemory + accountSync + unit (30/11: `tests/account-sync.test.mjs` PASS)
 - [x] 5 Màn, privacy 0.5, Playwright (30/11: thẻ Hành trình, bảng, dòng Cá nhân, nút xóa, HV-03 ở màn kết thúc; `account-sync.spec.ts` 7/7)
-- [x] 6 Cổng (30/11: `npm test`, `check:ios15`, `build`, `test:sites`, rehearsal 6/6, Playwright 8 spec 79/79 + `learner-write-review` 15/15); QC độc lập CHƯA CHẠY; gộp `main` cục bộ
+- [x] 6 Cổng (30/11: `npm test`, `check:ios15`, `build`, `test:sites`, rehearsal 6/6, Playwright 8 spec 79/79 + `learner-write-review` 15/15); QC độc lập 1/12: 9 điểm, sửa 8, chạy lại unit 16/16, `npm test`, `check:ios15`, `test:sites`, Playwright 29/29 PASS; gộp `main` cục bộ
 - [ ] 7 Staging (khi Owner cho phép)
