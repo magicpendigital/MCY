@@ -22,7 +22,7 @@ a{color:var(--clay)}table{border-collapse:collapse;width:100%;margin:12px 0}th,t
 <main>
 <header><div class="brand">Một chút yoga · Vạn chút an yên</div>
 <h1>Chính sách quyền riêng tư</h1>
-<p class="meta">Phiên bản 0.4 · cập nhật 30/11/2026 · áp dụng cho ứng dụng web và Android “Một chút yoga”.</p></header>
+<p class="meta">Phiên bản 0.5 · cập nhật 30/11/2026 · áp dụng cho ứng dụng web và Android “Một chút yoga”.</p></header>
 <p>Một chút yoga do Magicpen Digital vận hành. Liên hệ: <a href="mailto:magicpendigital@gmail.com">magicpendigital@gmail.com</a>.</p>
 <p>Ứng dụng giúp bạn ghi nhận cảm nhận cơ thể, xem bài học yoga miễn phí và xem lại hành trình của mình. Chúng tôi chỉ xử lý dữ liệu cần cho những việc đó.</p>
 
@@ -33,7 +33,7 @@ a{color:var(--clay)}table{border-collapse:collapse;width:100%;margin:12px 0}th,t
 <ul>
 <li><strong>Check-in khi chưa đăng nhập</strong>: vùng cơ thể, cảm nhận và ghi chú bạn chọn.</li>
 <li><strong>Nhật ký buổi tập</strong>: ngày tập, vùng cơ thể của buổi, số bài đã xem trên tổng số bài và số phút. Ứng dụng giữ tối đa 60 buổi trong 8 tuần gần nhất để hiện “Tuần này” và “Lần trước”. Nếu bạn đã đăng nhập nhưng chưa đồng ý lưu dữ liệu sức khỏe, vùng cơ thể không được ghi. Khi bạn đã đăng nhập và đồng ý lưu dữ liệu sức khỏe, buổi tập cũng được lưu vào tài khoản (mục 2).</li>
-<li><strong>Bài học đã lưu, đã mở và chỗ đang xem dở</strong>, cùng chỗ đang đọc của bài đọc.</li>
+<li><strong>Bài học đã lưu, đã mở và chỗ đang xem dở</strong>, cùng chỗ đang đọc của bài đọc. Khi bạn đã đăng nhập và bật “Lưu vào tài khoản”, danh sách bài đã lưu cũng được lưu vào tài khoản (mục 2).</li>
 <li><strong>Cài đặt nhỏ của ứng dụng</strong>: lựa chọn tự chuyển bài trong buổi tập, số lần ứng dụng đã mời bạn tạo tài khoản, ngôn ngữ dùng cho email.</li>
 <li><strong>Phiên đăng nhập</strong> khi bạn đã đăng nhập, để không phải đăng nhập lại mỗi lần mở ứng dụng.</li>
 <li><strong>Ảnh bạn chọn cho thẻ chia sẻ</strong>: chỉ dùng để vẽ thẻ ngay trên máy, không được tải lên; chỉ được nhớ trên máy (bản nhỏ) khi bạn bật “Nhớ ảnh này trên máy này”. Ứng dụng cũng nhớ nền, khổ thẻ và câu đã dùng lần trước. Thẻ và chữ đi kèm chỉ rời máy khi chính bạn chọn chia sẻ hoặc tải ảnh.</li>
@@ -46,9 +46,12 @@ a{color:var(--clay)}table{border-collapse:collapse;width:100%;margin:12px 0}th,t
 <tr><td>Tài khoản</td><td>Email (đã xác minh), tên hiển thị (không bắt buộc), ngôn ngữ, lựa chọn hình minh họa cơ thể, múi giờ thiết bị; mật khẩu nếu bạn chọn đặt (chỉ lưu dạng băm một chiều tại Supabase, chúng tôi không đọc được mật khẩu của bạn)</td><td>Đăng nhập bằng mã hoặc liên kết gửi qua email, hoặc bằng mật khẩu nếu bạn đặt; hiển thị đúng ngôn ngữ và thời điểm ghi nhận</td></tr>
 <tr><td>Check-in cơ thể (dữ liệu sức khỏe do bạn tự báo cáo)</td><td>Ngày giờ, mức năng lượng (không bắt buộc), trạng thái chung (bình thường, mệt, khó chịu, bỏ qua), từng vùng cơ thể với mức độ, bên trái/phải và ghi chú tự do nếu bạn nhập</td><td>Lưu hành trình của bạn và cho bạn xem lại</td></tr>
 <tr><td>Buổi tập và câu trả lời sau buổi (dữ liệu sức khỏe do bạn tự báo cáo; chỉ khi bạn đồng ý lưu dữ liệu sức khỏe)</td><td>Ngày tập, loại buổi (chuỗi Chút hoặc bài khóa học bạn đánh dấu đã thực hành), vùng cơ thể của chuỗi Chút, số bài đã xem trên tổng số bài, số giây, câu trả lời sau buổi (dễ chịu hơn, như cũ, khó chịu hơn, chưa rõ, bỏ qua); không gồm ghi chú</td><td>Hiện “Tuần này” và “Lần trước” khi bạn đổi máy. Giữ 12 tháng gần nhất</td></tr>
+<tr><td>Bài đã lưu (chỉ khi bạn bật “Lưu vào tài khoản”)</td><td>Mã khóa học và mã bài, lưu hay bỏ lưu, thời điểm thay đổi; tối đa 200 bài. Dấu “bỏ lưu” được giữ 90 ngày để máy khác cũng bỏ theo</td><td>Giữ danh sách bài đã lưu khi bạn đổi máy</td></tr>
+<tr><td>Lựa chọn “Lưu vào tài khoản”</td><td>Bật hay tắt, phiên bản chữ giải thích bạn đã xem, thời điểm</td><td>Chỉ tải lên khi bạn đã bật, và ngừng ngay khi bạn tắt</td></tr>
 <tr><td>Nhật ký đồng ý</td><td>Mục đích, đồng ý hay rút lại, phiên bản chính sách, kênh (web/Android), thời điểm</td><td>Chứng minh bạn đã chọn gì và tôn trọng lựa chọn đó</td></tr>
 <tr><td>Dữ liệu kỹ thuật</td><td>Địa chỉ IP, loại thiết bị và trình duyệt trong nhật ký của nhà cung cấp hạ tầng</td><td>Bảo mật và vận hành; không dùng để theo dõi bạn</td></tr>
 </table>
+<p>“Lưu vào tài khoản” là lựa chọn riêng, mặc định chưa bật; bạn bật hoặc tắt ở <strong>Cá nhân → Quyền riêng tư và đồng ý → Lưu vào tài khoản</strong>. Bật thì bài đã lưu được tải lên; nhật ký buổi tập chỉ được tải lên khi bạn cũng đồng ý lưu dữ liệu sức khỏe. Tắt thì ứng dụng ngừng tải lên, bản trên máy còn nguyên, bản đã có trong tài khoản vẫn giữ cho tới khi bạn xóa (mục 5). Check-in khi còn là khách không được tải lên.</p>
 <p>Check-in cơ thể chỉ được lưu lên tài khoản khi bạn đồng ý riêng cho mục “dữ liệu sức khỏe”. Bạn có thể rút lại bất cứ lúc nào trong Cá nhân → Quyền riêng tư; sau khi rút, ứng dụng không lưu check-in mới. Đây là tự ghi nhận, không phải chẩn đoán hay đánh giá y tế.</p>
 
 <h2>3. Những điều chúng tôi không làm</h2>
@@ -70,12 +73,12 @@ a{color:var(--clay)}table{border-collapse:collapse;width:100%;margin:12px 0}th,t
 
 <h2>5. Thời gian lưu và xóa dữ liệu</h2>
 <p>Chúng tôi giữ dữ liệu tài khoản cho tới khi bạn xóa tài khoản. Bạn có thể tự xóa trong ứng dụng: <strong>Cá nhân → Bảo mật tài khoản → Xóa tài khoản</strong>, hoặc làm theo trang <a href="/delete-account.html">yêu cầu xóa tài khoản</a>. Khi xóa, hồ sơ, check-in, lựa chọn đồng ý và dữ liệu liên quan trên máy chủ bị xóa; chỉ còn một bản đếm ẩn danh việc xóa, không chứa email hay mã định danh. Bản sao lưu của nhà cung cấp hạ tầng sẽ hết hạn theo chu kỳ sao lưu của họ.</p>
-<p>Buổi tập và câu trả lời sau buổi trong tài khoản được giữ 12 tháng gần nhất; buổi cũ hơn được xóa mỗi khi ứng dụng đọc hoặc lưu nhịp tập của bạn. Bạn xóa hết bất cứ lúc nào: <strong>Cá nhân → Quyền riêng tư và đồng ý → Xóa nhịp tập trong tài khoản</strong>. Khi bạn rút đồng ý lưu dữ liệu sức khỏe, ứng dụng ngừng gửi buổi mới.</p>
+<p>Buổi tập và câu trả lời sau buổi trong tài khoản được giữ 12 tháng gần nhất; buổi cũ hơn được xóa mỗi khi ứng dụng đọc hoặc lưu nhịp tập của bạn. Bạn xóa bài đã lưu và nhật ký buổi trong tài khoản bất cứ lúc nào, kể cả khi “Lưu vào tài khoản” đang tắt: <strong>Cá nhân → Quyền riêng tư và đồng ý → Xóa dữ liệu đã lưu</strong>. Việc này không xóa bản trên máy này và không hoàn tác được. Khi bạn rút đồng ý lưu dữ liệu sức khỏe hoặc tắt “Lưu vào tài khoản”, ứng dụng ngừng gửi buổi mới.</p>
 <p>Dữ liệu chỉ lưu trên máy (mục 1) do bạn tự xóa:</p>
 <ul>
 <li><strong>Hành trình → Xóa mọi ghi nhận trên máy này → Xóa tất cả</strong> xóa check-in khi chưa đăng nhập, nhật ký buổi tập và ảnh, lựa chọn của thẻ chia sẻ trên máy. Việc này không xóa buổi tập đã lưu trong tài khoản.</li>
 <li><strong>Bỏ ảnh</strong> trong màn hình xem lại thẻ chia sẻ xóa ảnh đã nhớ.</li>
-<li><strong>Khám phá → Xóa danh sách này khỏi máy</strong> xóa danh sách bài đã lưu và đã mở.</li>
+<li><strong>Khám phá → Xóa danh sách này khỏi máy</strong> xóa danh sách bài đã lưu và đã mở trên máy. Nếu “Lưu vào tài khoản” đang bật, bài đã lưu trong tài khoản sẽ hiện lại; muốn xóa cả bản đó, dùng “Xóa dữ liệu đã lưu”.</li>
 <li>Xóa tài khoản cũng xóa nhật ký buổi tập, ảnh và lựa chọn của thẻ chia sẻ trên máy đang dùng.</li>
 <li>Xóa dữ liệu trang web trong trình duyệt, hoặc xóa dữ liệu ứng dụng / gỡ ứng dụng Android, xóa toàn bộ dữ liệu trên máy.</li>
 </ul>

@@ -13,6 +13,7 @@ import { loadCatalog } from "./contentSnapshot";
 import { LESSON_AREAS, LESSON_LENGTHS, lessonAreas, lessonLength } from "./lessonFinder";
 import { isLessonCompleted, isLessonOpened, isLessonSaved, recordLessonOpened, recordLessonProgress, toggleSavedLesson, useLessonMemory } from "./lessonMemory";
 import { trackPlayback } from "./youtubeProgress";
+import { recordSavedLessonChange } from "../sync/AccountSyncCard";
 import { lessonThumbnailUrl } from "./lessonThumbnail";
 import type { PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
 import { VerifiedBadge, teacherMeta } from "./TeacherScreen";
@@ -205,7 +206,7 @@ export default function CourseDetailScreen({
         </div>}
       </div>
       <div className="mcy-course-featured-copy"><span className="mcy-course-lesson-number">{locale === "en-US" ? `LESSON ${lessonIndex + 1} OF ${course.lessons.length}` : `BÀI ${lessonIndex + 1} / ${course.lessons.length}`} · {lesson.duration}</span><h2>{lesson.title}</h2>
-        <button type="button" className="mcy-course-save" aria-pressed={lessonSaved} onClick={() => toggleSavedLesson(lessonRef)}>{lessonSaved ? (locale === "en-US" ? "Saved on this device" : "Đã lưu trên máy này") : (locale === "en-US" ? "Save this lesson" : "Lưu bài này")}</button>
+        <button type="button" className="mcy-course-save" aria-pressed={lessonSaved} onClick={() => recordSavedLessonChange(toggleSavedLesson(lessonRef))}>{lessonSaved ? (locale === "en-US" ? "Saved on this device" : "Đã lưu trên máy này") : (locale === "en-US" ? "Save this lesson" : "Lưu bài này")}</button>
         {lessonTags.length > 0 && <ul className="mcy-course-lesson-tags" aria-label={lesson.areas ? "Nhãn do biên tập đặt" : "Nhãn theo tên bài"}>{lessonTags.map(tag => <li key={tag}>{tag}</li>)}</ul>}
         <p>{lesson.description}</p>
       </div>

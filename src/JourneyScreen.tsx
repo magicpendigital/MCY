@@ -13,6 +13,7 @@ import { chutRegion } from "./chut/sequences";
 import { clearShareData } from "./share/sharePhoto";
 import { SHARE_CARDS_ENABLED, ShareSheet, type ShareS2Data } from "./share/ShareSheet";
 import { usePracticeWeek, WeekBlock } from "./screens/chut/PracticeWeek";
+import { AccountSyncCard } from "./sync/AccountSyncCard";
 
 type BodyMapComponentProps = {
   observations: Observation[];
@@ -201,6 +202,7 @@ export default function JourneyScreen({
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-journey-page">
     <h1>{msg(state.locale, "journey.title")}</h1><p className="mcy-lead">{msg(state.locale, "journey.lead")}</p>
     <WeekBlock week={practice.week} light showTopArea={practice.areasAllowed} action={SHARE_CARDS_ENABLED && practice.week.count >= 1 ? <button type="button" className="mcy-quiet-link mcy-week-share" data-testid="journey-share-week" onClick={() => { setShareData(shareWeek()); setShareOpen(true); }}>Chia sẻ nhịp tuần</button> : undefined} />
+    <AccountSyncCard />
     <ShareSheet open={shareOpen} onOpenChange={setShareOpen} data={shareData} />
     {snapshots.length === 0 ? <section className="mcy-journey-empty" aria-labelledby="journey-empty-heading"><ReaderIcon aria-hidden="true" /><h2 id="journey-empty-heading">{msg(state.locale, "journey.emptyTitle")}</h2><p>{msg(state.locale, "journey.emptyLead")}</p><ActionComponent onClick={onStartNext}>{state.locale === "en-US" ? "Record how my body feels today" : "Ghi nhận cơ thể hôm nay"}</ActionComponent><small>Mỗi lần ghi là một mốc để bạn nhìn lại; bạn không cần ghi mỗi ngày.</small></section> : <>
     <div className="mcy-journey-toolbar"><div className="mcy-view-tabs"><button aria-pressed={range === 7} onClick={() => setRange(7)}>{msg(state.locale, "journey.days7")}</button><button aria-pressed={range === 30} onClick={() => setRange(30)}>{msg(state.locale, "journey.days30")}</button></div></div>

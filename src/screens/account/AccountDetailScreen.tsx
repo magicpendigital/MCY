@@ -11,6 +11,8 @@ import { rememberedPace } from "../../practice/feedbackMemory";
 import { clearPracticeLog } from "../../chut/practiceLog";
 import { clearAccountPractice, clearPracticeOutbox, deleteAccountPractice } from "../../chut/practiceSync";
 import { practiceStorage } from "../../chut/usePracticeSync";
+import { deleteAccountData, forgetAccountSync } from "../../sync/accountSync";
+import { AccountSyncRow } from "../../sync/AccountSyncCard";
 import { sendLearnerPractice } from "../../backend/learnerPractice";
 import { clearShareData } from "../../share/sharePhoto";
 import type { DemoState } from "../../app/model";
@@ -44,7 +46,8 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
   const [deleteWord, setDeleteWord] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [deleteNotice, setDeleteNotice] = useState("");
-  // X3 Q5 (Owner 30/11): "Xóa nhịp tập trong tài khoản", with a confirmation.
+  // R3 Q3 (Owner 30/11, board R2b): "Xóa dữ liệu đã lưu" deletes saved lessons and the session journal in the account,
+  // never the copy on this device; it replaces X3's "Xóa nhịp tập trong tài khoản" and works with the choice off.
   const [practiceDeleteOpen, setPracticeDeleteOpen] = useState(false);
   const [practiceDeleting, setPracticeDeleting] = useState(false);
   const [practiceNotice, setPracticeNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -52,13 +55,14 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
     if (!state.userId || practiceDeleting) return;
     const userId = state.userId;
     setPracticeDeleting(true);
-    const deleted = await deleteAccountPractice(userId, sendLearnerPractice, practiceStorage());
+    const storage = practiceStorage();
+    const deleted = await deleteAccountData(userId, storage, () => deleteAccountPractice(userId, sendLearnerPractice, storage, "data_delete"));
     setPracticeDeleting(false);
     if (deleted) {
       keyboard.hide();
       setPracticeDeleteOpen(false);
     }
-    setPracticeNotice(deleted ? { tone: "ok", text: "Đã xóa nhịp tập trong tài khoản." } : { tone: "error", text: "Chưa xóa được. Hãy kiểm tra kết nối rồi thử lại." });
+    setPracticeNotice(deleted ? { tone: "ok", text: "Đã xóa dữ liệu đã lưu trong tài khoản." } : { tone: "error", text: "Chưa xóa được. Hãy kiểm tra kết nối rồi thử lại." });
   };
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -142,6 +146,7 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       clearPracticeLog();
       clearPracticeOutbox(expectedUserId, practiceStorage());
       clearAccountPractice();
+      forgetAccountSync(expectedUserId, practiceStorage());
       clearShareData();
       setDeleteNotice("Đã xóa tài khoản và dữ liệu của bạn trên máy chủ. Bạn đang ở chế độ khách.");
     } catch {
@@ -179,8 +184,9 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       </div>
       <PrivacyToggle title="Dùng check-in với trợ lý AI" detail={AI_OFF_PRIVACY_DETAIL} actionLabels={{ active: "Rút đồng ý", inactive: "Đồng ý" }} value={state.aiConsent} disabled={consentPending} onToggle={value => { void changeConsent("ai_processing", value, { aiConsent: value, usePreviousFeedback: false }); }} />
       <PrivacyToggle title="Lưu phản hồi để dùng về sau" detail="Cho phép lưu check-in mới, các buổi tập và câu trả lời sau buổi vào tài khoản để xem lại trên máy khác. Ghi chú sau buổi chỉ giữ trong phiên." value={state.saveFeedbackConsent} disabled={consentPending} onToggle={value => { void changeConsent("wellbeing_data", value, { saveFeedbackConsent: value, rememberPace: value ? state.rememberPace : false, usePreviousFeedback: false }); }} />
-      {state.signedIn && <div className="mcy-account-panel" data-testid="practice-delete-panel"><button className="mcy-toggle danger" onClick={() => { keyboard.hide(); setPracticeNotice(null); setPracticeDeleteOpen(true); }}>Xóa nhịp tập trong tài khoản</button>{practiceNotice && <div className={practiceNotice.tone === "ok" ? "mcy-inline-note" : "mcy-form-error"} role={practiceNotice.tone === "ok" ? "status" : "alert"}>{practiceNotice.text}</div>}</div>}
-      <BottomSheet open={practiceDeleteOpen} onOpenChange={open => { if (!practiceDeleting) setPracticeDeleteOpen(open); }} title="Xóa nhịp tập trong tài khoản" description="Xóa mọi buổi tập và câu trả lời đã lưu trong tài khoản? Không hoàn tác được." snap={0.4}><div className="mcy-sheet-actions" data-testid="practice-delete-sheet"><button className="mcy-action danger" disabled={practiceDeleting} onClick={() => { void deletePractice(); }}>{practiceDeleting ? "Đang xóa…" : "Xóa"}</button><button className="mcy-quiet-link" disabled={practiceDeleting} onClick={() => setPracticeDeleteOpen(false)}>Thôi</button>{practiceNotice?.tone === "error" && <div className="mcy-form-error" role="alert">{practiceNotice.text}</div>}</div></BottomSheet>
+      <AccountSyncRow disabled={consentPending} />
+      {state.signedIn && <div className="mcy-account-panel" data-testid="practice-delete-panel"><button className="mcy-toggle danger" onClick={() => { keyboard.hide(); setPracticeNotice(null); setPracticeDeleteOpen(true); }}>Xóa dữ liệu đã lưu</button>{practiceNotice && <div className={practiceNotice.tone === "ok" ? "mcy-inline-note" : "mcy-form-error"} role={practiceNotice.tone === "ok" ? "status" : "alert"}>{practiceNotice.text}</div>}</div>}
+      <BottomSheet open={practiceDeleteOpen} onOpenChange={open => { if (!practiceDeleting) setPracticeDeleteOpen(open); }} title="Xóa dữ liệu đã lưu" description="Xóa bài đã lưu và nhật ký buổi trong tài khoản? Bản trên máy này vẫn còn. Không hoàn tác được." snap={0.4}><div className="mcy-sheet-actions" data-testid="practice-delete-sheet"><button className="mcy-action danger" disabled={practiceDeleting} onClick={() => { void deletePractice(); }}>{practiceDeleting ? "Đang xóa…" : "Xóa"}</button><button className="mcy-quiet-link" disabled={practiceDeleting} onClick={() => setPracticeDeleteOpen(false)}>Thôi</button>{practiceNotice?.tone === "error" && <div className="mcy-form-error" role="alert">{practiceNotice.text}</div>}</div></BottomSheet>
       <PrivacyToggle title="Đồng ý chia sẻ với giáo viên" detail={state.teacherShareConsent ? "Chưa có lớp được kết nối. Bạn có thể rút lựa chọn đã lưu; hiện không có dữ liệu nào được gửi." : "Chưa có lớp được kết nối nên chưa thể cấp đồng ý chia sẻ. Khi có người nhận, bạn sẽ chọn rõ phạm vi và thời hạn."} value={state.teacherShareConsent} disabled={consentPending || !state.teacherShareConsent} onToggle={value => { if (!value) void changeConsent("teacher_sharing", false, { teacherShareConsent: false }); }} />
       <PrivacyToggle title="Tin nội dung và marketing" detail="Tách khỏi thông báo dịch vụ và nhắc tập." value={state.marketingConsent} disabled={consentPending} onToggle={value => { void changeConsent("marketing", value, { marketingConsent: value }); }} />
       {error && <div className="mcy-form-error" role="alert">{error}</div>}

@@ -56,6 +56,9 @@ async function backend(page: Page, options: { wellbeing?: boolean; practice?: Pr
       if (practice.status && practice.status !== 200) return route.fulfill({ status: practice.status, json: { error: "fixture" } });
       if (body.action === "list") return route.fulfill({ json: { result: { entries: practice.entries ?? [] } } });
       if (body.action === "delete_all") return route.fulfill({ json: { result: { deleted: 1 } } });
+      // R3: the "Lưu vào tài khoản" choice was never made, so it reads as on while the wellbeing consent is given.
+      if (body.action === "sync_get") return route.fulfill({ json: { result: { enabled: options.wellbeing ?? true, explicit: false, copyVersion: null, changedAt: null, journalConsent: options.wellbeing ?? true, savedCount: 0, journalCount: 0 } } });
+      if (body.action === "data_delete") return route.fulfill({ json: { result: { savedDeleted: 0, journalDeleted: 1 } } });
       return route.fulfill({ json: { result: { saved: (body.entries as unknown[]).length, created: 1 } } });
     }
     unexpected.push(pathname);
@@ -93,7 +96,10 @@ test("with the consent, a Chút session and its answer go to the account under o
   const lead = current(page).getByTestId("sync-lead");
   await expect(lead).toHaveAttribute("data-status", "saved");
   await expect(lead).toHaveText("Đã lưu vào tài khoản. Bạn xem lại được trên máy khác.");
-  await expect(current(page).getByText("Đã lưu vào tài khoản", { exact: true })).toBeVisible();
+  // R3 HV-03: the learner stays on the end screen, with this week, sharing and the next area.
+  await expect(current(page).getByTestId("chut-end")).toBeVisible();
+  await expect(current(page).getByTestId("practice-week")).toBeVisible();
+  await expect(current(page).getByRole("button", { name: "Xong, về Hôm nay" })).toBeVisible();
   const rows = saves(fixture.calls);
   expect(rows).toHaveLength(2);
   expect(rows[0]).toMatchObject({ kind: "chut", day: today(), regionId: "neck-shoulders", watched: 1, outcome: null });
@@ -143,9 +149,11 @@ test("without the wellbeing-data consent nothing is sent and the screen keeps th
   const lead = current(page).getByTestId("sync-lead");
   // The answer is not kept anywhere after this session, so nothing says "Chỉ trên máy này".
   await expect(lead).toHaveAttribute("data-status", "session");
+  await expect(lead).toHaveText("Phản hồi chỉ được giữ tạm trong phiên hiện tại; chưa đồng bộ vào tài khoản hoặc lưu cho lần sau.");
   await expect(current(page).getByText("Chỉ trên máy này", { exact: true })).toHaveCount(0);
-  await expect(current(page).getByText(/Bạn chưa cho phép lưu check-in để dùng về sau/)).toBeVisible();
-  expect(fixture.calls).toEqual([]);
+  await expect(current(page).getByTestId("chut-end")).toBeVisible();
+  // Only the R3 choice is read; no session row, answer or list call leaves the device.
+  expect(fixture.calls.filter(call => call.action !== "sync_get")).toEqual([]);
   expect(fixture.unexpected).toEqual([]);
 });
 
@@ -193,20 +201,22 @@ test("Để trên máy keeps the sessions on this device and is not asked again"
   expect(fixture.unexpected).toEqual([]);
 });
 
-test("Xóa nhịp tập trong tài khoản asks once more and then deletes the account copy", async ({ page }) => {
+test("Xóa dữ liệu đã lưu asks once more and then deletes the account copy (R3 replaces the X3 button)", async ({ page }) => {
   const fixture = await backend(page);
   await openHome(page);
   await page.locator('[data-testid="flow-fixed-footer"]').getByRole("button", { name: "Cá nhân", exact: true }).click();
   await page.getByRole("button", { name: /Quyền riêng tư và đồng ý/ }).click();
   const panel = page.getByTestId("practice-delete-panel");
-  await panel.getByRole("button", { name: "Xóa nhịp tập trong tài khoản" }).click();
-  const sheet = page.getByRole("dialog", { name: "Xóa nhịp tập trong tài khoản" });
-  await expect(sheet).toContainText("Xóa mọi buổi tập và câu trả lời đã lưu trong tài khoản? Không hoàn tác được.");
+  await expect(panel.getByRole("button", { name: "Xóa nhịp tập trong tài khoản" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Xóa dữ liệu đã lưu" }).click();
+  const sheet = page.getByRole("dialog", { name: "Xóa dữ liệu đã lưu" });
+  await expect(sheet).toContainText("Xóa bài đã lưu và nhật ký buổi trong tài khoản? Bản trên máy này vẫn còn. Không hoàn tác được.");
   await sheet.getByRole("button", { name: "Thôi" }).click();
-  expect(fixture.calls.filter(call => call.action === "delete_all")).toEqual([]);
-  await panel.getByRole("button", { name: "Xóa nhịp tập trong tài khoản" }).click();
+  expect(fixture.calls.filter(call => call.action === "data_delete" || call.action === "delete_all")).toEqual([]);
+  await panel.getByRole("button", { name: "Xóa dữ liệu đã lưu" }).click();
   await page.getByTestId("practice-delete-sheet").getByRole("button", { name: "Xóa", exact: true }).click();
-  await expect(panel.getByRole("status")).toHaveText("Đã xóa nhịp tập trong tài khoản.");
-  expect(fixture.calls.filter(call => call.action === "delete_all")).toEqual([{ action: "delete_all" }]);
+  await expect(panel.getByRole("status")).toHaveText("Đã xóa dữ liệu đã lưu trong tài khoản.");
+  expect(fixture.calls.filter(call => call.action === "data_delete")).toEqual([{ action: "data_delete" }]);
+  expect(fixture.calls.filter(call => call.action === "delete_all")).toEqual([]);
   expect(fixture.unexpected).toEqual([]);
 });

@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Đồng bộ dữ liệu: "Lưu vào tài khoản" (bài đã lưu + nhật ký buổi)
 
-Trạng thái: Owner duyệt Q1–Q6 ngày 30/11 ("Duyệt theo đề xuất"); đang làm bước 1 (bảng R2b chờ Owner duyệt) và bước 2–3 (backend, không phải mã giao diện). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-dong-bo-du-lieu.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt Q1–Q6 ngày 30/11 ("Duyệt theo đề xuất") và bảng R2b ngày 30/11 ("Duyệt R2b"); bước 1–6 xong cục bộ 30/11 (backend + app, cổng R3 PASS, gộp `main` cục bộ); chưa áp staging, chưa push (bước 7 chờ Owner). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-dong-bo-du-lieu.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner 30/11: "Đồng bộ dữ liệu." Đây là việc tiếp theo của trang [Tái cấu trúc 1.0](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-tai-cau-truc-1-0), theo bảng R2 "Hành trình · Cá nhân" (Owner duyệt 30/11). Owner quyết trong §9a của [báo cáo rà soát](../backlog/product-ux-review-2026-11-29.md): người học **tự chọn** đưa **bài đã lưu** và **nhật ký buổi** lên tài khoản. Bảng R0 xếp việc này vào R3.
@@ -71,7 +71,7 @@ Kế hoạch này làm đúng bảng R2 bằng cách dùng lại X3, không xây
 - Mức rủi ro cao nhất: **R3** theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì đây là lựa chọn dữ liệu (đồng ý), migration và RPC mới, sửa RPC đang chạy và dữ liệu cá nhân của người học.
 - Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): bảng [R2 Hành trình · Cá nhân](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-tai-cau-truc-1-0), điểm 2–4, Owner duyệt 30/11.
   - Rà soát R0 (UX, hiệu năng, bảo mật) cũng duyệt 30/11.
-  - Bảng R2 **chưa vẽ** các trạng thái "Đang lưu x/y", lỗi mạng, lựa chọn đã tắt có dữ liệu trên máy chủ, và hỏi lại khi xóa. Bước 1 vẽ bổ sung các trạng thái này trên canvas để Owner duyệt trước khi viết mã: bảng [R2b · Lưu vào tài khoản: trạng thái bổ sung](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-R2b-Dong-bo-trang-thai) (30/11, **chờ Owner duyệt**; có 3 chữ nháp mới ở điểm 3: hỏi đồng ý dữ liệu sức khỏe khi thiếu).
+  - Bảng R2 **chưa vẽ** các trạng thái "Đang lưu x/y", lỗi mạng, lựa chọn đã tắt có dữ liệu trên máy chủ, và hỏi lại khi xóa. Bước 1 vẽ bổ sung các trạng thái này trên canvas để Owner duyệt trước khi viết mã: bảng [R2b · Lưu vào tài khoản: trạng thái bổ sung](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-R2b-Dong-bo-trang-thai) (Owner duyệt 30/11, "Duyệt R2b", gồm 3 chữ ở điểm 3: hỏi đồng ý dữ liệu sức khỏe khi thiếu).
 - Hiện trạng: commit `8bf2fb8`, nhánh `claude/sync-plan`; không có tệp dở của người khác.
   - Phải giữ: khách không đổi gì; X3 vẫn chạy với người đã bật dữ liệu sức khỏe; check-in tài khoản (`save_my_checkin_for_current_user_with_current_consent`) giữ nguyên; nhật ký là của máy, đăng xuất vẫn giữ (Owner 29/11).
 
@@ -138,12 +138,12 @@ Xét: giao diện và trợ năng (bảng có nhãn, nút ≥ 44 px, giảm chuy
 - HV-03 (người đăng nhập xong chuỗi Chút bị đưa sang màn đồng bộ, mất thẻ tuần và nút chia sẻ) nằm ngay cạnh lát này. Đề xuất sửa luôn ở bước 5: chữ của màn đồng bộ đi vào màn kết thúc. Nếu Owner muốn tách thành việc riêng thì nói ở Q6.
 - Playwright dùng backend giả nên không chứng minh RLS, JWT hay lựa chọn thật. Phải đọc lại quyền và thử thật trên staging.
 - Gộp bài đã lưu giữa hai máy dùng thời điểm của máy. Đồng hồ máy sai có thể làm một lần bỏ lưu bị "sống lại"; máy chủ chỉ chặn thời điểm ở tương lai xa.
-- Theo Q2, người đã bật đồng ý dữ liệu sức khỏe qua X3 mà chưa chọn gì được coi là đang bật, nên khi bản app mới chạy, bài đã lưu của họ sẽ đi lên tài khoản mà họ chưa thấy bảng "cái gì được lưu". Đề xuất: app vẫn hiện thẻ một lần cho nhóm này (thông báo, có nút tắt). Owner xác nhận khi duyệt R2b.
+- Theo Q2, người đã bật đồng ý dữ liệu sức khỏe qua X3 mà chưa chọn gì được coi là đang bật, nên khi bản app mới chạy, bài đã lưu của họ sẽ đi lên tài khoản mà họ chưa thấy bảng "cái gì được lưu". Cách xử lý (không đổi máy chủ): app chỉ gửi bài đã lưu sau khi người học tự bấm bật (lựa chọn đã chọn rõ); nhật ký buổi của họ vẫn đồng bộ như X3 cho tới khi họ tắt. **Lệch cần Owner quyết:** câu này từng ghi "nhóm X3 vẫn thấy thẻ R2 như mọi người", còn bảng R2b (Owner duyệt sau) ghi nhóm X3 không thấy thẻ. Mã làm theo bảng R2b: nhóm X3 không thấy thẻ, bài đã lưu của họ chỉ lên tài khoản khi họ bật ở Cá nhân › Quyền riêng tư và đồng ý. Nếu Owner muốn họ thấy thẻ thì phải sửa chữ thẻ, vì "đang chỉ ở máy này" không đúng với nhật ký buổi của họ.
 - Air1 Ultra (máy yếu): lô 20 dòng chưa đo trên máy thật (R0 ghi "cần đo").
 - iPhone iOS 15 thật chưa kiểm.
 
 ## 12. Cần duyệt
-**Owner duyệt 30/11 ("Duyệt theo đề xuất"): Q1–Q6 theo đề xuất, gồm cả chữ nháp ở Q6.** HV-03 sửa luôn ở bước 5 (Owner không tách). Còn chờ: Owner duyệt bảng R2b (trạng thái bổ sung) trước khi viết mã giao diện; các thao tác ra ngoài ở dòng cuối.
+**Owner duyệt 30/11 ("Duyệt theo đề xuất"): Q1–Q6 theo đề xuất, gồm cả chữ nháp ở Q6.** HV-03 sửa luôn ở bước 5 (Owner không tách). **Owner duyệt bảng R2b 30/11 ("Duyệt R2b").** Còn chờ: các thao tác ra ngoài ở dòng cuối.
 
 - **Q1. Ghi chú tự do trong nhật ký.** Bảng R2 ghi "Nhật ký buổi: bài, thời lượng, cảm nhận, ghi chú của bạn", nhưng X3 (Owner duyệt Q1 cùng ngày) **không** gửi ghi chú tự do và không gửi mã bài.
   - Đề xuất: giữ như X3 (không ghi chú, không mã bài) và sửa chữ bảng thành "Nhật ký buổi: ngày, vùng, thời lượng, cảm nhận của bạn". Ít dữ liệu nhạy cảm hơn.
@@ -167,10 +167,10 @@ Xét: giao diện và trợ năng (bảng có nhãn, nút ≥ 44 px, giảm chuy
 - Thao tác ra ngoài, mỗi thứ cần Owner yêu cầu riêng: áp migration lên `mcy-staging`, deploy Edge `learner-practice`, một lần thử ghi thật có trần, push `main`.
 
 ## Progress
-- [ ] 1 Vẽ bổ sung trạng thái (bảng R2b, chờ Owner duyệt) + Owner duyệt Q1–Q6 (xong 30/11)
+- [x] 1 Vẽ bổ sung trạng thái (bảng R2b, Owner duyệt 30/11) + Owner duyệt Q1–Q6 (30/11)
 - [x] 2 Migration + PGlite (30/11: `tests/account-sync-rehearsal.cjs` 6/6 PASS; X3 `learner-sync-rehearsal` 6/6 PASS; chưa áp staging)
 - [x] 3 Edge + test (30/11: `tests/learner-practice-handler.test.mjs` 8/8 PASS; chưa deploy)
-- [ ] 4 lessonMemory + accountSync + unit
-- [ ] 5 Màn, privacy 0.5, Playwright
-- [ ] 6 Cổng, QC, gộp main
+- [x] 4 lessonMemory + accountSync + unit (30/11: `tests/account-sync.test.mjs` PASS)
+- [x] 5 Màn, privacy 0.5, Playwright (30/11: thẻ Hành trình, bảng, dòng Cá nhân, nút xóa, HV-03 ở màn kết thúc; `account-sync.spec.ts` 7/7)
+- [x] 6 Cổng (30/11: `npm test`, `check:ios15`, `build`, `test:sites`, rehearsal 6/6, Playwright 8 spec 79/79 + `learner-write-review` 15/15); QC độc lập CHƯA CHẠY; gộp `main` cục bộ
 - [ ] 7 Staging (khi Owner cho phép)

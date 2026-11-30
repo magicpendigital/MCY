@@ -46,7 +46,7 @@
     "test:teacher-profile": "node --test tests/teacher-profile-handler.test.mjs",
     "test:teacher-certificates": "node --test tests/teacher-certificates-handler.test.mjs",
     "test:invite-open": "node --test tests/invite-open.test.mjs",
-    "test:learner-practice": "node --test tests/learner-practice-handler.test.mjs tests/practice-sync.test.mjs",
+    "test:learner-practice": "node --test tests/learner-practice-handler.test.mjs tests/practice-sync.test.mjs tests/account-sync.test.mjs",
     "test:content-foundation-rehearsal": "node --test tests/content-foundation-rehearsal.cjs",
     "test:content-display-rehearsal": "node --test tests/content-display-rehearsal.cjs",
     "test:content-publication-rehearsal": "node --test tests/content-publication-rehearsal.cjs",
