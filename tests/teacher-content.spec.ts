@@ -273,6 +273,46 @@ test("a free course is made in four steps from the teacher's own lessons, with a
   await expect(detail.getByRole("list", { name: "Bài trong khóa" })).toContainText("Bài đã duyệt (Đã được Owner duyệt)");
 });
 
+// E1 (Owner 30/11): a teacher writes the benefits and cautions of their own course; they are sent as unreviewed, kept when the
+// course is edited, shown back in the detail, and bounded the same way the server bounds them.
+test("a teacher writes, keeps and edits the benefits and cautions of a course; they are always sent as unreviewed", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  const course = row({ item_id: "group-dddddddddddddddd", kind: "course_group", title: "Buổi sáng nhẹ", seq: 1, status: "draft" });
+  const saved = { summary: "Cho người mới", lessonIds: [approvedLesson.item_id], guidance: { reviewed: false, benefits: ["Dễ thở hơn", "Thư giãn vai"], cautions: ["Dừng khi đau"] } };
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [approvedLesson, course] });
+    if (body.action === "read_content") return reply(r, 200, { version: version(course, saved), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    writes.push(body);
+    return reply(r, 200, { receipt: { item_id: "group-dddddddddddddddd", seq: 2, status: "draft" } });
+  });
+  await page.getByRole("button", { name: "Khóa học của tôi", exact: true }).click();
+  await page.getByRole("list", { name: "Khóa của tôi" }).getByRole("button", { name: /Buổi sáng nhẹ/ }).click();
+  const detail = page.getByRole("article", { name: "Khóa · Buổi sáng nhẹ" });
+  await expect(detail.getByTestId("course-guidance-detail")).toContainText("Dễ thở hơn");
+  await expect(detail.getByTestId("course-guidance-detail")).toContainText("Dừng khi đau");
+  await detail.getByRole("button", { name: "Sửa (phiên bản mới)" }).click();
+  const form = page.getByRole("form", { name: "Soạn khóa miễn phí" });
+  await expect(form.getByLabel(/^Lợi ích của khóa/)).toHaveValue("Dễ thở hơn\nThư giãn vai");   // loaded back, not dropped
+  await expect(form.getByLabel(/^Lưu ý khi tập/)).toHaveValue("Dừng khi đau");
+  await form.getByLabel(/^Lưu ý khi tập/).fill("Dừng khi đau\n\n  Hỏi bác sĩ nếu đang mang thai  ");
+  await form.getByLabel(/^Lợi ích của khóa/).fill(Array.from({ length: 9 }, (_, n) => `Ý ${n + 1}`).join("\n"));
+  await form.getByRole("button", { name: /^Tiếp: / }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Lợi ích: tối đa 8 dòng." })).toBeVisible();   // bounded like the server
+  expect(writes).toHaveLength(0);
+  await form.getByLabel(/^Lợi ích của khóa/).fill("Dễ thở hơn\nThư giãn vai\nNgủ ngon hơn");
+  await form.getByRole("button", { name: /^Tiếp: / }).click();
+  await form.getByRole("button", { name: /^Tiếp: / }).click();
+  await expect(form.getByTestId("course-guidance-preview")).toContainText("Ngủ ngon hơn");
+  await form.getByRole("button", { name: /^Tiếp: / }).click();
+  await form.getByRole("radio", { name: /^Lưu nháp/ }).check();
+  await form.getByRole("button", { name: "Lưu nháp", exact: true }).click();
+  await expect(page.getByText("Đã lưu phiên bản mới (nháp).", { exact: false })).toBeVisible();
+  expect(writes[0]).toMatchObject({ action: "save_content", itemId: course.item_id, kind: "course_group", expectedSeq: 1,
+    payload: { summary: "Cho người mới", lessonIds: [approvedLesson.item_id], guidance: { reviewed: false, benefits: ["Dễ thở hơn", "Thư giãn vai", "Ngủ ngon hơn"], cautions: ["Dừng khi đau", "Hỏi bác sĩ nếu đang mang thai"] } } });
+  expect(writes.some(w => w.action === "submit_content")).toBe(false);
+});
+
 test("a lesson offers 'Tạo khóa với bài này', and a course cannot be started without any lesson", async ({ page }) => {
   let items: unknown[] = [];
   await openTeacher(page, (r, body) => {

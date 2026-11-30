@@ -4,7 +4,7 @@ import { validPayload } from "../../supabase/functions/_shared/contentWorkspaceC
 import { lessonAreas } from "../courses/lessonFinder";
 import { youtubeIdFrom } from "./youtubeInput";
 import { LessonWizard, blankLesson, validLocalLesson, type LessonForm, type LessonStep, type SendChoice } from "./LessonWizard";
-import { CourseWizard, blankCourse, validLocalCourse, type CourseChoice, type CourseForm, type CourseStep } from "./CourseWizard";
+import { CourseWizard, blankCourse, guidanceOf, guidanceProblem, guidanceToText, validLocalCourse, type CourseChoice, type CourseForm, type CourseStep } from "./CourseWizard";
 import { TeacherHome, type HomeRow } from "./TeacherHome";
 import { readLocal, removeLocal } from "./localDraft";
 import "./owner.css";
@@ -19,8 +19,9 @@ type Note = { seq: number; note: string; at: string };
 // Wave A (Owner 29/11): a lesson is written in the four-step LessonWizard and a course in the four-step CourseWizard; both keep
 // unsent work on this device. The first page, "Việc của tôi", says what waits for the teacher and for the Owner.
 type Work<F, S> = { initial: F; step: S; nonce: number };
-// A free course (S1): the teacher's own video lessons in order. The server accepts only the teacher's own lessons and no
-// benefit/caution guidance (that is MCY-reviewed wording); the Owner reviews and switches the course on like a lesson.
+// A free course (S1): the teacher's own video lessons in order, plus optional benefits/cautions in the teacher's own words (E1,
+// Owner 30/11). The server accepts only the teacher's own lessons and guidance flagged reviewed:false; the Owner reviews and
+// switches the course on like a lesson, and the learner screen keeps its "waiting for review" note on that guidance.
 const ids = (v: unknown): string[] => Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 const errorText: Record<string, string> = {
   content_conflict: "Nội dung vừa thay đổi ở nơi khác. Tải lại trước khi lưu tiếp.",
@@ -142,7 +143,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const edit = (v: Version) => {
     const p = v.payload;
     setNotice(""); setError("");
-    if (kindOf(v) === "course_group") { setCourseWork({ initial: { id: v.item_id, seq: v.latest_seq, title: v.title, summary: String(p.summary ?? ""), lessonIds: ids(p.lessonIds) }, step: 1, nonce: ++nonce.current }); return; }
+    if (kindOf(v) === "course_group") { setCourseWork({ initial: { id: v.item_id, seq: v.latest_seq, title: v.title, summary: String(p.summary ?? ""), lessonIds: ids(p.lessonIds), benefits: guidanceToText((p.guidance as { benefits?: unknown } | undefined)?.benefits), cautions: guidanceToText((p.guidance as { cautions?: unknown } | undefined)?.cautions) }, step: 1, nonce: ++nonce.current }); return; }
     setLessonWork({ initial: { id: v.item_id, seq: v.latest_seq, title: v.title, youtubeId: String(p.youtubeId ?? ""), summary: String(p.summary ?? ""), duration: String(p.durationLabel ?? ""), orientation: p.orientation === "landscape" ? "landscape" : "portrait", tags: Array.isArray(p.tags) ? (p.tags as string[]).join(", ") : "", areas: Array.isArray(p.areas) ? (p.areas as string[]) : lessonAreas({ title: v.title }, "gentle") }, step: 2, nonce: ++nonce.current });
   };
   const sendLesson = async (f: LessonForm, choice: SendChoice) => {
@@ -158,7 +159,9 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   };
   const sendCourse = async (c: CourseForm, choice: CourseChoice) => {
     if (stale) return;
-    const payload = { summary: c.summary.trim(), lessonIds: c.lessonIds };
+    const guidance = guidanceOf(c);
+    const payload = { summary: c.summary.trim(), lessonIds: c.lessonIds, ...(guidance ? { guidance } : {}) };
+    if (guidanceProblem(c)) { setError(guidanceProblem(c)); return; }
     if (!c.title.trim() || !c.lessonIds.length || !validPayload("course_group", payload)) { setError(errorText.course_input); return; }
     await commit("course_group", "course", c.id, c.seq, c.title.trim(), payload, choice === "submit",
       (itemId, seq) => setCourseWork({ initial: { ...c, id: itemId, seq }, step: 4, nonce: ++nonce.current }), () => setCourseWork(null));
@@ -263,7 +266,11 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
       <p>{String(version.payload.summary ?? "")}</p>
       {isCourse ? <><ol aria-label="Bài trong khóa">{ids(version.payload.lessonIds).map(lessonId => { const r = lessonRow(lessonId);
           return <li key={lessonId}>{titleOf(lessonId)} <span className="owner-hub-note">({r ? statusLabel(r) : "không còn trong danh sách bài của bạn"})</span></li>; })}</ol>
-          <p className="owner-hub-note" data-testid="course-approved-count">{courseLine(ids(version.payload.lessonIds))}</p></>
+          <p className="owner-hub-note" data-testid="course-approved-count">{courseLine(ids(version.payload.lessonIds))}</p>
+          {(ids((version.payload.guidance as { benefits?: unknown } | undefined)?.benefits).length > 0 || ids((version.payload.guidance as { cautions?: unknown } | undefined)?.cautions).length > 0) && <section aria-label="Lợi ích và lưu ý của khóa" data-testid="course-guidance-detail"><h4>Lợi ích và lưu ý</h4>
+            <ul aria-label="Lợi ích">{ids((version.payload.guidance as { benefits?: unknown }).benefits).map((t, i) => <li key={i}>{t}</li>)}</ul>
+            <ul aria-label="Lưu ý">{ids((version.payload.guidance as { cautions?: unknown }).cautions).map((t, i) => <li key={i}>{t}</li>)}</ul>
+            <p className="owner-hub-note">Chữ của bạn, chưa được Owner duyệt là chưa hiện với học viên; sau khi hiện, màn học viên ghi phần này đang chờ chuyên gia duyệt.</p></section>}</>
         : <><p className="owner-hub-note">{String(version.payload.durationLabel ?? "")} · YouTube {String(version.payload.youtubeId ?? "")}</p>
           <p className="owner-hub-note">Bài chỉ tới học viên khi nằm trong một khóa đã được Owner duyệt và bật hiển thị.{" "}
             <button type="button" disabled={busy || stale} onClick={() => { startCourse([version.item_id]); onView("courses"); }}>Tạo khóa với bài này</button></p></>}
