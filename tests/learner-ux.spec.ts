@@ -47,7 +47,7 @@ test("first-time guest defers the Supabase SDK until account authentication is r
   const initialScriptRequests = new Set(scriptRequests);
   await page.getByRole("button", { name: "Tạo tài khoản" }).click();
   await page.getByLabel("Địa chỉ email").fill("learner@example.test");
-  await page.getByRole("button", { name: "Gửi email xác minh" }).click();
+  await page.getByRole("button", { name: "Gửi mã xác minh" }).click();
   await expect.poll(() => authRequests.some(request => request.endsWith("/auth/v1/otp"))).toBe(true);
   await expect.poll(() => [...scriptRequests].some(url => !initialScriptRequests.has(url))).toBe(true);
 });

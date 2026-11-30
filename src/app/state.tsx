@@ -18,7 +18,7 @@ export const initialState: DemoState = {
   reflectionLessonTitle: "",
   endedEarly: false, rememberPace: true, usePreviousFeedback: false, history: [], guestJournal: [], guestJournalPersistent: true,
   signedIn: false, userId: null, backendStatus: backendConfigured ? "loading" : "ready", backendError: "", remoteCheckins: [], currentRemoteCheckinId: null, pendingCheckinIdempotencyKey: null,
-  accountEmail: "", authReturnTo: "home", authMode: "create", authCode: "", displayName: "",
+  accountEmail: "", authReturnTo: "home", authMode: "create", authCode: "", authPasswordStep: false, displayName: "",
   onboardingComplete: false, termsAccepted: false, privacyAccepted: false, consentBaseline: emptyConsentState, consentPolicyVersions: {}, aiConsent: false, saveFeedbackConsent: false, teacherShareConsent: false,
   marketingConsent: false, shareActive: false, notificationEnabled: false, emailUpdates: false, lastReflection: null,
 };

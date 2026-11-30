@@ -49,6 +49,8 @@ subject = "{{- $saved := printf \"%v\" .Data.locale -}}{{- $en := or (eq $saved 
 content_path = "./supabase/templates/reauthentication.html"
 
 [auth.email.notification.password_changed]
+# Owner 30/11 (K1): the only notification switched ON; applied to mcy-staging alone, see docs/status/receipts/2026-11-30-k1-password-changed-staging.md.
+enabled = true
 subject = "{{- $en := eq (printf \"%v\" .Data.locale) \"en-US\" \"en\" -}}{{ if $en }}Your password was changed · A Little Yoga{{ else }}Mật khẩu đã được thay đổi · Một chút yoga{{ end }}"
 content_path = "./supabase/templates/password_changed_notification.html"
 
