@@ -69,6 +69,7 @@
     "test:owner-roster-rehearsal": "node --test tests/owner-roster-rehearsal.cjs",
     "test:teacher-profile-rehearsal": "node --test tests/teacher-profile-rehearsal.cjs",
     "test:teacher-certificates-rehearsal": "node --test tests/teacher-certificates-rehearsal.cjs",
+    "test:teacher-public-pages-rehearsal": "node --test tests/teacher-public-pages-rehearsal.cjs",
     "test:content-transfer-rehearsal": "node --test tests/content-transfer-rehearsal.cjs",
     "test:owner-conflict-migration-contract": "node --test tests/owner-conflict-migration-contract.test.mjs",
     "test:owner-conflict-sql-rehearsal": "node --test tests/owner-conflict-migration-rehearsal.cjs tests/owner-conflict-full-schema-rehearsal.cjs",
