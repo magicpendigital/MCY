@@ -162,7 +162,7 @@ test("sessions from another phone count in Tuần này; device sessions are offe
   await expect(page.getByRole("dialog", { name: "Đưa 2 buổi trên máy này vào tài khoản?" })).toBeVisible();
   await expect(page.getByText("Gồm ngày, vùng, số bài đã xem và câu trả lời sau buổi. Không gồm ghi chú.")).toBeVisible();
   expect(saves(fixture.calls)).toEqual([], "nothing moves before the learner chooses");
-  await expect(current(page).getByTestId("practice-week").first()).toContainText("Tuần này: 3 buổi");
+  await expect(current(page).getByTestId("practice-week").first()).toContainText("Tuần này: 3 buổi tập");
   await offer.getByRole("button", { name: "Đưa vào" }).click();
   await expect.poll(() => saves(fixture.calls).length).toBe(2);
   const rows = saves(fixture.calls);
@@ -171,7 +171,7 @@ test("sessions from another phone count in Tuần này; device sessions are offe
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("mcy.practice.log.v1") ?? "null"));
   expect(stored.entries.map((entry: { id?: string }) => entry.id)).toEqual(rows.map(row => row.id));
   // The same sessions are not counted twice once they are in the account copy too.
-  await expect(current(page).getByTestId("practice-week").first()).toContainText("Tuần này: 3 buổi");
+  await expect(current(page).getByTestId("practice-week").first()).toContainText("Tuần này: 3 buổi tập");
   await page.reload();
   await expect(current(page).getByTestId("chut-card")).toBeVisible();
   await expect(page.getByTestId("practice-offer")).toHaveCount(0);

@@ -216,6 +216,10 @@ test("a guest answer goes to the device journal and shows in Hành trình; Bỏ 
   const stored = await readJson(page, GUEST_KEY);
   expect(stored.entries).toHaveLength(1);
   expect(stored.entries[0]).toMatchObject({ kind: "Sau tập", lessonTitle: "Chuỗi Cổ và vai", outcome: "Dễ chịu hơn", endedEarly: true });
+  // K0 HV-13: the week card on the end screen is ivory text on dark forest green (readable, WCAG AA), and says "buổi tập".
+  const week = current(page).getByTestId("chut-end").getByTestId("practice-week");
+  await expect(week).toContainText(/Tuần này: \d+ buổi tập/);
+  expect(await week.evaluate(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el.querySelector(".mcy-week-line") as Element).color])).toEqual(["rgb(37, 55, 45)", "rgb(243, 241, 233)"]);
   // The second session opens the invitation (N = 2); close it to reach Hôm nay.
   await expect(page.getByRole("dialog", { name: "Lưu cảm nhận và Hành trình của bạn" })).toBeVisible();
   await page.getByRole("button", { name: "Để sau" }).click();
@@ -224,6 +228,9 @@ test("a guest answer goes to the device journal and shows in Hành trình; Bỏ 
   await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible();
   await expect(current(page).locator(".mcy-snapshot-heading")).toContainText("Chuỗi Cổ và vai");
   await expect(current(page).locator(".mcy-snapshot-meta").first()).toContainText("Dễ chịu hơn");
+  // K0 HV-12: Journey names a "lần ghi cảm nhận", and a session entry with an answer shows one sentence, not "no level" beside it.
+  await expect(current(page).locator(".mcy-timeline-carousel")).toContainText("1 lần ghi cảm nhận");
+  await expect(current(page).getByText("Chưa có mức cảm nhận cho bản ghi này.")).toHaveCount(0);
   // The Chút memory holds counters only and never touches the guest journal key.
   const memory = await readJson(page, CHUT_KEY);
   expect(Object.keys(memory).sort()).toEqual(["autoAdvance", "invitesShown", "nextInviteAt", "sessions", "version"]);

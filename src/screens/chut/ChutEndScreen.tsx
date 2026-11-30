@@ -151,7 +151,7 @@ export function ChutEndScreen() {
     <h1>Buổi vừa rồi</h1>
     <div className="mcy-chut-summary" data-testid="chut-summary" data-ended-early={endedEarly ? "true" : undefined}>
       <p className="mcy-chut-summary-main">{summary}</p>
-      {!answered && <p className="mcy-chut-summary-week">{`Tuần này: ${practice.week.count} buổi`}</p>}
+      {!answered && <p className="mcy-chut-summary-week">{`Tuần này: ${practice.week.count} buổi tập`}</p>}
     </div>
     {answered
       ? <>
