@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Đồng bộ dữ liệu: "Lưu vào tài khoản" (bài đã lưu + nhật ký buổi)
 
-Trạng thái: Owner duyệt Q1–Q6 ngày 30/11 ("Duyệt theo đề xuất") và bảng R2b ngày 30/11 ("Duyệt R2b"); bước 1–6 xong cục bộ 30/11 (backend + app, cổng R3 PASS, gộp `main` cục bộ); chưa áp staging, chưa push (bước 7 chờ Owner). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-dong-bo-du-lieu.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt Q1–Q6 ngày 30/11 ("Duyệt theo đề xuất") và bảng R2b ngày 30/11 ("Duyệt R2b"); bước 1–6 xong cục bộ 30/11 (backend + app, cổng R3 PASS, gộp `main` cục bộ); bước 7 áp staging 1/12 (migration `20261130173337`, Edge v2); chưa push. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-dong-bo-du-lieu.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner 30/11: "Đồng bộ dữ liệu." Đây là việc tiếp theo của trang [Tái cấu trúc 1.0](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-tai-cau-truc-1-0), theo bảng R2 "Hành trình · Cá nhân" (Owner duyệt 30/11). Owner quyết trong §9a của [báo cáo rà soát](../backlog/product-ux-review-2026-11-29.md): người học **tự chọn** đưa **bài đã lưu** và **nhật ký buổi** lên tài khoản. Bảng R0 xếp việc này vào R3.
@@ -46,7 +46,7 @@ Kế hoạch này làm đúng bảng R2 bằng cách dùng lại X3, không xây
 
 ## 3. Phạm vi sửa
 - **Backend** (skill `mcy-supabase-rollout`; một migration cho mỗi thay đổi, chỉ mở rộng):
-  - Một migration `supabase/migrations/20261130120000_account_sync.sql` (đổi tên theo phiên bản từ xa khi áp), đã viết và tập dượt:
+  - Một migration `supabase/migrations/20261130173337_account_sync.sql` (viết là `20261130120000`, đổi theo phiên bản từ xa 1/12), đã viết và tập dượt:
     - `private.account_sync_choice (user_id pk → auth.users on delete cascade, enabled, copy_version, changed_at)`;
     - `private.saved_lessons (user_id → auth.users on delete cascade, course_id, lesson_id, saved, changed_at, updated_at; khóa (user_id, course_id, lesson_id))`; mã theo mẫu `^[A-Za-z0-9_-]{1,40}$` (mã bài có dạng `04`, khóa học dạng `gentle`); `saved=false` là dấu bỏ lưu, giữ 90 ngày; ai ghi sau (theo giờ máy, giờ quá xa ở tương lai bị kẹp về now + 1 ngày) thì thắng; tối đa 200 bài đã lưu (`PT429`), 20 thay đổi mỗi lần gọi;
     - RPC chỉ `service_role`: `mcy_account_sync_get`, `mcy_account_sync_set`, `mcy_saved_lessons_put`, `mcy_saved_lessons_list`, `mcy_account_data_delete` (xóa bài đã lưu và nhật ký buổi; chạy được cả khi tắt hay không có đồng ý);
@@ -177,4 +177,4 @@ Xét: giao diện và trợ năng (bảng có nhãn, nút ≥ 44 px, giảm chuy
 - [x] 4 lessonMemory + accountSync + unit (30/11: `tests/account-sync.test.mjs` PASS)
 - [x] 5 Màn, privacy 0.5, Playwright (30/11: thẻ Hành trình, bảng, dòng Cá nhân, nút xóa, HV-03 ở màn kết thúc; `account-sync.spec.ts` 7/7)
 - [x] 6 Cổng (30/11: `npm test`, `check:ios15`, `build`, `test:sites`, rehearsal 6/6, Playwright 8 spec 79/79 + `learner-write-review` 15/15); QC độc lập 1/12: 9 điểm, sửa 8, chạy lại unit 16/16, `npm test`, `check:ios15`, `test:sites`, Playwright 29/29 PASS; gộp `main` cục bộ
-- [ ] 7 Staging (khi Owner cho phép)
+- [x] 7 Staging (Owner 1/12 "Áp lên staging"): migration `20261130173337`, Edge `learner-practice` v2, đọc lại quyền PASS, 401 không token; [biên nhận](../../docs/status/receipts/2026-12-01-account-sync-staging.md). Gọi thật có đăng nhập CHƯA CHẠY.
