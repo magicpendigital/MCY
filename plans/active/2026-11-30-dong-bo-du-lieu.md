@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Đồng bộ dữ liệu: "Lưu vào tài khoản" (bài đã lưu + nhật ký buổi)
 
-Trạng thái: Owner duyệt Q1–Q6 ngày 30/11 ("Duyệt theo đề xuất") và bảng R2b ngày 30/11 ("Duyệt R2b"); bước 1–6 xong cục bộ 30/11 (backend + app, cổng R3 PASS, gộp `main` cục bộ); bước 7 áp staging 1/12 (migration `20261130173337`, Edge v2); chưa push. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-dong-bo-du-lieu.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt Q1–Q6 ngày 30/11 ("Duyệt theo đề xuất") và bảng R2b ngày 30/11 ("Duyệt R2b"); bước 1–6 xong cục bộ 30/11 (backend + app, cổng R3 PASS, gộp `main` cục bộ); bước 7 áp staging 1/12 (migration `20261130173337`, Edge v2); đã push `origin/main` 1/12 (`ed3152c`), chờ Owner thử trên Preview. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-dong-bo-du-lieu.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner 30/11: "Đồng bộ dữ liệu." Đây là việc tiếp theo của trang [Tái cấu trúc 1.0](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-tai-cau-truc-1-0), theo bảng R2 "Hành trình · Cá nhân" (Owner duyệt 30/11). Owner quyết trong §9a của [báo cáo rà soát](../backlog/product-ux-review-2026-11-29.md): người học **tự chọn** đưa **bài đã lưu** và **nhật ký buổi** lên tài khoản. Bảng R0 xếp việc này vào R3.
