@@ -43,7 +43,7 @@ as $function$
   select pg_catalog.count(*) = 3 from (values
     ('terms', 'terms-review-0.1'),
     ('privacy', 'privacy-review-0.1'),
-    ('wellbeing_data', 'wellbeing-data-review-0.1')
+    ('wellbeing_data', 'wellbeing-data-review-0.2')
   ) as required(purpose, policy_version)
   where exists (
     select 1 from private.consent_events e

@@ -30,7 +30,7 @@ export const REQUIRED_CONSENT_POLICY_VERSIONS = {
 export const CONSENT_POLICY_VERSIONS: Record<ConsentPurpose, string> = {
   terms: REQUIRED_CONSENT_POLICY_VERSIONS.terms,
   privacy: REQUIRED_CONSENT_POLICY_VERSIONS.privacy,
-  wellbeing_data: "wellbeing-data-review-0.1",
+  wellbeing_data: "wellbeing-data-review-0.2",
   ai_processing: "ai-processing-review-1.0",
   teacher_sharing: "teacher-sharing-review-0.1",
   notifications: "notifications-review-0.1",

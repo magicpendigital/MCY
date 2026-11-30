@@ -109,7 +109,9 @@ Sau X3, người có tài khoản và đã bật "Lưu phản hồi để dùng 
 - Không có đồng ý dữ liệu sức khỏe: câu trả lời không được giữ sau phiên, nên màn đồng bộ giữ chữ cũ "chỉ trong phiên" và không hiện "Chỉ trên máy này" (chữ ★ đó hiện chưa có chỗ dùng; cần Owner quyết).
 - Máy dùng chung: buổi một tài khoản đã gửi từ máy này không được mời đưa vào tài khoản khác (danh sách mã trên máy `mcy.practice.sent.v1`).
 - Giữ 12 tháng: xóa dòng cũ khi lưu và khi đọc; tài khoản không mở app nữa thì dòng cũ còn đến khi có lịch xóa định kỳ (backlog).
-- Chữ mới cần Owner xem: tên và mô tả công tắc đồng ý, mô tả ở màn đồng ý, hai câu báo kết quả xóa, dòng "Ứng dụng chưa ghi nhớ…", câu giữ 12 tháng trong privacy, bản tiếng Anh.
+- Chữ mới (công tắc đồng ý, mô tả ở màn đồng ý, hai câu báo kết quả xóa, dòng "Ứng dụng chưa ghi nhớ…", câu giữ 12 tháng trong privacy, bản tiếng Anh): Owner duyệt trong chat 30/11 ("Duyệt chữ mới").
+- Owner quyết 30/11: nâng đồng ý dữ liệu sức khỏe lên `wellbeing-data-review-0.2` (migration `20261130100200_wellbeing_consent_0_2.sql`, có drift guard): đồng bộ buổi tập đòi 0.2; lưu check-in nhận 0.1 hoặc 0.2 để bản Android cũ không mất đồng bộ check-in; app hiện tại hỏi lại và ghi 0.2. Diễn tập PGlite 6/6.
+- Owner quyết 30/11: giữ cửa sổ chặn lặp 10 phút mỗi mã ở X2b.
 
 ## Progress
 - [x] 1 Mock + Owner duyệt Q1–Q6, chữ ★ (30/11)

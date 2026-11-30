@@ -2,11 +2,12 @@
 // candidates of 30/11 LAST, with fictional platform scaffolding:
 //   20261130100000_invite_open_count.sql  (X2b: anonymous invite-link count, written only by the public Edge `invite-open`)
 //   20261130100100_practice_entries.sql   (X3: practice sessions and answers follow the account, wellbeing consent required)
+//   20261130100200_wellbeing_consent_0_2.sql (wellbeing consent 0.2: practice needs 0.2, check-ins accept 0.1 or 0.2)
 // Proves effective privileges (tables locked, RPCs service-only), the count limits, the consent gate, idempotent saves,
 // the answer-only update, the daily cap, 12-month retention, learner delete and cascade on account deletion.
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
 const { test } = require('node:test');
-const { assert, read, one, newDb, identity, consent } = require('./support/pglite-chain.cjs');
+const { assert, read, one, newDb, identity, consent, saveCheckin } = require('./support/pglite-chain.cjs');
 
 const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_publication.sql', '20261102173513_add_glute_body_region.sql',
   '20261108111116_content_foundation.sql', '20261108162119_content_display.sql', '20261109022545_content_publication.sql',
@@ -14,7 +15,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261128030007_teacher_course_groups.sql', '20261128043923_teacher_content_tracking.sql', '20261128053426_content_review_shares.sql',
   '20261128190142_owner_teacher_roster.sql', '20261129152639_transfer_content_to_teacher.sql', '20261129153526_teacher_profiles.sql',
   '20261129153729_transfer_reading_units.sql'];
-const candidates = ['20261130100000_invite_open_count.sql', '20261130100100_practice_entries.sql'];
+const candidates = ['20261130100000_invite_open_count.sql', '20261130100100_practice_entries.sql', '20261130100200_wellbeing_consent_0_2.sql'];
 
 const id = n => `59000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const A = id(1), B = id(2), G = id(3);
@@ -46,9 +47,12 @@ const aclSnapshot = db => q(db, `select jsonb_object_agg(k, v) as v from (
 ) s`);
 const strip = snap => Object.fromEntries(Object.entries(snap).filter(([k]) => !isNew(k)));
 
-async function grantAll(db, user) {
+const grantWellbeing = (db, version) => db.query('select public.record_my_consent($1,$2,$3,$4,$5,$6)', ['wellbeing_data', 'granted', version, 'settings', crypto.randomUUID(), 'web']);
+
+async function grantAll(db, user, wellbeing = 'wellbeing-data-review-0.2') {
   await identity(db, user);
-  for (const purpose of ['terms', 'privacy', 'wellbeing_data']) await consent(db, purpose);
+  for (const purpose of ['terms', 'privacy']) await consent(db, purpose);
+  if (wellbeing) await grantWellbeing(db, wellbeing);
   await db.exec('reset role;');
 }
 
@@ -159,7 +163,7 @@ test('X3: saving needs current wellbeing consent; repeats are idempotent and onl
 
     // Withdrawing wellbeing consent stops reads and writes at once.
     await identity(db, A);
-    await db.query('select public.record_my_consent($1,$2,$3,$4,$5,$6)', ['wellbeing_data', 'revoked', 'wellbeing-data-review-0.1', 'settings', crypto.randomUUID(), 'web']);
+    await db.query('select public.record_my_consent($1,$2,$3,$4,$5,$6)', ['wellbeing_data', 'revoked', 'wellbeing-data-review-0.2', 'settings', crypto.randomUUID(), 'web']);
     await db.exec('set role service_role;');
     await refused(() => save(db, A, [chut(3)]), '42501', 'wellbeing_consent_required');
     await refused(() => list(db, A), '42501', 'wellbeing_consent_required');
@@ -217,5 +221,33 @@ test('X3: 200 new rows a day, 12 months kept, list window, and the account delet
     await db.exec('reset role;');
     const left = await one(db, 'select count(*) filter (where user_id = $1)::int as a, count(*) filter (where user_id = $2)::int as b from private.practice_entries', [A, B]);
     assert.deepEqual([left.a, left.b], [0, 1]);
+  } finally { await db.close(); }
+});
+
+test('wellbeing consent 0.2: practice sync needs 0.2; check-in saves accept the 0.1 or 0.2 grant and nothing else', async () => {
+  const { db } = await fixture();
+  const O = id(4), N = id(5);
+  try {
+    await db.exec('reset role;');
+    await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,'old.fictional@example.test',now()),($2,'none.fictional@example.test',now())`, [O, N]);
+    await grantAll(db, O, 'wellbeing-data-review-0.1');
+    await grantAll(db, N, null);
+    await db.exec('set role service_role;');
+    await refused(() => save(db, O, [chut(40)]), '42501', 'wellbeing_consent_required');
+    await refused(() => list(db, O), '42501', 'wellbeing_consent_required');
+    assert.deepEqual(await save(db, A, [chut(41)]), { saved: 1, created: 1 });
+    // Check-ins: an older app build (0.1) and the current one (0.2) both still save; no wellbeing grant is refused.
+    for (const [user, key] of [[O, 'old-build-key-0001'], [A, 'new-build-key-0001']]) {
+      await identity(db, user);
+      assert.ok((await saveCheckin(db, user, key)).checkin_id);
+    }
+    await identity(db, N);
+    await assert.rejects(() => saveCheckin(db, N, 'no-consent-key-01'), e => e.code === '42501');
+    await identity(db, O);
+    await db.query('select public.record_my_consent($1,$2,$3,$4,$5,$6)', ['wellbeing_data', 'revoked', 'wellbeing-data-review-0.1', 'settings', crypto.randomUUID(), 'web']);
+    await assert.rejects(() => saveCheckin(db, O, 'old-build-key-0002'), e => e.code === '42501');
+    // The drift guard refuses a changed writer.
+    await db.exec('reset role;');
+    await assert.rejects(() => db.exec(read('20261130100200_wellbeing_consent_0_2.sql')), /drift guard/);
   } finally { await db.close(); }
 });
