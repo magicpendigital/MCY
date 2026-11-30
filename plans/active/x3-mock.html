@@ -1,0 +1,117 @@
+<title>MCY X3 mock</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Roboto:wght@400;500&display=swap">
+<style>
+/* Layout: a row of phone screens, one per state the Owner approves; each screen carries its ★ copy. */
+:root{
+  --bg:#efe9dd; --phone:#fbf8f1; --ink:#22302a; --muted:#5d6a63; --forest:#2f5a45; --forest-soft:#e3ece5;
+  --cta:#b65a3a; --line:#ddd5c6; --warn:#8a5a1c; --warn-soft:#f6ead7;
+  --serif:"Source Serif 4", Georgia, serif; --ui:Roboto, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#171c19;--phone:#202722;--ink:#ecebe4;--muted:#a9b3ad;--forest:#8cc3a5;--forest-soft:#26372e;--cta:#e08a68;--line:#36403a;--warn:#e2b878;--warn-soft:#3a3122;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#171c19;--phone:#202722;--ink:#ecebe4;--muted:#a9b3ad;--forest:#8cc3a5;--forest-soft:#26372e;--cta:#e08a68;--line:#36403a;--warn:#e2b878;--warn-soft:#3a3122;color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--ui);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 48px}
+header{max-width:1180px;margin:0 auto 24px}
+h1{font-family:var(--serif);font-weight:600;font-size:1.7rem;margin:0 0 6px;text-wrap:balance}
+header p{margin:0;color:var(--muted);max-width:68ch;line-height:1.5}
+.grid{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:22px}
+figure{margin:0;display:flex;flex-direction:column;gap:10px;min-width:0}
+figcaption{font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.phone{background:var(--phone);border:1px solid var(--line);border-radius:28px;padding:22px 18px;min-height:470px;display:flex;flex-direction:column;gap:14px}
+.phone h2{font-family:var(--serif);font-weight:600;font-size:1.25rem;margin:0;line-height:1.3}
+.phone p{margin:0;line-height:1.5;font-size:.93rem}
+.pill{align-self:flex-start;font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;padding:4px 10px;border-radius:999px;background:var(--forest-soft);color:var(--forest);font-weight:500}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.answer{border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:.9rem;display:flex;justify-content:space-between}
+.answer b{font-weight:500;color:var(--forest)}
+.dots{display:flex;gap:8px}.dots i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--forest)}.dots i.on{background:var(--forest)}
+.star{border-left:3px solid var(--cta);padding:2px 0 2px 10px;font-size:.93rem;line-height:1.5}
+.btn{border:0;border-radius:14px;padding:12px;font:500 .95rem var(--ui);background:var(--cta);color:#fff;text-align:center}
+.btn.ghost{background:transparent;color:var(--forest);border:1px solid var(--line)}
+.spacer{flex:1}
+.sheet{margin-top:auto;border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:10px 0;font-size:.92rem}
+.danger{color:var(--cta);font-weight:500}
+.note{font-size:.82rem;color:var(--muted)}
+.nums{font-variant-numeric:tabular-nums}
+</style>
+
+<header>
+  <h1>X3 · Lưu buổi tập và cảm nhận vào tài khoản</h1>
+  <p>Mock để Owner duyệt chữ ★ (viền cam) và câu hỏi Q3, Q5. Chỉ áp dụng cho người đã đăng nhập và đã bật “Lưu phản hồi để dùng về sau”. Khách và người chưa đồng ý: không đổi gì.</p>
+</header>
+
+<div class="grid">
+  <figure><figcaption>A · Sau buổi, đã lưu</figcaption>
+    <div class="phone">
+      <span class="pill">Đã lưu vào tài khoản</span>
+      <h2>Cổ và vai · 3/4 bài</h2>
+      <div class="answer"><span>Sau buổi này</span><b>Dễ chịu hơn</b></div>
+      <p class="star">Đã lưu vào tài khoản. Bạn xem lại được trên máy khác.</p>
+      <div class="spacer"></div>
+      <p class="note">Tuần này</p>
+      <div class="dots"><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
+      <span class="btn">Về Hôm nay</span>
+    </div>
+  </figure>
+
+  <figure><figcaption>B · Sau buổi, đang chờ mạng</figcaption>
+    <div class="phone">
+      <span class="pill warn">Chờ mạng</span>
+      <h2>Lưng · 4/4 bài</h2>
+      <div class="answer"><span>Sau buổi này</span><b>Như cũ</b></div>
+      <p class="star">Đã lưu trên máy này. Sẽ đưa vào tài khoản khi có mạng.</p>
+      <div class="spacer"></div>
+      <span class="btn">Về Hôm nay</span>
+    </div>
+  </figure>
+
+  <figure><figcaption>C · Đã đăng nhập, chưa đồng ý</figcaption>
+    <div class="phone">
+      <span class="pill warn">Chỉ trên máy này</span>
+      <h2>Hông và chân · 2/3 bài</h2>
+      <div class="answer"><span>Sau buổi này</span><b>Không chắc</b></div>
+      <p class="star">Chỉ lưu trên máy này. Bật “Lưu phản hồi để dùng về sau” ở Tài khoản để giữ khi đổi máy.</p>
+      <div class="spacer"></div>
+      <span class="btn ghost">Mở Tài khoản</span>
+      <span class="btn">Về Hôm nay</span>
+    </div>
+  </figure>
+
+  <figure><figcaption>D · Một lần sau khi đăng nhập (Q3)</figcaption>
+    <div class="phone">
+      <h2>Hôm nay</h2>
+      <p class="note">Màn Hôm nay mờ phía sau</p>
+      <div class="sheet">
+        <p class="star"><b class="nums">Đưa 5 buổi trên máy này vào tài khoản?</b></p>
+        <p class="note">Gồm ngày, vùng, số bài đã xem và câu trả lời sau buổi. Không gồm ghi chú.</p>
+        <span class="btn">Đưa vào</span>
+        <span class="btn ghost">Để trên máy</span>
+      </div>
+    </div>
+  </figure>
+
+  <figure><figcaption>E · Tài khoản, nút xoá (Q5)</figcaption>
+    <div class="phone">
+      <h2>Tài khoản</h2>
+      <div class="row"><span>Lưu phản hồi để dùng về sau</span><span class="pill">Bật</span></div>
+      <div class="row"><span class="danger star">Xóa nhịp tập trong tài khoản</span><span>›</span></div>
+      <div class="sheet">
+        <p class="star">Xóa mọi buổi tập và câu trả lời đã lưu trong tài khoản? Không hoàn tác được.</p>
+        <span class="btn">Xóa</span>
+        <span class="btn ghost">Thôi</span>
+      </div>
+    </div>
+  </figure>
+
+  <figure><figcaption>F · Hành trình, đã đăng nhập</figcaption>
+    <div class="phone">
+      <h2>Hành trình</h2>
+      <p class="note nums">8 tuần gần đây · 12 buổi</p>
+      <div class="dots"><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i class="on"></i></div>
+      <div class="spacer"></div>
+      <div class="row"><span class="danger">Xóa tất cả</span><span>›</span></div>
+      <p class="star">Chỉ xoá trên máy này. Buổi trong tài khoản xoá ở Tài khoản.</p>
+    </div>
+  </figure>
+</div>
