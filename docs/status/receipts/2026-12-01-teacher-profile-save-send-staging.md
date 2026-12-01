@@ -1,6 +1,6 @@
 # Biên nhận: hồ sơ giảng viên "lưu là gửi" (B5) lên mcy-staging (1/12)
 
-Owner yêu cầu 1/12 ("Áp, deploy và push"). Kế hoạch: [plans/active/2026-12-01-teacher-profile-save-is-send.md](../../../plans/active/2026-12-01-teacher-profile-save-is-send.md). Project `mcy-staging` (`mhumbczqrzutdnraafhs`). Chỉ đọc số đếm, cờ và catalog; không đọc nội dung hồ sơ, không ghi email hay tên thật.
+Owner yêu cầu 1/12 ("Áp, deploy và push"). Kế hoạch: [plans/done/2026-12-01-teacher-profile-save-is-send.md](../../../plans/done/2026-12-01-teacher-profile-save-is-send.md). Project `mcy-staging` (`mhumbczqrzutdnraafhs`). Chỉ đọc số đếm, cờ và catalog; không đọc nội dung hồ sơ, không ghi email hay tên thật.
 
 ## Điều kiện trước (chỉ đọc)
 - `list_migrations`: 52 bản, bản cuối `20261201044104`; không có bản nào chỉ có ở xa. Ba tệp cũ chỉ có ở máy (`20261003031137`, `20261005004000`, `20261009181735`) vẫn không áp, như các biên nhận trước; không gộp.
