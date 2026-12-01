@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Bài đã lưu: khách lưu trên máy, đăng nhập lưu theo tài khoản (R2c)
 
-Trạng thái: đã duyệt (Owner 1/12: Q1–Q6 "Duyệt theo đề xuất", bảng R2c "Ruyệt R2c" kèm hai yêu cầu). Phân tích và chẩn đoán: [plans/backlog/2026-12-01-bai-da-luu-theo-tai-khoan.md](../backlog/2026-12-01-bai-da-luu-theo-tai-khoan.md). Kiểm bằng `npm run check:plan plans/active/2026-12-01-bai-da-luu-tai-khoan.md`.
+Trạng thái: xong, Owner xác nhận ứng dụng chạy đúng mô tả 1/12 (Owner 1/12: Q1–Q6 "Duyệt theo đề xuất", bảng R2c "Ruyệt R2c" kèm hai yêu cầu). Phân tích và chẩn đoán: [plans/backlog/2026-12-01-bai-da-luu-theo-tai-khoan.md](../backlog/2026-12-01-bai-da-luu-theo-tai-khoan.md). Kiểm bằng `npm run check:plan plans/done/2026-12-01-bai-da-luu-tai-khoan.md`.
 
 ## 1. Mục tiêu
 Owner thử 1/12 trên Preview: đăng nhập ở trình duyệt khác không thấy bài đã lưu, Khám phá chỉ nói "trên máy này". Owner quyết: khách lưu trên máy; đã đăng nhập thì bài đã lưu luôn theo tài khoản, không còn bước Bật/Tắt (Q1–Q6). Bảng R2c duyệt 1/12 với hai yêu cầu: (1) không có chữ hay mục nào làm app trông chưa hoàn thiện; (2) đủ 60 bài thì không lưu thêm, báo "Đã đủ 60 bài" và kèm gợi ý bài có thể bỏ (lâu chưa mở lại, lưu từ lâu).
@@ -93,4 +93,4 @@ Owner thử 1/12 trên Preview: đăng nhập ở trình duyệt khác không th
 - [x] 4 Giao diện theo R2c (Khám phá, màn "Bài đã lưu", Hành trình, tấm "Đã đủ 60 bài", hỏi trước khi đăng xuất; bỏ thẻ R2b và dòng Cá nhân)
 - [x] 5 Tests và cổng (check:quick, test:unit, check:ios15, Playwright 8 tệp; 1/12)
 - [x] 6 Áp migration mcy-staging (`20261201044104`, [biên nhận](../../docs/status/receipts/2026-12-01-saved-lessons-staging.md)) và push `origin/main` (Owner "Áp staging rồi push", 1/12)
-- [ ] 7 Owner thử hai trình duyệt trên Preview
+- [x] 7 Owner thử trên Preview và xác nhận 1/12; kế hoạch chuyển sang plans/done
