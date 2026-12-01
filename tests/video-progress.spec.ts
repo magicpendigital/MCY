@@ -104,5 +104,5 @@ test("when the player API cannot load, the lesson still plays and nothing claims
   await expect(page.getByRole("button", { name: "Tôi đã thực hành · ghi cảm nhận" })).toBeVisible();
   const stored = JSON.parse((await page.evaluate(() => window.localStorage.getItem("mcy.lessonMemory.v1")))!);
   expect(stored.progress).toEqual({});
-  expect(stored.opened).toEqual([{ courseId: "gentle", lessonId: "01" }]);
+  expect(stored.opened).toMatchObject([{ courseId: "gentle", lessonId: "01" }]);
 });

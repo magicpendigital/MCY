@@ -1,25 +1,33 @@
-/* R3 "Lưu vào tài khoản" (boards R2 and R2b, approved by the Owner 30/11). Plain units only (iOS 15).
-   The class is mcy-acsync-card so it never takes the sync screen's .mcy-sync-card look. */
-.mcy-acsync-card { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 0; padding: 14px 16px; border: 1px solid var(--mcy-border); border-radius: 14px; background: #fbfaf6; color: var(--mcy-ink); }
-.mcy-acsync-card > strong { font: 600 17px/1.3 var(--font-editorial); }
-.mcy-acsync-card > p { margin: 0; color: var(--mcy-muted); font-size: 13px; line-height: 1.5; }
-.mcy-acsync-card .mcy-toggle { align-self: flex-start; min-height: 44px; }
-.mcy-sync-bar { height: 6px; overflow: hidden; border-radius: 999px; background: #e7ece3; }
-.mcy-sync-bar b { display: block; height: 100%; border-radius: 999px; background: var(--mcy-sage); transition: width .25s ease; }
-.mcy-acsync-card > .mcy-sync-ok, .mcy-acsync-card > .mcy-sync-err { display: flex; align-items: flex-start; gap: 8px; color: var(--mcy-ink); }
-.mcy-sync-ok span, .mcy-sync-err span { flex: 0 0 auto; display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: 999px; font-size: 12px; font-weight: 800; }
-.mcy-sync-ok span { background: #e3ede0; color: #34523b; }
-.mcy-sync-err span { background: #f6e6dc; color: #8a4a2c; }
-.mcy-sync-guest { display: block; min-height: 44px; margin: 8px auto 0; padding: 0 8px; }
-
-.mcy-sync-what { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.mcy-sync-what li { display: flex; align-items: flex-start; gap: 10px; color: var(--mcy-ink); font-size: 14px; line-height: 1.45; }
-.mcy-sync-what i { flex: 0 0 auto; min-width: 52px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-style: normal; font-weight: 800; text-align: center; }
-.mcy-sync-what i.yes { background: #e3ede0; color: #34523b; }
-.mcy-sync-what i.no { background: #efece6; color: #5f5a52; }
-.mcy-sync-note { margin: 0; color: var(--mcy-muted); font-size: 12.5px; line-height: 1.5; }
-.mcy-sync-pair { display: flex; flex-direction: column; gap: 10px; }
-.mcy-sync-pair .mcy-toggle { min-height: 48px; }
+/* Bài đã lưu theo tài khoản (board R2c, approved by the Owner 1/12). Plain units only (iOS 15): no :has, no dvh, no gap
+   fallbacks needed for flex rows because every row also works without gap. */
+.mcy-saved-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 0; }
+.mcy-saved-row { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 6px 6px 6px 8px; border: 1px solid var(--mcy-border); border-radius: 14px; background: #fbfaf6; }
+.mcy-saved-open { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--mcy-ink); text-align: left; font: inherit; cursor: pointer; }
+.mcy-saved-open.static { cursor: default; }
+.mcy-saved-open > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mcy-saved-open strong { overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.mcy-saved-open small { color: var(--mcy-muted); font-size: 12.5px; line-height: 1.4; }
+.mcy-saved-thumb { flex: 0 0 auto; width: 64px; height: 42px; overflow: hidden; border-radius: 8px; background: #e7ece3; }
+.mcy-saved-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+.mcy-saved-unsave { flex: 0 0 auto; display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border: 0; border-radius: 999px; background: transparent; color: var(--mcy-sage); cursor: pointer; }
+.mcy-saved-unsave svg { width: 20px; height: 20px; }
+.mcy-saved-swap { flex: 0 0 auto; min-height: 44px; }
+.mcy-saved-create { display: block; min-height: 44px; padding: 0; text-align: left; }
+.mcy-saved-where { margin: 0; color: var(--mcy-muted); font-size: 13px; line-height: 1.5; }
+.mcy-saved-offline { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: #f6efe2; color: var(--mcy-ink); font-size: 13px; line-height: 1.5; }
+.mcy-saved-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 16px 0 0; padding: 16px; border: 1px dashed var(--mcy-border); border-radius: 14px; }
+.mcy-saved-empty strong { font: 600 17px/1.3 var(--font-editorial); }
+.mcy-saved-empty p { margin: 0; color: var(--mcy-muted); font-size: 14px; line-height: 1.5; }
+.mcy-saved-empty .mcy-toggle { min-height: 44px; }
+.mcy-saved-undo { position: -webkit-sticky; position: sticky; bottom: 12px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 0; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--mcy-ink); color: #fbfaf6; font-size: 14px; line-height: 1.4; }
+.mcy-saved-undo button { flex: 0 0 auto; min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: #f3d9c6; font: inherit; font-weight: 700; cursor: pointer; }
+.mcy-saved-limit .mcy-saved-row { background: transparent; }
+.mcy-saved-journey { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: 52px; margin: 12px 0 0; padding: 0 16px; border: 1px solid var(--mcy-border); border-radius: 14px; background: #fbfaf6; color: var(--mcy-ink); font: inherit; cursor: pointer; }
+.mcy-saved-journey strong { font-size: 15px; font-weight: 600; }
+.mcy-saved-toast { position: absolute; top: 64px; left: 16px; right: 16px; z-index: 40; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--mcy-ink); color: #fbfaf6; font-size: 14px; line-height: 1.4; box-shadow: 0 6px 18px rgba(31, 42, 34, .18); animation: mcy-saved-toast-in .2s ease-out; pointer-events: none; }
+.mcy-saved-toast span { flex: 0 0 auto; display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 999px; background: #e3ede0; color: #34523b; font-size: 12px; font-weight: 800; }
+@keyframes mcy-saved-toast-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mcy-saved-toast { animation: none; } }
 
 /* HV-03: where the answer is kept, on the end screen. */
 .mcy-chut-sync { margin: 6px 0 0; color: var(--mcy-muted); font-size: 13px; line-height: 1.5; }

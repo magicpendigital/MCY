@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MobileScroll, useFlow } from "../../mobile";
+import { BottomSheet, MobileScroll, useFlow } from "../../mobile";
 import { backendConfigured, getSupabaseClient } from "../../backend/supabase";
 import { rememberedPace } from "../../practice/feedbackMemory";
 import { useDemo } from "../../app/state";
@@ -12,6 +12,7 @@ export function ProfileScreen() {
   const routes = useRoutes();
   const { state, setState, update } = useDemo();
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
   const [error, setError] = useState("");
   const feedback = rememberedPace(state.history, state.saveFeedbackConsent && state.rememberPace);
   // Owner/reviewer accounts get an extra entry when the server reports unpublished reading units for them.
@@ -55,7 +56,9 @@ export function ProfileScreen() {
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-account-home">
     <Eyebrow>CÁ NHÂN · {state.signedIn ? "TÀI KHOẢN HỌC VIÊN" : "KHÁCH"}</Eyebrow><h1>{state.signedIn ? `Chào${state.displayName ? `, ${state.displayName}` : " bạn"}.` : "Bạn kiểm soát tài khoản và dữ liệu."}</h1>
     <p className="mcy-lead">{state.signedIn ? `${state.accountEmail} · Email đã xác minh.` : "Bạn có thể xem nội dung mà không cần tài khoản. Đăng nhập để lưu hồ sơ, lựa chọn quyền và check-in đã đồng ý."}</p>
-    {!state.signedIn ? <div className="mcy-profile-card"><span className="mcy-tag">TÀI KHOẢN</span><strong>Lưu hành trình trên tài khoản của bạn</strong><p>Đăng nhập bằng email để đồng bộ hồ sơ, quyền dữ liệu và check-in có đồng ý.</p><button onClick={() => { update({ authMode: "create", authReturnTo: "profile" }); flow.push(routes.authEmail); }}>Tạo tài khoản hoặc đăng nhập</button></div> : <div className="mcy-profile-card"><span className="mcy-tag">TRẠNG THÁI</span><strong>Đang dùng tài khoản học viên</strong><p>Hồ sơ, quyền riêng tư và check-in được lưu theo lựa chọn của bạn.</p><button disabled={signingOut} onClick={() => { void signOut(); }}>{signingOut ? "Đang đăng xuất…" : "Đăng xuất thiết bị này"}</button></div>}
+    {!state.signedIn ? <div className="mcy-profile-card"><span className="mcy-tag">TÀI KHOẢN</span><strong>Lưu hành trình trên tài khoản của bạn</strong><p>Đăng nhập bằng email để đồng bộ hồ sơ, quyền dữ liệu và check-in có đồng ý.</p><button onClick={() => { update({ authMode: "create", authReturnTo: "profile" }); flow.push(routes.authEmail); }}>Tạo tài khoản hoặc đăng nhập</button></div> : <div className="mcy-profile-card"><span className="mcy-tag">TRẠNG THÁI</span><strong>Đang dùng tài khoản học viên</strong><p>Hồ sơ, quyền riêng tư và check-in được lưu theo lựa chọn của bạn.</p><button disabled={signingOut} onClick={() => setSignOutOpen(true)}>{signingOut ? "Đang đăng xuất…" : "Đăng xuất thiết bị này"}</button></div>}
+    {/* Board R2c (Owner 1/12, Q2): signing out takes the account's saved lessons off this device; they stay in the account. */}
+    <BottomSheet open={signOutOpen} onOpenChange={setSignOutOpen} title="Đăng xuất?" description="Bài đã lưu vẫn ở trong tài khoản. Máy này sẽ không hiện chúng nữa cho tới khi bạn đăng nhập lại." snap={0.4}><div className="mcy-sheet-actions" data-testid="sign-out-sheet"><button className="mcy-action" disabled={signingOut} onClick={() => { setSignOutOpen(false); void signOut(); }}>Đăng xuất</button><button className="mcy-quiet-link" onClick={() => setSignOutOpen(false)}>Thôi</button></div></BottomSheet>
     {error && <div className="mcy-form-error" role="alert">{error}</div>}
     {/* K0 HV-09 (board R2-4, Owner 30/11): rows for features that do not work yet (reminders, paid access, teacher sharing) stay hidden until they do. */}
     <div className="mcy-account-group"><span className="mcy-section-label">HỒ SƠ VÀ QUYỀN DỮ LIỆU</span>

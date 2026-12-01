@@ -4,8 +4,10 @@ import { formatMessage, msg, type AppLocale } from "../i18n";
 import { MobileScroll } from "../mobile";
 import type { FreeCourse, FreeCourseId } from "./freeCourses";
 import { loadCatalog, type Catalog, type EditorsPick } from "./contentSnapshot";
-import { areasForRegions, findLessons, formatLessonDuration, LESSON_AREAS, LESSON_LENGTHS, type LessonArea, type LessonLength } from "./lessonFinder";
-import { clearLessonMemory, useLessonMemory, type LessonRef } from "./lessonMemory";
+import { areasForRegions, findLessons, formatLessonDuration, lessonSeconds, LESSON_AREAS, LESSON_LENGTHS, type LessonArea, type LessonLength } from "./lessonFinder";
+import { relativeDayVi, unsaveLesson, useLessonMemory } from "./lessonMemory";
+import { findSaved, lessonMeta, SavedRow, savedKey, type FoundSaved } from "../sync/SavedLessonsParts";
+import { recordSavedLessonChange } from "../sync/SavedLessonsSync";
 import { readReadingManifest, type ManifestUnit } from "../library/readingLibraryApi";
 import "../library/reading-learner.css";
 
@@ -17,6 +19,10 @@ type DiscoverScreenProps = {
   onOpenReading?: (entry: ManifestUnit | null) => void;
   /** Regions from the learner's current check-in; only used to offer a one-tap shortcut into the finder. */
   checkinRegions?: readonly string[];
+  /** Masked email when the saved list lives in the account; null for the guest list on this device. */
+  savedAccount?: string | null;
+  onOpenSaved?: () => void;
+  onCreateAccount?: () => void;
 };
 
 const bundledDisplay: Catalog["display"] = { order: ["quick_find", "video_groups", "reading"], picks: [], showTeacherNames: true, aiImageLabel: true };
@@ -98,29 +104,31 @@ function LessonFinder({ courses, onOpenCourse, checkinRegions = [] }: { courses:
   </section>;
 }
 
-// The most recently opened lesson and the learner's saved lessons. Device-local only; "opened" is not "watched".
-function MyLessons({ courses, onOpenCourse }: { courses: FreeCourse[]; onOpenCourse: DiscoverScreenProps["onOpenCourse"] }) {
+// Board R2c: the saved lessons. Signed in, the list lives in the account; as a guest, on this device. Opening a lesson and
+// unsaving it are separate buttons; the full list is one tap away when there are more than three.
+function MyLessons({ courses, onOpenCourse, savedAccount, onOpenSaved, onCreateAccount }: { courses: FreeCourse[]; onOpenCourse: DiscoverScreenProps["onOpenCourse"] } & Pick<DiscoverScreenProps, "savedAccount" | "onOpenSaved" | "onCreateAccount">) {
   const memory = useLessonMemory();
-  const find = (ref: LessonRef) => {
-    const course = courses.find(item => item.id === ref.courseId);
-    const lesson = course?.lessons.find(item => item.id === ref.lessonId);
-    return course && lesson ? { course, lesson } : null;
-  };
-  const last = memory.last ? find(memory.last) : null;
-  const saved = memory.saved.map(find).filter((item): item is NonNullable<ReturnType<typeof find>> => item !== null).slice(0, 5);
-  if (!last && saved.length === 0) return null;
+  const rows = memory.saved.map(item => findSaved(courses, item)).filter((row): row is FoundSaved => row !== null);
+  if (rows.length === 0) return null;
+  const shown = rows.slice(0, 3);
+  const signedIn = Boolean(savedAccount);
   return <section className="mcy-finder mcy-my-lessons" aria-labelledby="mcy-my-lessons-heading" data-testid="my-lessons">
-    <h2 id="mcy-my-lessons-heading">Của bạn trên máy này</h2>
-    <div className="mcy-finder-results">
-      {last && <button type="button" className="mcy-finder-row" onClick={() => onOpenCourse(last.course.id as FreeCourseId, last.lesson.id)}><span className="mcy-finder-time">Gần đây</span><span><strong>{last.lesson.title}</strong><small>Bài bạn mở gần nhất · {last.course.title}</small></span><ArrowRightIcon aria-hidden="true" /></button>}
-      {saved.map(({ course, lesson }) => <button key={`${course.id}:${lesson.id}`} type="button" className="mcy-finder-row" onClick={() => onOpenCourse(course.id as FreeCourseId, lesson.id)}><span className="mcy-finder-time">Đã lưu</span><span><strong>{lesson.title}</strong><small>{course.title}</small></span><ArrowRightIcon aria-hidden="true" /></button>)}
+    <h2 id="mcy-my-lessons-heading">{signedIn ? "Bài đã lưu" : "Bài đã lưu trên máy này"}</h2>
+    {signedIn
+      ? <p className="mcy-finder-lead">{`trong tài khoản ${savedAccount}`}</p>
+      : onCreateAccount ? <button type="button" className="mcy-quiet-link mcy-saved-create" onClick={onCreateAccount}>Tạo tài khoản để giữ khi đổi máy</button> : null}
+    <div className="mcy-saved-list">
+      {shown.map(found => <SavedRow key={savedKey(found.item)} found={found}
+        caption={signedIn || !found.item.savedAt ? lessonMeta(found) : `${formatLessonDuration(lessonSeconds(found.lesson.duration))} · đã lưu ${relativeDayVi(found.item.savedAt)}`}
+        onOpen={() => onOpenCourse(found.course.id as FreeCourseId, found.lesson.id)}
+        onUnsave={() => recordSavedLessonChange(unsaveLesson(found.item))} />)}
     </div>
-    <p className="mcy-finder-lead">Chỉ lưu trên thiết bị này, không gửi đi. “Mở” nghĩa là bạn đã nhấn Phát; MCY không biết bạn có xem hết hay không.</p>
-    <button type="button" className="mcy-quiet-link" onClick={clearLessonMemory}>Xóa danh sách này khỏi máy</button>
+    {rows.length > shown.length && onOpenSaved && <button type="button" className="mcy-rl-row" onClick={onOpenSaved}><span><strong>{`Xem tất cả (${rows.length})`}</strong></span><ArrowRightIcon aria-hidden="true" /></button>}
+    {!signedIn && <p className="mcy-finder-lead">“Mở” nghĩa là bạn đã nhấn Phát; MCY không biết bạn có xem hết hay không.</p>}
   </section>;
 }
 
-export default function DiscoverScreen({ locale, onOpenCourse, onOpenGuide, onOpenReading, checkinRegions }: DiscoverScreenProps) {
+export default function DiscoverScreen({ locale, onOpenCourse, onOpenGuide, onOpenReading, checkinRegions, savedAccount, onOpenSaved, onCreateAccount }: DiscoverScreenProps) {
   const { courses, display, failed, retry } = useFreeCourseCatalog();
   const catalogMainRef = useRef<HTMLElement | null>(null);
   const [showCatalogScrollCue, setShowCatalogScrollCue] = useState(false);
@@ -152,7 +160,7 @@ export default function DiscoverScreen({ locale, onOpenCourse, onOpenGuide, onOp
   const blocks: Record<string, React.ReactNode> = {
     editors_choice: display.picks.length > 0 ? <EditorsChoice picks={display.picks} onOpenCourse={onOpenCourse} /> : null,
     quick_find: <>
-    {courses && <MyLessons courses={courses} onOpenCourse={onOpenCourse} />}
+    {courses && <MyLessons courses={courses} onOpenCourse={onOpenCourse} savedAccount={savedAccount} onOpenSaved={onOpenSaved} onCreateAccount={onCreateAccount} />}
     {courses && <LessonFinder courses={courses} onOpenCourse={onOpenCourse} checkinRegions={checkinRegions} />}
     </>,
     video_groups: <>

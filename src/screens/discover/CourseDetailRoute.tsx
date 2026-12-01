@@ -17,6 +17,7 @@ export function CourseDetailRoute() {
       selectedLessonId={state.selectedLessonId}
       active={flow.current.id === routes.courseDetail.id}
       onSelectLesson={lessonId => update({ selectedLessonId: lessonId })}
+      onOpenSaved={() => flow.push(routes.savedLessons)}
       onOpenTeacher={teacherRef => { update({ selectedTeacherRef: teacherRef }); flow.push(routes.teacherPage); }}
       onRecordReflection={(courseTitle, lessonTitle) => {
         update({ checkinBaselineReady: false, reflectionHasCheckinBaseline: state.checkinBaselineReady, reflectionBeforeStatus: state.checkinBaselineReady ? state.bodyStatus : null, reflectionBeforeObservations: state.checkinBaselineReady ? [...state.preObservations] : [], reflectionLessonTitle: `${courseTitle} · ${lessonTitle}`, postObservations: [], postBodyStatus: null, outcome: null, pace: null, note: "", endedEarly: false });

@@ -3,6 +3,7 @@ import { MobileScroll, useFlow } from "../../mobile";
 import { useDemo } from "../../app/state";
 import { RouteSuspense } from "../../app/RouteSuspense";
 import { useRoutes } from "../../app/navigation";
+import { maskEmail, savedAccountUserId } from "../../sync/SavedLessonsSync";
 
 const DiscoverScreen = lazy(() => import("../../courses/DiscoverScreen"));
 
@@ -24,6 +25,9 @@ export function DiscoverRoute() {
         flow.push(routes.readingLesson);
       }}
       checkinRegions={state.preObservations.map(item => item.region)}
+      savedAccount={savedAccountUserId(state) ? maskEmail(state.accountEmail) || "của bạn" : null}
+      onOpenSaved={() => flow.push(routes.savedLessons)}
+      onCreateAccount={state.signedIn ? undefined : () => { update({ authMode: "create", authReturnTo: "discover" }); flow.push(routes.authEmail); }}
     />
   </RouteSuspense>;
 }

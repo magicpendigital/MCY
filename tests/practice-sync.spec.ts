@@ -56,8 +56,9 @@ async function backend(page: Page, options: { wellbeing?: boolean; practice?: Pr
       if (practice.status && practice.status !== 200) return route.fulfill({ status: practice.status, json: { error: "fixture" } });
       if (body.action === "list") return route.fulfill({ json: { result: { entries: practice.entries ?? [] } } });
       if (body.action === "delete_all") return route.fulfill({ json: { result: { deleted: 1 } } });
-      // R3: the "Lưu vào tài khoản" choice was never made, so it reads as on while the wellbeing consent is given.
-      if (body.action === "sync_get") return route.fulfill({ json: { result: { enabled: options.wellbeing ?? true, explicit: false, copyVersion: null, changedAt: null, journalConsent: options.wellbeing ?? true, savedCount: 0, journalCount: 0 } } });
+      // Board R2c: a signed-in learner's saved lessons are read from the account at start (empty here).
+      if (body.action === "saved_list") return route.fulfill({ json: { result: { items: [] } } });
+      if (body.action === "saved_put") return route.fulfill({ json: { result: { saved: (body.items as unknown[]).length } } });
       if (body.action === "data_delete") return route.fulfill({ json: { result: { savedDeleted: 0, journalDeleted: 1 } } });
       return route.fulfill({ json: { result: { saved: (body.entries as unknown[]).length, created: 1 } } });
     }
@@ -152,8 +153,8 @@ test("without the wellbeing-data consent nothing is sent and the screen keeps th
   await expect(lead).toHaveText("Phản hồi chỉ được giữ tạm trong phiên hiện tại; chưa đồng bộ vào tài khoản hoặc lưu cho lần sau.");
   await expect(current(page).getByText("Chỉ trên máy này", { exact: true })).toHaveCount(0);
   await expect(current(page).getByTestId("chut-end")).toBeVisible();
-  // Only the R3 choice is read; no session row, answer or list call leaves the device.
-  expect(fixture.calls.filter(call => call.action !== "sync_get")).toEqual([]);
+  // Saved lessons are read from the account (board R2c); no session or answer is sent without the consent.
+  expect(fixture.calls.filter(call => call.action !== "saved_list")).toEqual([]);
   expect(fixture.unexpected).toEqual([]);
 });
 

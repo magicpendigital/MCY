@@ -1,16 +1,16 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { DemoState } from "../app/model";
 import { sendLearnerPractice } from "../backend/learnerPractice";
-import { accountSyncVersion, journalSyncBlocked, subscribeAccountSync } from "../sync/accountSync";
+import { accountSyncVersion, subscribeAccountSync } from "../sync/accountSync";
 import {
   accountPracticeEntries, clearAccountPractice, clearPracticeOutbox, flushPracticeOutbox, loadAccountPractice, practiceSyncVersion,
   PRACTICE_SYNC_ENABLED, queuePractice, subscribePracticeSync, type AccountPracticeEntry,
 } from "./practiceSync";
 
 // X3 wiring: who may send (signed in, wellbeing-data consent, backend ready) and the effects that read the account copy
-// and send the outbox, again whenever the network comes back. R3: an explicit "Lưu vào tài khoản · Đang tắt" stops it too.
+// and send the outbox, again whenever the network comes back.
 export function practiceSyncEligible(state: Pick<DemoState, "signedIn" | "saveFeedbackConsent" | "userId" | "backendStatus">): state is { signedIn: true; saveFeedbackConsent: true; userId: string; backendStatus: "ready" } {
-  return PRACTICE_SYNC_ENABLED && state.signedIn && state.saveFeedbackConsent && Boolean(state.userId) && state.backendStatus === "ready" && !journalSyncBlocked(state.userId);
+  return PRACTICE_SYNC_ENABLED && state.signedIn && state.saveFeedbackConsent && Boolean(state.userId) && state.backendStatus === "ready";
 }
 
 export function practiceStorage(): Storage | null {

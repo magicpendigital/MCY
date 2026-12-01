@@ -1,6 +1,6 @@
 # Bài đã lưu: khách lưu trên máy, đăng nhập lưu theo tài khoản (phân tích 1/12)
 
-Owner thử 1/12 trên Preview (`ed3152c`): bấm Bật ở trình duyệt thường, sang trình duyệt ẩn danh đăng nhập lại. Ở Hành trình và Khám phá không thấy bài đã lưu, Khám phá chỉ có bài lưu trên máy đó. Owner đề xuất: bài lưu trên máy chỉ dành cho người chưa đăng nhập; đã đăng nhập thì mặc định lưu theo tài khoản. **Owner 1/12 (trong chat): "Duyệt theo đề xuất" cho Q1–Q6 ở mục 4.** Giao diện vẫn phải qua cổng thiết kế: bảng R2c chờ Owner duyệt trước khi viết mã.
+Owner thử 1/12 trên Preview (`ed3152c`): bấm Bật ở trình duyệt thường, sang trình duyệt ẩn danh đăng nhập lại. Ở Hành trình và Khám phá không thấy bài đã lưu, Khám phá chỉ có bài lưu trên máy đó. Owner đề xuất: bài lưu trên máy chỉ dành cho người chưa đăng nhập; đã đăng nhập thì mặc định lưu theo tài khoản. **Owner 1/12 (trong chat): "Duyệt theo đề xuất" cho Q1–Q6 ở mục 4.** Owner 1/12 duyệt bảng R2c (bỏ nhãn nháp; đủ 60 bài thì báo và gợi ý bài có thể bỏ). Làm mã theo [kế hoạch](../active/2026-12-01-bai-da-luu-tai-khoan.md).
 
 ## 1. Chẩn đoán (chỉ đọc staging, chỉ số đếm và giờ UTC, không lấy danh tính)
 
@@ -53,4 +53,4 @@ Owner thử 1/12 trên Preview (`ed3152c`): bấm Bật ở trình duyệt thư�
 
 ## 6. Cổng thiết kế
 
-Bảng [R2c](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-R2c-Bai-da-luu-tai-khoan) (Khám phá khách và đã đăng nhập, Hành trình có dòng bài đã lưu, danh sách đầy đủ, thông báo gộp, sau đăng xuất, mất mạng, Cá nhân) và rà soát [R2c-Danh-gia](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-R2c-Danh-gia) nằm dưới R2b ở trang Tái cấu trúc 1.0. ⛔ Chờ Owner duyệt bảng; chỉ viết mã sau khi Owner duyệt.
+Bảng [R2c](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-R2c-Bai-da-luu-tai-khoan) (Khám phá khách và đã đăng nhập, Hành trình có dòng bài đã lưu, danh sách đầy đủ, thông báo gộp, sau đăng xuất, mất mạng, Cá nhân) và rà soát [R2c-Danh-gia](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-R2c-Danh-gia) nằm dưới R2b ở trang Tái cấu trúc 1.0. Owner duyệt bảng 1/12.
