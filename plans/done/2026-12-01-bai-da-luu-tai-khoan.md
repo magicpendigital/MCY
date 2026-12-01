@@ -79,12 +79,12 @@ Owner thử 1/12 trên Preview: đăng nhập ở trình duyệt khác không th
 ## 11. Rủi ro còn lại
 - Gộp khi tài khoản đã gần 60 bài: gộp tới 60, bài khách thừa ở lại máy (hiện lại khi đăng xuất), không báo riêng; Owner cần biết.
 - Đăng nhập lúc mất mạng trên máy mới: chưa biết số bài trong tài khoản, nên giới hạn 60 tính theo bản đệm; máy chủ vẫn chặn ở 200.
-- `privacy.html` vẫn ở 0.5 (nói lưu vào tài khoản là lựa chọn) cho tới khi Owner duyệt chữ 0.6.
+- `privacy.html` đã lên 0.6 (Owner duyệt 1/12, không buộc đồng ý lại).
 
 ## 12. Cần duyệt
 - Áp migration lên mcy-staging (Owner yêu cầu trong lượt riêng).
 - Push `origin/main` (Owner yêu cầu trong lượt riêng).
-- Chữ `privacy.html` 0.6 và có buộc đồng ý lại hay không.
+- Đã xong 1/12: Owner duyệt chữ `privacy.html` 0.6, không buộc đồng ý lại.
 
 ## Progress
 - [x] 1 Migration + rehearsal (PGlite 4/4, R3 rehearsal 6/6, 1/12)
