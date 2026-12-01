@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Hồ sơ giảng viên: lưu là gửi Owner (B5)
 
-Trạng thái: chờ duyệt. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-01-teacher-profile-save-is-send.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt 1/12 ("Duyệt, làm mã"); mã xong trên nhánh, chưa áp staging. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-01-teacher-profile-save-is-send.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner 1/12: không thấy nút gửi trên "Hồ sơ của tôi"; giảng viên dễ nghĩ chứng chỉ được duyệt là đủ, nên khó dạy họ thêm thao tác "gửi". Bỏ bước gửi riêng: một nút "Lưu hồ sơ", đủ tên hiển thị và câu giới thiệu thì lưu tự gửi Owner. Thêm bảng 4 hàng "Trang của bạn trên app học viên" (hồ sơ, ảnh, chứng chỉ, khóa đang hiện) ở đầu trang Hồ sơ và ở trang chi tiết giảng viên của Owner. Cách học viên thấy trang không đổi: hồ sơ đã duyệt và ít nhất một khóa đang hiện. Owner 1/12 "Duyệt, vẽ canvas".
@@ -16,7 +16,7 @@ Owner 1/12: không thấy nút gửi trên "Hồ sơ của tôi"; giảng viên 
 ## 3. Phạm vi sửa
 - `src/staff/TeacherProfilePanel.tsx`, `src/staff/TeacherProfileReview.tsx`, một action đọc trạng thái trong `supabase/functions/owner-control-plane`, một migration mới (RPC trạng thái, chuyển nháp cũ), test PGlite, handler và Playwright.
 - Mức rủi ro cao nhất: R2 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì có RPC mới và một lần ghi dữ liệu trong migration.
-- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): [B5](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-B5-Luu-la-gui) và [B6 đánh giá](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-B6-Danh-gia-luu-la-gui), trang "Workspace v2 · đợt B", vẽ 1/12, chờ Owner duyệt.
+- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): [B5](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-B5-Luu-la-gui) và [B6 đánh giá](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-B6-Danh-gia-luu-la-gui), trang "Workspace v2 · đợt B", vẽ 1/12, Owner duyệt 1/12 ("Duyệt, làm mã": B5, câu chữ, chuyển nháp cũ, giới hạn 10 bản/ngày). Khác bản vẽ: chưa có nút "Xem như học viên" (app học viên chưa có đường dẫn thẳng tới trang giảng viên).
 - Hiện trạng: commit `42fa363`, không có tệp đang dở của người khác trong worktree; giữ nguyên: phiên bản hồ sơ bất biến, bản đang hiện giữ tới khi Owner duyệt, Owner duyệt trong phiên của mình.
 
 ## 4. Cố ý không đụng
@@ -56,7 +56,7 @@ Owner 1/12: không thấy nút gửi trên "Hồ sơ của tôi"; giảng viên 
 - `npm run test:unit`, `npm run check:ios15`, Playwright spec hồ sơ; đọc lại quyền trên staging sau khi áp.
 
 ## 11. Rủi ro còn lại
-- Giảng viên lưu nhiều lần làm Owner nhận nhiều thông báo; giảm bằng giới hạn bản/ngày (chờ Owner chốt).
+- Giảng viên lưu nhiều lần làm Owner nhận nhiều thông báo; giảm bằng giới hạn 10 bản/ngày (Owner chốt 1/12); quá giới hạn vẫn lưu nháp và báo mai gửi tiếp.
 - iPhone iOS 15 thật và máy tính bảng: CHƯA CHẠY.
 
 ## 12. Cần duyệt
@@ -67,6 +67,6 @@ Owner 1/12: không thấy nút gửi trên "Hồ sơ của tôi"; giảng viên 
 
 ## Progress
 - [x] 1 Bản vẽ B5, B6 (1/12)
-- [ ] 2 Owner duyệt
-- [ ] 3 Mã
+- [x] 2 Owner duyệt (1/12: B5/B6, chuyển nháp cũ, 10 bản/ngày)
+- [x] 3 Mã: migration `20261201090000` (save_send, status, chuyển nháp cũ), Edge 3 action, bảng 4 hàng ở trang Hồ sơ và trang Owner, diễn tập PGlite 5/5, handler 2/2, Playwright
 - [ ] 4 Áp staging

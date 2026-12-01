@@ -185,7 +185,8 @@
 .teacher-profile .teacher-profile-field { margin-top: 18px; }
 .teacher-profile-status { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
 .teacher-profile-status p { margin: 0; }
-.teacher-profile-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.teacher-profile-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; padding-top: 14px; border-top: 1px solid #ece6db; }
+.teacher-profile-actions .tw-hint { flex: 1 1 320px; max-width: 640px; }
 .teacher-profile-history { margin-top: 24px; }
 .teacher-profile-history ul { margin: 8px 0 0; padding-left: 18px; }
 .teacher-profile-history li { margin: 6px 0; font-size: 14px; }
@@ -210,3 +211,20 @@
 .teacher-portrait-list .teacher-cert-actions { margin-top: 6px; }
 @media (max-width: 640px) { .teacher-portrait-body { grid-template-columns: 1fr; } .teacher-portrait-circle { width: 140px; height: 140px; } }
 @media (max-width: 640px) { .teacher-cert-table thead { display: none; } .teacher-cert-table tr { display: block; padding: 8px 0; border-bottom: 1px solid #e3e6dc; } .teacher-cert-table td { display: block; padding: 2px 0; border: 0; } }
+
+/* Wave B, fix B5 (canvas B5, 1/12): "Trang của bạn trên app học viên" checklist. Sign plus words in every row, never colour alone. */
+.tw-check { display: flex; flex-direction: column; gap: 6px; margin: 0 0 18px; padding: 14px 16px; border: 1px solid #e3ddd2; border-radius: 16px; background: #fffdf8; }
+.tw-check-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.tw-check-head-line { margin: 4px 0 0; font-family: "Source Serif 4", Georgia, serif; font-size: 20px; line-height: 1.3; color: #26382b; }
+.tw-check-row { display: grid; grid-template-columns: 30px 150px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid #ece6db; font-size: 14px; line-height: 1.45; }
+.tw-check-ic { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 700; font-size: 13px; }
+.tw-check-ic.is-ok { background: #e3eedd; color: #1f3a26; }
+.tw-check-ic.is-wait { background: #f6ead2; color: #6b4a12; }
+.tw-check-ic.is-no { background: #f1ece4; color: #5b544b; border: 1px dashed #b9ab98; }
+.tw-check-ic.is-ask { background: #f8e3dc; color: #8a3a22; }
+.tw-check-side .tw-button { min-height: 44px; }
+.tw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 720px) {
+  .tw-check-row { grid-template-columns: 30px 1fr; }
+  .tw-check-row > span:nth-child(3), .tw-check-row > .tw-check-side { grid-column: 2; }
+}

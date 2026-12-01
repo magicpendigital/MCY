@@ -5,12 +5,14 @@ import {
   type TeacherProfile, type TextField,
 } from "../../supabase/functions/_shared/teacherProfileContract";
 import { youtubeIdFrom } from "./youtubeInput";
+import TeacherPageChecklist, { validPageStatus, type TeacherPageStatus } from "./TeacherPageChecklist";
 import "./owner.css";
 import "./teacher-wave-a.css";
 
-// Wave B, slice B1 (Owner 29/11): the teacher writes their own profile, saves a private draft and sends a version to the Owner.
-// Nothing here reaches learners: an approved version only updates the teacher's name on lessons now; the learner profile page
-// comes in slice B3. Every state shown is what the server answered; a failed save never pretends to have saved.
+// Wave B, slice B1 (Owner 29/11), fix B5 (Owner 1/12, canvas B5): the teacher writes their own profile. One button "Lưu hồ sơ":
+// the draft is saved and, when it holds a display name and a tagline, sent to the Owner in the same server call (the waiting
+// version is replaced by the newest). Learners keep seeing the approved version until the Owner approves a new one. The checklist
+// at the top says whether the teacher page is shown and what is missing. Every state shown is what the server answered.
 type Version = { seq: number; decision: "pending" | "approved" | "changes_requested" | "superseded"; submitted_at: string; decided_at: string | null; owner_note: string | null; payload?: TeacherProfile };
 type ReadModel = { public_name: string | null; draft: { payload: TeacherProfile; revision: number } | null; shown: Version | null; pending: Version | null; versions: Version[] };
 type Form = Omit<TeacherProfile, "yearsTeaching" | "introVideoId" | "socialLinks"> & { yearsTeaching: string; introVideo: string; socialLinks: string[] };
@@ -26,13 +28,19 @@ const fieldMeta: { id: TextField; label: string; hint: string; multiline: boolea
 const decisionLabel: Record<Version["decision"], string> = { pending: "Chờ Owner duyệt", approved: "Owner đã duyệt", changes_requested: "Owner yêu cầu sửa", superseded: "Đã thay bằng bản sau" };
 const errorText: Record<string, string> = {
   profile_conflict: "Hồ sơ vừa được lưu ở nơi khác. Trang đã tải lại bản mới nhất; hãy kiểm tra rồi lưu lại.",
-  profile_limit_reached: "Bạn đã gửi 10 bản trong 24 giờ. Thử lại sau.",
-  profile_incomplete: "Cần có tên hiển thị, một câu giới thiệu và ít nhất một ngôn ngữ trước khi gửi.",
-  profile_unchanged: "Bản này giống hệt bản Owner đã duyệt, không cần gửi lại.",
   invalid_profile: "Có ô chưa hợp lệ. Kiểm tra các ô được đánh dấu.",
   active_teacher_required: "Tài khoản này chưa có quyền giảng viên đang hiệu lực.",
 };
 const day = (iso: string | null) => { if (!iso) return ""; const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(d); };
+// What the server did after saving (fix B5). Every answer says the draft is saved; only "sent" reaches the Owner as a new version.
+const sentText: Record<string, string> = {
+  incomplete: "Đã lưu nháp. Thêm tên hiển thị và câu giới thiệu để gửi Owner.",
+  sent: "Đã lưu và gửi Owner. Học viên chưa thấy thay đổi.",
+  already_waiting: "Đã lưu. Bản này đã đến Owner trước đó và vẫn đang chờ duyệt.",
+  withdrawn: "Đã lưu. Hồ sơ giống bản Owner đã duyệt, nên bản đang chờ được rút lại.",
+  same_as_shown: "Đã lưu. Hồ sơ giống bản Owner đã duyệt, không cần gửi lại.",
+  limit_reached: "Đã lưu nháp. Hôm nay bạn đã gửi đủ 10 bản; mai bấm Lưu hồ sơ để gửi tiếp.",
+};
 const toForm = (p: TeacherProfile): Form => ({ ...p, yearsTeaching: p.yearsTeaching === null ? "" : String(p.yearsTeaching), introVideo: p.introVideoId ?? "", socialLinks: p.socialLinks.slice() });
 const validRead = (x: unknown): x is ReadModel => !!x && typeof x === "object" && Array.isArray((x as ReadModel).versions);
 
@@ -60,7 +68,7 @@ function fromForm(form: Form): { profile: TeacherProfile; problems: Record<strin
   return { profile, problems };
 }
 
-export default function TeacherProfilePanel({ userId }: { userId: string }) {
+export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId: string; onOpenCourses?: () => void }) {
   const [model, setModel] = useState<ReadModel | null>(null);
   const [loadFailed, setLoadFailed] = useState("");
   const [form, setForm] = useState<Form>(() => toForm(emptyProfile()));
@@ -70,6 +78,8 @@ export default function TeacherProfilePanel({ userId }: { userId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [status, setStatus] = useState<TeacherPageStatus | null>(null);
+  const [statusFailed, setStatusFailed] = useState(false);
   const account = useRef(userId); account.current = userId;
 
   const invoke = useCallback(async (body: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; code: string }> => {
@@ -105,55 +115,32 @@ export default function TeacherProfilePanel({ userId }: { userId: string }) {
     setDirty(true); setNotice("");
   };
 
-  // Saves the draft if it changed; returns the revision the server now holds, or null when nothing was saved.
-  const saveDraft = async (): Promise<number | null> => {
-    const { profile, problems: found } = fromForm(form);
-    setProblems(found);
-    if (Object.keys(found).length > 0 || !validProfile(profile, false)) { setError("Có ô chưa hợp lệ. Kiểm tra các ô được đánh dấu."); return null; }
-    if (!dirty && revision > 0) return revision;
-    const { data, code } = await invoke({ action: "profile_save", payload: profile, expectedRevision: revision });
-    const receipt = data?.receipt as { revision?: unknown } | undefined;
-    if (receipt && Number.isInteger(receipt.revision)) {
-      setRevision(receipt.revision as number); setForm(toForm(profile)); setDirty(false);
-      return receipt.revision as number;
-    }
-    if (code === "stale") return null;
-    setError(errorText[code] ?? "Chưa xác định bản nháp đã được lưu hay chưa. Tải lại trang để đối chiếu trước khi lưu tiếp.");
-    if (code === "profile_conflict") await load();
-    return null;
-  };
+  const loadStatus = useCallback(async () => {
+    setStatusFailed(false); setStatus(null);
+    const { data, code } = await invoke({ action: "profile_status" });
+    if (code === "stale") return;
+    if (validPageStatus(data?.status)) setStatus(data!.status as TeacherPageStatus); else setStatusFailed(true);
+  }, [invoke]);
+  useEffect(() => { void loadStatus(); }, [loadStatus]);
 
+  // Saves, and sends when complete, in one call. A failed save keeps the text in the form and says so under the button.
   const onSave = async () => {
     if (busy) return;
-    setBusy(true); setError(""); setNotice("");
-    try { if (await saveDraft() !== null) setNotice("Đã lưu bản nháp. Chỉ bạn thấy bản nháp này."); }
-    finally { setBusy(false); }
-  };
-
-  const onSubmit = async () => {
-    if (busy) return;
-    const { profile } = fromForm(form);
-    const complete: boolean = validProfile(profile, true);
-    if (!complete) {
-      setError(errorText.profile_incomplete);
-      setProblems(p => ({ ...p, ...(profile.displayName ? {} : { displayName: "Cần có tên hiển thị." }), ...(profile.tagline ? {} : { tagline: "Cần có một câu giới thiệu." }) }));
-      return;
-    }
-    setBusy(true); setError(""); setNotice("");
+    const { profile, problems: found } = fromForm(form);
+    setProblems(found); setError(""); setNotice("");
+    if (Object.keys(found).length > 0 || !validProfile(profile, false)) { setError("Có ô chưa hợp lệ. Kiểm tra các ô được đánh dấu."); return; }
+    setBusy(true);
     try {
-      const saved = await saveDraft();
-      if (saved === null) return;
-      const { data, code } = await invoke({ action: "profile_submit", expectedRevision: saved });
-      const receipt = data?.receipt as { seq?: number; unchanged?: boolean; withdrawn?: boolean } | undefined;
-      if (receipt && Number.isInteger(receipt.seq)) {
-        setNotice(receipt.withdrawn ? "Hồ sơ đã quay về bản Owner đã duyệt; bản đang chờ được rút lại."
-          : receipt.unchanged ? `Bản ${receipt.seq} đã được gửi trước đó và vẫn đang chờ Owner.` : `Đã gửi bản ${receipt.seq} cho Owner duyệt. Học viên chưa thấy thay đổi nào.`);
-        await load();
+      const { data, code } = await invoke({ action: "profile_save_send", payload: profile, expectedRevision: revision });
+      const receipt = data?.receipt as { revision?: unknown; sent?: unknown } | undefined;
+      if (receipt && Number.isInteger(receipt.revision) && typeof receipt.sent === "string" && sentText[receipt.sent]) {
+        setNotice(sentText[receipt.sent]);
+        await load(); void loadStatus();
         return;
       }
       if (code === "stale") return;
-      setError(errorText[code] ?? "Chưa xác định hồ sơ đã được gửi hay chưa. Tải lại trang để đối chiếu trước khi gửi lại.");
-      if (code === "profile_conflict" || !errorText[code]) await load();
+      setError(errorText[code] ?? "Chưa xác định hồ sơ đã được lưu hay chưa. Tải lại trang để đối chiếu trước khi lưu tiếp.");
+      if (code === "profile_conflict") await load();
     } finally { setBusy(false); }
   };
 
@@ -161,26 +148,16 @@ export default function TeacherProfilePanel({ userId }: { userId: string }) {
     <button type="button" className="tw-button" onClick={() => void load()}>Thử lại</button></section>;
   if (!model) return <p role="status">Đang tải hồ sơ…</p>;
 
-  const lastDecided = model.versions.find(v => v.decision === "approved" || v.decision === "changes_requested") ?? null;
-  const asked = !model.pending && lastDecided?.decision === "changes_requested" ? lastDecided : null;
   const { profile: current } = fromForm(form);
   const flagged = flaggedWords(current);
 
   return <section className="owner-panel teacher-profile" aria-label="Hồ sơ của tôi">
-    <div className="owner-panel-heading"><div><span className="owner-kicker">HỒ SƠ GIẢNG VIÊN</span><h2>Hồ sơ của tôi</h2>
-      <p>Viết về bạn cho học viên. Bản nháp chỉ bạn thấy; mỗi bản gửi đi cần Owner duyệt trước khi dùng.</p></div></div>
+    <div className="owner-panel-heading"><div><span className="owner-kicker">HỒ SƠ CỦA TÔI</span><h2>Học viên thấy gì về bạn</h2></div></div>
 
-    <div className="teacher-profile-status" data-testid="profile-status">
-      {model.pending ? <p className="tw-auto is-waiting">Bản {model.pending.seq} chờ Owner duyệt · gửi {day(model.pending.submitted_at)}</p>
-        : asked ? <p className="tw-auto is-waiting">Owner yêu cầu sửa bản {asked.seq}</p>
-        : model.shown ? <p className="tw-auto">Bản {model.shown.seq} đã được Owner duyệt</p>
-        : <p className="tw-auto is-waiting">Chưa gửi bản nào</p>}
-      {asked?.owner_note && <p className="tw-note" data-testid="owner-note"><b>Ghi chú của Owner:</b> {asked.owner_note}</p>}
-      <p className="tw-note">{model.shown
-        ? `Tên trên bài học hiện là “${model.public_name ?? model.shown.payload?.displayName ?? ""}” (theo bản ${model.shown.seq}). Trang giới thiệu giảng viên cho học viên sẽ mở ở bước sau, chỉ với bản đã duyệt.`
-        : `Tên trên bài học hiện là “${model.public_name ?? "chưa có"}” (tên Owner đặt khi mời). Khi Owner duyệt hồ sơ, tên hiển thị của bạn sẽ thay thế.`}
-        {dirty || (model.draft && model.pending === null) ? " Thay đổi trong bản nháp chưa đến học viên." : ""}</p>
-    </div>
+    <TeacherPageChecklist status={status} failed={statusFailed} onRetry={() => void loadStatus()} onOpenCourses={onOpenCourses} audience="teacher" />
+    <p className="tw-note" data-testid="profile-name-note">{model.shown
+      ? `Tên trên bài học hiện là “${model.public_name ?? model.shown.payload?.displayName ?? ""}” (theo bản ${model.shown.seq} Owner đã duyệt).`
+      : `Tên trên bài học hiện là “${model.public_name ?? "chưa có"}” (tên Owner đặt khi mời). Khi Owner duyệt hồ sơ, tên hiển thị của bạn sẽ thay thế.`}</p>
 
     {fieldMeta.map(f => {
       const value = form[f.id];
@@ -226,13 +203,13 @@ export default function TeacherProfilePanel({ userId }: { userId: string }) {
     </div>
 
     {flagged.length > 0 && <p className="tw-note" data-testid="profile-reminder">Hồ sơ có từ dễ hiểu thành lời hứa chữa trị: <b>{flagged.join(", ")}</b>. MCY không hứa chữa bệnh; Owner sẽ được nhắc xem kỹ các từ này.</p>}
+    <div className="teacher-profile-actions">
+      <span className="tw-hint">Lưu xong, hồ sơ tự đến Owner. Học viên vẫn thấy bản đã duyệt cho tới khi Owner duyệt bản mới. Sửa tiếp thì bản đang chờ được thay bằng bản mới nhất.</span>
+      <button type="button" className="owner-primary" disabled={busy} onClick={() => void onSave()}>{busy ? "Đang lưu…" : "Lưu hồ sơ"}</button>
+    </div>
     {error && <p className="owner-error" role="alert">{error}</p>}
     {notice && <p className="owner-success" role="status">{notice}</p>}
-    <div className="teacher-profile-actions">
-      <button type="button" className="tw-button" disabled={busy || !dirty} onClick={() => void onSave()}>{busy ? "Đang xử lý…" : "Lưu nháp"}</button>
-      <button type="button" className="owner-primary" disabled={busy} onClick={() => void onSubmit()}>Gửi Owner duyệt</button>
-    </div>
-    <p className="tw-hint">{dirty ? "Có thay đổi chưa lưu." : revision > 0 ? "Bản nháp đã lưu." : "Chưa có bản nháp."} “Gửi Owner duyệt” sẽ lưu nháp trước rồi gửi.</p>
+    {dirty && <p className="tw-hint">Có thay đổi chưa lưu.</p>}
 
     {model.versions.length > 0 && <section aria-label="Các bản đã gửi" className="teacher-profile-history"><h3>Các bản đã gửi</h3><ul>{model.versions.map(v =>
       <li key={v.seq}><b>Bản {v.seq}</b> · {decisionLabel[v.decision]} · gửi {day(v.submitted_at)}{v.decided_at ? ` · quyết định ${day(v.decided_at)}` : ""}
