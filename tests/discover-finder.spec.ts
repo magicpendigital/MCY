@@ -164,7 +164,7 @@ test("choosing another lesson, or Next, brings its poster back into view and pla
   await expect(detail.getByTestId("course-lesson-navigation")).toBeInViewport();
 });
 
-test("saved and opened lessons are remembered on this device only, and can be cleared", async ({ page }) => {
+test("a guest's saved lessons stay on this device (board R2c): open and unsave are separate buttons", async ({ page }) => {
   await openDiscover(page);
   await expect(page.getByTestId("my-lessons")).toHaveCount(0);
   await page.getByRole("button", { name: /Một chút chuyển động nhẹ/ }).click();
@@ -181,13 +181,15 @@ test("saved and opened lessons are remembered on this device only, and can be cl
 
   await page.getByRole("button", { name: "Quay lại" }).click();
   const mine = page.getByTestId("my-lessons");
-  await expect(mine).toContainText("Gần đây");
-  await expect(mine).toContainText("Đã lưu");
-  await expect(mine).toContainText("không gửi đi");
-  await mine.getByRole("button", { name: /01 · Thư giãn nhẹ/ }).first().click();
+  await expect(mine.getByRole("heading", { name: "Bài đã lưu trên máy này" })).toBeVisible();
+  await expect(mine.getByRole("button", { name: "Tạo tài khoản để giữ khi đổi máy" })).toBeVisible();
+  await expect(mine.getByTestId("saved-row")).toHaveCount(1);
+  await expect(mine.getByTestId("saved-row")).toContainText("đã lưu hôm nay");
+  await expect(mine).toContainText("MCY không biết bạn có xem hết hay không");
+  await mine.getByRole("button", { name: /^01 · Thư giãn nhẹ/ }).click();
   await expect(page.locator(".mcy-course-featured-copy h2")).toHaveText("01 · Thư giãn nhẹ");
   await page.getByRole("button", { name: "Quay lại" }).click();
-  await page.getByTestId("my-lessons").getByRole("button", { name: "Xóa danh sách này khỏi máy" }).click();
+  await page.getByTestId("my-lessons").getByRole("button", { name: "Bỏ lưu 01 · Thư giãn nhẹ" }).click();
   await expect(page.getByTestId("my-lessons")).toHaveCount(0);
-  expect(JSON.parse((await page.evaluate(() => window.localStorage.getItem("mcy.lessonMemory.v1")))!)).toEqual({ saved: [], opened: [], last: null, progress: {} });
+  expect(JSON.parse((await page.evaluate(() => window.localStorage.getItem("mcy.lessonMemory.v1")))!)).toMatchObject({ saved: [], opened: [{ courseId: "gentle", lessonId: "01" }] });
 });

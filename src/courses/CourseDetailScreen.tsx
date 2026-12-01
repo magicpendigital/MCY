@@ -11,9 +11,9 @@ import { MobileScroll } from "../mobile";
 import type { FreeCourse, FreeCourseId } from "./freeCourses";
 import { loadCatalog } from "./contentSnapshot";
 import { LESSON_AREAS, LESSON_LENGTHS, lessonAreas, lessonLength } from "./lessonFinder";
-import { isLessonCompleted, isLessonOpened, isLessonSaved, recordLessonOpened, recordLessonProgress, toggleSavedLesson, useLessonMemory } from "./lessonMemory";
+import { getSavedScope, isLessonCompleted, isLessonOpened, isLessonSaved, recordLessonOpened, recordLessonProgress, useLessonMemory, type LessonRef } from "./lessonMemory";
 import { trackPlayback } from "./youtubeProgress";
-import { recordSavedLessonChange } from "../sync/AccountSyncCard";
+import { saveOrLimit, SavedLimitSheet } from "../sync/SavedLessonsParts";
 import { lessonThumbnailUrl } from "./lessonThumbnail";
 import type { PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
 import { TeacherAvatar, VerifiedBadge, teacherMeta } from "./TeacherScreen";
@@ -27,6 +27,8 @@ type CourseDetailScreenProps = {
   onRecordReflection: (courseTitle: string, lessonTitle: string) => void;
   /** Wave B3: opens the teacher page (public reference only). */
   onOpenTeacher?: (teacherRef: string) => void;
+  /** Opens the full "Bài đã lưu" list (from the "Đã đủ 60 bài" sheet). */
+  onOpenSaved?: () => void;
 };
 
 // YouTube preview image for a lesson. Decorative: the lesson title next to it carries the meaning. Hidden if it cannot load.
@@ -49,7 +51,9 @@ export default function CourseDetailScreen({
   onSelectLesson,
   onRecordReflection,
   onOpenTeacher,
+  onOpenSaved,
 }: CourseDetailScreenProps) {
+  const [limitFor, setLimitFor] = useState<LessonRef | null>(null);
   const [courses, setCourses] = useState<FreeCourse[] | null>(null);
   const [teachers, setTeachers] = useState<PublishedTeacher[]>([]);
   const [failed, setFailed] = useState(false);
@@ -206,7 +210,7 @@ export default function CourseDetailScreen({
         </div>}
       </div>
       <div className="mcy-course-featured-copy"><span className="mcy-course-lesson-number">{locale === "en-US" ? `LESSON ${lessonIndex + 1} OF ${course.lessons.length}` : `BÀI ${lessonIndex + 1} / ${course.lessons.length}`} · {lesson.duration}</span><h2>{lesson.title}</h2>
-        <button type="button" className="mcy-course-save" aria-pressed={lessonSaved} onClick={() => recordSavedLessonChange(toggleSavedLesson(lessonRef))}>{lessonSaved ? (locale === "en-US" ? "Saved on this device" : "Đã lưu trên máy này") : (locale === "en-US" ? "Save this lesson" : "Lưu bài này")}</button>
+        <button type="button" className="mcy-course-save" aria-pressed={lessonSaved} onClick={() => { if (!saveOrLimit(lessonRef)) setLimitFor(lessonRef); }}>{lessonSaved ? (locale === "en-US" ? (getSavedScope() ? "Saved" : "Saved on this device") : (getSavedScope() ? "Đã lưu" : "Đã lưu trên máy này")) : (locale === "en-US" ? "Save this lesson" : "Lưu bài này")}</button>
         {lessonTags.length > 0 && <ul className="mcy-course-lesson-tags" aria-label={lesson.areas ? "Nhãn do biên tập đặt" : "Nhãn theo tên bài"}>{lessonTags.map(tag => <li key={tag}>{tag}</li>)}</ul>}
         <p>{lesson.description}</p>
       </div>
@@ -229,5 +233,6 @@ export default function CourseDetailScreen({
       <h3>Chống chỉ định và lưu ý an toàn</h3>
       <ul>{course.guidance.cautions.map(item => <li key={item}>{item}</li>)}</ul>
     </section>}
+    <SavedLimitSheet pending={limitFor} courses={courses} onClose={() => setLimitFor(null)} onSeeAll={() => { setLimitFor(null); onOpenSaved?.(); }} />
   </main></MobileScroll>;
 }

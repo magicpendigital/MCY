@@ -72,6 +72,8 @@ import { MyClassesRoute } from "./screens/classes/MyClassesRoute";
 import { CourseDetailRoute } from "./screens/discover/CourseDetailRoute";
 import { TeacherRoute } from "./screens/discover/TeacherRoute";
 import { DiscoverRoute } from "./screens/discover/DiscoverRoute";
+import { SavedLessonsRoute } from "./screens/discover/SavedLessonsRoute";
+import { SavedLessonsSync } from "./sync/SavedLessonsSync";
 import { JourneyRoute } from "./screens/journey/JourneyRoute";
 import { PracticeRoute } from "./screens/practice/PracticeRoute";
 import { ChutSequenceHeader, ChutSequenceScreen } from "./screens/chut/ChutSequenceScreen";
@@ -128,6 +130,7 @@ const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
   readingLibrary: { id: "reading-library", header: () => <Header title="Bài đọc có hình" back />, headerHeight: 55, render: () => <ReadingLibraryRoute /> },
   readingLesson: { id: "reading-lesson", header: () => <Header title="Bài đọc" back />, headerHeight: 55, footer: flow => <Suspense fallback={null}><ReadingLessonFooter onBack={() => flow.pop()} /></Suspense>, footerHeight: 88, render: () => <ReadingLessonRoute /> },
   readingPublish: { id: "reading-publish", header: () => <Header title="Hiển thị cho học viên" back />, headerHeight: 55, render: () => <ReadingPublishRoute /> },
+  savedLessons: { id: "saved-lessons", header: () => <Header title="Bài đã lưu" back />, headerHeight: 55, render: () => <SavedLessonsRoute /> },
   myClasses: { id: "my-classes", header: () => <Header title="Lớp của tôi" back />, headerHeight: 55, render: () => <MyClassesRoute /> },
 });
 
@@ -400,7 +403,7 @@ function LearnerPrototype() {
       void appUrlListener?.remove();
     };
   }, [reviewConsentScreen, authInitNonce]);
-  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite || returningGuest ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><FlowRouteFocusManager /><PracticeCapabilityObserver /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
+  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite || returningGuest ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><FlowRouteFocusManager /><PracticeCapabilityObserver /><SavedLessonsSync /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
 }
 
 // X2: Hôm nay sits under the sequence, so "Quay lại" lands there. The parameters leave the address bar at once, so a reload

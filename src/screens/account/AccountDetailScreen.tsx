@@ -12,7 +12,7 @@ import { clearPracticeLog } from "../../chut/practiceLog";
 import { clearAccountPractice, clearPracticeOutbox, deleteAccountPractice } from "../../chut/practiceSync";
 import { practiceStorage } from "../../chut/usePracticeSync";
 import { deleteAccountData, forgetAccountSync } from "../../sync/accountSync";
-import { AccountSyncRow } from "../../sync/AccountSyncCard";
+import { getSavedScope, setSavedLessons, setSavedScope } from "../../courses/lessonMemory";
 import { sendLearnerPractice } from "../../backend/learnerPractice";
 import { clearShareData } from "../../share/sharePhoto";
 import type { DemoState } from "../../app/model";
@@ -59,6 +59,8 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
     const deleted = await deleteAccountData(userId, storage, () => deleteAccountPractice(userId, sendLearnerPractice, storage, "data_delete"));
     setPracticeDeleting(false);
     if (deleted) {
+      // The account's saved lessons are gone; the copy shown on this device goes too (the guest list is not touched).
+      if (getSavedScope() === userId) setSavedLessons([]);
       keyboard.hide();
       setPracticeDeleteOpen(false);
     }
@@ -147,6 +149,7 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       clearPracticeOutbox(expectedUserId, practiceStorage());
       clearAccountPractice();
       forgetAccountSync(expectedUserId, practiceStorage());
+      setSavedScope(null);
       clearShareData();
       setDeleteNotice("Đã xóa tài khoản và dữ liệu của bạn trên máy chủ. Bạn đang ở chế độ khách.");
     } catch {
@@ -184,7 +187,6 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       </div>
       <PrivacyToggle title="Dùng check-in với trợ lý AI" detail={AI_OFF_PRIVACY_DETAIL} actionLabels={{ active: "Rút đồng ý", inactive: "Đồng ý" }} value={state.aiConsent} disabled={consentPending} onToggle={value => { void changeConsent("ai_processing", value, { aiConsent: value, usePreviousFeedback: false }); }} />
       <PrivacyToggle title="Lưu phản hồi để dùng về sau" detail="Cho phép lưu check-in mới, các buổi tập và câu trả lời sau buổi vào tài khoản để xem lại trên máy khác. Ghi chú sau buổi chỉ giữ trong phiên." value={state.saveFeedbackConsent} disabled={consentPending} onToggle={value => { void changeConsent("wellbeing_data", value, { saveFeedbackConsent: value, rememberPace: value ? state.rememberPace : false, usePreviousFeedback: false }); }} />
-      <AccountSyncRow disabled={consentPending} />
       {state.signedIn && <div className="mcy-account-panel" data-testid="practice-delete-panel"><button className="mcy-toggle danger" onClick={() => { keyboard.hide(); setPracticeNotice(null); setPracticeDeleteOpen(true); }}>Xóa dữ liệu đã lưu</button>{practiceNotice && <div className={practiceNotice.tone === "ok" ? "mcy-inline-note" : "mcy-form-error"} role={practiceNotice.tone === "ok" ? "status" : "alert"}>{practiceNotice.text}</div>}</div>}
       <BottomSheet open={practiceDeleteOpen} onOpenChange={open => { if (!practiceDeleting) setPracticeDeleteOpen(open); }} title="Xóa dữ liệu đã lưu" description="Xóa bài đã lưu và nhật ký buổi trong tài khoản? Bản trên máy này vẫn còn. Không hoàn tác được." snap={0.4}><div className="mcy-sheet-actions" data-testid="practice-delete-sheet"><button className="mcy-action danger" disabled={practiceDeleting} onClick={() => { void deletePractice(); }}>{practiceDeleting ? "Đang xóa…" : "Xóa"}</button><button className="mcy-quiet-link" disabled={practiceDeleting} onClick={() => setPracticeDeleteOpen(false)}>Thôi</button>{practiceNotice?.tone === "error" && <div className="mcy-form-error" role="alert">{practiceNotice.text}</div>}</div></BottomSheet>
       <PrivacyToggle title="Đồng ý chia sẻ với giáo viên" detail={state.teacherShareConsent ? "Chưa có lớp được kết nối. Bạn có thể rút lựa chọn đã lưu; hiện không có dữ liệu nào được gửi." : "Chưa có lớp được kết nối nên chưa thể cấp đồng ý chia sẻ. Khi có người nhận, bạn sẽ chọn rõ phạm vi và thời hạn."} value={state.teacherShareConsent} disabled={consentPending || !state.teacherShareConsent} onToggle={value => { if (!value) void changeConsent("teacher_sharing", false, { teacherShareConsent: false }); }} />
