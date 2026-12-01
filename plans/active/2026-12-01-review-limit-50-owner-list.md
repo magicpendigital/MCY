@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Giới hạn duyệt 50 lượt/24 giờ và danh sách riêng của giảng viên không lẫn bài của người khác
 
-Trạng thái: chờ Owner cho áp lên staging (mã xong ở máy 1/12). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-01-review-limit-50-owner-list.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: mã xong ở máy và đã áp lên `mcy-staging` 1/12 theo yêu cầu Owner (version `20261201025248`, đọc lại đạt, [biên nhận](../../docs/status/receipts/2026-12-01-review-limit-50-staging.md)); chờ Owner duyệt thử quá 20 bài trên Preview. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-01-review-limit-50-owner-list.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner 1/12 báo hai điều: (a) mình chỉ duyệt được 20 bài/ngày dù đã quyết 50; (b) vào workspace giảng viên bằng tài khoản Owner vẫn thấy cả danh sách bài và khóa trong "Bài video của tôi" và "Khóa học của tôi". Đối chiếu 1/12:
@@ -78,4 +78,4 @@ Owner 1/12 báo hai điều: (a) mình chỉ duyệt được 20 bài/ngày dù 
 - [x] 2 Chữ 50 + khối cảnh báo (`ReviewLimitNotice`, spec bulk-review cập nhật)
 - [x] 3 Bộ lọc danh sách giảng viên (test mới trong `teacher-content.spec.ts`)
 - [ ] 4 Cổng kiểm, PLAN.md, gộp main (check:quick và Playwright liên quan 45/45 PASS; còn `npm test`, `check:ios15`, gộp)
-- [ ] 5 Áp staging (chờ Owner yêu cầu)
+- [x] 5 Áp staging (Owner yêu cầu 1/12; version `20261201025248`, đọc lại quyền và số đếm đạt)
