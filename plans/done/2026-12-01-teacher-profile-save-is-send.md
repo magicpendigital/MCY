@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Hồ sơ giảng viên: lưu là gửi Owner (B5)
 
-Trạng thái: Owner duyệt 1/12 ("Duyệt, làm mã"); mã xong trên nhánh, chưa áp staging. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-01-teacher-profile-save-is-send.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: **xong 1/12**. Owner duyệt 1/12 ("Duyệt, làm mã"); lên staging 1/12; Owner xác nhận 1/12 đã duyệt hồ sơ và thấy trang giảng viên hiện cho học viên. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-12-01-teacher-profile-save-is-send.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner 1/12: không thấy nút gửi trên "Hồ sơ của tôi"; giảng viên dễ nghĩ chứng chỉ được duyệt là đủ, nên khó dạy họ thêm thao tác "gửi". Bỏ bước gửi riêng: một nút "Lưu hồ sơ", đủ tên hiển thị và câu giới thiệu thì lưu tự gửi Owner. Thêm bảng 4 hàng "Trang của bạn trên app học viên" (hồ sơ, ảnh, chứng chỉ, khóa đang hiện) ở đầu trang Hồ sơ và ở trang chi tiết giảng viên của Owner. Cách học viên thấy trang không đổi: hồ sơ đã duyệt và ít nhất một khóa đang hiện. Owner 1/12 "Duyệt, vẽ canvas".
@@ -70,3 +70,4 @@ Owner 1/12: không thấy nút gửi trên "Hồ sơ của tôi"; giảng viên 
 - [x] 2 Owner duyệt (1/12: B5/B6, chuyển nháp cũ, 10 bản/ngày)
 - [x] 3 Mã: migration `20261201095044` (save_send, status, chuyển nháp cũ), Edge 3 action, bảng 4 hàng ở trang Hồ sơ và trang Owner, diễn tập PGlite 5/5, handler 2/2, Playwright
 - [x] 4 Áp staging 1/12 (Owner "Áp, deploy và push"): migration `20261201095044`, Edge `owner-control-plane` v27, đọc lại PASS; [biên nhận](../../docs/status/receipts/2026-12-01-teacher-profile-save-send-staging.md)
+- [x] 5 Owner xác nhận 1/12: đã duyệt hồ sơ, trang giảng viên hiện trên app học viên. Staging đọc lại: 1 GV hồ sơ đã duyệt, 1 khóa đang hiện, `page_live` đúng. Còn mở (chuyển sang PLAN.md): 1 hồ sơ GV khác chờ duyệt từ 1/12; chưa có lần bấm "Lưu hồ sơ" thật bằng tài khoản GV sau khi áp; iPhone iOS 15 và máy tính bảng CHƯA CHẠY.
