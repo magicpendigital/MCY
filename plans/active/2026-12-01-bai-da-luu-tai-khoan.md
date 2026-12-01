@@ -79,7 +79,6 @@ Owner thử 1/12 trên Preview: đăng nhập ở trình duyệt khác không th
 ## 11. Rủi ro còn lại
 - Gộp khi tài khoản đã gần 60 bài: gộp tới 60, bài khách thừa ở lại máy (hiện lại khi đăng xuất), không báo riêng; Owner cần biết.
 - Đăng nhập lúc mất mạng trên máy mới: chưa biết số bài trong tài khoản, nên giới hạn 60 tính theo bản đệm; máy chủ vẫn chặn ở 200.
-- Trước khi áp migration, máy chủ staging còn đòi lựa chọn Bật: bài lưu khi đã đăng nhập nằm trong hàng chờ ("chờ gửi") tới khi áp.
 - `privacy.html` vẫn ở 0.5 (nói lưu vào tài khoản là lựa chọn) cho tới khi Owner duyệt chữ 0.6.
 
 ## 12. Cần duyệt
@@ -93,4 +92,5 @@ Owner thử 1/12 trên Preview: đăng nhập ở trình duyệt khác không th
 - [x] 3 accountSync + hiệu ứng gốc (`SavedLessonsSync`: gộp Q1 một lần, đăng xuất Q2)
 - [x] 4 Giao diện theo R2c (Khám phá, màn "Bài đã lưu", Hành trình, tấm "Đã đủ 60 bài", hỏi trước khi đăng xuất; bỏ thẻ R2b và dòng Cá nhân)
 - [x] 5 Tests và cổng (check:quick, test:unit, check:ios15, Playwright 8 tệp; 1/12)
-- [ ] 6 Áp migration mcy-staging và push (chờ Owner yêu cầu)
+- [x] 6 Áp migration mcy-staging (`20261201044104`, [biên nhận](../../docs/status/receipts/2026-12-01-saved-lessons-staging.md)) và push `origin/main` (Owner "Áp staging rồi push", 1/12)
+- [ ] 7 Owner thử hai trình duyệt trên Preview

@@ -1,6 +1,6 @@
 // Replays the staging chain up to R3 (20261130173337_account_sync.sql), then the candidate LAST, with fictional
 // platform scaffolding:
-//   20261201090000_saved_lessons_by_account.sql (bài đã lưu theo tài khoản; plan 2026-12-01-bai-da-luu-tai-khoan)
+//   20261201044104_saved_lessons_by_account.sql (bài đã lưu theo tài khoản; plan 2026-12-01-bai-da-luu-tai-khoan)
 // Proves: saved lessons are accepted for any authenticated actor without a choice or wellbeing consent; old choices are
 // gone (Q6) and the choice can no longer be set; the journal again needs wellbeing consent 0.2 only (no account_sync_off);
 // effective privileges are unchanged; anon/authenticated stay refused; the drift guard refuses a re-run; rollback restores
@@ -15,7 +15,7 @@ const chain = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261128190142_owner_teacher_roster.sql', '20261129152639_transfer_content_to_teacher.sql', '20261129153526_teacher_profiles.sql',
   '20261129153729_transfer_reading_units.sql', '20261130030511_invite_open_count.sql', '20261130030555_practice_entries.sql',
   '20261130030610_wellbeing_consent_0_2.sql', '20261130173337_account_sync.sql'];
-const candidate = '20261201090000_saved_lessons_by_account.sql';
+const candidate = '20261201044104_saved_lessons_by_account.sql';
 
 const id = n => `5b000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const A = id(1), B = id(2), N = id(3);
