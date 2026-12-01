@@ -68,5 +68,5 @@ Owner 1/12: không thấy nút gửi trên "Hồ sơ của tôi"; giảng viên 
 ## Progress
 - [x] 1 Bản vẽ B5, B6 (1/12)
 - [x] 2 Owner duyệt (1/12: B5/B6, chuyển nháp cũ, 10 bản/ngày)
-- [x] 3 Mã: migration `20261201090000` (save_send, status, chuyển nháp cũ), Edge 3 action, bảng 4 hàng ở trang Hồ sơ và trang Owner, diễn tập PGlite 5/5, handler 2/2, Playwright
-- [ ] 4 Áp staging
+- [x] 3 Mã: migration `20261201095044` (save_send, status, chuyển nháp cũ), Edge 3 action, bảng 4 hàng ở trang Hồ sơ và trang Owner, diễn tập PGlite 5/5, handler 2/2, Playwright
+- [x] 4 Áp staging 1/12 (Owner "Áp, deploy và push"): migration `20261201095044`, Edge `owner-control-plane` v27, đọc lại PASS; [biên nhận](../../docs/status/receipts/2026-12-01-teacher-profile-save-send-staging.md)

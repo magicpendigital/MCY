@@ -1,5 +1,5 @@
 // Replays the migration chain applied on mcy-staging (through 20261130161223, teacher portraits) and then
-// 20261201090000_teacher_profile_save_send.sql LAST, with fictional platform scaffolding. Fix B5 (Owner 1/12, "save is send"): one call
+// 20261201095044_teacher_profile_save_send.sql LAST, with fictional platform scaffolding. Fix B5 (Owner 1/12, "save is send"): one call
 // saves the draft and sends it when complete; a status read tells the teacher (or the Owner) whether the teacher page is shown and
 // what is missing; complete drafts never sent become pending versions once. Supplements, and is not, live Supabase evidence.
 // Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
@@ -15,7 +15,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261130021317_teacher_reading_units.sql', '20261130030511_invite_open_count.sql', '20261130030555_practice_entries.sql',
   '20261130030610_wellbeing_consent_0_2.sql', '20261130065700_course_expert_review.sql', '20261130140259_teacher_public_pages.sql',
   '20261130161223_teacher_portraits.sql'];
-const candidate = '20261201090000_teacher_profile_save_send.sql';
+const candidate = '20261201095044_teacher_profile_save_send.sql';
 
 const id = n => `59600000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const O = id(1), T = id(2), U = id(3), V = id(4), X = id(5), L = id(6);
