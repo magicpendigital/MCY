@@ -9,6 +9,7 @@ import { AreaPicker } from "./AreaPicker";
 import { lessonAreas } from "../courses/lessonFinder";
 import { BulkShareSection, LegacyLessonsPanel, OwnerShareSection, type ShareState } from "./ContentSharing";
 import { BulkReviewPanel } from "./BulkReviewPanel";
+import { ReviewLimitNotice } from "./ReviewLimitNotice";
 import "./owner.css";
 
 // Owner content hub (phase 2): every item in the versioned content store in one list, a "see it as a learner" view,
@@ -43,7 +44,7 @@ const emptyChecks = () => Object.fromEntries(reviewChecks.map(k => [k, false])) 
 const editorChoice = "Lựa chọn của biên tập · MCY biên soạn";
 const errorText: Record<string, string> = {
   content_conflict: "Nội dung vừa thay đổi ở nơi khác. Tải lại trước khi lưu tiếp.",
-  content_limit_reached: "Đã đạt giới hạn thao tác trong 24 giờ (duyệt: tối đa 20 lượt mỗi 24 giờ). Thử lại sau.",
+  content_limit_reached: "Đã đạt giới hạn thao tác trong 24 giờ. Thử lại sau.",
   content_access_required: "Tài khoản này chưa có quyền với nội dung này.",
   owner_access_required: "Chỉ Owner làm được thao tác này.",
   content_kind_not_allowed: "Loại nội dung này không được phép.",
@@ -148,6 +149,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
   // Owner 29/11: pick many MCY lessons / course groups and invite one teacher to comment on all of them.
   const [selectMode, setSelectMode] = useState(false);
   const [bulkReview, setBulkReview] = useState(false);
+  const [limitHit, setLimitHit] = useState(false);   // Owner 30/11: the review limit gets its own prominent notice, not a one-line error
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [legacy, setLegacy] = useState<{ key: number; items: { item_id: string; seq: number; title: string; payload: Record<string, unknown> }[] } | null>(null);
   const pending = useRef(false);
@@ -159,6 +161,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     const tick = ++generation.current, actor = userId;
     const valid = () => tick === generation.current && account.current === actor;
     let invoked = false;
+    if (body.action === "review_content") setLimitHit(false);
     try {
       const client = await getAccountBoundSupabaseClient(actor);
       if (!valid()) return null;
@@ -170,6 +173,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
         const response = (failure as { context?: unknown }).context;
         if (response instanceof Response) { try { code = (await response.clone().json()).error ?? ""; } catch { /* unknown */ } }
         if (!valid()) return null;
+        if (code === "content_limit_reached" && body.action === "review_content") { setError(""); setLimitHit(true); return null; }
         if (errorText[code]) { setError(errorText[code]); if (code === "content_conflict") setUncertain(true); return null; }
         if (write) setUncertain(true);
         setError(write ? "Chưa xác định thao tác đã được lưu hay chưa. Tải lại để đối chiếu; không tự gửi lại." : "Chưa đọc được nội dung từ máy chủ. Thử tải lại.");
@@ -335,6 +339,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
         <button type="button" className="owner-primary" disabled={busy} onClick={() => { setVersion(null); setLegacy(null); setDraft(blankDraft()); setNotice(""); }}>Soạn nội dung MCY</button></div></div>
     {busy && <p role="status">Đang đối chiếu với máy chủ…</p>}
     {error && <p className="owner-error" role="alert">{error}</p>}
+    {limitHit && <ReviewLimitNotice onClose={() => setLimitHit(false)} />}
     {notice && <p className="owner-success" role="status">{notice}</p>}
     {uncertain && <p className="owner-inline-warning" role="alert">Cần tải lại trước khi lưu tiếp. <button type="button" onClick={() => { setUncertain(false); setError(""); void (async () => { await loadList(); if (version) await open(version.item_id); })(); }}>Tải lại</button></p>}
 

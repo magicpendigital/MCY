@@ -9,6 +9,8 @@ export type BulkForm = { qualification: string; basis: string; rights: string; c
 // Same length limits as the server (`review_content`): qualification up to 1000, basis and rights up to 2000; at least 10 characters each.
 export const BULK_MIN = 10;
 export const BULK_MAX = { qualification: 1000, basis: 2000, rights: 2000 } as const;
+// Reviews one account may write in 24 hours (Owner 30/11, decision 9: 20 -> 50). The server enforces it; this only words the screens.
+export const REVIEW_DAILY_LIMIT = 50;
 // The two checks that apply only to practice sessions (same exemption as the single review).
 export const BULK_EXEMPT_CHECKS = ["vietnameseAudioReady", "actualDurationChecked"] as const;
 

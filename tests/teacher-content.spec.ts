@@ -65,6 +65,22 @@ test("a teacher sees only own lessons with status, the author label from the pro
   await expect(page.getByRole("button", { name: /Xuất bản|Bật hiển thị|Ghi kết quả duyệt/ })).toHaveCount(0);
 });
 
+// Owner 1/12: the server list is Owner-wide (review needs it), but "Bài video của tôi" / "Khóa học của tôi" show only the signed-in account's own work.
+test("the Owner in the teacher workspace does not see teacher-authored lessons or courses in the own-work lists", async ({ page }) => {
+  const ownLesson = lessonRow({ item_id: "video-4444444444444444", title: "Bài Owner tự soạn", author_kind: "mcy", author_label: null });
+  const teacherCourse = row({ item_id: "group-5555555555555555", kind: "course_group", title: "Khóa của giảng viên", author_kind: "teacher", content_hash: hash("5") });
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "owner", items: [lessonRow({ title: "Bài của giảng viên" }), teacherCourse, ownLesson] });
+    return reply(r, 200, { notes: [] });
+  });
+  const list = page.getByRole("list", { name: "Bài của tôi" });
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list).toContainText("Bài Owner tự soạn");
+  await expect(list).not.toContainText("Bài của giảng viên");
+  await page.getByRole("button", { name: "Khóa học của tôi", exact: true }).click();
+  await expect(page.getByText("Khóa của giảng viên")).toHaveCount(0);
+});
+
 test("without an activated profile the teacher is told no name will show", async ({ page }) => {
   await openTeacher(page, (r, body) => body.action === "list_content" ? reply(r, 200, { role: "teacher", items: [lessonRow({ author_label: null })] }) : reply(r, 200, { notes: [] }));
   await expect(page.getByTestId("author-label")).toContainText("Chưa có tên hiển thị");

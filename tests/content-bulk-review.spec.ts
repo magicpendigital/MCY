@@ -128,7 +128,11 @@ test("the batch stops at the first refusal, keeps the reason on screen, says how
   await dialog.getByRole("button", { name: "Xác nhận duyệt 4 mục" }).click();
   await expect(section.getByText("Đã ghi 2/4 mục.", { exact: false })).toBeVisible();
   await expect(section).toContainText("Không tự thử lại");
-  await expect(page.getByRole("alert").filter({ hasText: "tối đa 20 lượt mỗi 24 giờ" })).toBeVisible();   // the reason survives the list reload
+  const notice = page.getByTestId("review-limit-notice");                                          // Owner 30/11: the limit is its own prominent notice, and it survives the list reload
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText("50 lượt duyệt trong 24 giờ");
+  await expect(notice).toContainText("không phải lỗi");
+  await expect(notice).toContainText("24 giờ kể từ lúc ghi");
   expect(calls.filter(c => c.action === "review_content")).toHaveLength(3);                       // 2 written + the refused one, then nothing
   await page.waitForTimeout(400);
   expect(calls.filter(c => c.action === "review_content")).toHaveLength(3);
@@ -151,14 +155,14 @@ test("a receipt that names a different item stops the batch", async ({ page }) =
 
 test("choosing more items than the 24-hour limit warns before anything is sent, and the declaration alone never starts a batch", async ({ page }) => {
   const calls: Record<string, any>[] = [];
-  const many = Array.from({ length: 21 }, (_, n) => mk(`video-many${String(n).padStart(11, "0")}`, `Bài thử ${String(n + 1).padStart(2, "0")}`, { content_hash: hash("e") }));
+  const many = Array.from({ length: 51 }, (_, n) => mk(`video-many${String(n).padStart(11, "0")}`, `Bài thử ${String(n + 1).padStart(2, "0")}`, { content_hash: hash("e") }));
   await setup(page, bulkHandler(calls, { list: many }));
   await page.getByRole("button", { name: "Duyệt hàng loạt", exact: true }).click();
   const section = page.getByRole("region", { name: sectionName });
   await fillDeclaration(page);
   await expect(section.getByRole("button", { name: /Duyệt \d+ mục/ })).toBeDisabled();           // declaration complete but nothing chosen
   await section.getByLabel(/Chọn tất cả đang chờ/).check();
-  await expect(section.getByText("nhiều hơn 20 lượt duyệt tối đa mỗi 24 giờ", { exact: false })).toBeVisible();
+  await expect(section.getByText("nhiều hơn 50 lượt duyệt tối đa mỗi 24 giờ", { exact: false })).toBeVisible();
   await page.waitForTimeout(300);
   expect(calls.some(c => c.action === "review_content")).toBe(false);
 });
