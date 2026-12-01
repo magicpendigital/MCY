@@ -1,4 +1,4 @@
-// Replays the review chain staging has and then 20261201090000_content_review_limit_50.sql LAST, with fictional platform scaffolding.
+// Replays the review chain staging has and then 20261201025248_content_review_limit_50.sql LAST, with fictional platform scaffolding.
 // Owner 30/11 (decision 9): the review limit rises from 20 to 50 per account per 24 hours. Proves the patch changes only that
 // constant (function grants and every other function body unchanged), that 20 still refused before it and 50 is the new cap after it,
 // that withdrawal is never limited, and that it refuses to run on a function it does not recognise.
@@ -6,7 +6,7 @@
 const { test } = require('node:test');
 const { assert, read, one, newDb } = require('./support/pglite-chain.cjs');
 
-const candidateFile = '20261201090000_content_review_limit_50.sql';
+const candidateFile = '20261201025248_content_review_limit_50.sql';
 const owner = '61000000-0000-4000-8000-000000000001', teacher = '61000000-0000-4000-8000-000000000002';
 const checks = Object.fromEntries(['contentAccuracy', 'audienceScope', 'stopGuidance', 'accessibility', 'rightsConfirmed', 'expertiseConfirmed', 'vietnameseAudioReady', 'actualDurationChecked'].map(k => [k, true]));
 const item = (id, version = 'a'.repeat(64)) => ({ id, scope: 'learning_intro', version, title: 'Fictional technical review fixture only' });
