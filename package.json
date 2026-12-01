@@ -71,6 +71,7 @@
     "test:teacher-course-group-rehearsal": "node --test tests/teacher-course-group-rehearsal.cjs",
     "test:teacher-tracking-rehearsal": "node --test tests/teacher-tracking-rehearsal.cjs",
     "test:content-share-rehearsal": "node --test tests/content-share-rehearsal.cjs",
+    "test:content-review-limit-rehearsal": "node --test tests/content-review-limit-rehearsal.cjs",
     "test:owner-roster-rehearsal": "node --test tests/owner-roster-rehearsal.cjs",
     "test:teacher-profile-rehearsal": "node --test tests/teacher-profile-rehearsal.cjs",
     "test:teacher-certificates-rehearsal": "node --test tests/teacher-certificates-rehearsal.cjs",

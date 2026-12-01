@@ -74,7 +74,7 @@ export default function ContentReviewPanel({ userId }: { userId: string }) {
         }
         if (code === "content_review_conflict") { setUncertain(true); throw new ReviewResponseError("Phiên bản duyệt đã thay đổi. Tải lại trước khi lưu tiếp."); }
         if (["invalid_review", "invalid_request", "invalid_assignment"].includes(code)) throw new ReviewResponseError("Phiếu chưa đủ thông tin hoặc tiêu chí để duyệt. Hãy kiểm lại lựa chọn.");
-        if (code === "content_review_limit_reached") throw new ReviewResponseError("Đã đạt giới hạn 20 thao tác trong 24 giờ. Vẫn có thể rút kết quả duyệt hoặc thu hồi quyền.");
+        if (code === "content_review_limit_reached") throw new ReviewResponseError("Bạn đã dùng hết 50 lượt duyệt trong 24 giờ qua. Đây là giới hạn an toàn, không phải lỗi; bài còn lại vẫn đang chờ và mỗi lượt được tính lại sau 24 giờ kể từ lúc ghi. Vẫn có thể rút kết quả duyệt hoặc thu hồi quyền.");
         if (body.action === "read_content_review") {
           setQueue(null);
           throw new ReviewResponseError("Chức năng duyệt nội dung chưa kết nối. Cần triển khai backend trước khi ghi kết quả.");

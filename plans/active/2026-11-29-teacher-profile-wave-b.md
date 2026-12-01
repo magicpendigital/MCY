@@ -86,6 +86,8 @@ Học viên biết ai dạy mình và MCY đã kiểm gì về người đó. Gi
 ## 12. Cần duyệt
 **Owner trả lời 29/11:** (1) duyệt B1–B4; (2) chip chuyên môn ban đầu: Hatha, Yoga nhẹ, Yin, Cho người ngồi văn phòng, Thở, Thiền ngắn; (3) ảnh chân dung làm luôn trong đợt B (lát B4); (4) chứng chỉ không có ô hết hạn; (5) chưa bắt buộc chứng chỉ khi mời, hỏi luật sư trước; (6) áp migration, deploy Edge và push đều cần Owner yêu cầu trong task; (7) duyệt làm B1. Câu chữ nhãn và bảng giải thích theo bản vẽ B4.
 
+**Owner xác nhận lại 1/12: "Duyệt wave B"** — bản vẽ B1–B4 và câu chữ nhãn giữ nguyên như đã duyệt 29/11; không có thay đổi mới. Việc còn mở là bước 8 (Owner + GV1 thử trên Preview) và các việc áp lên staging cần Owner yêu cầu trong task.
+
 Câu hỏi gốc:
 - Owner duyệt bản vẽ B1–B4 và câu chữ nhãn "Hồ sơ đã được MCY kiểm tra" cùng bảng giải thích.
 - Owner chốt danh sách chip chuyên môn ban đầu.

@@ -129,7 +129,10 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const loadList = useCallback(async () => {
     const data = await call({ action: "list_content" }, false);
     if (data && Array.isArray(data.items)) {
-      const items = (data.items as Row[]).filter(r => r.kind === "video_lesson" || r.kind === "course_group" || r.kind === "reading_unit");
+      // Owner 1/12: "Bài video của tôi" / "Khóa học của tôi" list the signed-in account's OWN work. The server list is Owner-wide
+      // (review and bulk review need it, and live in the Content Hub), so for the Owner role teacher-authored items are dropped here.
+      const ownerView = data.role === "owner";
+      const items = (data.items as Row[]).filter(r => (r.kind === "video_lesson" || r.kind === "course_group" || r.kind === "reading_unit") && !(ownerView && r.author_kind === "teacher"));
       setRows(items); setStale(false); void loadTracking(); void loadOwnerNotes(items);
     }
   }, [call, loadTracking, loadOwnerNotes]);

@@ -108,6 +108,7 @@ Owner 29/11 ("Duyệt 3 câu mới… Tiếp tục triển khai bước tiếp t
 - **Q3. Nhớ ảnh.** Đề xuất mặc định **tắt** "Nhớ ảnh này trên máy này"; bật thì lưu một bản thu nhỏ trên máy, xóa bằng "Bỏ ảnh", "Xóa tất cả" ở Hành trình hoặc xóa tài khoản. Đồng ý?
 - **Q4. Mặc định thẻ.** Đề xuất mặc định nền Ngà, khổ Story 9:16, "Hiện chủ đề" bật (QS2), "Hiện tên" bật khi có tên; app nhớ nền và khổ chọn gần nhất trên máy. Đồng ý?
 - **Owner 29/11: "Duyệt theo đề xuất"** — Q1 (phạm vi, chữ ★), Q2 phương án a, Q3, Q4 đều theo đề xuất. Owner 29/11: "Duyệt mock, viết mã" — mock bước 1 duyệt.
+- **Owner xác nhận lại 1/12: "Duyệt mock X1"** — mock và bảng chữ giữ nguyên như đã duyệt 29/11; không có thay đổi mới. Việc còn mở: Owner thử thẻ chia sẻ trên Preview; Android chỉ cập nhật khi xong mọi lát.
 - Thao tác ra ngoài: không push, không build/cài Android, không Play trong X1 cho tới khi Owner yêu cầu.
 
 ## Progress

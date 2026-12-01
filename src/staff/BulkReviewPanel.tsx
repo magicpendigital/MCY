@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reviewChecks, type ReviewChecklist } from "../../supabase/functions/_shared/contentReviewContract";
-import { BULK_EXEMPT_CHECKS, BULK_MAX, bulkCandidates, bulkCountConfirmed, bulkFormReady, bulkReceiptMatches, bulkSummary, type BulkRow } from "./bulkReview";
+import { BULK_EXEMPT_CHECKS, BULK_MAX, REVIEW_DAILY_LIMIT, bulkCandidates, bulkCountConfirmed, bulkFormReady, bulkReceiptMatches, bulkSummary, type BulkRow } from "./bulkReview";
 
 // Owner bulk review of video lessons and course groups (plan 2026-11-29-owner-bulk-review-lessons-courses.md).
 // The Owner types ONE declaration of their own; each item then gets its own audited `review_content` call with the Owner's session, one at a time.
@@ -8,7 +8,7 @@ import { BULK_EXEMPT_CHECKS, BULK_MAX, bulkCandidates, bulkCountConfirmed, bulkF
 type Run = (body: Record<string, unknown>, write: boolean) => Promise<Record<string, unknown> | null>;
 type Row = BulkRow & { author_kind: "teacher" | "mcy"; author_label: string | null };
 const emptyChecks = () => Object.fromEntries(reviewChecks.map(k => [k, false])) as ReviewChecklist;
-export const BULK_REVIEW_DAILY_LIMIT = 20;
+export const BULK_REVIEW_DAILY_LIMIT = REVIEW_DAILY_LIMIT;
 
 export function BulkReviewPanel({ rows, labels, run, disabled, onOpen, onDone }: {
   rows: Row[]; labels: Record<string, string>; run: Run; disabled: boolean; onOpen: (itemId: string) => void;
