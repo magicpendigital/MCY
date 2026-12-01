@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
+import TeacherPageChecklist, { validPageStatus, type TeacherPageStatus } from "./TeacherPageChecklist";
 import { expertiseLabel, flaggedWords, languageLabel, type TeacherProfile } from "../../supabase/functions/_shared/teacherProfileContract";
 
 // Wave B, slice B1 (Owner 29/11): the Owner reads a teacher's profile version, compares it with the version in use and decides.
@@ -46,6 +47,8 @@ export default function TeacherProfileReview({ userId, teacherId, label, onChang
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [status, setStatus] = useState<TeacherPageStatus | null>(null);
+  const [statusFailed, setStatusFailed] = useState(false);
   const account = useRef(userId); account.current = userId;
 
   const invoke = useCallback(async (body: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; code: string }> => {
@@ -72,6 +75,14 @@ export default function TeacherProfileReview({ userId, teacherId, label, onChang
     setOwnerNote(data.internal.owner_note); setInviteReason(data.internal.invite_reason);
   }, [invoke, teacherId]);
   useEffect(() => { setModel(null); void load(); }, [load]);
+  // Fix B5 (canvas B5): the same four rows the teacher sees, so the Owner knows why a teacher page is not shown yet.
+  const loadStatus = useCallback(async () => {
+    setStatusFailed(false); setStatus(null);
+    const { data, code } = await invoke({ action: "owner_profile_status", teacherId });
+    if (code === "stale") return;
+    if (validPageStatus(data?.status)) setStatus(data!.status as TeacherPageStatus); else setStatusFailed(true);
+  }, [invoke, teacherId]);
+  useEffect(() => { void loadStatus(); }, [loadStatus]);
 
   const decide = async (decision: "approved" | "changes_requested") => {
     if (!model?.pending || busy) return;
@@ -80,8 +91,8 @@ export default function TeacherProfileReview({ userId, teacherId, label, onChang
       const seq = model.pending.seq;
       const { data, code } = await invoke({ action: "owner_profile_decide", teacherId, seq, decision, note: note.trim() || null });
       if (data?.receipt) {
-        setNotice(decision === "approved" ? `Đã duyệt bản ${seq}. Tên trên bài học đã đổi; trang giảng viên cho học viên mở ở bước sau.` : `Đã gửi yêu cầu sửa bản ${seq} cho giảng viên.`);
-        onChanged(); await load(); return;
+        setNotice(decision === "approved" ? `Đã duyệt bản ${seq}. Tên trên bài học đã đổi.` : `Đã gửi yêu cầu sửa bản ${seq} cho giảng viên.`);
+        onChanged(); await load(); void loadStatus(); return;
       }
       if (code === "stale") return;
       setError(errorText[code] ?? "Chưa xác định quyết định đã được lưu hay chưa. Tải lại để đối chiếu trước khi bấm lại.");
@@ -116,6 +127,7 @@ export default function TeacherProfileReview({ userId, teacherId, label, onChang
     {heading}
     <p>{model.pending ? `Bản ${model.pending.seq} chờ duyệt · gửi ${day(model.pending.submitted_at)}` : "Không có bản nào chờ duyệt."}
       {model.shown ? ` Đang dùng bản ${model.shown.seq}.` : " Chưa có bản nào được duyệt."} Tên trên bài học: “{model.public_name ?? "chưa có"}”.</p>
+    <TeacherPageChecklist status={status} failed={statusFailed} onRetry={() => void loadStatus()} audience="owner" />
     {flagged.length > 0 && <p className="owner-attention-note" data-testid="review-reminder">Nhắc đọc kỹ: bản này có từ <b>{flagged.join(", ")}</b>. MCY không hứa chữa bệnh; nếu câu chữ thành lời hứa, hãy yêu cầu sửa.</p>}
 
     {viewing ? <table className="owner-profile-diff"><thead><tr><th scope="col">Mục</th>{pending && <th scope="col">Bản đang dùng</th>}<th scope="col">{pending ? `Bản ${model.pending!.seq} (mới)` : `Bản ${model.shown!.seq}`}</th></tr></thead>

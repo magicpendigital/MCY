@@ -25,6 +25,8 @@ async function openTeacher(page: Page, handler: (route: Route, body: Record<stri
     if (body.action === "list_content") return reply(route, 200, { role: "teacher", items: [] });
     if (body.action === "read_tracking" || body.action === "read_author_notes") return reply(route, 400, { error: "invalid_request" });
     if (body.action === "profile_read") return reply(route, 200, { public_name: "Lan Thử", draft: null, shown: null, pending: null, versions: [] });
+    // Fix B5 adds the read-only checklist above the profile (covered by teacher-profile-wave-b.spec.ts); a failed read keeps the page usable.
+    if (body.action === "profile_status") return reply(route, 503, { error: "unavailable" });
     if (body.action === "portrait_read") return reply(route, 200, { items: [] });
     return handler(route, body);
   });

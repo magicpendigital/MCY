@@ -12,6 +12,9 @@ const allowedKeys: Record<string, string[]> = {
   profile_read: ["action"],
   profile_save: ["action", "payload", "expectedRevision"],
   profile_submit: ["action", "expectedRevision"],
+  profile_save_send: ["action", "payload", "expectedRevision"],
+  profile_status: ["action"],
+  owner_profile_status: ["action", "teacherId"],
   owner_profile_read: ["action", "teacherId"],
   owner_profiles_pending: ["action"],
   owner_profile_decide: ["action", "teacherId", "seq", "decision", "note"],
@@ -19,6 +22,9 @@ const allowedKeys: Record<string, string[]> = {
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const sentStates = new Set(["incomplete", "limit_reached", "same_as_shown", "withdrawn", "already_waiting", "sent"]);
+const statusShape = (d: unknown) => plain(d) && plain(d.profile) && typeof d.profile.state === "string" && typeof d.page_live === "boolean"
+  && Number.isInteger(d.live_courses) && plain(d.certificates) && typeof d.portrait === "string";
 const natural = (v: unknown, min: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= 1_000_000;
 
 // Database messages that are safe to name to the caller; anything else is an uncertain result the client must not retry blindly.
@@ -52,6 +58,16 @@ export async function handleTeacherProfile(payload: Record<string, unknown>, act
     const { data, error } = await server.rpc("mcy_teacher_profile_submit", { p_actor_id: actor, p_expected_revision: payload.expectedRevision });
     return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data, published: false } };
   }
+  // Fix B5 (Owner 1/12): saving is sending. One call saves the draft and, when it is complete, sends it to the Owner.
+  if (action === "profile_save_send") {
+    if (!natural(payload.expectedRevision, 0) || !validProfile(payload.payload, false)) return { status: 400, body: { error: "invalid_profile" } };
+    const { data, error } = await server.rpc("mcy_teacher_profile_save_send", { p_actor_id: actor, p_payload: payload.payload, p_expected_revision: payload.expectedRevision });
+    return error || !plain(data) || !Number.isInteger(data.revision) || !sentStates.has(data.sent as string) ? failure(error) : { status: 200, body: { receipt: data, published: false } };
+  }
+  if (action === "profile_status") {
+    const { data, error } = await server.rpc("mcy_teacher_profile_status", { p_actor_id: actor, p_teacher_id: null });
+    return error || !statusShape(data) ? failure(error) : { status: 200, body: { status: data } };
+  }
   if (action === "owner_profiles_pending") {
     const { data, error } = await server.rpc("mcy_owner_teacher_profiles_pending", { p_actor_id: actor });
     return error || !plain(data) || !Array.isArray(data.items) ? failure(error) : { status: 200, body: { items: data.items } };
@@ -60,6 +76,10 @@ export async function handleTeacherProfile(payload: Record<string, unknown>, act
   if (action === "owner_profile_read") {
     const { data, error } = await server.rpc("mcy_owner_teacher_profile_read", { p_actor_id: actor, p_teacher_id: payload.teacherId });
     return error || !plain(data) || !Array.isArray(data.versions) ? failure(error) : { status: 200, body: data };
+  }
+  if (action === "owner_profile_status") {
+    const { data, error } = await server.rpc("mcy_teacher_profile_status", { p_actor_id: actor, p_teacher_id: payload.teacherId });
+    return error || !statusShape(data) ? failure(error) : { status: 200, body: { status: data } };
   }
   if (action === "owner_profile_decide") {
     const note = payload.note === undefined || payload.note === null ? null : payload.note;
