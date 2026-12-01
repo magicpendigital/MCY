@@ -23,6 +23,8 @@ async function learner(page: Page, handle: (route: Route, body: any) => Promise<
     // Khám phá asks once for the public reading manifest; a missing file means "nothing published".
     if (path.endsWith("/reading-published/manifest.json") || path.endsWith("/content-published/manifest.json")) return route.fulfill({ status: 404, body: "" });
     if (path.endsWith("/teacher-collaboration")) return route.fulfill({ status: 404, json: { error: "collaboration_unavailable" } });
+    // X3/R3: the signed-in learner app reads account practice entries; an empty answer, the same line other fixtures use.
+    if (path.endsWith("/functions/v1/learner-practice")) return route.fulfill({ json: { result: { entries: [] } } });
     throw new Error(`Unmocked fixture request: ${path}`);
   });
 }

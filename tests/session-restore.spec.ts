@@ -15,14 +15,23 @@ const session = {
 
 async function backend(page: Page, failuresBeforeSuccess: number) {
   let profileCalls = 0;
-  let failing = failuresBeforeSuccess;
+  let failing = failuresBeforeSuccess;   // failing waves, see the profile route below
+  let waveStart = 0;
   await page.addInitScript(({ key, value }) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value)); }, { key, value: session });
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
   await page.route(origin + "/**", async route => {
     const pathname = new URL(route.request().url()).pathname;
+    // Only the profile READ is the restore request. The app can start more than one hydration within a few milliseconds
+    // (restore plus auth-state events), so requests that arrive together count as ONE failing wave, not one failure each.
+    if (pathname.endsWith("/profiles") && route.request().method() !== "GET") return route.fulfill({ status: 201, body: "" });
     if (pathname.endsWith("/profiles")) {
       profileCalls += 1;
-      if (failing > 0) { failing -= 1; return route.fulfill({ status: 503, json: { message: "fictional radio not ready" } }); }
+      const now = Date.now();
+      const inWave = waveStart > 0 && now - waveStart < 400;
+      if (inWave || failing > 0) {
+        if (!inWave) { failing -= 1; waveStart = now; }
+        return route.fulfill({ status: 503, json: { message: "fictional radio not ready" } });
+      }
       return route.fulfill({ json: { user_id: A, display_name: "Restore A", locale: "vi-VN", body_display_preference: "neutral" } });
     }
     if (pathname.endsWith("/get_my_consent_state")) return route.fulfill({ json: { ...emptyConsentState, terms: true, privacy: true, wellbeing_data: true } });
@@ -32,7 +41,7 @@ async function backend(page: Page, failuresBeforeSuccess: number) {
     if (pathname.endsWith("/mcy-ai-assistant")) return route.fulfill({ json: { available: false, contractVersion: "reviewed-practice-1" } });
     return route.fulfill({ status: 500, json: { message: "Unexpected fixture request" } });
   });
-  return { calls: () => profileCalls, recover: () => { failing = 0; } };
+  return { calls: () => profileCalls, recover: () => { failing = 0; waveStart = 0; } };
 }
 const stored = (page: Page) => page.evaluate(k => Boolean(localStorage.getItem(k)), key);
 const leftWelcome = (page: Page) => expect(page.getByRole("button", { name: "Trải nghiệm thử" })).toHaveCount(0, { timeout: 20_000 });
