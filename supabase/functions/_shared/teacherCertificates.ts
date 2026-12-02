@@ -1,6 +1,7 @@
 import type { OwnerControlPlaneDependencies } from "./ownerControlPlane.ts";
 import { certificateConsentVersion, validCertificate, validUpload } from "./teacherCertificateContract.ts";
 import { republishSnapshot } from "./contentPublication.ts";
+import { copyAndPublish, publicChoiceOf, publicFailure, sweepPublicFiles, validBlockNote } from "./teacherCertificatesPublic.ts";
 
 // Wave B, slice B2 (Owner 29/11): yoga certificates in the private bucket teacher-private. The teacher uploads through a one-time
 // signed URL; the size and type are read back from Storage, never trusted from the client. Only the Owner (or the teacher, for
@@ -18,7 +19,7 @@ const allowedKeys: Record<string, string[]> = {
   certificate_open: ["action", "certificateId"],
   owner_certificates_read: ["action", "teacherId"],
   owner_certificates_pending: ["action"],
-  owner_certificate_decide: ["action", "teacherId", "certificateId", "decision", "note"],
+  owner_certificate_decide: ["action", "teacherId", "certificateId", "decision", "note", "publicBlock"],
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -103,6 +104,8 @@ export async function handleTeacherCertificates(payload: Record<string, unknown>
     return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data } };
   }
   if (action === "certificate_delete") {
+    // Slice C2: the old delete RPC only reports the ✓ badge, so ask first whether the teacher was showing this certificate.
+    const choice = await publicChoiceOf(server, actor, id);
     const { data, error } = await server.rpc("mcy_teacher_certificate_delete", { p_actor_id: actor, p_id: id });
     if (error || !plain(data)) return failure(error);
     const path = pathOf(data.path);
@@ -115,8 +118,11 @@ export async function handleTeacherCertificates(payload: Record<string, unknown>
     } catch { /* stays queued; the Owner's next certificate list removes it */ }
     // Slice B3: a badge that turned off leaves the public file at once (the refresh returns only the Owner's public snapshot).
     const badge = plain(data.badge) ? data.badge : null;
-    const snapshotSynced = badge && badge.on === false ? await republishSnapshot(asPublisher(server), "mcy_teacher_snapshot_refresh", actor) : undefined;
-    return { status: 200, body: { receipt: { id: data.id, fileRemoved: removed }, badge: data.badge ?? null, ...(snapshotSynced === undefined ? {} : { snapshotSynced }) } };
+    // Slice C2: a certificate that was shown (or whose state is unknown) leaves the learner file first, then its public copy is removed.
+    const snapshotSynced = (badge && badge.on === false) || choice !== "private" ? await republishSnapshot(asPublisher(server), "mcy_teacher_snapshot_refresh", actor) : undefined;
+    const publicSweep = choice === "private" ? undefined : await sweepPublicFiles(server, actor);
+    return { status: 200, body: { receipt: { id: data.id, fileRemoved: removed }, badge: data.badge ?? null, ...(snapshotSynced === undefined ? {} : { snapshotSynced }),
+      ...(publicSweep ? { publicFilesRemoved: publicSweep.removed } : {}) } };
   }
   if (action === "certificate_open") {
     if (!files) return unavailable;
@@ -138,9 +144,27 @@ export async function handleTeacherCertificates(payload: Record<string, unknown>
     || (payload.decision === "revoked" && note.trim().length > 500)) {
     return { status: 400, body: { error: "invalid_decision" } };
   }
+  // Slice C2 "accept but do not show publicly": the block is recorded BEFORE the acceptance, so a certificate the teacher already ticked
+  // is never public, not even for a moment. If the acceptance then fails the block stays (the safe side) and the body says so.
+  const block = payload.publicBlock;
+  if (block !== undefined && (!plain(block) || Object.keys(block).some(k => k !== "note") || payload.decision !== "accepted" || !validBlockNote(block.note))) {
+    return { status: 400, body: { error: "invalid_decision" } };
+  }
+  if (block !== undefined) {
+    const blocked = await server.rpc("mcy_owner_teacher_certificate_public_decide", { p_actor_id: actor, p_teacher_id: payload.teacherId, p_certificate_id: id,
+      p_allow: false, p_note: (block as { note: string }).note.trim() });
+    if (blocked.error) return publicFailure(blocked.error);
+  }
   const { data, error } = await server.rpc("mcy_owner_teacher_certificate_decide", { p_actor_id: actor, p_teacher_id: payload.teacherId,
     p_id: id, p_decision: payload.decision, p_note: note.trim() });
-  if (error || !plain(data)) return failure(error);
+  if (error || !plain(data)) { const failed = failure(error); return block === undefined ? failed : { ...failed, body: { ...failed.body, publicBlockApplied: true } }; }
   // Slice B3: the badge on the teacher page follows the Owner's decision.
-  return { status: 200, body: { receipt: data, snapshotSynced: await republishSnapshot(asPublisher(server), "mcy_content_snapshot", actor) } };
+  const snapshotSynced = await republishSnapshot(asPublisher(server), "mcy_content_snapshot", actor);
+  // Slice C2: accepting a certificate the teacher already ticked (and the Owner did not block) is the moment its public copy is made;
+  // revoking retires the copy in the database, so the files it queued are removed now.
+  let publicCopy: Awaited<ReturnType<typeof copyAndPublish>> | undefined, publicSweep: { removed: number } | undefined;
+  if (payload.decision === "accepted" && block === undefined) publicCopy = await copyAndPublish(server, { actor, teacherId: payload.teacherId, certificateId: id, snapshotRpc: "mcy_content_snapshot" });
+  if (payload.decision === "revoked" || block !== undefined) publicSweep = await sweepPublicFiles(server, actor);
+  const copyBody = publicCopy === undefined ? {} : "published" in publicCopy ? { publicCopy } : { publicCopy: { published: false, reason: String(publicCopy.body.error) } };
+  return { status: 200, body: { receipt: data, snapshotSynced, ...copyBody, ...(block === undefined ? {} : { publicBlocked: true }), ...(publicSweep ? { publicFilesRemoved: publicSweep.removed } : {}) } };
 }

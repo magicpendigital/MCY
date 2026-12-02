@@ -3,6 +3,7 @@ import { handleContentReview } from "./contentReview.ts";
 import { handleContentWorkspace } from "./contentWorkspace.ts";
 import { handleTeacherProfile } from "./teacherProfile.ts";
 import { handleTeacherCertificates } from "./teacherCertificates.ts";
+import { handleTeacherCertificatesPublic } from "./teacherCertificatesPublic.ts";
 import { handleTeacherPortraits } from "./teacherPortraits.ts";
 
 export type OwnerControlPlaneClients = {
@@ -102,6 +103,10 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
 
       const certificates = await handleTeacherCertificates(payload, identity.user.id, server);
       if (certificates) return json(certificates.status, certificates.body);
+
+      // Slice C2: a certificate's public copy on the teacher page (not deployed; the Owner's legal question Q2 is open).
+      const certificatesPublic = await handleTeacherCertificatesPublic(payload, identity.user.id, server);
+      if (certificatesPublic) return json(certificatesPublic.status, certificatesPublic.body);
 
       const portraits = await handleTeacherPortraits(payload, identity.user.id, server);
       if (portraits) return json(portraits.status, portraits.body);

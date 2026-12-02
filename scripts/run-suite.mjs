@@ -28,6 +28,7 @@ export const suites = {
     "test:bulk-visibility",
     "test:teacher-profile",
     "test:teacher-certificates",
+    "test:teacher-certificates-public",
     "test:teacher-portraits",
     "test:invite-open",
     "test:learner-practice",

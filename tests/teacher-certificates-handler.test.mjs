@@ -84,12 +84,14 @@ test('open signs for five minutes only after the database allows it; delete remo
 
   const d = harness({ rpc: name => name === 'mcy_teacher_certificate_delete' ? { data: { id: cert, path, badge: { on: false } }, error: null } : { data: { removed: 1 }, error: null } });
   const gone = await d.run({ action: 'certificate_delete', certificateId: cert });
-  assert.deepEqual([gone.status, gone.body.receipt.fileRemoved, d.calls.map(c => c.name)], [200, true, ['mcy_teacher_certificate_delete', 'mcy_storage_cleanup_done', 'mcy_teacher_snapshot_refresh']]);
+  assert.deepEqual([gone.status, gone.body.receipt.fileRemoved, d.calls.map(c => c.name)], [200, true,
+    // Slice C2: the delete is now preceded by the public-choice read and followed by the public-file sweep (this fake answers every rpc alike, so the read is "unknown" and the snapshot is rebuilt).
+    ['mcy_teacher_certificate_public_read', 'mcy_teacher_certificate_delete', 'mcy_storage_cleanup_done', 'mcy_teacher_snapshot_refresh', 'mcy_certificate_public_cleanup_claim']]);
   // Slice B3: a badge that turned off republishes through the teacher's refresh; the fake Storage has no upload, so it reports false.
-  assert.deepEqual([d.calls[2].args, gone.body.snapshotSynced], [{ p_actor_id: actor }, false]);
+  assert.deepEqual([d.calls[3].args, gone.body.snapshotSynced], [{ p_actor_id: actor }, false]);
   const stuck = harness({ remove: { data: null, error: { message: 'down' } }, rpc: { data: { id: cert, path }, error: null } });
   const later = await stuck.run({ action: 'certificate_delete', certificateId: cert });
-  assert.deepEqual([later.status, later.body.receipt.fileRemoved, stuck.calls.length], [200, false, 1], 'the file stays queued when Storage fails');
+  assert.deepEqual([later.status, later.body.receipt.fileRemoved, stuck.calls.filter(c => c.name === 'mcy_storage_cleanup_done').length], [200, false, 0], 'the file stays queued when Storage fails (never confirmed)');
 });
 
 test('Owner decisions validate the note; the pending list also sweeps queued files', async () => {
