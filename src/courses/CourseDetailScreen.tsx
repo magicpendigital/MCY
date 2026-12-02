@@ -16,7 +16,7 @@ import { trackPlayback } from "./youtubeProgress";
 import { saveOrLimit, SavedLimitSheet } from "../sync/SavedLessonsParts";
 import { lessonThumbnailUrl } from "./lessonThumbnail";
 import type { PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
-import { TeacherAvatar, VerifiedBadge, teacherMeta } from "./TeacherScreen";
+import { TeacherAvatar, VerifiedBadge, certificateCountLabel, teacherMeta } from "./TeacherScreen";
 
 type CourseDetailScreenProps = {
   locale: AppLocale;
@@ -172,7 +172,8 @@ export default function CourseDetailScreen({
         ? <button type="button" className="mcy-teacher-card" data-testid="teacher-card" onClick={() => onOpenTeacher(lessonTeacher.ref)}>
           <TeacherAvatar teacher={lessonTeacher} />
           <span className="mcy-teacher-card-copy"><span className="mcy-teacher-card-name"><strong data-testid="lesson-byline">{lesson.byline}</strong>{lessonTeacher.verified && <VerifiedBadge />}</span>
-            {teacherMeta(lessonTeacher) && <small>{teacherMeta(lessonTeacher)}</small>}</span>
+            {teacherMeta(lessonTeacher) && <small>{teacherMeta(lessonTeacher)}</small>}
+            {certificateCountLabel(lessonTeacher) && <small data-testid="teacher-card-certificates">{certificateCountLabel(lessonTeacher)}</small>}</span>
           <ArrowRightIcon aria-hidden="true" />
         </button>
         : lesson.byline && <p className="mcy-course-byline" data-testid="lesson-byline">{lesson.byline}</p>}

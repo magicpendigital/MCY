@@ -107,3 +107,78 @@ test("a portrait name that is not a random file name is ignored and the initial 
   await expect(page.getByTestId("teacher-card").locator(".mcy-teacher-avatar img")).toHaveCount(0);
   expect(asked).toEqual([]);
 });
+
+// Slice C3 (Owner 2/12): certificates the teacher chose to show. Fictional names and files on the isolated .invalid backend; UI evidence only.
+const certJpg = "a".repeat(32) + ".jpg", certPdf = "b".repeat(32) + ".pdf";
+const certs = () => [
+  { title: "Chứng chỉ giáo viên yoga 200 giờ", issuer: "Tổ chức Ví dụ A", year: 2019, month_seen: "2026-11", verify_url: "https://example.org/kiem-tra/123", file: certJpg, kind: "image" },
+  { title: "Yoga cơ bản cho người mới", issuer: "Viện Ví dụ B", year: 2022, month_seen: "2026-11", file: certPdf, kind: "pdf" },
+];
+test("certificates show on the page in the approved order; the picture loads only after a tap and the PDF is a link", async ({ page }) => {
+  const asked: string[] = [];
+  await page.route(`**/storage/v1/object/public/teacher-certificates-public/${certJpg}`, route => { asked.push(route.request().url()); return route.fulfill({ status: 200, contentType: "image/png", body: pixel }); });
+  await serve(page, manifest(true, [teacher({ certificates: certs() })]));
+  await openLesson(page);
+  await expect(page.getByTestId("teacher-card-certificates")).toHaveText("2 chứng chỉ yoga");
+  await page.getByTestId("teacher-card").click();
+  const p = page.getByTestId("teacher-page");
+  await expect(p.getByRole("heading", { name: "Chứng chỉ yoga" })).toBeVisible();
+  const rows = p.getByTestId("teacher-certificate");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Chứng chỉ giáo viên yoga 200 giờ");
+  await expect(rows.first()).toContainText("Cấp bởi Tổ chức Ví dụ A · 2019");
+  await expect(rows.first()).toContainText("MCY đã xem tháng 11/2026");
+  await expect(rows.first().getByRole("link", { name: "Kiểm tra tại nơi cấp" })).toHaveAttribute("href", "https://example.org/kiem-tra/123");
+  await expect(rows.first().getByRole("link", { name: "Kiểm tra tại nơi cấp" })).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(rows.nth(1).getByRole("link", { name: /Xem chứng chỉ \(PDF\)/ })).toHaveAttribute("href", new RegExp(`teacher-certificates-public/${certPdf}$`));
+  await expect(rows.nth(1).getByRole("link", { name: "Kiểm tra tại nơi cấp" })).toHaveCount(0);
+  await expect(p).toContainText("không thay thế ý kiến bác sĩ");
+  expect(asked).toEqual([]);                                                                   // nothing is fetched until the learner taps
+  await expect(rows.first().locator("img")).toHaveCount(0);
+  await rows.first().getByRole("button", { name: "Xem ảnh chứng chỉ" }).click();
+  await expect(rows.first().locator("img")).toBeVisible();
+  expect(asked.length).toBe(1);
+  for (const url of asked) expect(url).not.toContain(ref);
+  // Order: certificates, then who it suits, then the free courses, then the cautions (kept in full), then the story.
+  const heads = await p.locator("h2").allInnerTexts();
+  expect(heads).toEqual(["Chứng chỉ yoga", "Phù hợp với ai", "Thử miễn phí", "Lưu ý", "Câu chuyện", "Cách dạy"]);
+  await expect(p.getByTestId("teacher-cautions")).toContainText("Dừng khi thấy đau.");
+  await expect(p.getByTestId("teacher-course")).toContainText("1 bài · khoảng 1 phút");
+  await expect(p.getByTestId("teacher-course")).not.toContainText("YouTube");
+  await p.getByTestId("teacher-badge").click();
+  await expect(page.getByTestId("teacher-badge-sheet")).toContainText("link tra cứu do nơi cấp quản lý");
+});
+
+test("a teacher with no public certificate has no certificate section, no count and no claim of 'none'", async ({ page }) => {
+  await serve(page, manifest(true, [teacher()]));
+  await openLesson(page);
+  await expect(page.getByTestId("teacher-card-certificates")).toHaveCount(0);
+  await page.getByTestId("teacher-card").click();
+  await expect(page.getByTestId("teacher-certificates")).toHaveCount(0);
+  expect(await page.locator("body").innerText()).not.toMatch(/chưa có chứng chỉ/i);
+  await page.getByTestId("teacher-badge").click();
+  await expect(page.getByTestId("teacher-badge-sheet")).not.toContainText("link tra cứu");
+});
+
+test("a certificate entry that fails a check is dropped on its own and no more than five are shown", async ({ page }) => {
+  const ok = (i: number) => ({ title: `Chứng chỉ ${i}`, issuer: "Nơi cấp", year: 2020, month_seen: "2026-11", file: `${String(i).repeat(32)}.jpg`, kind: "image" });
+  const bad = [
+    { ...ok(7), title: "Có <b>html</b>" }, { ...ok(8), file: "../../secret.jpg" }, { ...ok(9), verify_url: "http://example.org/khong-https" },
+    { ...ok(7), kind: "pdf" }, { ...ok(8), month_seen: "11/2026" }, "not an object",
+  ];
+  await serve(page, manifest(true, [teacher({ certificates: [...bad, ok(1), ok(2), ok(3), ok(4), ok(5), ok(6)] })]));
+  await openLesson(page);
+  await expect(page.getByTestId("teacher-card-certificates")).toHaveText("5 chứng chỉ yoga");
+  await page.getByTestId("teacher-card").click();
+  const rows = page.getByTestId("teacher-certificate");
+  await expect(rows).toHaveCount(5);
+  expect(await rows.allInnerTexts()).not.toContain("html");
+  await expect(page.getByTestId("teacher-page")).not.toContainText("Chứng chỉ 6");
+});
+
+test("with teacher names off certificates are not shown at all", async ({ page }) => {
+  await serve(page, { ...manifest(false), teachers: [teacher({ certificates: certs() })] });
+  await openLesson(page);
+  await expect(page.getByTestId("teacher-card")).toHaveCount(0);
+  expect(await page.locator("body").innerText()).not.toContain("Chứng chỉ giáo viên yoga 200 giờ");
+});

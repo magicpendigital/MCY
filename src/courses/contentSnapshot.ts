@@ -1,6 +1,7 @@
 import { publicStorageBase } from "../backend/supabase";
 import { portraitPublicName } from "../../supabase/functions/_shared/teacherPortraitContract";
-import type { ContentManifest, PublishedGroup, PublishedLesson, PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
+import { certificateHttpsUrl, certificatePublicMax, certificatePublicName, publicMimeOfName } from "../../supabase/functions/_shared/teacherCertificateContract";
+import type { ContentManifest, PublishedCertificate, PublishedGroup, PublishedLesson, PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
 import type { CourseLesson, FreeCourse } from "./freeCourses";
 import { LESSON_AREAS } from "./lessonFinder";
 import { setScreenOverrides } from "../i18n";
@@ -52,13 +53,32 @@ function parseTeacher(raw: unknown): PublishedTeacher | null {
     || !(raw.intro_video_id === null || (typeof raw.intro_video_id === "string" && youtubeId.test(raw.intro_video_id)))
     || !(raw.verified_month === null || (typeof raw.verified_month === "string" && /^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(raw.verified_month)))) return null;
   // Wave B4: a portrait that is absent (older file) or not a plain random name shows the initial instead; the page itself stays.
+  const certificates = parseCertificates(raw.certificates);
   return {
     ref: raw.ref, name: raw.name, tagline: raw.tagline, story: raw.story as string, style: raw.style as string, suited_for: raw.suited_for as string, cautions: raw.cautions as string,
     years_teaching: raw.years_teaching as number | null, languages: raw.languages.filter(l => l === "vi" || l === "en"),
     expertise: raw.expertise.filter((e): e is string => typeof e === "string" && expertiseIds.includes(e)), intro_video_id: raw.intro_video_id as string | null,
     verified: raw.verified, verified_month: raw.verified ? raw.verified_month as string | null : null,
     portrait: typeof raw.portrait === "string" && portraitPublicName.test(raw.portrait) ? raw.portrait : null,
+    ...(certificates.length ? { certificates } : {}),
   };
+}
+// Slice C3: certificates the teacher chose to show. Tolerant like the portrait: an entry that fails any check is dropped on its own (an older
+// or newer file can never break the page), at most 5 are kept, the text is plain (no angle brackets or control characters) and links are https.
+const certLine = (v: unknown): v is string => typeof v === "string" && v.length >= 1 && v.length <= 120 && v === v.trim() && !/[<>\u0000-\u001f\u007f]/.test(v);
+function parseCertificate(raw: unknown): PublishedCertificate | null {
+  if (!plain(raw) || typeof raw.file !== "string" || !certificatePublicName.test(raw.file) || !certLine(raw.title) || !certLine(raw.issuer)
+    || !Number.isInteger(raw.year) || (raw.year as number) < 1950 || (raw.year as number) > 2200
+    || typeof raw.month_seen !== "string" || !/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(raw.month_seen)
+    || !(raw.verify_url === undefined || (typeof raw.verify_url === "string" && raw.verify_url.length <= 300 && certificateHttpsUrl.test(raw.verify_url)))
+    || raw.kind !== (publicMimeOfName(raw.file) === "application/pdf" ? "pdf" : "image")) return null;
+  return { title: raw.title, issuer: raw.issuer, year: raw.year as number, month_seen: raw.month_seen, ...(typeof raw.verify_url === "string" ? { verify_url: raw.verify_url } : {}), file: raw.file, kind: raw.kind as "image" | "pdf" };
+}
+function parseCertificates(raw: unknown): PublishedCertificate[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PublishedCertificate[] = [];
+  for (const item of raw) { if (out.length >= certificatePublicMax) break; const c = parseCertificate(item); if (c && !out.some(o => o.file === c.file)) out.push(c); }
+  return out;
 }
 function parseTeachers(raw: unknown): PublishedTeacher[] {
   if (!Array.isArray(raw)) return [];
