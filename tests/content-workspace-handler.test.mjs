@@ -115,6 +115,25 @@ test('set_visibility validates, sends the exact version and maps refusals to sta
     [{ code: '42501', message: 'owner_access_required' }, 403, 'owner_access_required'], [{ code: 'XX000', message: 'Private detail' }, 503, 'content_result_uncertain']];
   for (const [error, status, code] of cases) { const h = harness({ rpc: { data: null, error } }); const x = await h.run({ action: 'set_visibility', itemId: 'video-x', seq: 1, visible: false }); assert.deepEqual([x.status, x.body.error], [status, code]); assert.ok(!JSON.stringify(x.body).includes('Private')); }
 });
+test('set_visibility deferSnapshot (bulk visibility 2/12): boolean only, same receipt, no snapshot rebuild in that call, other keys still refused', async () => {
+  for (const extra of [{ deferSnapshot: 'true' }, { deferSnapshot: 1 }, { deferSnapshot: null }, { deferSnapshots: true }, { snapshot: true }]) {
+    const h = harness(); assert.deepEqual([(await h.run({ action: 'set_visibility', itemId: 'video-x', seq: 1, visible: true, ...extra })).status, h.calls.length], [400, 0], JSON.stringify(extra));
+  }
+  const deferred = harness();
+  const r = await deferred.run({ action: 'set_visibility', itemId: 'video-x', seq: 3, visible: false, deferSnapshot: true });
+  assert.deepEqual([r.status, deferred.calls.map(c => c.name), deferred.calls[0].args.p_seq, deferred.calls[0].args.p_visible, r.body.snapshotDeferred, 'snapshotSynced' in r.body, r.body.receipt.item_id], [200, ['mcy_content_set_visibility'], 3, false, true, false, 'video-0123456789abcdef']);
+  // Without the key the behaviour is unchanged: the rebuild is still attempted by this call.
+  const plain = harness(); const p = await plain.run({ action: 'set_visibility', itemId: 'video-x', seq: 3, visible: true, deferSnapshot: false });
+  // (no storage on this harness, so the rebuild reports undefined, exactly as the existing single-item test expects)
+  assert.deepEqual([p.status, p.body.snapshotDeferred, p.body.snapshotSynced], [200, undefined, undefined]);
+  // A refusal still maps to the same stable code even when the rebuild is deferred.
+  const refused = harness({ rpc: { data: null, error: { code: 'PT429', message: 'content_limit_reached' } } });
+  const x = await refused.run({ action: 'set_visibility', itemId: 'video-x', seq: 1, visible: true, deferSnapshot: true });
+  assert.deepEqual([x.status, x.body.error], [429, 'content_limit_reached']);
+  // The single rebuild at the end of a batch: no storage on this harness, so the action reports not ready instead of claiming success.
+  const sync = harness(); const s = await sync.run({ action: 'sync_content_snapshot' });
+  assert.deepEqual([s.status, s.body.error], [503, 'content_publication_not_ready']);
+});
 test('video lesson payloads accept only known, unique browse areas',()=>{
   const base={youtubeId:'AAAAAAAAAAA',summary:'Fictional',durationLabel:'0:43',orientation:'portrait'};
   assert.equal(validPayload('video_lesson',{...base,areas:['back','poses']}),true);

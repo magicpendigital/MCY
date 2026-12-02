@@ -20,7 +20,7 @@ const allowedKeys: Record<string, string[]> = {
   import_catalog: ["action"],
   read_display: ["action"],
   save_display: ["action", "expectedVersion", "config"],
-  set_visibility: ["action", "itemId", "seq", "visible"],
+  set_visibility: ["action", "itemId", "seq", "visible", "deferSnapshot"],
   sync_content_snapshot: ["action"],
   read_author_notes: ["action", "itemId"],
   save_author_note: ["action", "itemId", "seq", "note"],
@@ -186,9 +186,13 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
   }
 
   if (action === "set_visibility") {
-    if (typeof payload.itemId !== "string" || !itemId.test(payload.itemId) || !natural(payload.seq, 1) || typeof payload.visible !== "boolean") return { status: 400, body: { error: "invalid_visibility" } };
+    if (typeof payload.itemId !== "string" || !itemId.test(payload.itemId) || !natural(payload.seq, 1) || typeof payload.visible !== "boolean"
+      || (payload.deferSnapshot !== undefined && typeof payload.deferSnapshot !== "boolean")) return { status: 400, body: { error: "invalid_visibility" } };
     const { data, error } = await server.rpc("mcy_content_set_visibility", { p_actor_id: actor, p_item_id: payload.itemId, p_seq: payload.seq, p_visible: payload.visible });
     if (error || !plain(data)) return failure(error);
+    // Bulk visibility (Owner 2/12): the caller writes many items one by one and rebuilds the public snapshot once at the end with
+    // `sync_content_snapshot`; the receipt is the same and says the rebuild was left to the caller.
+    if (payload.deferSnapshot === true) return { status: 200, body: { receipt: data, snapshotDeferred: true } };
     return { status: 200, body: { receipt: data, snapshotSynced: await publishSnapshot(actor, server) } };
   }
 
