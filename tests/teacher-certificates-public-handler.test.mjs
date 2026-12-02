@@ -20,7 +20,7 @@ const redPath = `certificates/${teacher}/${redName}`;
 const pub = 'a'.repeat(32) + '.jpg', pubPdf = 'b'.repeat(32) + '.pdf';
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1]);
 const pdf = new TextEncoder().encode('%PDF-1.7\n%fictional');
-const migration = fs.readFileSync(new URL('../supabase/migrations/20261202093000_teacher_certificates_public.sql', import.meta.url), 'utf8');
+const migration = fs.readFileSync(new URL('../supabase/migrations/20261202163418_teacher_certificates_public.sql', import.meta.url), 'utf8');
 const newRpcs = ['mcy_teacher_certificate_public_read', 'mcy_teacher_certificate_public_set', 'mcy_teacher_certificate_redacted_begin', 'mcy_teacher_certificate_redacted_finish',
   'mcy_owner_teacher_certificate_public_read', 'mcy_owner_teacher_certificate_public_decide', 'mcy_certificate_public_plan', 'mcy_certificate_public_published',
   'mcy_certificate_public_redacted_open', 'mcy_certificate_public_cleanup_claim', 'mcy_certificate_public_cleanup_done'];

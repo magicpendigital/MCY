@@ -21,7 +21,7 @@ export const validUpload = (mime: unknown, size: unknown) => typeof mime === "st
   && Number.isInteger(size) && (size as number) >= 1 && (size as number) <= certificateMaxBytes;
 
 // Slice C2 (Owner 2/12): the teacher's per-certificate choice to show it on the teacher page. The database repeats every rule
-// (supabase/migrations/20261202093000_teacher_certificates_public.sql); this file adds no behaviour the database lacks.
+// (supabase/migrations/20261202163418_teacher_certificates_public.sql); this file adds no behaviour the database lacks.
 export const certificatePublicConsentVersion = "teacher-certificate-public-2026-12-02";
 export const certificatePublicBucket = "teacher-certificates-public";
 export const certificatePublicSources = ["original", "redacted"] as const;
