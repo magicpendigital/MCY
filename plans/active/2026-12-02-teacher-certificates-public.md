@@ -109,7 +109,7 @@ Học viên thấy người dạy có đào tạo yoga cụ thể: tên chứng 
 
 ## Progress
 - [x] 1 Bản vẽ: mock T1–T5 (2/12), chờ Owner
-- [ ] 2 Owner duyệt
+- [x] 2 Owner duyệt hướng 2/12 (ảnh/PDF, giảng viên tick); Q2 pháp lý còn mở nên không áp/deploy/bật thật
 - [ ] 3 C1 migration
 - [ ] 4 C2 Edge
 - [ ] 5 C3 app học viên

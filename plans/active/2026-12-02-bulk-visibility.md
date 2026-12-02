@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Bật hiển thị hàng loạt (Owner)
 
-Trạng thái: **chờ Owner duyệt bản vẽ** (chưa có dòng mã). Lập trước khi sửa code; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-02-bulk-visibility.md`.
+Trạng thái: **Owner duyệt hướng 2/12** ("Tôi duyệt cả 2 hướng"); mã đã làm bước 3–6 trên nhánh `claude/bulk-visibility-teacher-trust` (chưa merge, chưa deploy Edge). Q1–Q4 theo đề xuất (ghi từng mục + dựng bản công khai một lần; chọn khóa kéo theo bài; có chế độ Tắt; không khai báo mới). Bản vẽ chưa chuyển lên canvas chính. Lập trước khi sửa code; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-02-bulk-visibility.md`.
 
 ## 1. Mục tiêu
 Sau "Duyệt hàng loạt", Owner phải mở từng bài để bật hiển thị cho học viên. Thêm một luồng "Bật hiển thị hàng loạt" trong Content Hub: chọn nhiều mục đã duyệt, bật một lần, biết chính xác mục nào đã lên app và mục nào chưa (kèm lý do). Nguồn: Owner 2/12 ("thiết kế và bổ sung thêm luồng bật hiển thị hàng loạt").
@@ -97,10 +97,10 @@ Sau "Duyệt hàng loạt", Owner phải mở từng bài để bật hiển th�
 - Deploy Edge lên staging và push `origin/main`: chỉ khi Owner yêu cầu trong task.
 
 ## Progress
-- [x] 1 Bản vẽ: mock V1–V4 (2/12), chờ Owner
-- [ ] 2 Owner duyệt
-- [ ] 3 Logic thuần + test
-- [ ] 4 Edge `deferSnapshot`
-- [ ] 5 Giao diện
-- [ ] 6 Kiểm và QC
-- [ ] 7 Staging
+- [x] 1 Bản vẽ: mock V1–V4 (2/12)
+- [x] 2 Owner duyệt hướng (2/12, chat; chưa duyệt riêng từng chữ ★)
+- [x] 3 Logic thuần + test (`bulkVisibility.ts`, 10 test Node PASS)
+- [x] 4 Edge `deferSnapshot` + test handler (22/22 PASS); chưa deploy
+- [x] 5 Giao diện `BulkVisibilityPanel`, nối Content Hub, CSS, thông báo giới hạn riêng
+- [x] 6 Playwright 8 ca PASS (+ bulk-review, content-hub không hỏng: tổng 22/22); check:quick, test:unit, check:ios15 PASS; chưa QC độc lập, chưa thử trên Preview thật
+- [ ] 7 Staging: deploy Edge `owner-control-plane` và bật thử lô nhỏ — chỉ khi Owner yêu cầu trong task (CHƯA CHẠY)
