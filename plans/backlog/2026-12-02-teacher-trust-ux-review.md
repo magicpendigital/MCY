@@ -26,7 +26,7 @@ Mức: C cao, T trung bình, Th thấp. Mã TT để tham chiếu trong kế ho�
 
 | Mã | Vấn đề | Vì sao học viên bị ảnh hưởng | Mức | Phương án |
 |---|---|---|---|---|
-| TT-01 | **Bằng chứng mạnh nhất bị giấu.** Học viên chỉ thấy dấu ✓ và chữ chung chung; không biết "kiểm" là kiểm chứng chỉ gì, của ai cấp, năm nào | Câu hỏi 1 chỉ được trả lời bằng một lời hứa, không phải bằng sự kiện. Người hay nghi ngờ coi ✓ là trang trí | C | Hiện danh sách "Chứng chỉ yoga" (tên, nơi cấp, năm, ngày MCY xem, link kiểm tra ở nơi cấp nếu có) khi GV đồng ý và Owner đã nhận; không hiện ảnh/tệp/số chứng chỉ |
+| TT-01 | **Bằng chứng mạnh nhất bị giấu.** Học viên chỉ thấy dấu ✓ và chữ chung chung; không biết "kiểm" là kiểm chứng chỉ gì, của ai cấp, năm nào | Câu hỏi 1 chỉ được trả lời bằng một lời hứa, không phải bằng sự kiện. Người hay nghi ngờ coi ✓ là trang trí | C | Hiện danh sách "Chứng chỉ yoga" (tên, nơi cấp, năm, ngày MCY xem, link kiểm tra ở nơi cấp nếu có) và **ảnh/PDF chứng chỉ** khi GV tick "Hiện trên trang giảng viên" và Owner đã nhận (Owner quyết 2/12); GV bỏ tick thì ẩn ngay |
 | TT-02 | **Chỉ có một lối vào trang giảng viên**: chạm thẻ trên trang bài học. Khám phá và Hôm nay không có lối nào | Người so sánh giảng viên (nhóm gần quyết định mua nhất) không tìm được; lối "theo giảng viên" nằm trong HV-15 nhưng chưa làm | C | Dải "Giảng viên" ở Khám phá, chỉ hiện khi có ít nhất một trang đã xuất bản; bắt đầu bằng 1 thẻ |
 | TT-03 | Thẻ giảng viên trên trang bài học chỉ ghi chuyên môn đầu và số năm; không nhắc chứng chỉ | Học viên quyết định chạm hay không ngay tại thẻ | T | Dòng phụ có thể ghi "2 chứng chỉ yoga" (đếm từ dữ liệu công khai, không đếm cái chưa đồng ý hiện) |
 | TT-04 | Ảnh 64 px trên trang giảng viên | Niềm tin với người dạy đến từ khuôn mặt; ảnh nhỏ như biểu tượng | T | Ảnh 96 px trên trang, giữ 40–48 px ở thẻ. **Đổi quyết định B3 (giữ 64 px): cần Owner** |
@@ -50,7 +50,7 @@ Mức: C cao, T trung bình, Th thấp. Mã TT để tham chiếu trong kế ho�
 
 ## 5. Điều không nên làm
 
-- Không hiện **ảnh hoặc tệp** chứng chỉ, họ tên trên chứng chỉ, số chứng chỉ hay mã hội viên: dữ liệu cá nhân, dễ bị giả mạo hoặc lợi dụng, và nằm ngoài những gì GV đã đồng ý ở B2.
+- **Cập nhật 2/12:** Owner quyết hiện cả ảnh/PDF, GV tự tick từng chứng chỉ. Vì vậy không còn là "không hiện tệp"; thay bằng ràng buộc: chỉ hiện bản công khai GV đã tick (tên tệp ngẫu nhiên, kho công khai riêng), cảnh báo che số chứng chỉ/ngày sinh/địa chỉ, cho tải bản đã che, ảnh bỏ EXIF, PDF chỉ mở bằng liên kết, bỏ tick là gỡ ngay. Không hiện tên tệp gốc, ghi chú Owner, email. Quyết định B2 ("học viên không thấy tệp") được thay bằng quyết định này; GV đã gửi trước đó **chưa** được coi là đồng ý: mặc định bỏ tick cho tới khi chính họ bật.
 - Không viết "đã xác thực", "được công nhận", "đảm bảo": MCY chỉ nói điều đã làm ("đã xem chứng chỉ giảng viên gửi", "tháng 11/2026").
 - Không dùng chứng chỉ làm lý do khóa hay mời mua; không đưa vào chỗ người báo đau (giữ quy tắc 3.3 của rà soát 29/11).
 - Không bắt buộc chứng chỉ khi mời giảng viên, cho tới khi Owner hỏi luật sư (kế hoạch đợt B mục 4, Thông tư 11/2016 và NĐ 36/2019 chỉ được trích từ kế hoạch này, tôi chưa tự đọc lại luật).

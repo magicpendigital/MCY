@@ -43,6 +43,7 @@
     "test:content-review": "node --test tests/content-review-handler.test.mjs",
     "test:content-workspace": "node --test tests/content-workspace-handler.test.mjs",
     "test:bulk-review": "node --test tests/bulk-review.test.mjs",
+    "test:bulk-visibility": "node --test tests/bulk-visibility.test.mjs",
     "test:teacher-profile": "node --test tests/teacher-profile-handler.test.mjs tests/teacher-profile-save-send-handler.test.mjs",
     "test:teacher-certificates": "node --test tests/teacher-certificates-handler.test.mjs",
     "test:teacher-portraits": "node --test tests/teacher-portraits-handler.test.mjs",
