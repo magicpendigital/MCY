@@ -48,7 +48,7 @@ const snapshot = (certificates = [leakyCertificate], show = true) => ({
 const defaults = {
   mcy_teacher_certificate_public_read: () => ({ data: { items: [item()] }, error: null }),
   mcy_teacher_certificate_public_set: () => ({ data: { certificate_id: cert, state: 'copying', snapshot_changed: false }, error: null }),
-  mcy_teacher_certificate_redacted_begin: () => ({ data: { certificate_id: cert, path: redPath }, error: null }),
+  mcy_teacher_certificate_redacted_begin: () => ({ data: { certificate_id: cert, path: redPath, snapshot_changed: false }, error: null }),
   mcy_teacher_certificate_redacted_finish: () => ({ data: { certificate_id: cert, unchanged: false }, error: null }),
   mcy_owner_teacher_certificate_public_read: () => ({ data: { teacher_id: teacher, items: [item()] }, error: null }),
   mcy_owner_teacher_certificate_public_decide: () => ({ data: { certificate_id: cert, state: 'blocked', snapshot_changed: true }, error: null }),
@@ -271,6 +271,23 @@ test('begin reserves a covered copy, then signs a one-time upload for exactly th
   }
   const limited = harness({ rpc: { mcy_teacher_certificate_redacted_begin: { data: null, error: { code: 'PT429', message: 'certificate_limit_reached' } } } });
   assert.deepEqual((await limited.run({ action: 'certificate_redacted_begin', certificateId: cert, mime: 'image/png', size: 1 })).body, { error: 'certificate_limit_reached' });
+});
+
+test('replacing the covered file that learners see rebuilds the snapshot first, then removes the old public file, then signs the upload', async () => {
+  const h = harness({ rpc: { mcy_teacher_certificate_redacted_begin: { data: { certificate_id: cert, path: redPath, snapshot_changed: true }, error: null },
+    mcy_certificate_public_cleanup_claim: { data: { paths: [pub] }, error: null } } });
+  const r = await h.run({ action: 'certificate_redacted_begin', certificateId: cert, mime: 'image/png', size: 100 });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.snapshotChanged, r.body.snapshotSynced, r.body.publicFilesRemoved, r.body.path, r.body.token], [true, true, 1, redPath, 'fictional-token']);
+  const order = h.log.filter(x => x === 'rpc:mcy_teacher_certificate_redacted_begin' || x === 'rpc:mcy_teacher_snapshot_refresh' || x === 'storage:remove:teacher-certificates-public');
+  assert.deepEqual(order, ['rpc:mcy_teacher_certificate_redacted_begin', 'rpc:mcy_teacher_snapshot_refresh', 'storage:remove:teacher-certificates-public'], 'learners stop seeing the old file before it is removed');
+  assert.deepEqual(h.ops.find(o => o[0] === 'remove'), ['remove', 'teacher-certificates-public', [pub]]);
+  assert.deepEqual(h.ops.filter(o => o[0] === 'upload_url'), [['upload_url', 'teacher-private', redPath]]);
+  assert.equal(h.uploads.length, 1, 'the snapshot was rebuilt once');
+  // Not changed: no rebuild, no sweep, no extra fields.
+  const quiet = harness();
+  const q = await quiet.run({ action: 'certificate_redacted_begin', certificateId: cert, mime: 'image/png', size: 100 });
+  assert.deepEqual([quiet.names(), 'snapshotChanged' in q.body, quiet.uploads.length], [['mcy_teacher_certificate_redacted_begin'], false, 0]);
 });
 
 test('finish trusts the size and type Storage recorded, removes a file that breaks the rules and checks the registered path', async () => {

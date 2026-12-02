@@ -331,10 +331,11 @@ begin
 end $$;
 
 -- Reserves the second file's private path (the copy with personal details covered); the Edge function then asks Storage for a one-time
--- signed upload URL. A file reserved earlier is queued for removal.
+-- signed upload URL. A file reserved earlier is queued for removal. A public copy made from the file being replaced leaves at once, in
+-- this transaction (the covered file may be the one that has to be replaced); the new one goes public only after finish + plan + published.
 create function public.mcy_teacher_certificate_redacted_begin(p_actor_id uuid, p_certificate_id uuid, p_mime text, p_size integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare c private.mcy_teacher_certificates%rowtype; p private.mcy_teacher_certificate_public%rowtype; had boolean; v_path text;
+declare c private.mcy_teacher_certificates%rowtype; p private.mcy_teacher_certificate_public%rowtype; had boolean; v_path text; before_shown boolean;
 begin
   if private.mcy_content_review_actor(p_actor_id) <> 'teacher' then raise exception using errcode = '42501', message = 'active_teacher_required'; end if;
   if p_mime is null or p_mime not in ('image/jpeg', 'image/png', 'application/pdf') or p_size is null or p_size < 1 or p_size > 10485760 then
@@ -350,6 +351,7 @@ begin
   end if;
   select * into p from private.mcy_teacher_certificate_public where certificate_id = c.id for update;
   had := found;
+  before_shown := private.mcy_certificate_public_shown(c.id);
   v_path := 'certificates/' || p_actor_id::text || '/r-' || gen_random_uuid()::text;
   if had and p.redacted_path is not null then
     insert into private.mcy_storage_cleanup(bucket, path) values ('teacher-private', p.redacted_path) on conflict do nothing;
@@ -361,10 +363,16 @@ begin
     insert into private.mcy_teacher_certificate_public(certificate_id, teacher_id, redacted_path, redacted_mime, redacted_declared_size)
       values (c.id, p_actor_id, v_path, p_mime, p_size);
   end if;
+  -- The live public copy made from the file just replaced leaves now; the queue gets its public name.
+  if had and p.redacted_path is not null and exists (
+      select 1 from private.mcy_teacher_certificate_public_files f where f.certificate_id = c.id and f.retired_at is null and f.from_path = p.redacted_path) then
+    perform private.mcy_certificate_public_retire(c.id);
+  end if;
   insert into private.audit_events(actor_id, actor_type, action, object_schema, object_table, object_id, outcome, reason, metadata)
     values (p_actor_id, 'user', 'teacher.certificate_public.redacted_begun', 'private', 'mcy_teacher_certificate_public', c.id, 'success',
       'Teacher reserved a covered copy of a certificate', '{}'::jsonb);
-  return jsonb_build_object('certificate_id', c.id, 'path', v_path);
+  return jsonb_build_object('certificate_id', c.id, 'path', v_path,
+    'snapshot_changed', before_shown is distinct from private.mcy_certificate_public_shown(c.id));
 end $$;
 
 -- Called after the upload with what Storage reports about the file; the covered copy becomes usable (and visible to the Owner).

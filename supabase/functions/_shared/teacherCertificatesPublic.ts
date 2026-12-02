@@ -199,9 +199,15 @@ export async function handleTeacherCertificatesPublic(payload: Record<string, un
     if (error || !plain(data)) return publicFailure(error);
     const path = data.path;
     if (typeof path !== "string" || !certificateRedactedPath.test(path) || !path.startsWith(`certificates/${actor}/r-`) || data.certificate_id !== id) return publicFailure(null);
+    // Replacing the covered file retires the public copy made from the old one in the same transaction: learners stop seeing it
+    // first (snapshot rebuilt), then its public file is removed. This runs before signing so a signing failure cannot leave the old copy up.
+    const snapshotChanged = data.snapshot_changed === true;
+    const snapshotSynced = snapshotChanged ? await republishSnapshot(asPublisher(server), snapshotRpc, actor) : undefined;
+    const swept = snapshotChanged ? await sweepPublicFiles(server, actor) : undefined;
     const signed = await files.createSignedUploadUrl(path);
     if (signed.error || !signed.data?.token) return unavailable;
-    return { status: 200, body: { certificateId: id, path, token: signed.data.token, bucket: privateBucket } };
+    return { status: 200, body: { certificateId: id, path, token: signed.data.token, bucket: privateBucket,
+      ...(snapshotChanged ? { snapshotChanged, snapshotSynced } : {}), ...(swept ? { publicFilesRemoved: swept.removed } : {}) } };
   }
   if (action === "certificate_redacted_finish") {
     // The client echoes the path begin returned; the database does not take it, so it is checked against the registered path afterwards.
