@@ -82,11 +82,13 @@ type TeacherPageViewProps = {
   teacher: PublishedTeacher; courses: FreeCourse[]; active?: boolean; onOpenCourse: (courseId: string, lessonId: string | null) => void;
   /** Teacher preview (slice C4): the same page on draft data. Certificate files are not public yet there, so the caller passes () => null. */
   fileUrl?: (c: PublishedCertificate) => string | null;
+  /** The preview runs outside the phone frame (no BottomSheet there): the badge is a plain mark and the course buttons do nothing. */
+  preview?: boolean;
 };
 
 // The page itself, shared by the learner screen and the teacher's "see it as a learner" preview. The order follows the learner's three
 // questions (Owner mock T1, 2/12): who teaches and are they trained, is it for me, can I try it now. The cautions stay in full below the courses.
-export function TeacherPageView({ teacher: t, courses, active = true, onOpenCourse, fileUrl = certificateFileUrl }: TeacherPageViewProps) {
+export function TeacherPageView({ teacher: t, courses, active = true, onOpenCourse, fileUrl = certificateFileUrl, preview = false }: TeacherPageViewProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
   useEffect(() => { if (!active) { setVideoOpen(false); setSheetOpen(false); } }, [active]);
@@ -101,7 +103,7 @@ export function TeacherPageView({ teacher: t, courses, active = true, onOpenCour
     <header className="mcy-teacher-head">
       <TeacherAvatar teacher={t} />
       <div>
-        <h1><span data-testid="teacher-name">{t.name}</span>{t.verified && <VerifiedBadge onOpen={() => setSheetOpen(true)} />}</h1>
+        <h1><span data-testid="teacher-name">{t.name}</span>{t.verified && <VerifiedBadge onOpen={preview ? undefined : () => setSheetOpen(true)} />}</h1>
         {facts && <p className="mcy-teacher-facts">{facts}</p>}
       </div>
     </header>
@@ -130,7 +132,7 @@ export function TeacherPageView({ teacher: t, courses, active = true, onOpenCour
     {section(["Lưu ý", t.cautions, "cautions"])}
     {section(["Câu chuyện", t.story, "story"])}
     {section(["Cách dạy", t.style, "style"])}
-    <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title={VERIFIED_LABEL} snap={0.5}>
+    {!preview && <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title={VERIFIED_LABEL} snap={0.5}>
       <div className="mcy-sheet-actions mcy-teacher-sheet" data-testid="teacher-badge-sheet">
         <p>MCY đã xem chứng chỉ yoga giảng viên gửi và đối chiếu thông tin trên hồ sơ này.</p>
         {hasVerifyLink && <p>Có chứng chỉ kèm link tra cứu do nơi cấp quản lý. MCY không đứng ra bảo đảm nơi cấp; bạn có thể tự kiểm tra ở link.</p>}
@@ -138,7 +140,7 @@ export function TeacherPageView({ teacher: t, courses, active = true, onOpenCour
         {monthLabel(t.verified_month) && <small>Kiểm lần gần nhất: {monthLabel(t.verified_month)}</small>}
         <button type="button" className="mcy-action" onClick={() => setSheetOpen(false)}>Đã hiểu</button>
       </div>
-    </BottomSheet>
+    </BottomSheet>}
   </main>;
 }
 

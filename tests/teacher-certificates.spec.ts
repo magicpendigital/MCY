@@ -13,7 +13,8 @@ const reply = (route: Route, status: number, body: unknown) => route.fulfill({ s
 const item = (patch: Record<string, unknown> = {}) => ({ id: cert, title: "RYT 200 giờ", issuer: "Trường Thử", issued_year: 2020, verify_url: "https://example.test/check", mime: "image/png",
   size_bytes: 2048, status: "pending", uploaded_at: "2026-11-29T02:00:00Z", decided_at: null, teacher_note: "", ...patch });
 const badgeOff = { on: false, accepted: 0, profile_approved: true };
-const png = { name: "chung-chi.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a", "hex") };
+// A real 1x1 PNG: since slice C3 the browser decodes a picture and sends it again as a smaller JPEG (that drops EXIF), so fake bytes are refused.
+const png = { name: "chung-chi.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64") };
 
 async function openTeacher(page: Page, handler: (route: Route, body: Record<string, any>) => unknown) {
   await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), session(teacher, "teacher@example.test"));
@@ -28,6 +29,8 @@ async function openTeacher(page: Page, handler: (route: Route, body: Record<stri
     // Fix B5 adds the read-only checklist above the profile (covered by teacher-profile-wave-b.spec.ts); a failed read keeps the page usable.
     if (body.action === "profile_status") return reply(route, 503, { error: "unavailable" });
     if (body.action === "portrait_read") return reply(route, 200, { items: [] });
+    // Slice C: the per-certificate public choice and the learner preview read it; the writes are covered by teacher-certificates-public.spec.ts.
+    if (body.action === "certificate_public_read") return reply(route, 200, { items: [] });
     return handler(route, body);
   });
   await page.goto("/?workspace=teacher");
@@ -65,7 +68,7 @@ test("a teacher adds a certificate: consent first, a one-time signed upload, the
   await expect(c.getByRole("row", { name: /RYT 200 giờ/ })).toContainText("Chờ Owner xem");
   const writes = sent.filter(b => b.action !== "certificates_read");
   expect(writes).toEqual([
-    { action: "certificate_begin", fields: { title: "RYT 200 giờ", issuer: "Trường Thử", issuedYear: 2020, verifyUrl: "https://example.test/check" }, mime: "image/png", size: 8, consentVersion: "teacher-certificate-2026-11-29" },
+    { action: "certificate_begin", fields: { title: "RYT 200 giờ", issuer: "Trường Thử", issuedYear: 2020, verifyUrl: "https://example.test/check" }, mime: "image/jpeg", size: expect.any(Number), consentVersion: "teacher-certificate-2026-11-29" },
     { action: "certificate_finish", certificateId: cert }]);
   expect(uploads).toHaveLength(1);
   expect(uploads[0]).toContain(`/storage/v1/object/upload/sign/teacher-private/${path}`);

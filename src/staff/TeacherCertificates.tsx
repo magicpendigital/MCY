@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { badgeLine, certificateConsentVersion, certificateMaxBytes, certificateMimes, validCertificate, type CertificateBadge } from "../../supabase/functions/_shared/teacherCertificateContract";
 import { useControlPlane } from "./useControlPlane";
+import { prepareCertificateFile } from "./certificateImage";
+import TeacherCertificatePublic from "./TeacherCertificatePublic";
 
-// Wave B, slice B2 (Owner 29/11): the teacher's yoga certificates. The file goes to a private bucket only the Owner reads; learners
-// never see the file, number or issuer, only (from slice B3) a verify badge while at least one certificate is accepted and the public
-// profile is approved. No expiry field (Owner 29/11). Every state shown is what the server answered.
+// Wave B, slice B2 (Owner 29/11): the teacher's yoga certificates. The file goes to a private bucket only the Owner reads. Learners see the
+// verify badge while at least one certificate is accepted and the public profile is approved; since slice C (Owner 2/12) they also see a
+// certificate, with its file, only when the teacher ticks it in TeacherCertificatePublic and the Owner accepted and did not block it.
+// No expiry field (Owner 29/11). Every state shown is what the server answered.
 type Item = { id: string; title: string; issuer: string; issued_year: number; verify_url: string; mime: string; size_bytes: number;
   status: "pending" | "accepted" | "not_accepted" | "revoked"; uploaded_at: string | null; decided_at: string | null; teacher_note: string };
 type Badge = CertificateBadge;
@@ -61,17 +64,22 @@ export default function TeacherCertificates({ userId }: { userId: string }) {
     if (!consent) { setProblem(errorText.consent_required); return; }
     setProblem(""); setBusy(true);
     try {
-      const begun = await invoke({ action: "certificate_begin", fields, mime: file.type, size: file.size, consentVersion: certificateConsentVersion });
+      // A picture is shrunk and encoded again in this browser (drops location and device data); a PDF goes as it is.
+      const prepared = await prepareCertificateFile(file);
+      if ("problem" in prepared) { setProblem("Không đọc được ảnh này. Chọn tệp JPG, PNG hoặc PDF khác."); return; }
+      const upload_ = prepared.file;
+      if (!(certificateMimes as readonly string[]).includes(upload_.type) || upload_.size < 1 || upload_.size > certificateMaxBytes) { setProblem("Tệp cần là JPG, PNG hoặc PDF và không lớn hơn 10 MB."); return; }
+      const begun = await invoke({ action: "certificate_begin", fields, mime: upload_.type, size: upload_.size, consentVersion: certificateConsentVersion });
       if (begun.code === "stale") return;
       const b = begun.data as { id?: string; path?: string; token?: string; bucket?: string } | null;
       if (!b?.id || !b.path || !b.token || !b.bucket) { setError(errorText[begun.code] ?? "Chưa gửi được. Thử lại sau."); return; }
-      const sent = await upload(b.bucket, b.path, b.token, file);
+      const sent = await upload(b.bucket, b.path, b.token, upload_);
       if (sent === "stale") return;
       if (!sent) { setError("Tải tệp lên chưa xong. Kiểm tra mạng rồi gửi lại; lần gửi dở sẽ tự hết hạn."); return; }
       const done = await invoke({ action: "certificate_finish", certificateId: b.id });
       if (done.code === "stale") return;
       if (!done.data?.receipt) { setError(errorText[done.code] ?? "Chưa xác định chứng chỉ đã được gửi hay chưa. Tải lại trang để đối chiếu."); await load(); return; }
-      setNotice("Đã gửi chứng chỉ cho Owner xem. Học viên không thấy tệp này."); reset(); await load();
+      setNotice("Đã gửi chứng chỉ cho Owner xem. Học viên chưa thấy gì: họ chỉ thấy khi Owner đã nhận và bạn bật “Hiện trên trang giảng viên”."); reset(); await load();
     } finally { setBusy(false); }
   };
 
@@ -87,7 +95,7 @@ export default function TeacherCertificates({ userId }: { userId: string }) {
   };
 
   const remove = async (item: Item) => {
-    if (busy || !window.confirm(`Xóa chứng chỉ “${item.title}”? Tệp sẽ bị xóa khỏi MCY${item.status === "accepted" ? " và nhãn xác minh có thể tắt" : ""}.`)) return;
+    if (busy || !window.confirm(`Xóa chứng chỉ “${item.title}”? Tệp sẽ bị xóa khỏi MCY${item.status === "accepted" ? ", nhãn xác minh có thể tắt, và nếu đang hiện cho học viên thì chứng chỉ rời trang ngay" : ""}.`)) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const { data, code } = await invoke({ action: "certificate_delete", certificateId: item.id });
@@ -100,7 +108,7 @@ export default function TeacherCertificates({ userId }: { userId: string }) {
 
   return <section className="owner-panel teacher-certificates" aria-label="Chứng chỉ yoga">
     <div className="owner-panel-heading"><div><span className="owner-kicker">CHỨNG CHỈ</span><h2>Chứng chỉ yoga</h2>
-      <p>Không bắt buộc. Chỉ Owner xem được tệp bạn tải lên. Học viên không thấy tệp, số hiệu hay nơi cấp; họ chỉ thấy nhãn xác minh khi Owner đã nhận ít nhất một chứng chỉ và đã duyệt hồ sơ công khai của bạn.</p></div></div>
+      <p>Không bắt buộc. Chỉ Owner xem được tệp bạn tải lên. Học viên thấy nhãn xác minh khi Owner đã nhận ít nhất một chứng chỉ và đã duyệt hồ sơ công khai của bạn. Họ chỉ thấy chính chứng chỉ (kèm ảnh hoặc PDF) khi bạn bật “Hiện trên trang giảng viên” cho từng chứng chỉ ở phần dưới.</p></div></div>
     {loadFailed && !model ? <><p className="owner-error" role="alert">{loadFailed}</p><button type="button" className="tw-button" onClick={() => void load()}>Thử lại</button></>
       : !model ? <p role="status">Đang tải chứng chỉ…</p> : <>
       <p className="tw-note" data-testid="badge-line">{badgeLine(model.badge)}</p>
@@ -138,5 +146,7 @@ export default function TeacherCertificates({ userId }: { userId: string }) {
     </>}
     {error && <p className="owner-error" role="alert">{error}</p>}
     {notice && <p className="owner-success" role="status">{notice}</p>}
+    {model && model.items.length > 0 && <TeacherCertificatePublic userId={userId} statusOf={Object.fromEntries(model.items.map(i => [i.id, i.status]))}
+      refreshKey={model.items.map(i => `${i.id}:${i.status}`).join("|")} />}
   </section>;
 }

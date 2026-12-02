@@ -27,6 +27,8 @@ async function openTeacher(page: Page, handler: (route: Route, body: Record<stri
     // Fix B5 adds the read-only checklist above the profile (covered by teacher-profile-wave-b.spec.ts); a failed read keeps the page usable.
     if (body.action === "profile_status") return reply(route, 503, { error: "unavailable" });
     if (body.action === "certificates_read") return reply(route, 200, { items: [], badge: { on: false, accepted: 0, profile_approved: false } });
+    // Slice C: the certificate public choice and the learner preview read it (writes are covered by teacher-certificates-public.spec.ts).
+    if (body.action === "certificate_public_read") return reply(route, 200, { items: [] });
     return handler(route, body);
   });
   await page.goto("/?workspace=teacher");

@@ -1,0 +1,29 @@
+/* Slice C (Owner 2/12): the teacher's per-certificate choice to show it on the teacher page, the Owner's public-line review and the
+   learner preview. Staff surface; no :has, @container, color-mix or nesting; touch targets of at least 44px; state is words, not colour alone. */
+.tcp-list { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.tcp-item { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid #d7ded1; border-radius: 12px; background: #fff; }
+.tcp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.tcp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tcp-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px dashed #b5c2ae; border-radius: 10px; background: #f9faf6; }
+.tcp-source { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; border: 0; }
+.tcp-source legend { padding: 0; font-weight: 600; font-size: 14px; }
+.tcp-source label { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; }
+.tcp-redacted { display: flex; flex-direction: column; gap: 8px; }
+.tw-link { padding: 0; border: 0; background: none; color: #2f4535; text-decoration: underline; font: inherit; min-height: 44px; }
+
+.tcp-owner-line { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid #d7ded1; border-radius: 10px; background: #fff; }
+.tcp-owner-line strong { font-size: 16px; }
+.tcp-owner-warn { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: #f6ead7; color: #6b4513; font-size: 14px; line-height: 1.45; }
+
+/* The learner preview: the learner page's own classes, shown outside the phone with the colours the app defines. */
+.tpp { display: flex; flex-direction: column; gap: 10px; }
+.tpp-banner { margin: 0; padding: 10px 12px; border-radius: 10px; background: #f6ead7; color: #6b4513; font-size: 14px; line-height: 1.45; }
+.tpp-frame { max-width: 390px; margin: 0 auto; border: 1px solid #d7ded1; border-radius: 22px; background: #fbf8f1;
+  --mcy-border: #ddd5c6; --mcy-paper: #fffdf8; --mcy-ink: #22302a; --mcy-muted: #5d6a63; --color-sage-soft: #e8eee4; --color-forest: #425d48;
+  --color-forest-dark: #25372d; --color-terracotta-action: #8e4b35; --font-editorial: "Source Serif 4", Georgia, serif; --font-sans: Roboto, system-ui, sans-serif; }
+.tpp-frame .mcy-page { min-height: 0; padding: 19px 22px 29px; }
+
+.tpp-meter { display: flex; flex-direction: column; gap: 6px; }
+.tpp-meter ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.tpp-meter li { display: flex; gap: 8px; font-size: 14px; line-height: 1.4; }
+.tpp-meter li b { flex: none; width: 1.2em; }

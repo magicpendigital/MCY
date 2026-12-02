@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
 import {
   emptyProfile, expertiseOptions, flaggedWords, languageOptions, maxSocialLinks, normalizeProfile, textLimits, textProblem, validProfile, validSocialLink,
   type TeacherProfile, type TextField,
 } from "../../supabase/functions/_shared/teacherProfileContract";
 import { youtubeIdFrom } from "./youtubeInput";
+import { readPublicItems } from "../../supabase/functions/_shared/teacherCertificateContract";
+import type { PublishedCertificate, PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
 import TeacherPageChecklist, { validPageStatus, type TeacherPageStatus } from "./TeacherPageChecklist";
+const TeacherPagePreview = lazy(() => import("./TeacherPagePreview"));
 import "./owner.css";
 import "./teacher-wave-a.css";
 
@@ -68,6 +71,30 @@ function fromForm(form: Form): { profile: TeacherProfile; problems: Record<strin
   return { profile, problems };
 }
 
+// Slice C4 (mock T4): the draft as the learner page would show it. Names the learner sees come from the form; verified follows the server's
+// own answer; certificates are the ones the teacher ticked (text only, the file is not public until the Owner accepts).
+function draftTeacher(profile: TeacherProfile, fallbackName: string, verified: boolean, certificates: PublishedCertificate[]): PublishedTeacher {
+  return {
+    ref: "t-000000000000", name: profile.displayName || fallbackName || "Tên của bạn", tagline: profile.tagline || "Chưa có câu giới thiệu. Thêm ở ô “Một câu giới thiệu”.",
+    story: profile.story, style: profile.style, suited_for: profile.suitedFor, cautions: profile.cautions, years_teaching: profile.yearsTeaching,
+    languages: profile.languages, expertise: profile.expertise, intro_video_id: profile.introVideoId, verified, verified_month: null, portrait: null,
+    ...(certificates.length ? { certificates } : {}),
+  };
+}
+// Slice C4 (plan item "trang đầy đủ"): a soft meter, never a gate. Each missing item says how it helps the learner.
+export function completeness(profile: TeacherProfile, portrait: string, shownCertificates: number): { done: number; total: number; rows: { ok: boolean; label: string; why: string }[] } {
+  const rows = [
+    { ok: portrait === "approved", label: "Ảnh chân dung", why: "Khuôn mặt giúp học viên tin người dạy." },
+    { ok: shownCertificates > 0, label: "Chứng chỉ hiện cho học viên", why: "Học viên thấy bạn được đào tạo ở đâu." },
+    { ok: profile.introVideoId !== null, label: "Video giới thiệu", why: "Học viên nghe giọng và nhịp dạy của bạn trước khi tập." },
+    { ok: profile.suitedFor.trim() !== "", label: "Phù hợp với ai", why: "Học viên biết ngay bài có hợp với mình không." },
+    { ok: profile.cautions.trim() !== "", label: "Lưu ý an toàn", why: "Người ngại tập sai thấy bạn quan tâm tới an toàn." },
+    { ok: profile.story.trim() !== "", label: "Câu chuyện của bạn", why: "Học viên hiểu vì sao bạn dạy." },
+    { ok: profile.style.trim() !== "", label: "Cách bạn dạy", why: "Học viên biết nhịp độ và cách hướng dẫn." },
+  ];
+  return { done: rows.filter(r => r.ok).length, total: rows.length, rows };
+}
+
 export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId: string; onOpenCourses?: () => void }) {
   const [model, setModel] = useState<ReadModel | null>(null);
   const [loadFailed, setLoadFailed] = useState("");
@@ -80,6 +107,8 @@ export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId:
   const [notice, setNotice] = useState("");
   const [status, setStatus] = useState<TeacherPageStatus | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [shownCerts, setShownCerts] = useState<PublishedCertificate[] | null>(null);
   const account = useRef(userId); account.current = userId;
 
   const invoke = useCallback(async (body: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; code: string }> => {
@@ -123,6 +152,17 @@ export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId:
   }, [invoke]);
   useEffect(() => { void loadStatus(); }, [loadStatus]);
 
+  // The ticked certificates, read only when the learner preview opens or the meter needs them; failure just leaves the preview without them.
+  const loadShown = useCallback(async () => {
+    const { data, code } = await invoke({ action: "certificate_public_read" });
+    if (code === "stale") return;
+    const items = data ? readPublicItems(data.items) : null;
+    const month = new Date().toISOString().slice(0, 7);
+    setShownCerts(items ? items.filter(i => i.show).map(i => ({ title: i.line.title, issuer: i.line.issuer, year: i.line.year, month_seen: i.line.month_seen ?? month,
+      ...(i.line.verify_url ? { verify_url: i.line.verify_url } : {}), file: i.certificate_id, kind: i.line.kind })) : []);
+  }, [invoke]);
+  useEffect(() => { void loadShown(); }, [loadShown]);
+
   // Saves, and sends when complete, in one call. A failed save keeps the text in the form and says so under the button.
   const onSave = async () => {
     if (busy) return;
@@ -150,11 +190,19 @@ export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId:
 
   const { profile: current } = fromForm(form);
   const flagged = flaggedWords(current);
+  const meter = completeness(current, status?.portrait ?? "none", shownCerts?.length ?? 0);
 
   return <section className="owner-panel teacher-profile" aria-label="Hồ sơ của tôi">
     <div className="owner-panel-heading"><div><span className="owner-kicker">HỒ SƠ CỦA TÔI</span><h2>Học viên thấy gì về bạn</h2></div></div>
 
     <TeacherPageChecklist status={status} failed={statusFailed} onRetry={() => void loadStatus()} onOpenCourses={onOpenCourses} audience="teacher" />
+    <div className="tpp-meter" data-testid="profile-completeness">
+      <p className="tw-hint"><b>Trang đầy đủ {meter.done}/{meter.total}</b>. Không bắt buộc và không chặn việc gửi; mỗi mục giúp học viên hiểu bạn hơn.</p>
+      <ul>{meter.rows.map(r => <li key={r.label}><b aria-hidden="true">{r.ok ? "✓" : "–"}</b><span><span className="tw-sr">{r.ok ? "Xong · " : "Chưa có · "}</span>{r.label}{r.ok ? "" : ` — ${r.why}`}</span></li>)}</ul>
+    </div>
+    <div className="teacher-profile-actions"><button type="button" className="tw-button" aria-expanded={previewOpen} onClick={() => { setPreviewOpen(v => !v); void loadShown(); }}>{previewOpen ? "Ẩn bản xem thử" : "Xem trang như học viên"}</button></div>
+    {previewOpen && <Suspense fallback={<p role="status">Đang mở bản xem thử…</p>}>
+      <TeacherPagePreview teacher={draftTeacher(current, model.public_name ?? "", status?.verified ?? false, shownCerts ?? [])} /></Suspense>}
     <p className="tw-note" data-testid="profile-name-note">{model.shown
       ? `Tên trên bài học hiện là “${model.public_name ?? model.shown.payload?.displayName ?? ""}” (theo bản ${model.shown.seq} Owner đã duyệt).`
       : `Tên trên bài học hiện là “${model.public_name ?? "chưa có"}” (tên Owner đặt khi mời). Khi Owner duyệt hồ sơ, tên hiển thị của bạn sẽ thay thế.`}</p>
