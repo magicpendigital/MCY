@@ -78,6 +78,7 @@
     "test:teacher-certificates-rehearsal": "node --test tests/teacher-certificates-rehearsal.cjs",
     "test:teacher-public-pages-rehearsal": "node --test tests/teacher-public-pages-rehearsal.cjs",
     "test:teacher-portraits-rehearsal": "node --test tests/teacher-portraits-rehearsal.cjs",
+    "test:teacher-certificates-public-rehearsal": "node --test tests/teacher-certificates-public-rehearsal.cjs",
     "test:teacher-profile-save-send-rehearsal": "node --test tests/teacher-profile-save-send-rehearsal.cjs",
     "test:teacher-course-guidance-rehearsal": "node --test tests/teacher-course-guidance-rehearsal.cjs",
     "test:course-expert-review-rehearsal": "node --test tests/course-expert-review-rehearsal.cjs",

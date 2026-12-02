@@ -110,7 +110,7 @@ Học viên thấy người dạy có đào tạo yoga cụ thể: tên chứng 
 ## Progress
 - [x] 1 Bản vẽ: mock T1–T5 (2/12), chờ Owner
 - [x] 2 Owner duyệt hướng 2/12 (ảnh/PDF, giảng viên tick); Q2 pháp lý còn mở nên không áp/deploy/bật thật
-- [ ] 3 C1 migration
+- [x] 3 C1 migration `20261202093000_teacher_certificates_public.sql` + diễn tập `tests/teacher-certificates-public-rehearsal.cjs` (7/7 PASS, PGlite 0.6.1, dữ liệu giả); CHƯA áp lên staging (Q2 mở). Còn mở cho C2: Edge Owner gọi `mcy_owner_teacher_certificate_public_decide` (chặn) quanh `decide`; sau khi GV xóa chứng chỉ đang hiện hoặc Owner thu hồi, Edge phải dựng lại snapshot (RPC xóa/thu hồi cũ chỉ báo ✓); Edge bỏ `certificates` cùng các trường GV khi ẩn tên; bộ gỡ tệp công khai dùng `mcy_certificate_public_cleanup_claim/done`.
 - [ ] 4 C2 Edge
 - [ ] 5 C3 app học viên
 - [ ] 6 C4 xem như học viên
