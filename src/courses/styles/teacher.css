@@ -4,14 +4,14 @@
 .mcy-teacher-card-copy { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 2px; }
 .mcy-teacher-card-name { display: flex; align-items: center; gap: 6px; font-size: 15px; line-height: 1.3; }
 .mcy-teacher-card small { color: var(--mcy-muted); font-size: 12px; line-height: 1.35; }
-.mcy-teacher-avatar { display: inline-grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 50%; background: var(--color-sage-soft); color: var(--color-forest); font: 18px/1 var(--font-editorial); }
+.mcy-teacher-avatar { display: inline-grid; width: 44px; height: 44px; flex: none; place-items: center; border-radius: 50%; background: var(--color-sage-soft); color: var(--color-forest); font: 18px/1 var(--font-editorial); }
 .mcy-teacher-badge { display: inline-grid; width: 20px; height: 20px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--color-forest); color: #fff; vertical-align: middle; }
 .mcy-teacher-badge svg { width: 13px; height: 13px; }
 button.mcy-teacher-badge { width: 28px; height: 28px; margin-left: 8px; }
 button.mcy-teacher-badge svg { width: 16px; height: 16px; }
 
 .mcy-teacher-head { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
-.mcy-teacher-head .mcy-teacher-avatar { width: 64px; height: 64px; font-size: 28px; }
+.mcy-teacher-head .mcy-teacher-avatar { width: 96px; height: 96px; font-size: 40px; }
 .mcy-teacher-avatar { overflow: hidden; }
 .mcy-teacher-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; user-select: none; }
 .mcy-teacher-page h1 { display: flex; flex-wrap: wrap; align-items: center; margin: 0; font-size: 28px; }
@@ -34,3 +34,15 @@ button.mcy-teacher-badge svg { width: 16px; height: 16px; }
 .mcy-teacher-course small { color: var(--mcy-muted); font-size: 12px; }
 .mcy-teacher-sheet p { margin: 0 0 10px; color: var(--mcy-ink); font-size: 15px; line-height: 1.55; }
 .mcy-teacher-sheet small { display: block; margin: 0 0 14px; color: var(--mcy-muted); font-size: 13px; }
+
+/* Slice C3 (Owner 2/12): certificates the teacher chose to show. Plain flex/grid, no :has, @container, color-mix or nesting (iOS 15). */
+.mcy-teacher-certs { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.mcy-teacher-cert { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; border: 1px solid var(--mcy-border); border-radius: 14px; background: var(--mcy-paper); color: var(--mcy-ink); }
+.mcy-teacher-cert strong { font: 600 17px/1.3 var(--font-editorial); }
+.mcy-teacher-cert-meta { color: var(--mcy-muted); font-size: 14px; line-height: 1.4; }
+.mcy-teacher-cert-seen { padding: 3px 10px; border-radius: 999px; background: var(--color-sage-soft); color: var(--color-forest-dark); font-size: 12px; }
+.mcy-teacher-cert small { color: var(--mcy-muted); font-size: 13px; line-height: 1.4; }
+.mcy-teacher-cert-toggle { min-height: 44px; padding: 8px 14px; border: 1px solid var(--mcy-border); border-radius: 12px; background: transparent; color: var(--color-forest-dark); font-size: 14px; font-weight: 600; }
+.mcy-teacher-cert-image { display: block; width: 100%; max-height: 420px; border-radius: 10px; object-fit: contain; background: var(--color-sage-soft); -webkit-user-drag: none; user-select: none; }
+.mcy-teacher-cert-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-forest-dark); font-size: 14px; text-decoration: underline; }
+.mcy-teacher-section p.mcy-teacher-cert-note { margin: 10px 0 0; color: var(--mcy-muted); font-size: 13px; line-height: 1.45; }
