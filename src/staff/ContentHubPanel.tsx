@@ -9,7 +9,9 @@ import { AreaPicker } from "./AreaPicker";
 import { lessonAreas } from "../courses/lessonFinder";
 import { BulkShareSection, LegacyLessonsPanel, OwnerShareSection, type ShareState } from "./ContentSharing";
 import { BulkReviewPanel } from "./BulkReviewPanel";
-import { ReviewLimitNotice } from "./ReviewLimitNotice";
+import { ReviewLimitNotice, VisibilityLimitNotice } from "./ReviewLimitNotice";
+import { BulkVisibilityPanel } from "./BulkVisibilityPanel";
+import type { VisTrack } from "./bulkVisibility";
 import "./owner.css";
 
 // Owner content hub (phase 2): every item in the versioned content store in one list, a "see it as a learner" view,
@@ -45,6 +47,7 @@ const editorChoice = "Lựa chọn của biên tập · MCY biên soạn";
 const errorText: Record<string, string> = {
   content_conflict: "Nội dung vừa thay đổi ở nơi khác. Tải lại trước khi lưu tiếp.",
   content_limit_reached: "Đã đạt giới hạn thao tác trong 24 giờ. Thử lại sau.",
+  content_publication_not_ready: "Máy chủ chưa dựng được bản công khai cho học viên.",
   content_access_required: "Tài khoản này chưa có quyền với nội dung này.",
   owner_access_required: "Chỉ Owner làm được thao tác này.",
   content_kind_not_allowed: "Loại nội dung này không được phép.",
@@ -60,7 +63,7 @@ const errorText: Record<string, string> = {
 // Owner 30/11: per course version "expert reviewed" switch; the expert's name is read by the Owner only.
 type ExpertRow = { seq: number; content_hash: string; reviewed: boolean; expert_name: string | null; updated_at: string };
 // W2 (Owner 28/11, Q5): what still waits for the Owner. "Shown" comes from read_tracking; without it only the review queue is known.
-type Track = { shown_seq: number | null; on_app: boolean };
+type Track = VisTrack;
 type StatusFilter = "all" | "attention" | "waiting" | "fix" | "approved" | "draft";
 type Attention = "waiting" | "approved_not_shown" | "shown_not_on_app";
 const statusFilterLabel: Record<StatusFilter, string> = { all: "Tất cả", attention: "Cần Owner xử lý", waiting: "Chờ duyệt", fix: "Cần tác giả sửa", approved: "Đã duyệt", draft: "Nháp chưa gửi" };
@@ -149,6 +152,8 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
   // Owner 29/11: pick many MCY lessons / course groups and invite one teacher to comment on all of them.
   const [selectMode, setSelectMode] = useState(false);
   const [bulkReview, setBulkReview] = useState(false);
+  const [bulkVis, setBulkVis] = useState(false);
+  const [visLimitHit, setVisLimitHit] = useState(false);   // Owner 2/12: the 200 visibility changes per 24 hours get the same kind of notice
   const [limitHit, setLimitHit] = useState(false);   // Owner 30/11: the review limit gets its own prominent notice, not a one-line error
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [legacy, setLegacy] = useState<{ key: number; items: { item_id: string; seq: number; title: string; payload: Record<string, unknown> }[] } | null>(null);
@@ -162,6 +167,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     const valid = () => tick === generation.current && account.current === actor;
     let invoked = false;
     if (body.action === "review_content") setLimitHit(false);
+    if (body.action === "set_visibility") setVisLimitHit(false);
     try {
       const client = await getAccountBoundSupabaseClient(actor);
       if (!valid()) return null;
@@ -174,6 +180,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
         if (response instanceof Response) { try { code = (await response.clone().json()).error ?? ""; } catch { /* unknown */ } }
         if (!valid()) return null;
         if (code === "content_limit_reached" && body.action === "review_content") { setError(""); setLimitHit(true); return null; }
+        if (code === "content_limit_reached" && body.action === "set_visibility") { setError(""); setVisLimitHit(true); return null; }
         if (errorText[code]) { setError(errorText[code]); if (code === "content_conflict") setUncertain(true); return null; }
         if (write) setUncertain(true);
         setError(write ? "Chưa xác định thao tác đã được lưu hay chưa. Tải lại để đối chiếu; không tự gửi lại." : "Chưa đọc được nội dung từ máy chủ. Thử tải lại.");
@@ -220,7 +227,8 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     else return;
     const t = await quietRead({ action: "read_tracking" });
     setTrack(t && Array.isArray(t.items) ? new Map((t.items as unknown[]).filter((x): x is Track & { item_id: string } => !!x && typeof x === "object" && typeof (x as { item_id?: unknown }).item_id === "string" && typeof (x as Track).on_app === "boolean")
-      .map(x => [x.item_id, { shown_seq: typeof x.shown_seq === "number" ? x.shown_seq : null, on_app: x.on_app }])) : null);
+      .map(x => [x.item_id, { shown_seq: typeof x.shown_seq === "number" ? x.shown_seq : null, on_app: x.on_app,
+        courses: (Array.isArray(x.courses) ? x.courses : []).filter(c => !!c && typeof c === "object" && typeof c.item_id === "string" && typeof c.shown === "boolean").map(c => ({ item_id: c.item_id, title: typeof c.title === "string" ? c.title : c.item_id, own: c.own === true, shown: c.shown })) }])) : null);
   }, [run, quietRead]);
   useEffect(() => { void loadList(); return () => { generation.current++; pending.current = false; }; }, [userId, loadList]);
 
@@ -340,6 +348,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     {busy && <p role="status">Đang đối chiếu với máy chủ…</p>}
     {error && <p className="owner-error" role="alert">{error}</p>}
     {limitHit && <ReviewLimitNotice onClose={() => setLimitHit(false)} />}
+    {visLimitHit && <VisibilityLimitNotice onClose={() => setVisLimitHit(false)} />}
     {notice && <p className="owner-success" role="status">{notice}</p>}
     {uncertain && <p className="owner-inline-warning" role="alert">Cần tải lại trước khi lưu tiếp. <button type="button" onClick={() => { setUncertain(false); setError(""); void (async () => { await loadList(); if (version) await open(version.item_id); })(); }}>Tải lại</button></p>}
 
@@ -371,11 +380,14 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     {/* W1 (Owner 28/11): the open item sits beside the list on wide screens and above it on narrow ones, never below the list. */}
     <div className={`owner-split${draft || version || legacy ? " is-open" : ""}${legacy && !draft && !version ? " is-long" : ""}`}><div className="owner-split-list">
       {rows && rows.length > 0 && <div className="owner-hub-select-bar">
-        <button type="button" aria-pressed={selectMode} disabled={busy} onClick={() => { setSelectMode(m => !m); setSelected(new Set()); setBulkReview(false); }}>{selectMode ? "Thoát chọn nhiều" : "Chọn nhiều bài"}</button>
-        <button type="button" aria-pressed={bulkReview} disabled={busy} onClick={() => { setBulkReview(m => !m); setSelectMode(false); setSelected(new Set()); }}>{bulkReview ? "Thoát duyệt hàng loạt" : "Duyệt hàng loạt"}</button>
+        <button type="button" aria-pressed={selectMode} disabled={busy} onClick={() => { setSelectMode(m => !m); setSelected(new Set()); setBulkReview(false); setBulkVis(false); }}>{selectMode ? "Thoát chọn nhiều" : "Chọn nhiều bài"}</button>
+        <button type="button" aria-pressed={bulkReview} disabled={busy} onClick={() => { setBulkReview(m => !m); setSelectMode(false); setSelected(new Set()); setBulkVis(false); }}>{bulkReview ? "Thoát duyệt hàng loạt" : "Duyệt hàng loạt"}</button>
+        <button type="button" aria-pressed={bulkVis} disabled={busy} onClick={() => { setBulkVis(m => !m); setSelectMode(false); setSelected(new Set()); setBulkReview(false); }}>{bulkVis ? "Thoát bật hiển thị hàng loạt" : "Bật hiển thị hàng loạt"}</button>
         {selectMode && <label className="owner-hub-legacy-all"><input type="checkbox" disabled={busy || pickable.length === 0} checked={pickable.length > 0 && selectedItems.length === pickable.length} onChange={e => setSelected(e.target.checked ? new Set(pickable.map(r => r.item_id)) : new Set())} /> Chọn tất cả đang lọc ({selectedItems.length}/{pickable.length})</label>}
       </div>}
       {bulkReview && rows && <BulkReviewPanel rows={rows} labels={checkLabels} run={run} disabled={busy || uncertain} onOpen={id => void open(id)}
+        onDone={async () => { const kept = errorShown.current; await loadList(); if (kept) setError(kept); }} />}
+      {bulkVis && rows && <BulkVisibilityPanel rows={rows} track={track} run={run} lastError={() => errorShown.current} disabled={busy || uncertain} onOpen={id => void open(id)}
         onDone={async () => { const kept = errorShown.current; await loadList(); if (kept) setError(kept); }} />}
       {selectMode && rows && <>
         {pickable.length === 0 && <p className="owner-hub-note">Không có bài video hoặc nhóm khóa MCY nào trong bộ lọc hiện tại để mời góp ý.</p>}

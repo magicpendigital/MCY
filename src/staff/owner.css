@@ -307,3 +307,15 @@
 .owner-bulk-review-list label { display: flex; align-items: center; gap: 10px; min-height: 36px; flex: 1; cursor: pointer; }
 .owner-bulk-review-list small { display: block; color: var(--owner-muted, inherit); }
 .owner-bulk-review-list button { min-height: 36px; padding: 6px 14px; border: 1px solid var(--owner-border); border-radius: 10px; background: transparent; color: var(--owner-ink); cursor: pointer; }
+
+/* Owner bulk visibility (2026-12-02): same plain flex as bulk review; modes are two pill buttons. */
+.owner-vis-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.owner-vis-head h3 { margin: 0; }
+.owner-vis-modes { display: inline-flex; gap: 6px; }
+.owner-vis-modes button { min-height: 36px; padding: 0 16px; border: 1px solid var(--owner-border); border-radius: 999px; background: transparent; color: var(--owner-ink); font: inherit; cursor: pointer; }
+.owner-vis-modes button[aria-pressed="true"] { background: #2f4535; border-color: #2f4535; color: #fff; }
+.owner-vis-reason { margin-top: 2px; }
+.owner-vis-reason.is-ok { color: #2f5d3a; }
+.owner-vis-reason.is-warn { color: #8a5a1c; }
+.owner-vis-notonapp { list-style: none; margin: 10px 0 0; padding: 10px 12px; border: 1px solid #d9b98f; border-radius: 10px; background: #fbf3e4; color: #5d4630; font-size: 13px; line-height: 1.5; display: grid; gap: 4px; }
+.owner-vis-notonapp small { display: block; }
