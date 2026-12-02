@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bật hiển thị hàng loạt và trang giảng viên</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Roboto:wght@400;500&display=swap">
+<style>
+/* Mock chờ Owner duyệt (2/12). Chữ có viền cam bên trái (★) là bản nháp. Không có dữ liệu thật: tên, tổ chức, số đều là ví dụ. */
+:root{
+  --bg:#efe9dd; --phone:#fbf8f1; --ink:#22302a; --muted:#5d6a63; --forest:#2f5a45; --forest-soft:#e3ece5;
+  --cta:#b65a3a; --line:#ddd5c6; --warn:#8a5a1c; --warn-soft:#f6ead7; --bad:#9b3b2e; --bad-soft:#f5e1dc;
+  --serif:"Source Serif 4", Georgia, serif; --ui:Roboto, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#171c19;--phone:#202722;--ink:#ecebe4;--muted:#a9b3ad;--forest:#8cc3a5;--forest-soft:#26372e;--cta:#e08a68;--line:#36403a;--warn:#e2b878;--warn-soft:#3a3122;--bad:#e49a8c;--bad-soft:#3d2a26;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#171c19;--phone:#202722;--ink:#ecebe4;--muted:#a9b3ad;--forest:#8cc3a5;--forest-soft:#26372e;--cta:#e08a68;--line:#36403a;--warn:#e2b878;--warn-soft:#3a3122;--bad:#e49a8c;--bad-soft:#3d2a26;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--ui);padding:28px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
+header,section{max-width:1180px;margin:0 auto 24px}
+h1{font-family:var(--serif);font-weight:600;font-size:1.7rem;margin:0 0 6px;text-wrap:balance}
+h2.band{font-family:var(--serif);font-weight:600;font-size:1.25rem;margin:34px 0 4px}
+header p,.lead{margin:0 0 8px;color:var(--muted);max-width:74ch;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-top:12px}
+figure{margin:0;min-width:0}
+figcaption{font-size:.82rem;color:var(--muted);margin-bottom:8px}
+.panel,.phone{background:var(--phone);border:1px solid var(--line);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:11px}
+.phone{max-width:390px;border-radius:28px;padding:22px 18px}
+h3{font-family:var(--serif);font-weight:600;font-size:1.12rem;margin:0;line-height:1.3}
+h4{margin:4px 0 0;font-size:.86rem;font-weight:500;color:var(--muted)}
+p,li{margin:0;line-height:1.5;font-size:.9rem}
+ul{margin:0;padding-left:1.1rem;display:flex;flex-direction:column;gap:4px}
+.star{border-left:3px solid var(--cta);padding:2px 0 2px 10px}
+.note{font-size:.8rem;color:var(--muted)}
+.pill{display:inline-block;font-size:.7rem;letter-spacing:.05em;padding:3px 9px;border-radius:999px;background:var(--forest-soft);color:var(--forest);font-weight:500}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.box{border:1px solid var(--line);border-radius:14px;padding:11px 12px;display:flex;flex-direction:column;gap:7px}
+.row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;min-height:44px}
+.row.c{align-items:center}
+.chk{width:20px;height:20px;border:2px solid var(--forest);border-radius:5px;flex:none;margin-top:2px;position:relative}
+.chk.on{background:var(--forest)}.chk.on::after{content:"";position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid var(--phone);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.btn{border-radius:14px;padding:11px 14px;min-height:44px;font-size:.92rem;font-weight:500;display:flex;align-items:center;justify-content:center;text-align:center;border:1px solid var(--line)}
+.btn.primary{background:var(--cta);color:#fff;border-color:var(--cta)}
+.btn.dis{opacity:.45}
+.field{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;font-size:.9rem;display:flex;align-items:center}
+.warnbox{background:var(--warn-soft);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:.86rem;line-height:1.45}
+.badbox{background:var(--bad-soft);color:var(--bad);border-radius:12px;padding:10px 12px;font-size:.86rem;line-height:1.45}
+.okbox{background:var(--forest-soft);color:var(--forest);border-radius:12px;padding:10px 12px;font-size:.86rem;line-height:1.45}
+.switch{width:46px;height:26px;border-radius:999px;background:var(--line);position:relative;flex:none}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--phone);box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.switch.on{background:var(--forest)}.switch.on::after{left:23px}
+.avatar{width:96px;height:96px;border-radius:50%;background:var(--forest-soft);color:var(--forest);display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:2.2rem;flex:none}
+.avatar.s{width:44px;height:44px;font-size:1.1rem}
+.badge{display:inline-flex;width:20px;height:20px;border-radius:50%;background:var(--forest);color:var(--phone);align-items:center;justify-content:center;font-size:.72rem;margin-left:6px;vertical-align:middle}
+.chips{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0}
+.chips li{border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:.8rem}
+.cert{border:1px solid var(--line);border-radius:14px;padding:11px 12px;display:flex;flex-direction:column;gap:5px}
+.cert strong{font-family:var(--serif);font-weight:600;font-size:1rem}
+.link{color:var(--forest);text-decoration:underline;font-size:.84rem}
+.video{height:120px;border-radius:14px;background:var(--forest-soft);color:var(--forest);display:flex;align-items:center;justify-content:center;font-size:.86rem}
+table{border-collapse:collapse;width:100%;font-size:.84rem}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top;line-height:1.4}
+th{background:var(--forest-soft);font-weight:500}
+.ok{color:var(--forest)}.bad{color:var(--bad)}.mid{color:var(--warn)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Bật hiển thị hàng loạt và trang giảng viên đáng tin hơn</h1>
+  <p>Bản vẽ chờ Owner duyệt (2/12). Mọi tên, nơi cấp, số liệu là ví dụ. Chữ có viền cam bên trái là bản nháp. Kế hoạch: <code>plans/active/2026-12-02-bulk-visibility.md</code> và <code>plans/active/2026-12-02-teacher-certificates-public.md</code>; phân tích: <code>plans/backlog/2026-12-02-teacher-trust-ux-review.md</code>.</p>
+</header>
+
+<section>
+<h2 class="band">Phần 1 · Owner: Bật hiển thị hàng loạt (V1–V4)</h2>
+<p class="lead">Bước riêng sau "Duyệt hàng loạt". Bài video chỉ tới app khi nằm trong một khóa đang bật, nên danh sách nhóm theo khóa và nói trước điều sẽ xảy ra.</p>
+<div class="grid">
+
+<figure><figcaption>V1 · Chọn mục (màn máy tính, rút gọn)</figcaption>
+<div class="panel">
+  <div class="row c"><h3>Bật hiển thị hàng loạt</h3><span class="pill">Chế độ Bật</span></div>
+  <p class="star">Duyệt chưa làm nội dung hiện lên app; ở đây bạn bật hiển thị cho nhiều mục đã duyệt cùng lúc. Mỗi mục vẫn có một dòng nhật ký riêng mang tên bạn. Tối đa 200 thay đổi hiển thị mỗi 24 giờ cho cả tài khoản (còn khoảng 188).</p>
+  <div class="row c"><div class="row c" style="min-height:0"><span class="chk on"></span><span>Chọn tất cả (7/7)</span></div><span class="note">Bật · Tắt</span></div>
+  <div class="box">
+    <div class="row"><div class="row" style="min-height:0"><span class="chk on"></span><div><strong>Khóa: Cổ vai nhẹ nhàng</strong><div class="note">Khóa · 3 bài đã duyệt trong khóa</div></div></div><span class="pill">Sẽ lên app</span></div>
+    <div class="row"><div class="row" style="min-height:0"><span class="chk on"></span><div>Bài: Xoay cổ chậm<div class="note">Bài video · trong khóa trên</div></div></div><span class="pill">Sẽ lên app</span></div>
+    <div class="row"><div class="row" style="min-height:0"><span class="chk on"></span><div>Bài: Mở vai trước ngực<div class="note">Bài video · trong khóa trên</div></div></div><span class="pill">Sẽ lên app</span></div>
+    <div class="row"><div class="row" style="min-height:0"><span class="chk on"></span><div>Bài: Thả lỏng hai tay<div class="note">Bài video · trong khóa trên</div></div></div><span class="pill">Sẽ lên app</span></div>
+  </div>
+  <div class="box">
+    <div class="row"><div class="row" style="min-height:0"><span class="chk on"></span><div>Bài: Thở bụng 3 phút<div class="note">Bài video · chưa thuộc khóa nào</div></div></div><span class="pill warn">Chưa lên app</span></div>
+    <p class="star note">Bài này đã duyệt nhưng chưa nằm trong khóa nào đang bật, nên bật xong học viên vẫn chưa thấy. Chọn một khóa chứa bài này, hoặc bỏ chọn.</p>
+  </div>
+  <div class="box">
+    <div class="row"><div class="row" style="min-height:0"><span class="chk"></span><div>Khóa: Ngồi văn phòng<div class="note">Khóa · 0 bài đã duyệt trong khóa</div></div></div><span class="pill bad">Chưa lên app</span></div>
+    <p class="star note">Khóa chỉ tới app khi có ít nhất một bài đang bật. Duyệt bài của khóa này trước.</p>
+  </div>
+  <div class="btn primary">Bật 5 mục đã chọn</div>
+  <p class="note star">Chọn một khóa thì các bài đã duyệt của khóa tự được chọn kèm; bạn bỏ chọn được từng bài.</p>
+</div></figure>
+
+<figure><figcaption>V2 · Xác nhận và đang ghi</figcaption>
+<div class="panel">
+  <div class="warnbox star"><strong>Bật hiển thị cho 5 mục (1 khóa, 4 bài)?</strong> Học viên sẽ thấy các mục này ở lần mở app sau. Bạn có thể tắt từng mục hoặc cả lô sau đó; không có nút "hủy giữa chừng".</div>
+  <div class="field">Gõ lại số lượng (5) để xác nhận: <b style="margin-left:6px">5</b></div>
+  <div class="row"><div class="btn primary" style="flex:1">Xác nhận bật 5 mục</div><div class="btn" style="flex:1">Hủy</div></div>
+  <h4>Sau khi bấm</h4>
+  <p role="status" class="star">Đang ghi 3/5: Mở vai trước ngực (bài trước, khóa sau)</p>
+  <p class="note star">Bản công khai cho học viên được cập nhật một lần ở cuối, không phải sau từng mục.</p>
+  <p class="note">Thanh tiến độ chỉ báo điều máy chủ đã xác nhận; mục chưa xác nhận không được tính.</p>
+</div></figure>
+
+<figure><figcaption>V3 · Kết quả: thành công một phần</figcaption>
+<div class="panel">
+  <div class="okbox star"><strong>Đã bật 4/5 mục.</strong> Lên app: 4. Dừng ở "Thả lỏng hai tay": máy chủ chưa xác nhận. Không tự thử lại; tải lại danh sách để đối chiếu, còn 1 mục chưa ghi.</div>
+  <div class="box">
+    <div class="row c"><span>Khóa: Cổ vai nhẹ nhàng</span><span class="pill">Đã lên app</span></div>
+    <div class="row c"><span>Xoay cổ chậm</span><span class="pill">Đã lên app</span></div>
+    <div class="row c"><span>Mở vai trước ngực</span><span class="pill">Đã lên app</span></div>
+    <div class="row c"><span>Thở bụng 3 phút</span><span class="pill warn">Đã bật, chưa lên app</span></div>
+    <div class="row c"><span>Thả lỏng hai tay</span><span class="pill bad">Chưa ghi</span></div>
+  </div>
+  <div class="warnbox star">Bản công khai chưa cập nhật được nên học viên chưa thấy thay đổi. <u>Thử cập nhật lại</u></div>
+  <div class="row"><div class="btn" style="flex:1">Tắt cả lô vừa bật</div><div class="btn" style="flex:1">Xem mục cần xử lý</div></div>
+  <p class="note">Trạng thái "lên app" lấy lại từ máy chủ sau khi ghi, không tự suy ra.</p>
+</div></figure>
+
+<figure><figcaption>V4 · Trống, giới hạn, lỗi</figcaption>
+<div class="panel">
+  <h4>Không có gì để bật</h4>
+  <p class="star">Chưa có mục nào đã duyệt mà đang chờ bật. Duyệt thêm ở "Duyệt hàng loạt" hoặc từng bài.</p>
+  <h4>Chọn nhiều hơn hạn mức còn lại</h4>
+  <div class="warnbox star">Bạn chọn 40 mục, nhưng 24 giờ qua chỉ còn khoảng 25 lượt thay đổi hiển thị. Máy chủ sẽ dừng khi hết; đây không phải lỗi, tính lại sau 24 giờ. Phần còn lại làm tiếp sau.</div>
+  <h4>Máy chủ không rõ kết quả</h4>
+  <div class="badbox star">Chưa biết mục "Mở vai trước ngực" đã được bật hay chưa. Đã dừng lô. Tải lại danh sách rồi kiểm tra trạng thái trước khi làm tiếp.</div>
+  <h4>Đang tải danh sách</h4>
+  <p class="note">"Đang đọc danh sách mục đã duyệt…" (không chặn các chế độ khác).</p>
+  <h4>Giảm chuyển động</h4>
+  <p class="note">Không có hoạt ảnh nào; tiến độ chỉ là chữ.</p>
+</div></figure>
+
+</div>
+</section>
+
+<section>
+<h2 class="band">Phần 2 · Học viên: trang giảng viên đáng tin hơn (T1–T3)</h2>
+<p class="lead">Thứ tự trả lời ba câu của học viên: có đủ chuyên môn không, có hợp mình không, thử được ngay không. Chứng chỉ chỉ hiện chữ, không ảnh/tệp/số.</p>
+<div class="grid">
+
+<figure><figcaption>T1 · Trang giảng viên (390 px, màn hình đầu và tiếp theo)</figcaption>
+<div class="phone">
+  <div class="row c" style="justify-content:flex-start;gap:14px"><span class="avatar">M</span><div><h3>Giảng viên Minh Anh<span class="badge">&#10003;</span></h3><div class="note">8 năm dạy · Tiếng Việt</div></div></div>
+  <p>Yoga nhẹ cho người ngồi văn phòng, tập chậm và tôn trọng giới hạn của cơ thể.</p>
+  <ul class="chips"><li>Hatha</li><li>Cho người ngồi văn phòng</li><li>Thở</li></ul>
+  <div class="video">Video giới thiệu</div>
+  <h3 class="star">Chứng chỉ yoga</h3>
+  <div class="cert"><strong>Chứng chỉ giáo viên yoga 200 giờ</strong><span class="note">Cấp bởi Tổ chức Ví dụ A · 2019</span><span><span class="pill">MCY đã xem tháng 11/2026</span></span><span class="link">Kiểm tra tại nơi cấp</span></div>
+  <div class="cert"><strong>Yoga trị liệu cơ bản</strong><span class="note">Cấp bởi Viện Ví dụ B · 2022</span><span><span class="pill">MCY đã xem tháng 11/2026</span></span></div>
+  <p class="note star">MCY xem chứng chỉ giảng viên gửi; đây không phải lời bảo đảm về kết quả tập và không thay thế ý kiến bác sĩ.</p>
+  <h3>Phù hợp với ai</h3>
+  <p>Người mới tập, hay mỏi cổ vai, có 5–10 phút mỗi lần.</p>
+  <h3 class="star">Thử miễn phí</h3>
+  <div class="box"><div class="row c"><div><strong>Cổ vai nhẹ nhàng</strong><div class="note star">3 bài · khoảng 9 phút</div></div><span>&rsaquo;</span></div></div>
+  <h3>Lưu ý</h3>
+  <p>Dừng khi thấy đau nhói, tê hoặc chóng mặt. Nếu đang có bệnh lý, hỏi bác sĩ trước khi tập.</p>
+  <h3>Câu chuyện · Cách dạy</h3>
+  <p class="note">(giữ như hiện nay, ở cuối trang)</p>
+  <p class="note star">Thay đổi so với hôm nay: thêm mục Chứng chỉ; "Thử miễn phí" đứng trước "Lưu ý" (lưu ý vẫn hiện trọn, không ẩn); dòng khóa ghi thời lượng thay cho "YouTube"; ảnh 96 px (cần Owner đổi quyết định 64 px).</p>
+</div></figure>
+
+<figure><figcaption>T2 · Thẻ giảng viên ở trang bài học, và bảng giải thích nhãn ✓</figcaption>
+<div class="phone">
+  <h4>Thẻ (thay cho thẻ hiện tại)</h4>
+  <div class="box"><div class="row c" style="justify-content:flex-start;gap:12px"><span class="avatar s">M</span><div><strong>Giảng viên Minh Anh<span class="badge">&#10003;</span></strong><div class="note">Hatha · 8 năm dạy</div><div class="note star">2 chứng chỉ yoga</div></div></div></div>
+  <h4>Bảng giải thích khi chạm ✓</h4>
+  <div class="box">
+    <h3>Hồ sơ đã được MCY kiểm tra</h3>
+    <p class="star">MCY đã xem chứng chỉ yoga giảng viên gửi và đối chiếu với thông tin trên hồ sơ này.</p>
+    <p class="star">Có chứng chỉ kèm link tra cứu do nơi cấp quản lý. MCY không đứng ra bảo đảm nơi cấp; bạn có thể tự kiểm tra ở link.</p>
+    <p>Nhãn này <strong>không</strong> phải lời bảo đảm về kết quả tập, và không phải chứng nhận chất lượng. Hãy nghe cơ thể bạn và dừng khi thấy đau.</p>
+    <span class="note">Kiểm lần gần nhất: 11/2026</span>
+    <div class="btn">Đã hiểu</div>
+  </div>
+  <h4>Giảng viên chưa có chứng chỉ hiện công khai</h4>
+  <p class="note star">Không có mục chứng chỉ, không có ✓, không ghi "chưa có". Thẻ như hôm nay, không dòng đếm.</p>
+  <h4>Tắt "hiện tên giảng viên"</h4>
+  <p class="note">Ẩn cả thẻ, trang và chứng chỉ (giữ nguyên quy tắc B3).</p>
+</div></figure>
+
+<figure><figcaption>T3 · So sánh trước và sau theo từng nhóm học viên</figcaption>
+<div class="panel">
+<table>
+<tr><th>Nhóm</th><th>Hôm nay</th><th>Sau</th></tr>
+<tr><td>Khách mới, lo tập sai</td><td class="bad">Chỉ ✓, không biết kiểm gì</td><td class="ok">Thấy chứng chỉ có tên, nơi cấp, năm</td></tr>
+<tr><td>Người đang đau</td><td class="mid">Lưu ý có, đứng trước lời mời thử</td><td class="ok">Lưu ý giữ trọn; dòng "không thay thế bác sĩ" cố định</td></tr>
+<tr><td>Người so sánh</td><td class="bad">Không có chỗ so sánh, một lối vào</td><td class="mid">Thẻ có số chứng chỉ; dải Giảng viên ở Khám phá (làm sau)</td></tr>
+<tr><td>Có tài khoản</td><td class="mid">Phải nhớ khóa nào</td><td class="mid">Như trước tới khi có dải Giảng viên</td></tr>
+</table>
+<p class="note">Mức: <span class="ok">đạt</span> · <span class="mid">cải thiện một phần</span> · <span class="bad">chưa</span>. Điều còn mở: chưa thử với người học thật; chưa có số đo chạm thẻ.</p>
+</div></figure>
+
+</div>
+</section>
+
+<section>
+<h2 class="band">Phần 3 · Giảng viên và Owner (T4–T5)</h2>
+<p class="lead">Giảng viên chủ động bật hiện từng chứng chỉ; Owner nhìn đúng dòng chữ công khai trước khi nhận.</p>
+<div class="grid">
+
+<figure><figcaption>T4 · Giảng viên: chứng chỉ của tôi (máy tính bảng, rút gọn)</figcaption>
+<div class="panel">
+  <h3>Chứng chỉ yoga</h3>
+  <div class="box">
+    <div class="row c"><strong>Chứng chỉ giáo viên yoga 200 giờ</strong><span class="pill">Owner đã nhận</span></div>
+    <div class="note">Tổ chức Ví dụ A · 2019 · link kiểm tra có</div>
+    <div class="row c"><span class="star">Hiện trên trang giảng viên</span><span class="switch on"></span></div>
+    <p class="note star">Học viên sẽ thấy: tên chứng chỉ, nơi cấp, năm cấp, tháng MCY xem và link kiểm tra. Học viên <b>không</b> thấy ảnh hay tệp bạn đã gửi, và không thấy số chứng chỉ.</p>
+    <div class="row"><span class="chk on"></span><span class="star note">Tôi đồng ý cho MCY hiện các thông tin trên ở trang giảng viên. Tôi có thể tắt bất cứ lúc nào; tắt hoặc xóa chứng chỉ thì thông tin rời trang ngay.</span></div>
+  </div>
+  <div class="box">
+    <div class="row c"><strong>Yoga trị liệu cơ bản</strong><span class="pill warn">Chờ Owner xem</span></div>
+    <div class="row c"><span>Hiện trên trang giảng viên</span><span class="switch"></span></div>
+    <p class="note star">Bật được sau khi Owner nhận chứng chỉ.</p>
+  </div>
+  <div class="btn star">Xem trang như học viên</div>
+  <p class="note star">Bản xem thử dùng dữ liệu nháp của bạn, ghi rõ "chưa hiện cho học viên". Trang đầy đủ 5/7: còn video giới thiệu và câu chuyện (không bắt buộc, giúp học viên hiểu bạn hơn).</p>
+</div></figure>
+
+<figure><figcaption>T5 · Owner: nhận chứng chỉ và duyệt dòng chữ công khai</figcaption>
+<div class="panel">
+  <h3>Chứng chỉ giáo viên yoga 200 giờ</h3>
+  <div class="row c"><span class="link">Xem tệp (link 5 phút, ghi nhật ký)</span><span class="pill">Giảng viên đã bật hiện</span></div>
+  <div class="field">Điều bạn đã kiểm (bắt buộc khi nhận): đối chiếu tên người dạy với hồ sơ; nơi cấp có thật</div>
+  <h4 class="star">Dòng chữ học viên sẽ thấy</h4>
+  <div class="cert"><strong>Chứng chỉ giáo viên yoga 200 giờ</strong><span class="note">Cấp bởi Tổ chức Ví dụ A · 2019</span><span class="pill">MCY đã xem tháng 12/2026</span></div>
+  <div class="warnbox star">Nhắc: tên chứng chỉ có từ dễ thành lời hứa không? (ví dụ "trị liệu", "chữa", "đảm bảo"). Đây chỉ là nhắc, bạn vẫn là người đọc.</div>
+  <div class="row"><div class="btn primary" style="flex:1">Nhận và cho hiện</div><div class="btn" style="flex:1">Nhận, không cho hiện công khai</div></div>
+  <div class="row"><div class="btn" style="flex:1">Chưa nhận (cần lời nhắn)</div><div class="btn" style="flex:1">Thu hồi</div></div>
+  <p class="note">Thu hồi hoặc không cho hiện: thông tin rời bản công khai ngay, nhãn ✓ tự tắt nếu không còn chứng chỉ nào được nhận.</p>
+  <p class="note">Dữ liệu ví dụ trong bản vẽ này không phải người thật.</p>
+</div></figure>
+
+</div>
+</section>
+
+<section>
+<h2 class="band">Rà soát cổng thiết kế (mục 3 của skill)</h2>
+<div class="panel">
+<table>
+<tr><th>Hạng mục</th><th>Kết quả</th><th>Ghi chú</th></tr>
+<tr><td>Người dùng: khách ≤3 chạm tới bài đang phát</td><td class="ok">đạt</td><td>Không đổi lối vào; chứng chỉ không nằm trên đường vào bài</td></tr>
+<tr><td>Một việc chính mỗi màn</td><td class="ok">đạt</td><td>V1: một nút bật; T1: thử khóa miễn phí</td></tr>
+<tr><td>Lối an toàn luôn thấy, không khóa trả tiền</td><td class="ok">đạt</td><td>"Lưu ý" giữ trọn; thêm dòng không thay thế bác sĩ</td></tr>
+<tr><td>Không tuyên bố y tế hay kết quả</td><td class="mid">cần Owner duyệt chữ</td><td>Chữ ★; nhắc từ cấm khi nhận chứng chỉ</td></tr>
+<tr><td>Chạm tối thiểu 44 px, chữ không chỉ bằng màu</td><td class="ok">đạt (mock)</td><td>Trạng thái dùng chữ kèm nhãn, không chỉ màu</td></tr>
+<tr><td>Hiệu năng</td><td class="mid">cần đo</td><td>Bản công khai dựng 1 lần/lô; ảnh 96 px lười tải; chưa đo trên Air1 Ultra</td></tr>
+<tr><td>iOS 15</td><td class="mid">cần đo</td><td>Không dùng :has(), dvh thiếu dự phòng; chạy <code>check:ios15</code></td></tr>
+<tr><td>Bảo mật và dữ liệu</td><td class="bad">R3 (chứng chỉ), R2 (hàng loạt)</td><td>Bằng cấp là dữ liệu cá nhân; chỉ chữ, có đồng ý, thu hồi tức thì; Owner-only cho hàng loạt</td></tr>
+<tr><td>Khả năng tiếp cận đọc màn hình</td><td class="mid">cần đo</td><td>Nhãn riêng cho công tắc, trạng thái, link ngoài; CHƯA CHẠY TalkBack/VoiceOver</td></tr>
+</table>
+</div>
+</section>
+</body>
+</html>
