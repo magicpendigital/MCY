@@ -1,8 +1,9 @@
 import { internalWording } from "./readingPublication.ts";
 import { validPayload, validAreas, isScreenTextKey, validScreenValue } from "./contentWorkspaceContract.ts";
 import { portraitPublicName } from "./teacherPortraitContract.ts";
-import type { ContentManifest, PublishedGroup, PublishedLesson, PublishedScreens, PublishedTeacher } from "./contentManifestTypes.ts";
-export type { ContentManifest, PublishedGroup, PublishedLesson, PublishedScreens, PublishedTeacher };
+import { certificateHttpsUrl, certificatePublicMax, certificatePublicName, publicMimeOfName } from "./teacherCertificateContract.ts";
+import type { ContentManifest, PublishedCertificate, PublishedGroup, PublishedLesson, PublishedScreens, PublishedTeacher } from "./contentManifestTypes.ts";
+export type { ContentManifest, PublishedCertificate, PublishedGroup, PublishedLesson, PublishedScreens, PublishedTeacher };
 
 // The public snapshot of stored content that is effectively shown (phase 4). The database returns only versions that are approved
 // at their exact version and switched on after the latest review; this module projects them into a whitelisted file the learner app
@@ -28,9 +29,29 @@ const youtubeIdPattern = /^[A-Za-z0-9_-]{11}$/;
 const expertiseIds = ["hatha", "gentle", "yin", "desk", "breath", "short_meditation"];
 const line = (v: unknown, max: number, required: boolean): v is string => typeof v === "string" && v.length <= max && (!required || v.trim().length > 0)
   && !/[<>]/.test(v) && (v === "" || !internalWording.test(v));
+// Certificates the teacher chose to show (slice C, Owner 2/12): each entry is rebuilt key by key and checked on its own, so one bad
+// entry is dropped without costing the page. `file` must be a random public name (never a private path) and `kind` must agree with it.
+function publishedCertificates(raw: unknown, now: Date): PublishedCertificate[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PublishedCertificate[] = [], seen = new Set<string>();
+  for (const c of raw) {
+    if (out.length >= certificatePublicMax) break;
+    if (!plain(c) || typeof c.file !== "string" || !certificatePublicName.test(c.file) || seen.has(c.file)) continue;
+    const verify = c.verify_url === undefined || c.verify_url === null ? null : c.verify_url;
+    if (!line(c.title, 120, true) || !line(c.issuer, 120, true) || /[\u0001-\u001f\u007f]/.test(c.title + c.issuer) || c.title !== c.title.trim() || c.issuer !== c.issuer.trim()
+      || !Number.isInteger(c.year) || (c.year as number) < 1950 || (c.year as number) > now.getUTCFullYear()
+      || typeof c.month_seen !== "string" || !/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(c.month_seen)
+      || !(verify === null || (typeof verify === "string" && verify.length <= 300 && certificateHttpsUrl.test(verify)))
+      || c.kind !== (publicMimeOfName(c.file) === "application/pdf" ? "pdf" : "image")) continue;
+    seen.add(c.file);
+    out.push({ title: c.title, issuer: c.issuer, year: c.year as number, month_seen: c.month_seen, ...(typeof verify === "string" ? { verify_url: verify } : {}), file: c.file, kind: c.kind });
+  }
+  return out;
+}
+
 // Teacher pages (wave B3): rebuilt key by key from what the database returned, so nothing outside this list can reach the file.
 // A page that fails any check is left out, and so is every link to it.
-function teacherPage(raw: unknown): PublishedTeacher | null {
+function teacherPage(raw: unknown, now: Date): PublishedTeacher | null {
   if (!plain(raw)) return null;
   const r = raw;
   const years = r.years_teaching === null || r.years_teaching === undefined ? null : r.years_teaching;
@@ -42,12 +63,14 @@ function teacherPage(raw: unknown): PublishedTeacher | null {
     || typeof r.verified !== "boolean"
     || !(r.verified_month === null || r.verified_month === undefined || (typeof r.verified_month === "string" && /^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(r.verified_month)))
     || !(r.portrait === null || r.portrait === undefined || (typeof r.portrait === "string" && portraitPublicName.test(r.portrait)))) return null;
+  const certificates = publishedCertificates(r.certificates, now);
   return {
     ref: r.ref, name: (r.name as string).trim(), tagline: r.tagline as string, story: (r.story ?? "") as string, style: (r.style ?? "") as string,
     suited_for: (r.suited_for ?? "") as string, cautions: (r.cautions ?? "") as string, years_teaching: years as number | null, languages, expertise,
     intro_video_id: typeof r.intro_video_id === "string" ? r.intro_video_id : null, verified: r.verified,
     verified_month: r.verified && typeof r.verified_month === "string" ? r.verified_month : null,
     portrait: typeof r.portrait === "string" ? r.portrait : null,
+    ...(certificates.length ? { certificates } : {}),
   };
 }
 
@@ -55,7 +78,7 @@ export function buildManifest(source: SnapshotSource, now = new Date()): Content
   const show = source.display.policies.show_teacher_names;
   // Teacher pages exist only while teacher names are shown; a byline then links to its page when the page passed every check.
   const pages = new Map<string, PublishedTeacher>();
-  if (show && Array.isArray(source.teachers)) for (const raw of source.teachers) { const p = teacherPage(raw); if (p && !pages.has(p.ref)) pages.set(p.ref, p); }
+  if (show && Array.isArray(source.teachers)) for (const raw of source.teachers) { const p = teacherPage(raw, now); if (p && !pages.has(p.ref)) pages.set(p.ref, p); }
   const refOf = (item: SnapshotItem, label: string | null) => label && item.author_kind === "teacher" && typeof item.author_ref === "string" && pages.has(item.author_ref) ? { teacher_ref: item.author_ref } : {};
   const lessons: PublishedLesson[] = [];
   for (const item of source.items) {

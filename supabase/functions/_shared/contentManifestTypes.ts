@@ -8,13 +8,17 @@ export type PublishedLesson = {
 };
 export type PublishedGroup = { id: string; title: string; summary: string; lesson_ids: string[]; guidance?: { reviewed: boolean; benefits: string[]; cautions: string[] }; byline: string | null; teacher_ref?: string };
 /** Wave B3: a teacher page. Only the Owner-approved public profile text, the verify badge and the month of the latest accepted
- * certificate; never an account id, email, contact link, certificate detail or internal note. */
+ * certificate; never an account id, email, contact link or internal note. Certificate details appear only as `certificates` (slice C). */
 export type PublishedTeacher = {
   ref: string; name: string; tagline: string; story: string; style: string; suited_for: string; cautions: string;
   years_teaching: number | null; languages: string[]; expertise: string[]; intro_video_id: string | null; verified: boolean; verified_month: string | null;
   /** Wave B4: the Owner-approved portrait, a random file name in the public bucket teacher-public; null shows the initial. */
   portrait: string | null;
+  /** Slice C (Owner 2/12): certificates the teacher chose to show and the Owner accepted and did not block; at most 5, absent when none.
+   * `file` is a random name in the public bucket teacher-certificates-public. Never an original path, Owner note, email or account id. */
+  certificates?: PublishedCertificate[];
 };
+export type PublishedCertificate = { title: string; issuer: string; year: number; month_seen: string; verify_url?: string; file: string; kind: "image" | "pdf" };
 export type PublishedScreens = Partial<Record<"vi-VN" | "en-US", Record<string, string>>>;
 export type ContentManifest = {
   v: 1; generated_at: string;
