@@ -1,5 +1,5 @@
 // Replays the migration chain applied on mcy-staging (through 20261201095044, "save is send") and then
-// 20261202093000_teacher_certificates_public.sql LAST, with fictional platform scaffolding. Teacher trust slice C1 (Owner 2/12): a
+// 20261202163418_teacher_certificates_public.sql LAST, with fictional platform scaffolding. Teacher trust slice C1 (Owner 2/12): a
 // certificate the teacher ticked, the Owner accepted and did not block, reaches learners as text plus a PUBLIC COPY of its file under a
 // random name; untick, block, revoke, delete and account deletion take it out at once; the verify badge never changes. Supplements, and
 // is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
@@ -16,7 +16,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261130030610_wellbeing_consent_0_2.sql', '20261130065700_course_expert_review.sql', '20261130140259_teacher_public_pages.sql',
   '20261130161223_teacher_portraits.sql', '20261130173337_account_sync.sql', '20261201025248_content_review_limit_50.sql',
   '20261201044104_saved_lessons_by_account.sql', '20261201095044_teacher_profile_save_send.sql'];
-const candidate = '20261202093000_teacher_certificates_public.sql';
+const candidate = '20261202163418_teacher_certificates_public.sql';
 
 const id = n => `59700000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const O = id(1), T = id(2), U = id(3), E = id(4), L = id(5);
