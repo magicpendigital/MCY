@@ -421,6 +421,55 @@ test('the covered copy: reserve, upload, Owner opens it, it becomes the public f
   } finally { await db.close(); }
 });
 
+test('replacing the covered file that learners see takes the old public copy out at once; the new one goes public only after finish, plan and published', async () => {
+  const { db } = await fixture();
+  try {
+    await teacherPage(db, T, 'video-t');
+    const c = await begin(db, T);
+    await finish(db, T, c.id);
+    const first = await rBegin(db, T, c.id, 'image/png', 4000);
+    assert.equal(first.snapshot_changed, false, 'nothing was public yet');
+    await rFinish(db, T, c.id, 4000, 'image/png');
+    await decide(db, O, T, c.id, 'accepted', OWNER_NOTE);
+    const live = await show(db, T, c.id, 'redacted');
+    assert.deepEqual((await certs(db)).map(x => x.file), [live.p.public_path]);
+
+    // The teacher replaces the covered file (it may be the faulty one): learners lose the old file in the same transaction.
+    const second = await rBegin(db, T, c.id, 'application/pdf', 6000);
+    assert.notEqual(second.path, first.path);
+    assert.equal(second.snapshot_changed, true);
+    assert.deepEqual(Object.keys(second).sort(), ['certificate_id', 'path', 'snapshot_changed']);
+    assert.deepEqual(await certs(db), [], 'learners no longer see any certificate');
+    assert.ok(!JSON.stringify(await snapshot(db)).includes(live.p.public_path), 'the old public name is gone from the snapshot');
+    const queue = await queued(db);
+    assert.ok(queue.includes(`teacher-certificates-public:${live.p.public_path}`), 'the old public file is queued for removal');
+    assert.ok(queue.includes(`teacher-private:${first.path}`), 'the old covered private file is queued as before');
+    assert.equal((await pubRead(db, T)).items[0].state, 'copying');
+    assert.deepEqual(await plan(db, T, c.id), { action: 'none', state: 'redacted_missing' }, 'nothing to copy until the new file is uploaded');
+    assert.deepEqual(await claim(db, T).then(r => r.paths), [live.p.public_path], 'the Edge function can remove it');
+    assert.equal((await done(db, T, [live.p.public_path])).removed, 1);
+
+    // Finish, plan and published bring the new file up, with a new random name.
+    await rFinish(db, T, c.id, 6000, 'application/pdf');
+    const p = await plan(db, T, c.id);
+    assert.deepEqual([p.action, p.from_path, p.mime, p.kind], ['copy', second.path, 'application/pdf', 'pdf']);
+    assert.notEqual(p.public_path, live.p.public_path);
+    assert.deepEqual((await certs(db)), [], 'a planned copy is not public until confirmed');
+    const pub = await published(db, T, c.id, p.public_path);
+    assert.deepEqual([pub.state, pub.snapshot_changed], ['shown', true]);
+    assert.deepEqual((await certs(db)).map(x => [x.kind, x.file]), [['pdf', p.public_path]]);
+    await refused(() => published(db, T, c.id, live.p.public_path), 'PT409', 'certificate_conflict');
+
+    // Replacing again while the ticked source is the ORIGINAL file changes nothing for learners.
+    await pubSet(db, T, c.id, true, 'original');
+    const o = await plan(db, T, c.id);
+    await published(db, T, c.id, o.public_path);
+    const third = await rBegin(db, T, c.id, 'image/png', 3000);
+    assert.equal(third.snapshot_changed, false);
+    assert.deepEqual((await certs(db)).map(x => x.file), [o.public_path]);
+  } finally { await db.close(); }
+});
+
 test('the page must be shown too, at most five certificates are listed, and the guards keep a copy immutable and unique', async () => {
   const { db } = await fixture();
   try {
