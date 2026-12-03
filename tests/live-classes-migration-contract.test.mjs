@@ -4,9 +4,9 @@ import test from 'node:test';
 import { createOwnerControlPlaneHandler } from '../supabase/functions/_shared/ownerControlPlane.ts';
 import { liveFailure, liveReasonCodes, liveStaffActions } from '../supabase/functions/_shared/liveClasses.ts';
 
-// Static contract between the DRAFT migration 20261204000000 (not applied) and the LC0 Edge (liveClasses.ts). Text checks and a
+// Static contract between the migration 20261203141401 (applied to staging 3/12) and the LC0 Edge (liveClasses.ts). Text checks and a
 // fake rpc only: the PGlite rehearsal (tests/entitlements-cohorts-rehearsal.cjs) runs the SQL; neither proves staging privileges.
-const sql = readFileSync(new URL('../supabase/migrations/20261204000000_entitlements_and_cohorts.sql', import.meta.url), 'utf8');
+const sql = readFileSync(new URL('../supabase/migrations/20261203141401_entitlements_and_cohorts.sql', import.meta.url), 'utf8');
 const edge = readFileSync(new URL('../supabase/functions/_shared/liveClasses.ts', import.meta.url), 'utf8');
 
 const functions = new Map();

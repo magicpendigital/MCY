@@ -112,7 +112,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       const portraits = await handleTeacherPortraits(payload, identity.user.id, server);
       if (portraits) return json(portraits.status, portraits.body);
 
-      // LC0 live classes (draft migration 20261204000000, not applied): Owner and the cohort's teacher; off unless
+      // LC0 live classes (migration 20261203141401, applied to staging 3/12; DB switch off): Owner and the cohort's teacher; off unless
       // MCY_LIVE_CLASSES_ENABLED is "true"; roles, the DB switch and quotas are re-checked inside the RPCs.
       const live = await handleLiveStaff(payload, identity.user.id, server, dependencies.env);
       if (live) return json(live.status, live.body);

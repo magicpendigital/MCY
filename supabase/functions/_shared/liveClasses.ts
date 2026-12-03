@@ -1,5 +1,5 @@
-// LC0 live classes (plan plans/active/2026-12-04-lc0-backend.md). Edge contract for the DRAFT migration
-// 20261204000000_entitlements_and_cohorts.sql, which is NOT applied anywhere yet.
+// LC0 live classes (plan plans/active/2026-12-04-lc0-backend.md). Edge contract for migration
+// 20261203141401_entitlements_and_cohorts.sql, applied to mcy-staging on 2026-12-03 (remote version 20261203141401).
 // - The actor always comes from the verified JWT; every RPC re-checks role, ownership, state, the DB switch and quotas in SQL.
 // - The env switch MCY_LIVE_CLASSES_ENABLED (default off) and the staging URL guard every action here; the DB switch
 //   private.mcy_live_settings.enabled (default off) is checked inside SQL.

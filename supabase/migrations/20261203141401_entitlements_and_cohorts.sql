@@ -1,5 +1,5 @@
--- LOCAL DRAFT, NOT APPLIED to any Supabase project. Rename this file to the remote version after an apply that the Owner requested
--- (skill mcy-supabase-rollout); never `supabase db push`. Plan: plans/active/2026-12-04-f0-lc0-entitlements-cohorts.md (R3).
+-- APPLIED to mcy-staging (mhumbczqrzutdnraafhs) on 2026-12-03 as remote version 20261203141401, on the Owner's request (skill mcy-supabase-rollout).
+-- The apply sent the same statements with a shorter header comment; all 35 function bodies were compared by md5 and match. Never `supabase db push`. Plan: plans/active/2026-12-04-f0-lc0-entitlements-cohorts.md (R3).
 --
 -- F0 + LC0 (Owner 21/11 and 24-29/11): ONE entitlements table is the source of truth for "who may use what, from when to when, why".
 --  * A cohort enrollment IS an entitlement row with subject_kind 'cohort'. There is no second enrollment table: the rejected, never

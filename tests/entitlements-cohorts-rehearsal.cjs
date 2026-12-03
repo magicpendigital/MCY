@@ -1,5 +1,5 @@
 // Replays the migration chain applied on mcy-staging (through 20261202163418_teacher_certificates_public.sql) and then the LOCAL DRAFT
-// 20261204000000_entitlements_and_cohorts.sql LAST, with fictional platform scaffolding and fictional people (example.test).
+// 20261203141401_entitlements_and_cohorts.sql LAST, with fictional platform scaffolding and fictional people (example.test).
 // F0 + LC0 (plan plans/active/2026-12-04-f0-lc0-entitlements-cohorts.md, R3; Owner decisions 3/12 (a)-(g) and QC B3 in
 // plans/active/2026-12-04-lc0-backend.md): one entitlements table, PT 1-1 / group cohorts, sessions with a 24-hour teacher notice and
 // no overlap, automatic end dates, a meeting link only enrolled learners can read inside a time window, teacher_sharing enforced for
@@ -18,7 +18,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261130030610_wellbeing_consent_0_2.sql', '20261130065700_course_expert_review.sql', '20261130140259_teacher_public_pages.sql',
   '20261130161223_teacher_portraits.sql', '20261130173337_account_sync.sql', '20261201025248_content_review_limit_50.sql',
   '20261201044104_saved_lessons_by_account.sql', '20261201095044_teacher_profile_save_send.sql', '20261202163418_teacher_certificates_public.sql'];
-const candidate = '20261204000000_entitlements_and_cohorts.sql';
+const candidate = '20261203141401_entitlements_and_cohorts.sql';
 
 const id = n => `5c000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // Owner, cohort teacher, other teacher, teacher whose role ended, learners A/B/C, unconfirmed account, unknown id.
