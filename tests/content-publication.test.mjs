@@ -9,10 +9,10 @@ const lesson=(id,patch={})=>({item_id:id,kind:'video_lesson',seq:1,content_hash:
 const group=(id,lessonIds,patch={})=>({item_id:id,kind:'course_group',seq:1,content_hash:'b'.repeat(64),title:'Fictional group',payload:{summary:'Fictional group summary',lessonIds},author_kind:'mcy',origin:'authored',author_label:null,...patch});
 const source=(items,d=display())=>({display:d,display_version:1,items});
 
-test('the manifest projects only whitelisted fields and decides bylines at publish time',()=>{
+test('the manifest projects only whitelisted fields and decides bylines at publish time (a teacher without a verified page gets none)',()=>{
   const m=buildManifest(source([lesson('video-a'),lesson('video-t',{author_kind:'teacher',author_label:'Fictional teacher'}),lesson('video-i',{origin:'imported'}),group('group-x',['video-a','video-t','video-i'])]),new Date('2026-11-09T00:00:00Z'));
   assert.deepEqual([m.v,m.generated_at,m.groups.length,m.lessons.length],[1,'2026-11-09T00:00:00.000Z',1,3]);
-  assert.deepEqual(Object.fromEntries(m.lessons.map(l=>[l.id,l.byline])),{'video-a':EDITORS_CHOICE_LABEL,'video-t':'Fictional teacher','video-i':null});
+  assert.deepEqual(Object.fromEntries(m.lessons.map(l=>[l.id,l.byline])),{'video-a':EDITORS_CHOICE_LABEL,'video-t':null,'video-i':null});
   assert.deepEqual(Object.keys(m.lessons[0]).sort(),['byline','caption_languages','captions_verified','duration','id','orientation','summary','title','youtube_id']);
   assert.deepEqual(Object.keys(m.groups[0]).sort(),['byline','id','lesson_ids','summary','title']);
   assert.ok(!JSON.stringify(m).includes('content_hash')&&!JSON.stringify(m).includes('author_kind'));
@@ -138,14 +138,27 @@ test('with teacher names off there are no pages and no references; a page that f
   for(const bad of [page('t-aaaaaaaaaaaa',{tagline:''}),page('t-aaaaaaaaaaaa',{story:'<script>'}),page('t-aaaaaaaaaaaa',{years_teaching:61}),page('t-aaaaaaaaaaaa',{intro_video_id:'bad'}),
     page('T-AAAA'),page('t-aaaaaaaaaaaa',{verified:'yes'}),page('t-aaaaaaaaaaaa',{verified_month:'11/2026'}),page('t-aaaaaaaaaaaa',{portrait:'../x.jpg'}),page('t-aaaaaaaaaaaa',{portrait:'A'.repeat(32)+'.jpg'}),page('t-aaaaaaaaaaaa',{tagline:'Bản nháp chưa duyệt'})]){
     const m=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[bad]));
-    assert.deepEqual(['teachers' in m,'teacher_ref' in m.lessons[0],m.lessons[0].byline],[false,false,'Fictional Teacher'],JSON.stringify(bad));
+    assert.deepEqual(['teachers' in m,'teacher_ref' in m.lessons[0],m.lessons[0].byline],[false,false,null],JSON.stringify(bad));
   }
-  const unverified=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[page('t-aaaaaaaaaaaa',{verified:false,verified_month:'2026-11',expertise:['gentle','unknown'],languages:['vi','fr']})]));
+  const odd=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[page('t-aaaaaaaaaaaa',{expertise:['gentle','unknown'],languages:['vi','fr']})]));
   const pic=buildManifest(withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[page('t-aaaaaaaaaaaa',{portrait:'b'.repeat(32)+'.jpg'})]));
   assert.equal(pic.teachers[0].portrait,'b'.repeat(32)+'.jpg');
-  assert.deepEqual([unverified.teachers[0].verified_month,unverified.teachers[0].expertise,unverified.teachers[0].languages],[null,['gentle'],['vi']]);
+  assert.deepEqual([odd.teachers[0].verified_month,odd.teachers[0].expertise,odd.teachers[0].languages],['2026-11',['gentle'],['vi']]);
   const mcy=buildManifest(withTeachers([lesson('video-a',{author_ref:'t-aaaaaaaaaaaa'}),group('group-x',['video-a'])],[page('t-aaaaaaaaaaaa')]));
   assert.deepEqual(['teachers' in mcy,'teacher_ref' in mcy.lessons[0]],[false,false],'MCY content never links to a teacher page');
+});
+test('Owner rule 3/12: a teacher without an accepted certificate is not shown at all (no byline, no page, no reference); another teacher with one still is',()=>{
+  const items=[tLesson('video-ok','t-aaaaaaaaaaaa'),tLesson('video-no','t-bbbbbbbbbbbb',{author_label:'Unverified Teacher'}),lesson('video-a'),
+    group('group-ok',['video-ok'],{author_kind:'teacher',author_label:'Fictional Teacher',author_ref:'t-aaaaaaaaaaaa'}),
+    group('group-no',['video-no','video-a'],{author_kind:'teacher',author_label:'Unverified Teacher',author_ref:'t-bbbbbbbbbbbb'})];
+  const m=buildManifest(withTeachers(items,[page('t-aaaaaaaaaaaa'),page('t-bbbbbbbbbbbb',{name:'Unverified Teacher',verified:false,verified_month:null})]));
+  assert.deepEqual(m.teachers.map(t=>t.ref),['t-aaaaaaaaaaaa']);
+  assert.deepEqual(Object.fromEntries(m.lessons.map(l=>[l.id,[l.byline,l.teacher_ref??null]])),{'video-ok':['Fictional Teacher','t-aaaaaaaaaaaa'],'video-no':[null,null],'video-a':[EDITORS_CHOICE_LABEL,null]});
+  assert.deepEqual(m.groups.map(g=>[g.id,g.byline,g.teacher_ref??null]),[['group-ok','Fictional Teacher','t-aaaaaaaaaaaa'],['group-no',null,null]]);
+  assert.equal(JSON.stringify(m).includes('Unverified Teacher'),false,'the name of a teacher without a certificate never reaches the manifest');
+  // The snapshot does not say why: a teacher whose page is absent from the snapshot (no approved profile) is also unnamed.
+  const bare=buildManifest(withTeachers([tLesson('video-x',null,{author_label:'Unverified Teacher'}),group('group-x',['video-x'])],[]));
+  assert.deepEqual([bare.lessons[0].byline,'teacher_ref' in bare.lessons[0]],[null,false]);
 });
 test('approving a profile and deciding a certificate republish the snapshot; a refused decision does not',async()=>{
   const teacher='59300000-0000-4000-8000-000000000002';

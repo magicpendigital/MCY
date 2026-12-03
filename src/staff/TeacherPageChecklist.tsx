@@ -4,6 +4,8 @@ import "./teacher-wave-a.css";
 // Wave B, fix B5 (Owner 1/12, canvas B5 approved 1/12): "Trang của bạn trên app học viên". Four rows answer whether the teacher
 // page is shown to learners and what is still missing. Every row carries a sign and words, never colour alone. The data is the
 // server's answer to profile_status / owner_profile_status: flags and counts only.
+// Owner rule 3/12: a teacher shown on MCY needs at least one certificate the Owner accepted. The publisher enforces it (no name, no page
+// without one), so the page counts as live only when the server says so AND a certificate is accepted.
 export type TeacherPageStatus = {
   public_name: string | null;
   profile: { state: "none" | "draft" | "pending" | "changes_requested" | "approved"; seq: number | null; submitted_at: string | null;
@@ -55,26 +57,28 @@ export default function TeacherPageChecklist({ status, failed, onRetry, onOpenCo
   const c = status.certificates;
   const certRow: { mark: Mark; text: string } = c.accepted > 0
     ? { mark: "ok", text: `Owner đã nhận ${c.accepted} chứng chỉ.` + (status.verified ? " Nhãn ✓ đang bật." : " Nhãn ✓ sẽ bật khi hồ sơ được duyệt.") + (c.pending > 0 ? ` ${c.pending} chứng chỉ khác đang chờ Owner xem.` : "") }
-    : c.pending > 0 ? { mark: "wait", text: `${c.pending} chứng chỉ đang chờ Owner xem.` } : { mark: "no", text: "Chưa có chứng chỉ." };
+    : c.pending > 0 ? { mark: "wait", text: `${c.pending} chứng chỉ đang chờ Owner xem. Cần ít nhất một chứng chỉ được nhận thì ${own ? "tên và trang của bạn" : "tên và trang giảng viên"} mới hiện cho học viên.` }
+    : { mark: "no", text: own ? "Chưa có chứng chỉ. Cần ít nhất một chứng chỉ được Owner nhận thì tên và trang của bạn mới hiện cho học viên." : "Chưa có chứng chỉ. Cần ít nhất một chứng chỉ được nhận thì tên và trang giảng viên mới hiện cho học viên." };
   const courseRow: { mark: Mark; text: string } = status.live_courses > 0
     ? { mark: "ok", text: `${status.live_courses} khóa có tên ${own ? "bạn" : "giảng viên"} đang hiện.` }
-    : p.state === "approved" ? { mark: "no", text: own ? "Chưa có. Tên của bạn đã hiện trên bài, trang giảng viên mở khi có khóa đang hiện." : "Chưa có. Trang giảng viên mở khi có khóa đang hiện." }
+    : p.state === "approved" ? { mark: "no", text: own ? (c.accepted > 0 ? "Chưa có. Tên của bạn đã hiện trên bài, trang giảng viên mở khi có khóa đang hiện." : "Chưa có. Trang giảng viên mở khi có khóa đang hiện và có chứng chỉ được Owner nhận.") : "Chưa có. Trang giảng viên mở khi có khóa đang hiện." }
     : { mark: "no", text: own ? "Chưa có khóa nào của bạn đang hiện. Trang giảng viên mở từ tên bạn trên một khóa, nên cần ít nhất một khóa Owner đã duyệt và bật." : "Chưa có khóa nào của giảng viên này đang hiện." };
 
-  const missing = (p.state === "approved" ? 0 : 1) + (status.live_courses > 0 ? 0 : 1) + (status.names_shown ? 0 : 1);
-  const headline = status.page_live ? "Đang hiện cho học viên" : missing > 0 ? `Chưa hiện · còn ${missing} việc` : "Chưa hiện";
+  const missing = (p.state === "approved" ? 0 : 1) + (status.live_courses > 0 ? 0 : 1) + (status.names_shown ? 0 : 1) + (c.accepted > 0 ? 0 : 1);
+  const live = status.page_live && c.accepted > 0;
+  const headline = live ? "Đang hiện cho học viên" : missing > 0 ? `Chưa hiện · còn ${missing} việc` : "Chưa hiện";
   const row = (label: string, r: { mark: Mark; text: string }, side: ReactNode) =>
     <div className="tw-check-row" data-testid={`check-${label}`}><span className={`tw-check-ic is-${r.mark}`} aria-hidden="true">{sign[r.mark]}</span>
       <b>{label}<span className="tw-sr"> · {markLabel[r.mark]}</span></b><span>{r.text}</span><span className="tw-check-side">{side}</span></div>;
 
   return <section className="tw-check" aria-label={title} data-testid="page-checklist">
     <div className="tw-check-head"><div><p className="owner-kicker">{title}</p><p className="tw-check-head-line" data-testid="page-headline">{headline}</p></div>
-      <span className={status.page_live ? "tw-auto" : "tw-auto is-waiting"}>{status.page_live ? "Đang hiện" : "Chưa hiện"}</span></div>
+      <span className={live ? "tw-auto" : "tw-auto is-waiting"}>{live ? "Đang hiện" : "Chưa hiện"}</span></div>
     {row("Hồ sơ", profileRow, null)}
     {row("Ảnh chân dung", portraitRow, <span className="tw-hint">Không bắt buộc</span>)}
-    {row("Chứng chỉ yoga", certRow, <span className="tw-hint">Cần cho nhãn ✓</span>)}
+    {row("Chứng chỉ yoga", certRow, <span className="tw-hint">Bắt buộc để hiện</span>)}
     {row("Khóa đang hiện", courseRow, status.live_courses === 0 && onOpenCourses ? <button type="button" className="tw-button" onClick={onOpenCourses}>Mở Khóa học của tôi</button> : null)}
     {!status.names_shown && <p className="tw-note">Owner đang tắt tên giảng viên trên app học viên; trang giảng viên chỉ hiện khi Owner bật lại.</p>}
-    <p className="tw-hint">Khi hồ sơ đã duyệt và có một khóa đang hiện, trang tự hiện cho học viên.{status.page_live && own ? " Sửa hồ sơ thì bản cũ vẫn hiện tới khi Owner duyệt bản mới." : ""}</p>
+    <p className="tw-hint">Khi hồ sơ đã duyệt, có một khóa đang hiện và có ít nhất một chứng chỉ được Owner nhận, trang tự hiện cho học viên.{live && own ? " Sửa hồ sơ thì bản cũ vẫn hiện tới khi Owner duyệt bản mới." : ""}</p>
   </section>;
 }

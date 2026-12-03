@@ -77,8 +77,11 @@ function teacherPage(raw: unknown, now: Date): PublishedTeacher | null {
 export function buildManifest(source: SnapshotSource, now = new Date()): ContentManifest {
   const show = source.display.policies.show_teacher_names;
   // Teacher pages exist only while teacher names are shown; a byline then links to its page when the page passed every check.
+  // Owner rule 3/12: a teacher is shown on MCY only while at least one certificate is accepted (verified = accepted certificate and an
+  // approved profile, decided in the database). A teacher without a verified page gets no byline and no page, so the name never reaches a learner.
   const pages = new Map<string, PublishedTeacher>();
-  if (show && Array.isArray(source.teachers)) for (const raw of source.teachers) { const p = teacherPage(raw, now); if (p && !pages.has(p.ref)) pages.set(p.ref, p); }
+  if (show && Array.isArray(source.teachers)) for (const raw of source.teachers) { const p = teacherPage(raw, now); if (p && p.verified && !pages.has(p.ref)) pages.set(p.ref, p); }
+  const nameOf = (item: SnapshotItem): string | null => item.author_kind === "teacher" && !(typeof item.author_ref === "string" && pages.has(item.author_ref)) ? null : byline(item, show);
   const refOf = (item: SnapshotItem, label: string | null) => label && item.author_kind === "teacher" && typeof item.author_ref === "string" && pages.has(item.author_ref) ? { teacher_ref: item.author_ref } : {};
   const lessons: PublishedLesson[] = [];
   for (const item of source.items) {
@@ -88,8 +91,8 @@ export function buildManifest(source: SnapshotSource, now = new Date()): Content
     lessons.push({
       id: item.item_id, title: item.title, youtube_id: p.youtubeId as string, summary: p.summary as string, duration: p.durationLabel as string, orientation: p.orientation as "portrait" | "landscape",
       ...(typeof p.visibility === "string" ? { visibility: p.visibility } : {}), captions_verified: p.captionsVerified === true, caption_languages: strings(p.captionLanguages),
-      ...(Array.isArray(p.tags) && p.tags.length ? { tags: strings(p.tags) } : {}), ...(validAreas(p.areas) ? { areas: p.areas } : {}), byline: byline(item, show),
-      ...refOf(item, byline(item, show)),
+      ...(Array.isArray(p.tags) && p.tags.length ? { tags: strings(p.tags) } : {}), ...(validAreas(p.areas) ? { areas: p.areas } : {}), byline: nameOf(item),
+      ...refOf(item, nameOf(item)),
     });
   }
   const have = new Set(lessons.map(l => l.id));
@@ -101,7 +104,7 @@ export function buildManifest(source: SnapshotSource, now = new Date()): Content
     const g = plain(p.guidance) ? p.guidance : null;
     const benefits = g ? strings(g.benefits) : [], cautions = g ? strings(g.cautions) : [];
     if (!ids.length || !clean(item.title, p.summary) || [...benefits, ...cautions].some(t => !clean(t))) continue;
-    groups.push({ id: item.item_id, title: item.title, summary: p.summary as string, lesson_ids: ids, ...(g ? { guidance: { reviewed: g.reviewed === true, benefits, cautions } } : {}), byline: byline(item, show), ...refOf(item, byline(item, show)) });
+    groups.push({ id: item.item_id, title: item.title, summary: p.summary as string, lesson_ids: ids, ...(g ? { guidance: { reviewed: g.reviewed === true, benefits, cautions } } : {}), byline: nameOf(item), ...refOf(item, nameOf(item)) });
   }
   // Screen texts: unlocked keys only, plain wording only; when two shown items set the same key the first in list order wins.
   const screens: PublishedScreens = {};

@@ -63,7 +63,7 @@ test("a new teacher writes a profile and one press of Lưu hồ sơ saves it and
   });
   const p = panel(page);
   const c = checklist(page);
-  await expect(c.getByTestId("page-headline")).toHaveText("Chưa hiện · còn 2 việc");
+  await expect(c.getByTestId("page-headline")).toHaveText("Chưa hiện · còn 3 việc");
   await expect(c.getByTestId("check-Hồ sơ")).toContainText("Cần tên hiển thị và một câu giới thiệu");
   await expect(c.getByTestId("check-Ảnh chân dung")).toContainText("Không bắt buộc");
   await expect(c.getByTestId("check-Khóa đang hiện")).toContainText("cần ít nhất một khóa Owner đã duyệt và bật");
@@ -174,7 +174,7 @@ test("the checklist says it is checking, then offers a retry when the status can
   await expect(panel(page).getByLabel("Tên hiển thị *")).toBeEditable();
   failing = false;
   await c.getByRole("button", { name: "Thử lại" }).click();
-  await expect(c.getByTestId("page-headline")).toHaveText("Chưa hiện · còn 2 việc");
+  await expect(c.getByTestId("page-headline")).toHaveText("Chưa hiện · còn 3 việc");
 });
 
 test("the Owner sees the waiting badge, compares with the version in use, and decides; internal notes stay separate", async ({ page }) => {

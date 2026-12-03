@@ -33,6 +33,19 @@ Tài khoản nhà phát triển cá nhân **Tuyên Trịnh** (app ID Console 497
 | Cho phép yêu cầu xóa dữ liệu | Có — trong ứng dụng (Cá nhân → Bảo mật tài khoản) và URL web `https://motchutyoga.magicpendigital.com/delete-account.html` | Phải khai cả hai |
 | Dữ liệu YouTube khi nhấn Phát | Ghi chú: ảnh xem trước (i.ytimg.com) tải khi danh sách hiện ra và trình phát YouTube nhúng do Google xử lý theo chính sách của Google (2026-11-02: thêm ảnh xem trước) | Chỉ kết nối khi nhấn Phát |
 
+### 2a. Chứng chỉ yoga công khai của giảng viên (Owner duyệt cập nhật 3/12/2026; chưa nhập vào Console)
+
+Nháp để Owner đối chiếu, **chưa rà pháp lý** (Owner 3/12: chưa cần luật sư lúc này). Tôi chưa xem trạng thái hiện tại của Console.
+
+| Câu hỏi | Gợi ý | Căn cứ |
+|---|---|---|
+| Ứng dụng Android có thu thập thêm dữ liệu từ người dùng? | Không thêm | Học viên chỉ **xem** trang giảng viên; ảnh/PDF chứng chỉ do giảng viên tải ở workspace web, không phải trong ứng dụng Android |
+| Ảnh, tệp và tài liệu | Không thu thập từ người dùng ứng dụng (giữ “Không”) | Ảnh chân dung và chứng chỉ chỉ do giảng viên được mời gửi qua workspace |
+| Ứng dụng hiển thị dữ liệu cá nhân của người khác? | Có: tên, ảnh, chứng chỉ giảng viên đã đồng ý hiện | `privacy.html` mục 9 (v0.7) |
+| Đường dẫn công khai | Tệp công khai nằm ở kho `teacher-certificates-public` (tên ngẫu nhiên, không liệt kê) | Migration `20261202163418` |
+
+Khi nào đổi: nếu về sau giảng viên tải chứng chỉ **từ ứng dụng Android**, phải khai thêm “Ảnh” / “Tệp và tài liệu” cho nhóm người dùng đó. Mô tả cửa hàng không nên nói “giảng viên đã được xác minh/chứng nhận”; dùng “đã xem chứng chỉ”.
+
 ## 3. Nội dung và đối tượng
 
 - Đối tượng mục tiêu: **16+**; không dành cho trẻ em; không tham gia Play Families.

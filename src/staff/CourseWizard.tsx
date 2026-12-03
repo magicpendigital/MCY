@@ -177,7 +177,7 @@ export function CourseWizard({ userId, initial, initialStep, lessons, statusLabe
       {step === 3 && <section className="tw-preview" aria-label="Xem trước khóa như học viên thấy">
         <div className="tw-phone"><div className="tw-card">
           <b>{form.title.trim()}</b>
-          <span className="tw-card-author">{authorLabel ? `Giảng viên: ${authorLabel}` : "Tên giảng viên hiện khi hồ sơ được kích hoạt"}</span>
+          <span className="tw-card-author">{authorLabel ? `Giảng viên: ${authorLabel}` : "Tên giảng viên hiện khi hồ sơ được duyệt và có chứng chỉ được Owner nhận"}</span>
           <span>{form.summary.trim()}</span>
           {guidanceOf(form) && <div data-testid="course-guidance-preview"><b>Lợi ích và lưu ý</b>
             {lines(form.benefits).length > 0 && <ul aria-label="Lợi ích">{lines(form.benefits).map((l, i) => <li key={i}>{l}</li>)}</ul>}

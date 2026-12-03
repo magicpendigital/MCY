@@ -20,7 +20,7 @@ export function TeacherHome({ userId, label, rows, notes, localLesson, localCour
   const changes = (rows ?? []).filter(r => r.status === "submitted" && r.review.decision === "changes_requested");
   const waiting = (rows ?? []).filter(r => r.status === "submitted" && (r.review.decision === "pending" || r.review.decision === "withdrawn"));
   const steps = [
-    { done: start.nameChecked, name: "Kiểm tra tên và lời giới thiệu", text: label ? `Học viên sẽ thấy tên: ${label}. Sai thì báo Owner.` : "Tên chỉ hiện khi Owner kích hoạt hồ sơ giảng viên của bạn. Hồ sơ đầy đủ có ở đợt sau." },
+    { done: start.nameChecked, name: "Kiểm tra tên và lời giới thiệu", text: label ? `Tên hiển thị: ${label}. Sai thì báo Owner. Học viên chỉ thấy tên khi bạn có ít nhất một chứng chỉ được Owner nhận.` : "Tên chỉ hiện khi Owner kích hoạt hồ sơ giảng viên của bạn và bạn có ít nhất một chứng chỉ được Owner nhận." },
     { done: lessons.length > 0, name: "Tạo bài video đầu tiên", text: "Dán link YouTube của bạn, MCY điền phần còn lại." },
     { done: lessons.some(l => l.status !== "draft"), name: "Gửi Owner xem", text: "Owner đọc và duyệt trước khi học viên thấy." },
   ];

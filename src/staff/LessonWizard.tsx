@@ -145,7 +145,7 @@ export function LessonWizard({ userId, initial, initialStep, busy, stale, author
           <b>{form.title.trim()}</b>
           <span>{[form.duration.trim(), ...form.areas.map(areaName)].filter(Boolean).join(" · ")}</span>
           <span>{form.summary.trim()}</span>
-          <span className="tw-card-author">{authorLabel ?? "Tên giảng viên hiện khi hồ sơ được kích hoạt"}</span>
+          <span className="tw-card-author">{authorLabel ?? "Tên giảng viên hiện khi hồ sơ được duyệt và có chứng chỉ được Owner nhận"}</span>
         </div></div>
         <p className="tw-note">Sai chỗ nào thì bấm “Quay lại” để sửa. Ảnh bìa lấy từ YouTube.</p>
       </section>}

@@ -348,7 +348,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
       </ol><button type="button" className="tw-button tw-quiet" onClick={() => onView("guide")}>Đọc hướng dẫn đầy đủ</button></details>}
     {view === "lessons" && localCard("lesson")}
     {view === "courses" && localCard("course")}
-    {view === "lessons" && <p className="owner-hub-note" data-testid="author-label">{label ? `Tên hiển thị với học viên: ${label} (lấy từ hồ sơ giảng viên đã kích hoạt của bạn).` : "Chưa có tên hiển thị: tên chỉ hiện khi hồ sơ giảng viên của bạn đã được kích hoạt."}</p>}
+    {view === "lessons" && <p className="owner-hub-note" data-testid="author-label">{label ? `Tên hiển thị với học viên: ${label} (lấy từ hồ sơ giảng viên đã kích hoạt của bạn). Học viên chỉ thấy tên khi bạn có ít nhất một chứng chỉ được Owner nhận.` : "Chưa có tên hiển thị: tên chỉ hiện khi hồ sơ giảng viên của bạn đã được kích hoạt và có ít nhất một chứng chỉ được Owner nhận."}</p>}
     {busy && <p role="status">Đang đối chiếu với máy chủ…</p>}
     {error && <p className="owner-error" role="alert">{error}</p>}
     {notice && <p className="owner-success" role="status">{notice}</p>}
