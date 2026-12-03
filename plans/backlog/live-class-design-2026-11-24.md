@@ -10,7 +10,7 @@ Nguồn: yêu cầu của Owner ngày 24/11. Đây là **phân tích và đề x
 5. **Nhận xét kèm tư liệu**: nhận xét chỉ tới thời điểm trong video hoặc đính ảnh cắt từ video.
 
 ## 2. Đã có sẵn những gì
-- **Phần xương đã có ở server** (migration `20261005004000_private_teacher_collaboration.sql`, schema `private`; ứng viên này bị loại, chưa từng áp, nay ở `supabase/rejected-migrations/`, thay bằng `20261204000000_entitlements_and_cohorts.sql`):
+- **Phần xương đã có ở server** (migration `20261005004000_private_teacher_collaboration.sql`, schema `private`; ứng viên này bị loại, chưa từng áp, nay ở `supabase/rejected-migrations/`, thay bằng `20261203141401_entitlements_and_cohorts.sql`):
   - ghi danh (`enrollments`): học viên, giảng viên, phiên bản khóa;
   - điểm danh (`attendance`);
   - nhận xét theo buổi và theo khóa (`feedback`, `kind = session | course`), có lịch sử bản sửa, nút "gửi" riêng và nhật ký.
