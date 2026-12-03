@@ -168,7 +168,7 @@ Thao tác ra ngoài, mỗi cái cần Owner yêu cầu trong task đó: đọc t
 - [ ] S0 chuẩn hoá chữ an toàn
 - [ ] S1 giao diện nhà cung cấp + OpenRouter không đổi hành vi
 - [ ] S2 adapter Anthropic
-- [x] S3 migration nháp + PGlite — 04/12 (giờ máy), nhánh `claude/ai-gateway-budget-migration`: `supabase/migrations/20261203183103_ai_providers_and_budget.sql` (CHƯA áp; đổi tên theo phiên bản remote khi áp ở S10) + `tests/ai-budget-rehearsal.cjs` 12/12 PASS (`MCY_PGLITE_MODULE_PATH=<thư mục pglite> npm run test:ai-budget-rehearsal`; không nằm trong run-suite vì cần PGlite). Một kết nối PGlite không chứng minh được chạy song song: hai yêu cầu cùng lúc trên staging là CHƯA CHẠY. Áp S3 cùng lúc với S4 (Edge hiện tại từ chối khi max tokens > 512 và chưa đọc `provider`).
+- [x] S3 migration nháp + PGlite — 04/12 (giờ máy), nhánh `claude/ai-gateway-budget-migration`: `supabase/migrations/20261203183103_ai_providers_and_budget.sql` (CHƯA áp; đổi tên theo phiên bản remote khi áp ở S10) + `tests/ai-budget-rehearsal.cjs` 14/14 PASS sau khi sửa theo rà soát R3 (giữ lại lần gọi lặp chỉ khi khoản giữ còn mở; giá đổi quá 5 lần hoặc giữ nguyên giá với ngày mới phải có xác nhận của Owner, không cài trần tiền; đọc giờ thật sau khi giữ khoá; trigger sổ chỉ cho đóng khoản giữ qua RPC settle; kiểm trôi thêm cột và vị trí khoá) (`MCY_PGLITE_MODULE_PATH=<thư mục pglite> npm run test:ai-budget-rehearsal`; không nằm trong run-suite vì cần PGlite). Trần tiền tối đa: chờ Owner. Một kết nối PGlite không chứng minh được chạy song song: hai yêu cầu cùng lúc trên staging là CHƯA CHẠY. Áp S3 cùng lúc với S4 (Edge hiện tại từ chối khi max tokens > 512 và chưa đọc `provider`).
 - [ ] S4 nối Edge + ngân sách
 - [ ] S5 adapter Gemini (chỉ nếu câu 2 cho phép)
 - [ ] S6 bảng vẽ → màn Owner
