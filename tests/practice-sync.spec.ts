@@ -99,7 +99,8 @@ test("with the consent, a Chút session and its answer go to the account under o
   const lead = current(page).getByTestId("sync-lead");
   await expect(lead).toHaveAttribute("data-status", "saved");
   await expect(lead).toHaveText("Đã lưu vào tài khoản. Bạn xem lại được trên máy khác.");
-  // R3 HV-03: the learner stays on the end screen, with this week (CL1: no sharing or next area after an early stop).
+  // R3 HV-03: the learner stays on the end screen, with this week (CL1: no next area after an early stop; Owner 5/12:
+  // share and invite come back after "Dễ chịu hơn" or "Như cũ").
   await expect(current(page).getByTestId("chut-end")).toBeVisible();
   await expect(current(page).getByTestId("practice-week")).toBeVisible();
   await expect(current(page).getByRole("button", { name: "Xong, về Hôm nay" })).toBeVisible();

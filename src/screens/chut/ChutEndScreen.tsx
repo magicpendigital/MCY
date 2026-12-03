@@ -17,7 +17,7 @@ import { practiceSyncEligible, sendPracticeRows, usePracticeSyncVersion } from "
 import { formatMessage, msg } from "../../i18n";
 import { BrandMark } from "../../app/ui/Brand";
 import { newId } from "../../compat";
-import { answerText, useChutSummaries } from "./ChutCard";
+import { answerText, useChutCatalogSummaries } from "./ChutCard";
 import { usePracticeWeek, WeekBlock } from "./PracticeWeek";
 import { SHARE_CARDS_ENABLED, ShareSheet, type ShareData } from "../../share/ShareSheet";
 import { InviteButton, makeInviteLink } from "../../share/InviteButton";
@@ -55,7 +55,7 @@ export function ChutEndScreen() {
   usePracticeSyncVersion();
 
   const practice = usePracticeWeek();
-  const summaries = useChutSummaries();
+  const { full: summaries, lengths } = useChutCatalogSummaries();
   // Count this session once, the first time the end screen is shown for this run. A sequence with at least one clip
   // watched also goes to the device practice log (no area for a signed-in learner without the feedback consent).
   useEffect(() => {
@@ -85,15 +85,20 @@ export function ChutEndScreen() {
   const nextRegion = chutRegion(suggestNextRegion(practice.entries, run?.regionId ?? null, CHUT_REGIONS.map(item => item.id)));
   const worse = answered === "Khó chịu hơn";
   // CL1 screen 7 (Owner 3/12): stopped after at least one clip but before the end. "Xong, về Hôm nay" comes first and the
-  // question becomes a quiet link; no share, no friend invite, no "Lần sau" and no account invitation on this screen.
+  // question becomes a quiet link; no "Lần sau" and no account invitation on this screen.
   const stoppedEarly = watched >= 1 && watched < total;
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   // Shown only when Chút really will suggest the short version next time (an ordinary run, the area may be stored).
   const shortNext = stoppedEarly && Boolean(run && !run.short) && practice.areasAllowed && !worse;
+  // CL1 screen 7b (Owner 5/12, plan section 14 (b)): after an early stop, share and invite come back only for an answer of
+  // "Dễ chịu hơn" or "Như cũ"; never for "Khó chịu hơn", "Chưa rõ" or "Bỏ qua". A full session keeps the X1/X2 rule.
+  const goodAnswer = answered === "Dễ chịu hơn" || answered === "Như cũ";
   // X1 (Owner 29/11): S1 only after an answer that is not "Khó chịu hơn" and at least one clip watched.
-  const canShare = SHARE_CARDS_ENABLED && Boolean(answered) && !worse && watched >= 1 && !stoppedEarly;
+  const canShare = SHARE_CARDS_ENABLED && Boolean(answered) && !worse && watched >= 1 && (!stoppedEarly || goodAnswer);
   // X2 S4 (Owner 29/11): same gate as S1, but it does not depend on the share-card switch.
-  const canInvite = Boolean(answered) && !worse && watched >= 1 && Boolean(region) && !stoppedEarly;
+  const canInvite = Boolean(answered) && !worse && watched >= 1 && Boolean(region) && (!stoppedEarly || goodAnswer);
+  // The invite link opens the full sequence of the area, so its message gives the full length (not a short version's).
+  const inviteMinutes = run ? lengths[run.regionId]?.fullMinutes ?? (!run.short && run.totalSeconds > 0 ? approxMinutes(run.totalSeconds) : "") : "";
   // CL1 screen 10: why the next area, only after a full session answered "Dễ chịu hơn" or "Như cũ" (rule R3).
   const keptAnswer = answered === "Dễ chịu hơn" ? "better" : answered === "Như cũ" ? "unchanged" : null;
   const nextReason = keptAnswer && !stoppedEarly && region && practice.areasAllowed ? formatMessage(state.locale, "chut.nextReason", { area: region.label, answer: answerText(state.locale, keptAnswer) }) : null;
@@ -180,7 +185,7 @@ export function ChutEndScreen() {
         {worse && <p className="mcy-chut-rest" data-testid="chut-rest">Nghỉ ngơi cũng là một lựa chọn tốt. Nếu khó chịu kéo dài, hãy hỏi ý kiến người có chuyên môn.</p>}
         <WeekBlock week={practice.week} light={worse} />
         {canShare && <button type="button" className="mcy-chut-secondary mcy-chut-share" data-testid="chut-share" onClick={openShare}>Chia sẻ buổi này</button>}
-        {canInvite && run && <InviteButton regionId={run.regionId} minutes={run.totalSeconds > 0 ? approxMinutes(run.totalSeconds) : ""} className="mcy-chut-secondary mcy-chut-invite-friend" />}
+        {canInvite && run && <InviteButton regionId={run.regionId} minutes={inviteMinutes} className="mcy-chut-secondary mcy-chut-invite-friend" />}
         {!worse && !stoppedEarly && nextRegion && <section className="mcy-chut-next" aria-labelledby="chut-next-heading" data-testid="chut-next">
           <small>Gợi ý cho lần sau</small>
           <h2 id="chut-next-heading">{`Lần sau, thử ${nextRegion.label}?`}</h2>

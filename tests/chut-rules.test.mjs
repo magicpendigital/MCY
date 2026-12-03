@@ -65,12 +65,15 @@ test("R3 / R4: rotation; the answer is kept only for a full session answered bet
   assert.equal(rotated.regionId, "neck-shoulders", "the area practised longest ago");
 });
 
-test("R5: all four areas already practised today → no area highlighted", () => {
+test("R5: all four areas already practised today → no area highlighted, checked before R2 (Owner 5/12)", () => {
   const all = ORDER.map((regionId, index) => session(index + 1, regionId, TODAY, 2, 2));
   assert.equal(suggest(all, { [ID(4)]: "better" }).rule, "R5");
   assert.equal(suggest(all.slice(0, 3)).rule, "R4");
   const stopped = [...all.slice(0, 3), session(4, "whole-body", TODAY, 1, 4)];
-  assert.equal(suggest(stopped).rule, "R2", "a stop still offers the short version first");
+  const rest = suggest(stopped);
+  assert.deepEqual({ rule: rest.rule, regionId: rest.regionId, short: rest.short }, { rule: "R5", regionId: null, short: false }, "with all four areas done today, rest wins over the short version");
+  assert.equal(suggest([...all.slice(0, 2), session(4, "whole-body", TODAY, 1, 4)]).rule, "R2", "three areas today: a stop still offers the short version");
+  assert.equal(suggest(stopped, { [ID(4)]: "worse" }).rule, "R1", "a worse answer still comes first");
 });
 
 test("the latest session is the one with the latest day; a later entry wins on the same day; sessions with 0 clips are not read", () => {

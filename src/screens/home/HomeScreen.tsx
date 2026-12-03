@@ -9,6 +9,7 @@ import { DemoNote, Eyebrow } from "../../app/ui/controls";
 import { chutRegion } from "../../chut/sequences";
 import { dayLabel } from "../../chut/practiceLog";
 import { ChutCard } from "../chut/ChutCard";
+import { useChutSuggestion } from "../chut/useChutSuggestion";
 import { useZeroStopNotice } from "../../chut/chutRun";
 import { msg } from "../../i18n";
 import { usePracticeWeek, WeekBlock } from "../chut/PracticeWeek";
@@ -24,7 +25,9 @@ export function HomeScreen() {
   const guest = showsGuestJournal(state, hasStoredAuthSession());
   const previousFeedback = [...state.history, ...(guest ? state.guestJournal : [])].some(item => item.kind === "Sau tập");
   const returning = practice.sessions.length > 0 || previousFeedback;
-  const last = practice.last;
+  const suggestion = useChutSuggestion();
+  // CL1 (c1, Owner 5/12): "Lần trước" only while no rule gives a reason (R6); R1–R5 already say what happened last time.
+  const last = suggestion.rule === "R6" ? practice.last : null;
   const lastArea = last && practice.areasAllowed ? chutRegion(last.regionId) : null;
   // CL1 screen 8 (Owner 3/12): after a stop with no clip finished, one status line, gone at the next touch.
   const zeroStop = useZeroStopNotice();
@@ -34,7 +37,7 @@ export function HomeScreen() {
     <Eyebrow>{returning ? "MỘT LẦN QUAY LẠI, KHÔNG CẦN VỘI" : "MỖI BUỔI BẮT ĐẦU TỪ HÔM NAY"}</Eyebrow>
     <h1>{returning ? "Hôm nay bạn muốn bắt đầu thế nào?" : "Một chút thời gian cho chính mình."}</h1>
     {last && <p className="mcy-home-last" data-testid="home-last">Lần trước: <b>{lastArea ? `${lastArea.label} · ${dayLabel(last.day)}` : dayLabel(last.day)}</b></p>}
-    <ChutCard />
+    <ChutCard suggestion={suggestion} />
     {paceMemory ? <div className="mcy-memory-hint"><MagicWandIcon /><span>Lần trước bạn nói nhịp hơi nhanh. Lần này bạn có thể chọn chậm hơn.</span></div> : null}
     {returning
       ? <WeekBlock week={practice.week} light />
