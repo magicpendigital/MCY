@@ -4,7 +4,8 @@ const engine=process.env.MCY_PGLITE_MODULE_PATH||'@electric-sql/pglite';
 const {PGlite}=require(engine);
 const {pgcrypto}=require(require('node:path').join(engine,'dist/contrib/pgcrypto.cjs'));
 const dir=require('node:path').resolve(__dirname,'../supabase/migrations');
-const candidate=require('node:path').join(dir,'20261005004000_private_teacher_collaboration.sql');
+// The candidate was rejected (never applied) and lives outside the CLI folder; see supabase/rejected-migrations/README.md.
+const candidate=require('node:path').resolve(__dirname,'../supabase/rejected-migrations/20261005004000_private_teacher_collaboration.sql');
 const ids=Array.from({length:8},(_,i)=>`${i+1}${'0'.repeat(7)}-0000-4000-8000-00000000000${i+1}`);
 const [A,B,R,M,L,X,U,O]=ids;
 const checks=[];
@@ -23,7 +24,7 @@ const checks=[];
  create function storage.foldername(text) returns text[] language sql immutable as $$select string_to_array($1,'/')$$;
  grant usage on schema auth,storage,public to anon,authenticated,service_role;
  grant select,insert,update,delete on storage.objects to authenticated;`);
- const files=fs.readdirSync(dir).filter(f=>f.endsWith('.sql') && f!=='20261005004000_private_teacher_collaboration.sql').sort();
+ const files=fs.readdirSync(dir).filter(f=>f.endsWith('.sql')).sort();
  for(const file of files)await db.exec(fs.readFileSync(dir+'/'+file,'utf8'));
  await db.exec(`insert into auth.users(id,email,email_confirmed_at) values ${ids.map((id,i)=>`('${id}','synthetic${i}@example.test',now())`).join(',')};
  insert into public.teachers(user_id,public_name,active) values('${A}','Fictional A',true),('${B}','Fictional B',true);

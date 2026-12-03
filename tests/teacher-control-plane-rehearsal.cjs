@@ -6,8 +6,9 @@ const { test } = require('node:test');
 const { assert, fs, dir, read, one, newDb, denied, hex, chain } = require('./support/pglite-chain.cjs');
 
 // Applied on staging after the shared chain (delete_my_account landed 2026-10-24, before the reading scope; it only
-// defines its own function, so replaying it after the shared chain is equivalent). 20261003031137, 20261005004000 and
-// 20261009181735 are local-only and are NOT on staging, so they are not replayed.
+// defines its own function, so replaying it after the shared chain is equivalent). 20261003031137 and 20261009181735 are
+// local-only and are NOT on staging, so they are not replayed. The rejected candidate 20261005004000 now lives in
+// supabase/rejected-migrations/ and is outside this folder.
 const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_publication.sql', '20261102173513_add_glute_body_region.sql',
   '20261108111116_content_foundation.sql', '20261108162119_content_display.sql', '20261109022545_content_publication.sql',
   '20261110175347_content_snapshot_screens.sql'];
@@ -15,7 +16,7 @@ const candidate = '20261127031613_teacher_control_plane_rpcs.sql';
 // Follow-up (Owner request 2026-11-27), on staging: replayed after the teacher candidate in its own fixture below.
 const followUp = '20261127072022_teacher_invite_account_kind.sql'; // applied to staging 2026-11-27 as remote version 20261127072022 (written as 20261127120000)
 const followUpRpcs = ['mcy_teacher_invite_account_kind', 'mcy_teacher_invite_mark_existing_account_emailed'];
-const notOnStaging = ['20261003031137_limit_my_consent_events.sql', '20261005004000_private_teacher_collaboration.sql', '20261009181735_ai_read_admission_state.sql'];
+const notOnStaging = ['20261003031137_limit_my_consent_events.sql', '20261009181735_ai_read_admission_state.sql'];
 // S1 (teacher free courses) landed on staging 2026-11-28 as remote version 20261128030007 (written as 20261127150000);
 // tests/teacher-course-group-rehearsal.cjs replays it after this chain.
 const laterCandidates = ['20261128030007_teacher_course_groups.sql', '20261128043923_teacher_content_tracking.sql', '20261128053426_content_review_shares.sql', '20261128190142_owner_teacher_roster.sql']; // W1/T1 tracking: local candidate, replayed by tests/teacher-tracking-rehearsal.cjs

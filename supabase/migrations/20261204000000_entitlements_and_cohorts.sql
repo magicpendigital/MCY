@@ -2,9 +2,10 @@
 -- (skill mcy-supabase-rollout); never `supabase db push`. Plan: plans/active/2026-12-04-f0-lc0-entitlements-cohorts.md (R3).
 --
 -- F0 + LC0 (Owner 21/11 and 24-29/11): ONE entitlements table is the source of truth for "who may use what, from when to when, why".
---  * A cohort enrollment IS an entitlement row with subject_kind 'cohort'. There is no second enrollment table: the unapplied local
---    candidate 20261005004000 (private.mcy_collaboration_enrollments, Edge action admin_enrollment) is remapped to these RPCs in
---    Dot 2, and this migration refuses to run if that candidate's enrollment table exists.
+--  * A cohort enrollment IS an entitlement row with subject_kind 'cohort'. There is no second enrollment table: the rejected, never
+--    applied candidate 20261005004000 (private.mcy_collaboration_enrollments, Edge action admin_enrollment; now in
+--    supabase/rejected-migrations/, outside the CLI folder) is remapped to these RPCs, and this migration refuses to run if that
+--    candidate's enrollment table exists.
 --  * Sources: only owner_grant and manual_transfer are accepted now (pilot is free; bank transfer happens outside the app). play, web,
 --    promo are reserved values. No price, no offer, no legal entity here.
 --  * Cohorts: kind pt_1_1 | group, one active teacher, optional max_learners (empty = unlimited, pt_1_1 is always 1), sessions with

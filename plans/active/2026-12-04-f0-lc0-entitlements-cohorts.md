@@ -25,7 +25,7 @@ Dựng nền dữ liệu cho P1 = F0 + LC0 theo thứ tự Owner chốt 29/11 (3
 
 ## 4. Cố ý không đụng
 - `src/`, `content/`, runtime bảo vệ, `supabase/functions/`: Đợt 1 chỉ là backend nháp; Edge và client thuộc Đợt 2 sau khi Owner duyệt bảng canvas.
-- `supabase/migrations/20261005004000_private_teacher_collaboration.sql` (ứng viên cục bộ, **chưa áp staging**, có bảng ghi danh riêng trái quyết định F0 và handler không kiểm `teacher_sharing`): để nguyên trong Đợt 1, không áp. Cách hợp nhất ở mục 5 (bảng "Tương thích `admin_enrollment`").
+- `supabase/rejected-migrations/20261005004000_private_teacher_collaboration.sql` (ứng viên cục bộ, **chưa áp staging**, có bảng ghi danh riêng trái quyết định F0 và handler không kiểm `teacher_sharing`; 3/12 đã chuyển khỏi `supabase/migrations/` bằng `git mv`, lý do trong `supabase/rejected-migrations/README.md`): không áp. Cách hợp nhất ở mục 5 (bảng "Tương thích `admin_enrollment`").
 - Bảng `public.sessions`, `private.teacher_assignments`, `private.share_grants` (khung cũ): không dùng cho LC0, không đổi quyền.
 - Giá, gói, pháp nhân bán hàng, Play Billing: ngoài phạm vi (Owner quyết sau; pilot miễn phí).
 - Điểm danh, bài tập, phản hồi, ghi hình (LC1–LC2), thông báo: để P2 và sau.
@@ -56,7 +56,7 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 
 ### Tương thích `admin_enrollment` (không có bảng ghi danh thứ hai)
 - Ghi danh vào lớp **chính là** một hàng `mcy_entitlements` với `subject_kind='cohort'`. Không tạo `mcy_collaboration_enrollments`.
-- **Điều kiện trước khi áp F0+LC0 (guard ngược, QC R3 B6):** migration này chỉ tự từ chối khi bảng `mcy_collaboration_enrollments` của ứng viên **đã có**; nó không ngăn ai áp ứng viên **sau** F0+LC0, khi đó sẽ có hai bảng ghi danh. Vì vậy trước bước 6 phải đưa `20261005004000_private_teacher_collaboration.sql` ra khỏi luồng áp (đổi tên thành bản bị loại, ví dụ đuôi `.rejected` hoặc thư mục loại trừ, kèm ghi chú lý do), trong một lát riêng có duyệt. Lát này **không** sửa tệp ứng viên; chỉ ghi điều kiện.
+- **Điều kiện trước khi áp F0+LC0 (guard ngược, QC R3 B6):** migration này chỉ tự từ chối khi bảng `mcy_collaboration_enrollments` của ứng viên **đã có**; nó không ngăn ai áp ứng viên **sau** F0+LC0, khi đó sẽ có hai bảng ghi danh. Vì vậy trước bước 6 phải đưa `20261005004000_private_teacher_collaboration.sql` ra khỏi luồng áp (đổi tên thành bản bị loại, ví dụ đuôi `.rejected` hoặc thư mục loại trừ, kèm ghi chú lý do), trong một lát riêng có duyệt. Lát này **không** sửa tệp ứng viên; chỉ ghi điều kiện. **Đã làm 3/12 (QC B-1, nhánh `claude/lc0-backend`):** tệp chuyển nguyên vẹn sang `supabase/rejected-migrations/` (CLI chỉ đọc `supabase/migrations/`).
 - Ứng viên `20261005004000` chưa từng áp lên staging nên **không có dữ liệu cần chuyển**. Đợt 2: hành động `admin_enrollment` của Edge đổi sang gọi `mcy_owner_entitlement_grant` / `_update` / `_revoke` (`teacher_id` lấy từ lớp, `learner_label` thay bằng tên hiển thị hồ sơ, `expected_generation` thay bằng `expected_revision`, cùng nghĩa PT409). Phần còn lại của ứng viên (điểm danh, phản hồi) sẽ viết lại ở P2, tham chiếu `mcy_entitlements.id`/`mcy_live_sessions.id`, và phải bỏ đoạn `revoke select on public.teachers` của nó trước khi áp.
 
 ### Ma trận thao tác × vai trò
@@ -107,7 +107,7 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 | 3 | Owner trả lời mục 12; Owner duyệt bảng LC0 trên canvas | Owner | S |
 | 4 | Đợt 2a: hành động Edge (`owner-control-plane`/`teacher-control-plane`, learner Edge) gọi RPC mới; bỏ `admin_enrollment` cũ; test Edge | agent | M |
 | 5 | Đợt 2b: giao diện web Owner/giảng viên/học viên theo bảng canvas đã duyệt (web-only), iOS 15, Playwright | agent | L |
-| 6 | Áp staging + deploy Edge khi Owner yêu cầu (skill `mcy-supabase-rollout`, đổi tên tệp theo phiên bản remote, đọc lại quyền). **Điều kiện trước:** ứng viên `20261005004000` đã được đưa ra khỏi luồng áp (đổi tên thành bản bị loại, xem mục 5 "Tương thích `admin_enrollment`") | agent + Owner | S |
+| 6 | Áp staging + deploy Edge khi Owner yêu cầu (skill `mcy-supabase-rollout`, đổi tên tệp theo phiên bản remote, đọc lại quyền). **Điều kiện trước:** ứng viên `20261005004000` đã được đưa ra khỏi luồng áp (đã làm 3/12: `supabase/rejected-migrations/`, xem mục 5 "Tương thích `admin_enrollment`") | agent + Owner | S |
 
 ## 9. Cách thử
 1. Đợt 1 chưa có gì để Owner bấm thử; Owner đọc ma trận ở mục 5 và trả lời mục 12.
