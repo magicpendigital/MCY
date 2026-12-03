@@ -22,6 +22,13 @@ const readJson = (page: Page, key: string) => page.evaluate(storageKey => {
   return raw === null ? null : JSON.parse(raw);
 }, key);
 
+// The published content snapshot is not part of these tests: answer it at once with 404 (the app then uses the bundled
+// catalogue, as before). Without this the request goes to the fixture host mcy-playwright.invalid, whose DNS failure took
+// up to ~21 s on Windows (measured 3/12 on b93b31c and on this branch), so the catalogue and the sequence screen waited.
+test.beforeEach(async ({ page }) => {
+  await page.route("**/content-published/manifest.json", route => route.fulfill({ status: 404, body: "" }));
+});
+
 async function stubYouTube(page: Page) {
   await page.route("https://www.youtube-nocookie.com/embed/**", route => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Embedded player fixture</title>" }));
   await page.route("https://www.youtube.com/iframe_api", route => route.fulfill({ status: 200, contentType: "text/javascript", body: fakeApi }));

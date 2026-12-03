@@ -25,6 +25,11 @@ async function stubYouTube(page: Page) {
   await page.route("https://www.youtube.com/iframe_api", route => route.fulfill({ status: 200, contentType: "text/javascript", body: fakeApi }));
 }
 
+// No published snapshot in these tests: answer at once instead of waiting on the fixture host's DNS failure (see chut-slice1).
+test.beforeEach(async ({ page }) => {
+  await page.route("**/content-published/manifest.json", route => route.fulfill({ status: 404, body: "" }));
+});
+
 async function enterAsGuest(page: Page) {
   await stubYouTube(page);
   await page.goto("/?mode=web");

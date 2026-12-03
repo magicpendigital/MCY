@@ -18,6 +18,11 @@ const current = (page: Page) => page.locator('[data-testid="flow-current"]');
 const sheet = (page: Page) => page.getByTestId("share-sheet");
 const LINK = /^https:\/\/motchutyoga\.magicpendigital\.com\/tap\/co-vai\?k=(s1|s4)&m=[a-z0-9]{8}$/;
 
+// No published snapshot in these tests: answer at once instead of waiting on the fixture host's DNS failure (see chut-slice1).
+test.beforeEach(async ({ page }) => {
+  await page.route("**/content-published/manifest.json", route => route.fulfill({ status: 404, body: "" }));
+});
+
 async function prepare(page: Page) {
   await page.route("https://www.youtube-nocookie.com/embed/**", route => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Embedded player fixture</title>" }));
   await page.route("https://www.youtube.com/iframe_api", route => route.fulfill({ status: 200, contentType: "text/javascript", body: fakeApi }));
