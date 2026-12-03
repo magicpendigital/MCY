@@ -18,8 +18,37 @@ const TREATMENT_CLAIMS = [
   /\b(?:bạn nên|hãy)\s+(?:uống|dùng)\s+(?:thuốc|thuốc giảm đau)\b/iu,
 ];
 
-/** Conservative guard for obvious unsafe medical claims and movement prescriptions. */
+const PATTERNS = [...MEDICAL_DIAGNOSIS_CLAIMS, ...MOVEMENT_PRESCRIPTIONS, ...TREATMENT_CLAIMS];
+
+// Format characters (zero-width space/joiners, word joiner, soft hyphen, BOM, bidi overrides) are dropped first, so a
+// character hidden inside a word never splits it; then every whitespace or control character (no-break space, tabs,
+// line breaks, ideographic space) becomes one plain space, so words never fuse.
+const INVISIBLE = /\p{Cf}/gu;
+const SPACE_OR_CONTROL = /[\s\p{Zs}\p{Cc}]+/gu;
+const MARKS = /\p{M}/gu;
+
+/** Canonical form the safety guard reads: compatibility-composed (NFKC, then NFC), invisible characters removed, whitespace collapsed. */
+export function normalizeSafetyText(value: string): string {
+  return value.normalize("NFKC").replace(INVISIBLE, "").replace(SPACE_OR_CONTROL, " ").normalize("NFC").trim();
+}
+
+/** Accent-insensitive form: diacritics removed, đ/Đ folded to d, lower case. Applied to text and pattern alike. */
+export function foldSafetyText(value: string): string {
+  return normalizeSafetyText(value).normalize("NFD").replace(MARKS, "").replace(/[đĐ]/g, "d").toLowerCase();
+}
+
+// Each pattern is also compiled in its folded spelling (regex syntax is ASCII, so folding the source only strips the
+// Vietnamese diacritics inside literal words), which lets unaccented replies match too.
+const FOLDED_PATTERNS = PATTERNS.map(pattern => new RegExp(pattern.source.normalize("NFD").replace(MARKS, "").replace(/[đĐ]/g, "d"), pattern.flags));
+
+/**
+ * Conservative guard for obvious unsafe medical claims and movement prescriptions. Reads the text in canonical form
+ * and in accent-insensitive form, so NFD input, no-break spaces, zero-width characters or missing diacritics cannot
+ * bypass it. A false positive only sends the learner to the rule-based answer; it never loosens a check.
+ */
 export function containsUnsafeMedicalAdvice(value: string): boolean {
-  return [...MEDICAL_DIAGNOSIS_CLAIMS, ...MOVEMENT_PRESCRIPTIONS, ...TREATMENT_CLAIMS]
-    .some(pattern => pattern.test(value));
+  const normalized = normalizeSafetyText(value);
+  if (PATTERNS.some(pattern => pattern.test(value) || pattern.test(normalized))) return true;
+  const folded = foldSafetyText(value);
+  return FOLDED_PATTERNS.some(pattern => pattern.test(folded));
 }

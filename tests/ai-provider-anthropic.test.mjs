@@ -1,0 +1,304 @@
+// S2 (plans/active/2026-12-05-ai-provider-gateway.md, section 6): Anthropic Messages adapter. Offline only: every call
+// goes to a fake fetch built from the documented response and error shapes [A1, A8, A10, A11, A18, A19]; no network,
+// no real key. Real provider calls stay CHƯA CHẠY.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { ANTHROPIC_MESSAGES_URL, ANTHROPIC_VERSION, createAnthropicProvider, isAnthropicModelId } from "../supabase/functions/_shared/aiProviders/anthropic.ts";
+import { AiProviderError } from "../supabase/functions/_shared/aiProviders/errors.ts";
+import { AI_PROVIDER_DESCRIPTORS, AI_PROVIDER_IDS, createAiProvider } from "../supabase/functions/_shared/aiProviders/registry.ts";
+
+const KEY = "fixture-anthropic-key-never-real-0002";
+const MODEL = "claude-fixture-model";
+const SCHEMA = { type: "object", additionalProperties: false, properties: { status: { type: "string", enum: ["selected", "no_match"] } }, required: ["status"] };
+const REQUEST = { model: MODEL, system: "system text", user: "{\"preferences\":{}}", schemaName: "reviewed_session_choice", schema: SCHEMA, maxOutputTokens: 320, temperature: 0.2, timeoutMs: 25000 };
+const REQUEST_ID = "req_011CSHoEeqs5C35K2UUqR7Fy";
+const USAGE = { input_tokens: 70, cache_creation_input_tokens: 6, cache_read_input_tokens: 4, output_tokens: 20, output_tokens_details: { thinking_tokens: 0 }, service_tier: "standard" };
+const OK_BODY = {
+  id: "msg_01XFDUDYJgAACzvnptvVoYEL", type: "message", role: "assistant", model: MODEL,
+  content: [{ type: "text", text: "{\"status\":\"no_match\"}" }],
+  stop_reason: "end_turn", stop_sequence: null, stop_details: null, usage: USAGE,
+};
+
+function fakeFetch(respond) {
+  const calls = [];
+  const fetcher = async (url, init) => { calls.push({ url, init, body: init.body ? JSON.parse(init.body) : undefined }); return respond(url, init, calls.length); };
+  return { calls, fetcher };
+}
+
+function errorBody(type, message, extra = {}) {
+  return { type: "error", error: { type, message, ...extra }, request_id: REQUEST_ID };
+}
+
+async function rejectsWith(promise, code) {
+  const error = await promise.then(() => assert.fail("expected an AiProviderError"), e => e);
+  assert.ok(error instanceof AiProviderError, `expected AiProviderError, got ${error}`);
+  assert.equal(error.code, code);
+  assert.equal(error.message, code, "the message is the stable code only");
+  assert.ok(!JSON.stringify(error).includes(KEY) && !String(error.stack).includes(KEY), "the key never reaches an error");
+  return error;
+}
+
+const provider = respond => createAnthropicProvider({ apiKey: KEY, fetcher: fakeFetch(respond).fetcher });
+
+test("Anthropic adapter sends the pinned version, JSON schema output, thinking off, effort low and no sampling parameters", async () => {
+  const { calls, fetcher } = fakeFetch(() => Response.json(OK_BODY, { headers: { "request-id": REQUEST_ID } }));
+  const result = await createAnthropicProvider({ apiKey: KEY, fetcher }).complete(REQUEST);
+  assert.equal(calls.length, 1);
+  const [{ url, init, body }] = calls;
+  assert.equal(url, ANTHROPIC_MESSAGES_URL);
+  assert.equal(ANTHROPIC_VERSION, "2026-10-21");
+  assert.ok(!url.includes(KEY), "the key is never in the URL");
+  assert.equal(init.method, "POST");
+  assert.equal(init.redirect, "error");
+  assert.ok(init.signal instanceof AbortSignal);
+  assert.deepEqual(init.headers, { "x-api-key": KEY, "anthropic-version": "2026-10-21", "content-type": "application/json" });
+  assert.deepEqual(body, {
+    model: MODEL, max_tokens: 320, system: "system text",
+    messages: [{ role: "user", content: "{\"preferences\":{}}" }],
+    output_config: { format: { type: "json_schema", schema: SCHEMA }, effort: "low" },
+    thinking: { type: "disabled" },
+  });
+  for (const key of ["temperature", "top_p", "top_k", "stop_sequences", "tools"]) assert.ok(!(key in body), `${key} is never sent`);
+  assert.equal(body.messages[body.messages.length - 1].role, "user", "no assistant prefill");
+  assert.deepEqual(result, {
+    provider: "anthropic", model: MODEL, text: "{\"status\":\"no_match\"}",
+    usage: { inputTokens: 80, outputTokens: 20 }, reportedTokens: { input: 80, output: 20 },
+    stopReason: "end", providerRequestId: REQUEST_ID,
+  });
+});
+
+test("Anthropic adapter takes text blocks by type, never the first block", async () => {
+  const content = [{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text: "{\"status\":" }, { type: "text", text: "\"selected\"}" }];
+  const result = await provider(() => Response.json({ ...OK_BODY, content })).complete(REQUEST);
+  assert.equal(result.text, "{\"status\":\"selected\"}");
+});
+
+test("Anthropic adapter passes schema-breaking text through unchanged: the caller validates keys, enums and lengths", async () => {
+  for (const text of ["{\"status\":\"no_match\",\"extra\":1}", "{\"status\":\"maybe\"}", `{"status":"${"x".repeat(400)}"}`, "not json"]) {
+    const result = await provider(() => Response.json({ ...OK_BODY, content: [{ type: "text", text }] })).complete(REQUEST);
+    assert.equal(result.text, text);
+  }
+});
+
+test("Anthropic adapter accepts the requested alias resolved to its dated snapshot, nothing else", async () => {
+  assert.equal((await provider(() => Response.json({ ...OK_BODY, model: `${MODEL}-20261001` })).complete(REQUEST)).model, MODEL);
+  for (const model of ["claude-other", `${MODEL}-latest`, `${MODEL}-2026100`, `${MODEL}x`, undefined]) {
+    const error = await rejectsWith(provider(() => Response.json({ ...OK_BODY, model })).complete(REQUEST), "invalid_model_output");
+    assert.deepEqual(error.reportedTokens, { input: 80, output: 20 });
+  }
+});
+
+test("Anthropic refusal (HTTP 200) is provider_refused and keeps the billed usage", async () => {
+  for (const category of ["bio", "cyber", null]) {
+    const body = { ...OK_BODY, content: [], stop_reason: "refusal", stop_details: { type: "refusal", category, explanation: "provider text" }, usage: { input_tokens: 90, output_tokens: 0 } };
+    const error = await rejectsWith(provider(() => Response.json(body, { headers: { "request-id": REQUEST_ID } })).complete(REQUEST), "provider_refused");
+    assert.deepEqual(error.usage, { inputTokens: 90, outputTokens: 0 });
+    assert.equal(error.providerRequestId, REQUEST_ID);
+    assert.equal(error.sentToProvider, true);
+    assert.ok(!JSON.stringify(error).includes("provider text"));
+  }
+});
+
+test("Anthropic max_tokens is provider_truncated, including a reply that holds only a thinking block", async () => {
+  for (const content of [[{ type: "text", text: "{\"status\":\"no" }], [{ type: "thinking", thinking: "…", signature: "sig" }], []]) {
+    const error = await rejectsWith(provider(() => Response.json({ ...OK_BODY, content, stop_reason: "max_tokens", usage: { input_tokens: 80, output_tokens: 320 } })).complete(REQUEST), "provider_truncated");
+    assert.deepEqual(error.usage, { inputTokens: 80, outputTokens: 320 }, "thinking tokens are billed as output");
+  }
+});
+
+test("Anthropic stop reasons other than end_turn are never an answer", async () => {
+  for (const stop_reason of ["pause_turn", "model_context_window_exceeded", "stop_sequence", "tool_use", "something_new", null, undefined]) {
+    const error = await rejectsWith(provider(() => Response.json({ ...OK_BODY, stop_reason })).complete(REQUEST), "invalid_model_output");
+    assert.deepEqual(error.reportedTokens, { input: 80, output: 20 }, String(stop_reason));
+  }
+  for (const content of [[], [{ type: "thinking", thinking: "" }], [{ type: "text", text: 1 }], [{ type: "text" }], "text", null]) {
+    await rejectsWith(provider(() => Response.json({ ...OK_BODY, content })).complete(REQUEST), "invalid_model_output");
+  }
+});
+
+test("Anthropic usage: cache tokens count as input, missing or malformed counts are null, never zero", async () => {
+  const cases = [
+    [{ input_tokens: 80, output_tokens: 20 }, { input: 80, output: 20 }],
+    [{ input_tokens: 70, cache_creation_input_tokens: null, cache_read_input_tokens: 10, output_tokens: 20 }, { input: 80, output: 20 }],
+    [undefined, { input: null, output: null }],
+    [{ input_tokens: 80 }, { input: 80, output: null }],
+    [{ output_tokens: 20 }, { input: null, output: 20 }],
+    [{ input_tokens: 80, cache_read_input_tokens: -1, output_tokens: 20 }, { input: null, output: 20 }],
+    [{ input_tokens: 80, cache_creation_input_tokens: "6", output_tokens: 20 }, { input: null, output: 20 }],
+    [{ input_tokens: 1.5, output_tokens: 20 }, { input: null, output: 20 }],
+    [{ input_tokens: 60000, cache_read_input_tokens: 60000, output_tokens: 20 }, { input: null, output: 20 }],
+  ];
+  for (const [usage, reported] of cases) {
+    const result = await provider(() => Response.json({ ...OK_BODY, usage })).complete(REQUEST);
+    assert.deepEqual(result.reportedTokens, reported, JSON.stringify(usage));
+    assert.equal(result.usage === null, reported.input === null || reported.output === null);
+  }
+});
+
+test("Anthropic HTTP errors map to stable codes: 529, 5xx, both 429 kinds, the monthly-cap 400, 402 and other 4xx", async () => {
+  const cases = [
+    [529, errorBody("overloaded_error", "Overloaded"), "provider_unavailable"],
+    [500, errorBody("api_error", "Internal server error"), "provider_unavailable"],
+    [502, "bad gateway", "provider_unavailable"],
+    [504, errorBody("timeout_error", "Request timed out"), "provider_unavailable"],
+    [429, errorBody("rate_limit_error", "Number of request tokens has exceeded your per-minute rate limit"), "provider_unavailable"],
+    [429, errorBody("rate_limit_error", "Ramp limit", { details: { error_code: "ramp_limit_exceeded" } }), "provider_unavailable"],
+    [429, errorBody("rate_limit_error", "Spend limit reached", { details: { error_code: "enforced_spend_limit_reached" } }), "provider_spend_limit"],
+    [429, "not json", "provider_unavailable"],
+    [400, errorBody("invalid_request_error", "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."), "provider_spend_limit"],
+    [400, errorBody("invalid_request_error", "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."), "provider_spend_limit"],
+    [400, errorBody("invalid_request_error", "temperature: Extra inputs are not permitted"), "provider_unavailable"],
+    [400, errorBody("invalid_request_error", "Your credit balance is too low. You have reached your specified API usage limits"), "provider_unavailable"],
+    [402, errorBody("billing_error", "Your credit balance is too low"), "provider_spend_limit"],
+    [401, errorBody("authentication_error", "invalid x-api-key"), "provider_unavailable"],
+    [403, errorBody("permission_error", "Forbidden"), "provider_unavailable"],
+    [404, errorBody("not_found_error", "model: claude-fixture-model"), "provider_unavailable"],
+    [413, errorBody("request_too_large", "Request exceeds the maximum allowed size"), "provider_unavailable"],
+  ];
+  for (const [status, body, code] of cases) {
+    const { calls, fetcher } = fakeFetch(() => typeof body === "string" ? new Response(body, { status }) : Response.json(body, { status, headers: { "request-id": REQUEST_ID } }));
+    const error = await rejectsWith(createAnthropicProvider({ apiKey: KEY, fetcher }).complete(REQUEST), code);
+    assert.equal(calls.length, 1, `${status}: exactly one call, no retry`);
+    assert.deepEqual(error.reportedTokens, { input: null, output: null });
+    assert.equal(error.providerRequestId, typeof body === "string" ? null : REQUEST_ID, `${status}: request id kept for tracing`);
+    const serialized = JSON.stringify(error) + error.message + String(error.stack);
+    for (const fragment of ["Overloaded", "credit", "usage limits", "rate limit", "x-api-key", "Forbidden"]) assert.ok(!serialized.includes(fragment), `${status}: provider text is never echoed`);
+  }
+});
+
+test("Anthropic request id is validated before it is kept", async () => {
+  for (const header of ["req_<script>", "msg_123", "req_" + "a".repeat(101), KEY]) {
+    const result = await provider(() => Response.json(OK_BODY, { headers: { "request-id": header } })).complete(REQUEST);
+    assert.equal(result.providerRequestId, null, header);
+  }
+  const error = await rejectsWith(provider(() => Response.json({ ...errorBody("rate_limit_error", "x"), request_id: "not-an-id" }, { status: 429 })).complete(REQUEST), "provider_unavailable");
+  assert.equal(error.providerRequestId, null);
+});
+
+test("Anthropic adapter maps transport failures, refused redirects, oversized and malformed bodies", async () => {
+  const timeout = Object.assign(new Error("signal timed out"), { name: "TimeoutError" });
+  await rejectsWith(provider(async () => { throw timeout; }).complete(REQUEST), "provider_timeout");
+  await rejectsWith(provider(async () => { throw Object.assign(new Error("aborted"), { name: "AbortError" }); }).complete(REQUEST), "provider_timeout");
+  await rejectsWith(provider(async () => { throw new TypeError("redirect mode is set to error"); }).complete(REQUEST), "provider_unavailable");
+  await rejectsWith(provider(() => new Response("{}", { headers: { "content-length": "70000" } })).complete(REQUEST), "provider_response_too_large");
+  await rejectsWith(provider(() => new Response("x".repeat(65537))).complete(REQUEST), "provider_response_too_large");
+  await rejectsWith(provider(() => new Response("not json")).complete(REQUEST), "invalid_model_output");
+  await rejectsWith(provider(() => new Response(null)).complete(REQUEST), "invalid_model_output");
+  await rejectsWith(provider(() => Response.json([OK_BODY])).complete(REQUEST), "invalid_model_output");
+});
+
+test("Anthropic adapter refuses a malformed model id before any network call", async () => {
+  const { calls, fetcher } = fakeFetch(() => Response.json(OK_BODY));
+  const anthropic = createAnthropicProvider({ apiKey: KEY, fetcher });
+  for (const model of ["", "claude-", "Claude-haiku", "claude_haiku", "anthropic/claude-haiku", "claude-haiku/../x", `claude-${"a".repeat(101)}`, "gpt-5"]) {
+    const error = await rejectsWith(anthropic.complete({ ...REQUEST, model }), "models_unavailable");
+    assert.equal(error.sentToProvider, false);
+  }
+  assert.equal(calls.length, 0);
+  assert.equal(isAnthropicModelId("claude-haiku-5-5"), true);
+});
+
+function modelEntry(id, overrides = {}) {
+  const leaf = value => ({ supported: value });
+  return {
+    type: "model", id, display_name: `Display ${id}`, created_at: "2026-10-01T00:00:00Z", lifecycle: "active", line: "haiku",
+    max_input_tokens: 1000000, max_tokens: 128000,
+    capabilities: {
+      structured_outputs: leaf(true),
+      thinking: { supported: true, types: { enabled: leaf(false), adaptive: leaf(true), disabled: leaf(true) } },
+      effort: { supported: true, low: leaf(true), medium: leaf(true), high: leaf(true), max: leaf(false) },
+      ...overrides.capabilities,
+    },
+    ...Object.fromEntries(Object.entries(overrides).filter(([key]) => key !== "capabilities")),
+  };
+}
+
+test("Anthropic model list keeps only active models with structured output, thinking off and effort low", async () => {
+  const data = [
+    modelEntry("claude-haiku-fixture"),
+    modelEntry("claude-sonnet-fixture", { capabilities: { thinking: { supported: true, types: { adaptive: { supported: true }, disabled: { supported: false } } } } }),
+    modelEntry("claude-no-json-fixture", { capabilities: { structured_outputs: { supported: false } } }),
+    modelEntry("claude-no-low-fixture", { capabilities: { effort: { supported: true, low: { supported: false } } } }),
+    modelEntry("claude-old-fixture", { lifecycle: "deprecated" }),
+    modelEntry("claude-missing-caps-fixture", { capabilities: { thinking: undefined } }),
+    modelEntry("Claude-Bad-Id"),
+    modelEntry("claude-haiku-fixture"),
+    { ...modelEntry("claude-plain-name"), display_name: "" },
+    "not an object",
+  ];
+  const { calls, fetcher } = fakeFetch(() => Response.json({ data, has_more: false, first_id: "claude-haiku-fixture", last_id: "claude-plain-name" }));
+  const models = await createAnthropicProvider({ apiKey: KEY, fetcher }).listModels();
+  assert.deepEqual(models, [
+    { id: "claude-haiku-fixture", name: "Display claude-haiku-fixture", provider: "anthropic" },
+    { id: "claude-plain-name", name: "claude-plain-name", provider: "anthropic" },
+  ]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://api.anthropic.com/v1/models?limit=1000&lifecycle=active");
+  assert.equal(calls[0].init.method, "GET");
+  assert.equal(calls[0].init.redirect, "error");
+  assert.deepEqual(calls[0].init.headers, { "x-api-key": KEY, "anthropic-version": "2026-10-21", "content-type": "application/json" });
+  assert.ok(!("inputCostPerToken" in models[0]), "Anthropic lists no prices: the gate reads the Owner price table");
+});
+
+test("Anthropic model list follows has_more/last_id and fails closed on any bad page", async () => {
+  const pages = [
+    { data: [modelEntry("claude-a")], has_more: true, last_id: "claude-a" },
+    { data: [modelEntry("claude-b")], has_more: false, last_id: "claude-b" },
+  ];
+  const { calls, fetcher } = fakeFetch((_url, _init, n) => Response.json(pages[n - 1]));
+  assert.deepEqual((await createAnthropicProvider({ apiKey: KEY, fetcher }).listModels()).map(model => model.id), ["claude-a", "claude-b"]);
+  assert.equal(calls[1].url, "https://api.anthropic.com/v1/models?limit=1000&lifecycle=active&after_id=claude-a");
+
+  const failing = [
+    () => Response.json(errorBody("authentication_error", "invalid x-api-key"), { status: 401 }),
+    () => Response.json(errorBody("overloaded_error", "Overloaded"), { status: 529 }),
+    () => Response.json({ data: "x" }),
+    () => new Response("not json"),
+    () => new Response("x", { headers: { "content-length": String(5 * 1024 * 1024) } }),
+    () => Response.json({ data: [], has_more: true, last_id: "../../v1/messages" }),
+    () => Response.json({ data: [], has_more: true }),
+    () => Response.json({ data: [modelEntry("claude-loop")], has_more: true, last_id: "claude-loop" }),
+    async () => { throw new TypeError("redirect mode is set to error"); },
+  ];
+  for (const respond of failing) {
+    const error = await rejectsWith(provider(respond).listModels(), "models_unavailable");
+    assert.equal(error.sentToProvider, false);
+  }
+  const looping = fakeFetch(() => Response.json({ data: [], has_more: true, last_id: "claude-loop" }));
+  await rejectsWith(createAnthropicProvider({ apiKey: KEY, fetcher: looping.fetcher }).listModels(), "models_unavailable");
+  assert.equal(looping.calls.length, 10, "at most 10 pages");
+  const empty = fakeFetch(() => Response.json({ data: [] }));
+  await rejectsWith(createAnthropicProvider({ apiKey: " ", fetcher: empty.fetcher }).listModels(), "models_unavailable");
+  assert.equal(empty.calls.length, 0, "no key, no call");
+});
+
+test("the Anthropic adapter never logs, whatever the outcome", async () => {
+  const original = { log: console.log, warn: console.warn, error: console.error, info: console.info, debug: console.debug };
+  const printed = [];
+  for (const name of Object.keys(original)) console[name] = (...args) => printed.push(args.map(String).join(" "));
+  try {
+    const responders = [
+      () => Response.json(OK_BODY),
+      () => Response.json({ ...OK_BODY, stop_reason: "refusal", content: [] }),
+      () => Response.json(errorBody("invalid_request_error", KEY), { status: 400 }),
+      () => Response.json(errorBody("rate_limit_error", KEY, { details: { error_code: "enforced_spend_limit_reached" } }), { status: 429 }),
+      () => new Response("x".repeat(70000)),
+    ];
+    for (const respond of responders) await provider(respond).complete(REQUEST).catch(() => undefined);
+    await provider(() => Response.json({ data: [] }, { status: 500 })).listModels().catch(() => undefined);
+  } finally {
+    Object.assign(console, original);
+  }
+  assert.equal(printed.length, 0, "adapters never log");
+});
+
+test("the registry builds the Anthropic adapter with its descriptor", async () => {
+  assert.ok(AI_PROVIDER_IDS.includes("anthropic"));
+  assert.deepEqual(AI_PROVIDER_DESCRIPTORS.anthropic, { id: "anthropic", apiKeyEnv: "ANTHROPIC_API_KEY", priceSource: "owner_table", requiredAcknowledgements: ["privacy"], acceptsTemperature: false });
+  const { calls, fetcher } = fakeFetch(() => Response.json(OK_BODY));
+  const anthropic = createAiProvider("anthropic", { apiKey: KEY, fetcher });
+  assert.equal(anthropic.descriptor.id, "anthropic");
+  assert.equal((await anthropic.complete(REQUEST)).provider, "anthropic");
+  assert.equal(calls[0].url, ANTHROPIC_MESSAGES_URL);
+  assert.ok(!JSON.stringify(anthropic.descriptor).includes(KEY));
+});
