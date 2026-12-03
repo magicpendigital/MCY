@@ -118,9 +118,12 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng (màn staff mới, ch
 - **Q7 — Ai thấy ghi chú của giảng viên?** Đề xuất: chỉ Owner; có thể bỏ hẳn ô ghi chú nếu Owner muốn giảm rủi ro dữ liệu.
 - **Thao tác ra ngoài (mỗi việc cần Owner yêu cầu riêng):** áp migration lên mcy-staging, deploy Edge `owner-control-plane`, đặt env `MCY_LIVE_TEACHER_PROPOSALS_ENABLED`, bật cờ DB, push `main`.
 
+### Owner trả lời mục 12 (5/12, chat)
+"Tất cả theo phương án đề xuất": Q1–Q7 lấy đúng đề xuất mặc định (mọi lớp, nhóm và PT, đều chờ Owner mở; Owner chỉ đứng lớp khi có hồ sơ giảng viên hoạt động; mở luôn gán người đề xuất; sau khi mở giảng viên chỉ sửa buổi học theo luật 24 giờ; tối đa 10 đề xuất chờ và 20 lần ghi mỗi 24 giờ mỗi giảng viên; mã lý do từ chối cố định; ghi chú giảng viên chỉ Owner thấy). Vẫn chờ: thao tác ra ngoài (áp migration, deploy Edge, đặt env, bật cờ, push) cần Owner yêu cầu riêng.
+
 ## Progress
 - [x] Đọc LC0 (migration đã áp, Edge, bảng vẽ LC0), lập kế hoạch và bảng vẽ nháp (03/12/2026)
-- [ ] Owner duyệt bảng vẽ `LC2-Tao-lop` và trả lời Q1–Q7
+- [x] Owner duyệt bảng vẽ `LC2-Tao-lop` và trả lời Q1–Q7 (5/12: theo đề xuất)
 - [ ] Migration nháp + diễn tập PGlite
 - [ ] Edge + test handler
 - [ ] Staff UI + Playwright

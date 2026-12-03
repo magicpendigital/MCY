@@ -129,10 +129,13 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 - Q7. Duyệt các chữ nháp (mới 3/12, chưa duyệt) trên bảng CL2: "Rủ một người bạn tập một chút?", "Gửi link chuỗi {Chủ đề} khoảng {n} phút. Bạn ấy mở là tập, không cần cài app.", "Để tuần sau", "Không hiện thẻ này nữa", "Đã ẩn. Nút “Rủ bạn tập cùng” vẫn có ở cuối mỗi buổi.", "Rủ bạn cùng bắt đầu", "Bạn ấy nhận link buổi ngày 1 và tập theo giờ của mình.", "Rủ bạn xem lớp này", "Bạn ấy xem giới thiệu lớp. Tham gia lớp do MCY xếp chỗ, không qua link." **Mặc định: chờ Owner sửa hoặc duyệt; chưa dùng trong code.**
 - Thao tác ra ngoài: push `origin/main`, cài lên điện thoại, đưa lên Play, và (nếu Q3 = b) áp migration/Edge lên staging — mỗi việc cần Owner bảo trong việc đó.
 
+### Owner trả lời mục 12 (5/12, chat)
+"Tất cả theo phương án đề xuất": Q1 không thưởng giới thiệu; Q2 thẻ Hôm nay tối đa 1 lần/tuần như mô tả; Q3 phương án a (dùng lại loại `s4` và `s1`, không đổi backend); Q4 chờ đo ẩn danh, chưa đếm; Q5 N3 cùng màn chương trình 7 ngày; Q6 N4 lớp nhóm để sau; Q7 các chữ nháp trên bảng CL2 được Owner đồng ý như đề xuất (ghi nhận lời Owner trong chat; vẫn cần ghi chú bàn giao theo quy tắc "đã chốt" khi mã đưa chữ vào app). Đợt này làm N1, N2 (và N3 khi màn chương trình có sẵn); không làm N4.
+
 ## Progress
 - [x] Kế hoạch lập 3/12 (trước khi sửa code)
 - [x] Mock CL2 vẽ 3/12 (chưa dựng hình kiểm, chưa đăng lên canvas, chờ Owner nhìn)
-- [ ] Owner trả lời Q1–Q7 và duyệt mock
+- [x] Owner trả lời Q1–Q7 và duyệt mock (5/12: theo đề xuất)
 - [ ] Bước 1–6 (N1, N2)
 - [ ] Bước 7 (N3, cùng màn chương trình)
 - [ ] Bước 8 (N4, để sau)

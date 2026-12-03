@@ -108,9 +108,12 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng (nhãn mới tiếng 
 - **Q7 — Phạm vi phát hành.** Đề xuất: **sau 1.0** (phạm vi 1.0 đã chốt 23/10 và 30/11 không có tính năng nội dung mới). Phương án nhỏ trong 1.0: chỉ đổi nhãn khối hiện có ở Khám phá (sửa nhãn trùng "Gợi ý"), không thêm lịch hay bảng mới. Đây là quyết định của Owner.
 - **Thao tác ra ngoài (mỗi việc cần Owner yêu cầu riêng):** áp migration lên mcy-staging, deploy Edge, push `main`, cài APK thử, tải AAB lên Play.
 
+### Owner trả lời mục 12 (5/12, chat)
+"Tất cả theo phương án đề xuất": Q1 nhãn nháp **"MCY tuyển chọn"** (dòng phụ "Owner chọn, giống nhau cho mọi người"); Q2 chỉ Khám phá; Q3 tối đa 6 ở Khám phá; Q4 khóa học và bài video; Q5 giảng viên ngừng hoạt động thì bỏ mục ở lần dựng kế tiếp và báo Owner; Q6 quy tắc biên tập ghi trên màn Owner (mỗi giảng viên tối đa 2 mục, xoay vòng, không vị trí trả phí); **Q7 phát hành sau 1.0**: chưa viết mã trong 1.0; phương án nhỏ (chỉ đổi nhãn trùng "Gợi ý") không được chọn. Nhãn "MCY tuyển chọn" vẫn là chữ nháp cho tới khi Owner ký chữ.
+
 ## Progress
 - [x] Đọc phần "Lựa chọn của biên tập" đã có (staff, SQL, Edge, ảnh chụp, Khám phá), lập kế hoạch và bảng vẽ nháp (03/12/2026)
-- [ ] Owner duyệt bảng vẽ `LC2-Danh-muc-de-xuat`, chọn nhãn, trả lời Q1–Q7
+- [x] Owner duyệt bảng vẽ `LC2-Danh-muc-de-xuat`, chọn nhãn, trả lời Q1–Q7 (5/12: theo đề xuất; làm sau 1.0)
 - [ ] Migration nháp + diễn tập PGlite
 - [ ] Edge + hợp đồng ảnh chụp
 - [ ] Staff UI

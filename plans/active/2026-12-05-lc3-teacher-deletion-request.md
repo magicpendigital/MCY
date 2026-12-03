@@ -127,9 +127,12 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng (hai màn nhân sự 
 - Q10. Đổi câu báo ở app học viên và trang `delete-account.html` cho giảng viên (cần Owner ký chữ).
 - Thao tác ra ngoài cần Owner yêu cầu riêng trong task đó: áp migration lên staging, deploy Edge `owner-control-plane`, đặt biến `MCY_TEACHER_DELETION_ENABLED`, push `main`, bản Android/Play.
 
+### Owner trả lời mục 12 (5/12, chat)
+"Tất cả theo phương án đề xuất": Q1–Q9 lấy đúng đề xuất mặc định (giảng viên chọn khóa/bài/đợt của mình để ẩn và ngừng nhận học viên mới; không tự hiện lại; từng mục đã duyệt do Owner chọn chuyển MCY, chuyển giảng viên khác hoặc ẩn, mục chưa chọn thì ẩn; đợt đang chạy do Owner chuyển hoặc hủy và bắt buộc đánh dấu "đã báo học viên" trước khi phê duyệt; phê duyệt là xóa ngay; sau xóa chỉ giữ mã yêu cầu, mốc thời gian, số đếm; lịch sử đồng ý xóa như học viên; v1 không gửi email; đợt hiện "Giảng viên MCY"). Q5: số ngày Owner xử lý một yêu cầu vẫn là con số của Owner, đề xuất chưa có số nên giữ không đặt hạn cứng cho tới khi Owner nêu. Q10: chữ báo ở app và `delete-account.html` vẫn cần Owner tự ký chữ pháp lý; chữ nháp trên bảng chỉ là nháp. **Đề xuất đổi `on delete set null` trên bảng LC0 (G-5) vẫn phải qua review độc lập R3 trước khi viết migration.**
+
 ## Progress
 - [x] Bước 0: đọc quyết định 3/12, LC0 đã áp (20261203141401), `delete_my_account`, khóa ngoại tới `auth.users`, hàng dọn tệp, chuyển nội dung; lập kế hoạch này và ba bảng nháp (05/12)
-- [ ] Bước 1: Owner trả lời Q1–Q10 và duyệt bảng
+- [x] Bước 1: Owner trả lời Q1–Q10 và duyệt bảng (5/12: theo đề xuất; chữ pháp lý Q10 và số ngày Q5 vẫn chờ Owner)
 - [ ] Bước 2–5: đọc lại, migration nháp, diễn tập, handler
 - [ ] Bước 6: QC độc lập R3
 - [ ] Bước 7–8: màn nhân sự, chữ học viên

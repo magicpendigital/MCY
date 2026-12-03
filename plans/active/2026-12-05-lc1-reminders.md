@@ -188,9 +188,12 @@ Mỗi câu có đề xuất mặc định.
 13. Bộ hẹn giờ cho LC1b: `pg_cron` + `pg_net` nếu staging có, dự phòng GitHub Actions; cho phép kiểm chỉ đọc extension? Đề xuất: **có**.
 - Thao tác ra ngoài, mỗi việc cần Owner yêu cầu riêng: kiểm chỉ đọc extension staging, áp migration lên mcy-staging, deploy Edge (`owner-control-plane`, `teacher-collaboration`, `class-notify`), đặt env/bí mật, bật bộ hẹn giờ, gửi thư thử, push `main`.
 
+### Owner trả lời mục 12 (5/12, chat)
+"Tất cả theo phương án đề xuất": câu 1–13 lấy đúng đề xuất mặc định ghi ở trên. Hệ quả: LC1a (trong app) làm trước; LC1b (thư) chỉ sau khi Owner duyệt chữ thư. Việc Owner phải tự làm: tạo địa chỉ gửi thư lớp riêng trên tên miền đã xác minh ở Resend (câu 9), viết dòng Resend vào `privacy.html` trước khi bật LC1b (câu 12). Đồng ý lập kế hoạch kiểm chỉ đọc extension staging là việc ngoài, vẫn cần Owner yêu cầu riêng khi làm. Đây là lời Owner trong chat, chưa phải bản duyệt chữ pháp lý.
+
 ## Progress
 - [x] Đọc LC0 (migration đã áp, Edge, bảng vẽ LC0), R2/R3 (thông báo đã duyệt), bảng có sẵn (`notification_preferences`, `job_runs`, `audit_events`), đường thư Resend hiện có; lập kế hoạch và ba bảng vẽ nháp LC1 (03/12/2026, chưa đưa lên bảng vẽ)
-- [ ] Owner xem bảng vẽ và trả lời mục 12
+- [x] Owner xem bảng vẽ và trả lời mục 12 (5/12: theo đề xuất)
 - [ ] LC1a: migration nháp + PGlite, Edge, client học viên và staff, kiểm R3, QC độc lập
 - [ ] Áp staging / deploy / bật cờ (khi Owner yêu cầu)
 - [ ] LC1b: thư, bộ hẹn giờ (khi Owner duyệt chữ thư và đường gửi)
