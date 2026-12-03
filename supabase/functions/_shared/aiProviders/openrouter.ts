@@ -137,6 +137,10 @@ export function createOpenRouterProvider(options: OpenRouterProviderOptions): Ai
       const choices = root.choices as { [index: number]: unknown } | null | undefined;
       const first = choices === null || choices === undefined ? undefined : choices[0];
       const message = isRecord(first) && isRecord(first.message) ? first.message : null;
+      // S4 (decided): an answer cut at the output cap is never parsed; it was sent and billed, so the budget settles it.
+      if (isRecord(first) && first.finish_reason === "length") {
+        throw new AiProviderError("provider_truncated", { usage: usageFrom(reportedTokens), reportedTokens });
+      }
       if (root.model !== request.model || typeof message?.content !== "string") {
         throw new AiProviderError("invalid_model_output", { usage: usageFrom(reportedTokens), reportedTokens });
       }
