@@ -1,0 +1,1818 @@
+{
+  "_doc": "NHAP de xuat, CHUA DUYET. Khong phai ho so duyet. Nguoi soan khong xem video; chi dung tieu de, thoi luong, ten khoa va quy uoc ten tu the yoga.",
+  "generatedFrom": [
+    "src/courses/freeCourses.ts",
+    "src/bodyRegions.ts",
+    "src/chut/sequences.ts",
+    "supabase/functions/_shared/practiceContract.ts"
+  ],
+  "date": "2026-12-04",
+  "commonCaution": "Dừng nếu đau tăng, tê, choáng hoặc khó thở. Video không thay thế người hướng dẫn trực tiếp.",
+  "fieldNotes": {
+    "regionCodes": "BodyRegionCode của src/bodyRegions.ts; _unspecified vì chưa biết trái hay phải",
+    "suitableEnergy": "Giá trị của PracticeContext.energy trong practiceContract.ts; là dữ liệu xếp hạng, không phải khẳng định về sức khỏe",
+    "intents": "Giá trị của PracticeContext.intent",
+    "pace": "slow | steady (hợp đồng practiceContract.ts)",
+    "floorContact": "true | false | null (null = không đoán được từ tiêu đề)",
+    "guidance": "more | less; người soạn không nghe lời hướng dẫn nên để null cho cả 38 clip",
+    "aiEligible": "Trường đề xuất mới, chưa có trong hợp đồng hiện tại. false cho cả 38; chỉ người duyệt chuyên môn được bật"
+  },
+  "summary": {
+    "totalClips": 38,
+    "totalSeconds": 1369,
+    "byCourse": {
+      "gentle": {
+        "clips": 18,
+        "seconds": 672
+      },
+      "poses": {
+        "clips": 13,
+        "seconds": 554
+      },
+      "sequences": {
+        "clips": 7,
+        "seconds": 143
+      }
+    },
+    "minClipSeconds": 17,
+    "maxClipSeconds": 64,
+    "levelCount": {
+      "nhẹ": 21,
+      "vừa": 17
+    },
+    "confCount": {
+      "cao": 14,
+      "thấp": 24
+    },
+    "floor": {
+      "true": 10,
+      "false": 4,
+      "null": 24
+    },
+    "regionCount": {
+      "lower_back": {
+        "clips": 9,
+        "seconds": 371,
+        "high": 6
+      },
+      "neck": {
+        "clips": 4,
+        "seconds": 94,
+        "high": 4
+      },
+      "upper_back": {
+        "clips": 8,
+        "seconds": 287,
+        "high": 5
+      },
+      "foot": {
+        "clips": 1,
+        "seconds": 37,
+        "high": 0
+      },
+      "glute": {
+        "clips": 4,
+        "seconds": 166,
+        "high": 1
+      },
+      "shoulder": {
+        "clips": 7,
+        "seconds": 346,
+        "high": 4
+      },
+      "knee": {
+        "clips": 4,
+        "seconds": 165,
+        "high": 2
+      },
+      "forearm_wrist": {
+        "clips": 4,
+        "seconds": 179,
+        "high": 2
+      },
+      "hand": {
+        "clips": 1,
+        "seconds": 39,
+        "high": 0
+      }
+    },
+    "noRegionCount": 16,
+    "noRegionRefs": [
+      "gentle/01",
+      "gentle/02",
+      "gentle/03",
+      "gentle/09",
+      "gentle/10",
+      "gentle/13",
+      "gentle/17",
+      "gentle/18",
+      "poses/24",
+      "sequences/32",
+      "sequences/33",
+      "sequences/34",
+      "sequences/35",
+      "sequences/36",
+      "sequences/37",
+      "sequences/38"
+    ],
+    "areaStats": {
+      "neck-shoulders": {
+        "label": "Cổ và vai",
+        "all": {
+          "clips": 10,
+          "seconds": 393
+        },
+        "high": {
+          "clips": 7,
+          "seconds": 238
+        },
+        "light": {
+          "clips": 5,
+          "seconds": 152
+        },
+        "noFloor": {
+          "clips": 4,
+          "seconds": 112
+        },
+        "current": {
+          "clips": 4,
+          "seconds": 117
+        }
+      },
+      "back": {
+        "label": "Lưng",
+        "all": {
+          "clips": 12,
+          "seconds": 461
+        },
+        "high": {
+          "clips": 8,
+          "seconds": 276
+        },
+        "light": {
+          "clips": 8,
+          "seconds": 281
+        },
+        "noFloor": {
+          "clips": 6,
+          "seconds": 236
+        },
+        "current": {
+          "clips": 4,
+          "seconds": 149
+        }
+      },
+      "hips-legs": {
+        "label": "Hông và chân",
+        "all": {
+          "clips": 9,
+          "seconds": 377
+        },
+        "high": {
+          "clips": 5,
+          "seconds": 221
+        },
+        "light": {
+          "clips": 3,
+          "seconds": 126
+        },
+        "noFloor": {
+          "clips": 5,
+          "seconds": 219
+        },
+        "current": {
+          "clips": 3,
+          "seconds": 126
+        }
+      },
+      "whole-body": {
+        "label": "Toàn thân",
+        "all": {
+          "clips": 6,
+          "seconds": 243
+        },
+        "high": {
+          "clips": 0,
+          "seconds": 0
+        },
+        "light": {
+          "clips": 6,
+          "seconds": 243
+        },
+        "noFloor": {
+          "clips": 6,
+          "seconds": 243
+        },
+        "current": {
+          "clips": 4,
+          "seconds": 152
+        }
+      }
+    },
+    "chipTargetsSeconds": [
+      180,
+      300,
+      600
+    ]
+  },
+  "clips": [
+    {
+      "clipRef": "gentle/01",
+      "courseId": "gentle",
+      "lessonId": "01",
+      "youtubeId": "yKm7aOAWn-k",
+      "title": "01 · Thư giãn nhẹ",
+      "durationText": "0:43",
+      "durationSeconds": 43,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "toàn thân",
+        "chutAreas": [
+          "whole-body"
+        ],
+        "inCurrentChutSequence": [
+          "whole-body"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Thư giãn nhẹ, toàn thân",
+        "cautions": [
+          "Chưa xác định được điểm cần thận trọng riêng của bài này; áp dụng lưu ý chung của khóa."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề chung, không nêu vùng hay tư thế",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/02",
+      "courseId": "gentle",
+      "lessonId": "02",
+      "youtubeId": "mjxV5BTR5jA",
+      "title": "02 · Kéo giãn gân kheo nhẹ",
+      "durationText": "1:04",
+      "durationSeconds": 64,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "mặt sau đùi (gân kheo); bộ mã vùng không có đùi",
+        "chutAreas": [
+          "hips-legs"
+        ],
+        "inCurrentChutSequence": [
+          "hips-legs"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Kéo giãn mặt sau đùi nhẹ",
+        "cautions": [
+          "Mặt sau đùi: người đang đau hoặc mới chấn thương vùng này nên giữ biên độ nhỏ.",
+          "Lưng: người đang đau lưng, có bệnh cột sống hoặc loãng xương nên hỏi người có chuyên môn trước khi tập."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/03",
+      "courseId": "gentle",
+      "lessonId": "03",
+      "youtubeId": "8KKUtPicnX0",
+      "title": "03 · Chuyển động toàn thân",
+      "durationText": "0:53",
+      "durationSeconds": 53,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "toàn thân",
+        "chutAreas": [
+          "whole-body"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Bắt nhịp"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Chuyển động toàn thân",
+        "cautions": [
+          "Chưa xác định được điểm cần thận trọng riêng của bài này; áp dụng lưu ý chung của khóa."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề chung, không nêu vùng hay tư thế",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/04",
+      "courseId": "gentle",
+      "lessonId": "04",
+      "youtubeId": "lJkD5OsUs4E",
+      "title": "04 · Chuyển động lưng dưới",
+      "durationText": "0:36",
+      "durationSeconds": 36,
+      "proposed": {
+        "regionCodes": [
+          "lower_back"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "back"
+        ],
+        "inCurrentChutSequence": [
+          "back"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Chuyển động vùng lưng dưới",
+        "cautions": [
+          "Lưng: người đang đau lưng, có bệnh cột sống hoặc loãng xương nên hỏi người có chuyên môn trước khi tập."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/05",
+      "courseId": "gentle",
+      "lessonId": "05",
+      "youtubeId": "XPk59lYaNzU",
+      "title": "05 · Chuyển động lưng dưới · bài ngắn",
+      "durationText": "1:00",
+      "durationSeconds": 60,
+      "proposed": {
+        "regionCodes": [
+          "lower_back"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "back"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Chuyển động vùng lưng dưới (bài dài hơn bài 04)",
+        "cautions": [
+          "Lưng: người đang đau lưng, có bệnh cột sống hoặc loãng xương nên hỏi người có chuyên môn trước khi tập."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/06",
+      "courseId": "gentle",
+      "lessonId": "06",
+      "youtubeId": "BSiC_g5FmRI",
+      "title": "06 · Chuyển động cổ và lưng trên",
+      "durationText": "0:17",
+      "durationSeconds": 17,
+      "proposed": {
+        "regionCodes": [
+          "neck",
+          "upper_back"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "neck-shoulders",
+          "back"
+        ],
+        "inCurrentChutSequence": [
+          "neck-shoulders"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Chuyển động cổ và lưng trên",
+        "cautions": [
+          "Cổ: người đang đau hoặc có vấn đề ở cổ nên giữ biên độ nhỏ và hỏi người có chuyên môn trước khi tập."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/07",
+      "courseId": "gentle",
+      "lessonId": "07",
+      "youtubeId": "I5pwMv2jYT4",
+      "title": "07 · Chuyển động cổ và lưng trên · bài ngắn",
+      "durationText": "0:20",
+      "durationSeconds": 20,
+      "proposed": {
+        "regionCodes": [
+          "neck",
+          "upper_back"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "neck-shoulders",
+          "back"
+        ],
+        "inCurrentChutSequence": [
+          "neck-shoulders"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Chuyển động cổ và lưng trên (bài ngắn)",
+        "cautions": [
+          "Cổ: người đang đau hoặc có vấn đề ở cổ nên giữ biên độ nhỏ và hỏi người có chuyên môn trước khi tập."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/08",
+      "courseId": "gentle",
+      "lessonId": "08",
+      "youtubeId": "OJEzzRobrWQ",
+      "title": "08 · Nhón gót đứng · bài thực hành chân",
+      "durationText": "0:37",
+      "durationSeconds": 37,
+      "proposed": {
+        "regionCodes": [
+          "foot_unspecified"
+        ],
+        "regionCodeNote": "bắp chân (không có mã riêng; gán gần nhất là bàn chân)",
+        "chutAreas": [
+          "hips-legs"
+        ],
+        "inCurrentChutSequence": [
+          "hips-legs"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Tập trung"
+        ],
+        "pace": "steady",
+        "floorContact": false,
+        "guidance": null,
+        "poseOrTopic": "Nhón gót khi đứng, thực hành chân",
+        "cautions": [
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/09",
+      "courseId": "gentle",
+      "lessonId": "09",
+      "youtubeId": "Ie55V8b4sD4",
+      "title": "09 · Giãn cơ nhẹ",
+      "durationText": "0:45",
+      "durationSeconds": 45,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "không rõ vùng",
+        "chutAreas": [
+          "whole-body"
+        ],
+        "inCurrentChutSequence": [
+          "whole-body"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Giãn cơ nhẹ (không nêu vùng)",
+        "cautions": [
+          "Chưa xác định được điểm cần thận trọng riêng của bài này; áp dụng lưu ý chung của khóa."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề chung, không nêu vùng hay tư thế",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/10",
+      "courseId": "gentle",
+      "lessonId": "10",
+      "youtubeId": "GQrO8VFJhss",
+      "title": "10 · Chuyển động nhẹ toàn thân",
+      "durationText": "0:34",
+      "durationSeconds": 34,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "toàn thân",
+        "chutAreas": [
+          "whole-body"
+        ],
+        "inCurrentChutSequence": [
+          "whole-body"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng",
+          "Bắt nhịp"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Chuyển động nhẹ toàn thân",
+        "cautions": [
+          "Chưa xác định được điểm cần thận trọng riêng của bài này; áp dụng lưu ý chung của khóa."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề chung, không nêu vùng hay tư thế",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/11",
+      "courseId": "gentle",
+      "lessonId": "11",
+      "youtubeId": "uLVYaURNcsM",
+      "title": "11 · Chuyển động vùng cổ",
+      "durationText": "0:22",
+      "durationSeconds": 22,
+      "proposed": {
+        "regionCodes": [
+          "neck"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "neck-shoulders"
+        ],
+        "inCurrentChutSequence": [
+          "neck-shoulders"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Chuyển động vùng cổ",
+        "cautions": [
+          "Cổ: người đang đau hoặc có vấn đề ở cổ nên giữ biên độ nhỏ và hỏi người có chuyên môn trước khi tập."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/12",
+      "courseId": "gentle",
+      "lessonId": "12",
+      "youtubeId": "Gc8zn8NcCVk",
+      "title": "12 · Chuyển động hông và chân",
+      "durationText": "0:25",
+      "durationSeconds": 25,
+      "proposed": {
+        "regionCodes": [
+          "glute_unspecified"
+        ],
+        "regionCodeNote": "hông (bộ mã không có hông; gán gần nhất là mông)",
+        "chutAreas": [
+          "hips-legs"
+        ],
+        "inCurrentChutSequence": [
+          "hips-legs"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Chuyển động hông và chân",
+        "cautions": [
+          "Gối: người đang đau gối hoặc mới chấn thương gối nên cân nhắc, vì bài có thể quỳ hoặc gập gối."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/13",
+      "courseId": "gentle",
+      "lessonId": "13",
+      "youtubeId": "CVjhYYhpn3o",
+      "title": "13 · Chuyển động nhẹ toàn thân",
+      "durationText": "0:30",
+      "durationSeconds": 30,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "toàn thân",
+        "chutAreas": [
+          "whole-body"
+        ],
+        "inCurrentChutSequence": [
+          "whole-body"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng",
+          "Bắt nhịp"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Chuyển động nhẹ toàn thân",
+        "cautions": [
+          "Chưa xác định được điểm cần thận trọng riêng của bài này; áp dụng lưu ý chung của khóa."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề chung, không nêu vùng hay tư thế",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/14",
+      "courseId": "gentle",
+      "lessonId": "14",
+      "youtubeId": "_DttB5pLYjk",
+      "title": "14 · Mở vai khi nằm nghiêng",
+      "durationText": "0:58",
+      "durationSeconds": 58,
+      "proposed": {
+        "regionCodes": [
+          "shoulder_unspecified"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "neck-shoulders"
+        ],
+        "inCurrentChutSequence": [
+          "neck-shoulders"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": true,
+        "guidance": null,
+        "poseOrTopic": "Mở vai khi nằm nghiêng",
+        "cautions": [
+          "Vai: người đang đau hoặc từng chấn thương vai nên chọn biên độ thấp hơn video hoặc hỏi người có chuyên môn.",
+          "Có nằm hoặc ngồi sàn: người khó xuống hoặc đứng lên từ sàn nên cân nhắc."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/15",
+      "courseId": "gentle",
+      "lessonId": "15",
+      "youtubeId": "-o-0h5H0_2I",
+      "title": "15 · Chuyển động cột sống",
+      "durationText": "0:50",
+      "durationSeconds": 50,
+      "proposed": {
+        "regionCodes": [
+          "upper_back",
+          "lower_back"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "back"
+        ],
+        "inCurrentChutSequence": [
+          "back"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Chuyển động cột sống",
+        "cautions": [
+          "Lưng: người đang đau lưng, có bệnh cột sống hoặc loãng xương nên hỏi người có chuyên môn trước khi tập."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề (cột sống gồm cả lưng trên và dưới, người soạn chưa biết bài tập vào đoạn nào)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/16",
+      "courseId": "gentle",
+      "lessonId": "16",
+      "youtubeId": "NxSbVNT_D-Y",
+      "title": "16 · Lăn lưng với vòng",
+      "durationText": "0:28",
+      "durationSeconds": 28,
+      "proposed": {
+        "regionCodes": [
+          "upper_back",
+          "lower_back"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "back"
+        ],
+        "inCurrentChutSequence": [
+          "back"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": true,
+        "guidance": null,
+        "poseOrTopic": "Lăn lưng với vòng",
+        "cautions": [
+          "Lưng: người đang đau lưng, có bệnh cột sống hoặc loãng xương nên hỏi người có chuyên môn trước khi tập.",
+          "Có dụng cụ (vòng): người chưa có dụng cụ cần xem video để biết cách thay thế, nếu có.",
+          "Có nằm hoặc ngồi sàn: người khó xuống hoặc đứng lên từ sàn nên cân nhắc."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/17",
+      "courseId": "gentle",
+      "lessonId": "17",
+      "youtubeId": "67PlLgpEpnU",
+      "title": "17 · Chuyển động nhẹ · bài 17",
+      "durationText": "0:23",
+      "durationSeconds": 23,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "không rõ vùng",
+        "chutAreas": [],
+        "inCurrentChutSequence": [],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Không rõ (tiêu đề chỉ có số bài)",
+        "cautions": [
+          "Chưa xác định được điểm cần thận trọng riêng của bài này; áp dụng lưu ý chung của khóa."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề chung, không nêu vùng hay tư thế",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "gentle/18",
+      "courseId": "gentle",
+      "lessonId": "18",
+      "youtubeId": "DLnOXS8BgJw",
+      "title": "18 · Chuyển động nhẹ · bài 18",
+      "durationText": "0:27",
+      "durationSeconds": 27,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "không rõ vùng",
+        "chutAreas": [],
+        "inCurrentChutSequence": [],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Không rõ (tiêu đề chỉ có số bài)",
+        "cautions": [
+          "Chưa xác định được điểm cần thận trọng riêng của bài này; áp dụng lưu ý chung của khóa."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề chung, không nêu vùng hay tư thế",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/19",
+      "courseId": "poses",
+      "lessonId": "19",
+      "youtubeId": "McOZ1FW5jBM",
+      "title": "Quỳ gối ngả sau",
+      "durationText": "0:24",
+      "durationSeconds": 24,
+      "proposed": {
+        "regionCodes": [
+          "knee_unspecified",
+          "lower_back"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "back",
+          "hips-legs"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Tập trung"
+        ],
+        "pace": "steady",
+        "floorContact": true,
+        "guidance": null,
+        "poseOrTopic": "Quỳ gối, ngả người ra sau",
+        "cautions": [
+          "Tư thế ngả sau: người có vấn đề ở cổ, lưng, huyết áp hoặc đang mang thai nên hỏi người có chuyên môn.",
+          "Gối: người đang đau gối hoặc mới chấn thương gối nên cân nhắc, vì bài có thể quỳ hoặc gập gối.",
+          "Cổ: người đang đau hoặc có vấn đề ở cổ nên giữ biên độ nhỏ và hỏi người có chuyên môn trước khi tập."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/20",
+      "courseId": "poses",
+      "lessonId": "20",
+      "youtubeId": "54IPJkU7f_o",
+      "title": "Rắn hổ mang · phiên bản nhẹ",
+      "durationText": "0:35",
+      "durationSeconds": 35,
+      "proposed": {
+        "regionCodes": [
+          "lower_back",
+          "upper_back"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "back"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": true,
+        "guidance": null,
+        "poseOrTopic": "Rắn hổ mang, phiên bản nhẹ (nằm sấp, nâng thân trên)",
+        "cautions": [
+          "Tư thế ngả sau: người có vấn đề ở cổ, lưng, huyết áp hoặc đang mang thai nên hỏi người có chuyên môn.",
+          "Lưng: người đang đau lưng, có bệnh cột sống hoặc loãng xương nên hỏi người có chuyên môn trước khi tập.",
+          "Cổ tay: người đang đau cổ tay nên cân nhắc, vì bài có thể đặt trọng lượng lên tay.",
+          "Có nằm hoặc ngồi sàn: người khó xuống hoặc đứng lên từ sàn nên cân nhắc."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/21",
+      "courseId": "poses",
+      "lessonId": "21",
+      "youtubeId": "KtMlgK2cjsU",
+      "title": "Rắn hổ mang",
+      "durationText": "0:49",
+      "durationSeconds": 49,
+      "proposed": {
+        "regionCodes": [
+          "lower_back",
+          "upper_back"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "back"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Tập trung"
+        ],
+        "pace": "steady",
+        "floorContact": true,
+        "guidance": null,
+        "poseOrTopic": "Rắn hổ mang (nằm sấp, nâng thân trên)",
+        "cautions": [
+          "Tư thế ngả sau: người có vấn đề ở cổ, lưng, huyết áp hoặc đang mang thai nên hỏi người có chuyên môn.",
+          "Lưng: người đang đau lưng, có bệnh cột sống hoặc loãng xương nên hỏi người có chuyên môn trước khi tập.",
+          "Cổ tay: người đang đau cổ tay nên cân nhắc, vì bài có thể đặt trọng lượng lên tay.",
+          "Có nằm hoặc ngồi sàn: người khó xuống hoặc đứng lên từ sàn nên cân nhắc."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/22",
+      "courseId": "poses",
+      "lessonId": "22",
+      "youtubeId": "0fs1LCnK3-U",
+      "title": "Quạ thấp",
+      "durationText": "0:39",
+      "durationSeconds": 39,
+      "proposed": {
+        "regionCodes": [
+          "forearm_wrist_unspecified",
+          "hand_unspecified"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Tập trung"
+        ],
+        "pace": "steady",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Quạ thấp (có thể là tư thế chống tay giữ thăng bằng; tên gọi chưa chắc)",
+        "cautions": [
+          "Cổ tay: người đang đau cổ tay nên cân nhắc, vì bài có thể đặt trọng lượng lên tay.",
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/23",
+      "courseId": "poses",
+      "lessonId": "23",
+      "youtubeId": "p3sKiK8szF8",
+      "title": "Hoang dã cao",
+      "durationText": "0:53",
+      "durationSeconds": 53,
+      "proposed": {
+        "regionCodes": [
+          "shoulder_unspecified",
+          "upper_back"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "neck-shoulders",
+          "back"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Tập trung"
+        ],
+        "pace": "steady",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Hoang dã cao (có thể là 'wild thing': mở vai và ngực; tên gọi chưa chắc)",
+        "cautions": [
+          "Vai: người đang đau hoặc từng chấn thương vai nên chọn biên độ thấp hơn video hoặc hỏi người có chuyên môn.",
+          "Tư thế ngả sau: người có vấn đề ở cổ, lưng, huyết áp hoặc đang mang thai nên hỏi người có chuyên môn.",
+          "Cổ tay: người đang đau cổ tay nên cân nhắc, vì bài có thể đặt trọng lượng lên tay."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/24",
+      "courseId": "poses",
+      "lessonId": "24",
+      "youtubeId": "DOmYgUoQyZI",
+      "title": "Đứng lên, giữ lưng thẳng",
+      "durationText": "0:38",
+      "durationSeconds": 38,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "không rõ vùng",
+        "chutAreas": [
+          "whole-body"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Bắt nhịp"
+        ],
+        "pace": "steady",
+        "floorContact": false,
+        "guidance": null,
+        "poseOrTopic": "Đứng lên, giữ lưng thẳng",
+        "cautions": [
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/25",
+      "courseId": "poses",
+      "lessonId": "25",
+      "youtubeId": "CwhLdstN0dc",
+      "title": "Chó úp mặt · biến thể V ngược",
+      "durationText": "0:53",
+      "durationSeconds": 53,
+      "proposed": {
+        "regionCodes": [
+          "shoulder_unspecified",
+          "forearm_wrist_unspecified"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "neck-shoulders",
+          "hips-legs"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Tập trung"
+        ],
+        "pace": "steady",
+        "floorContact": true,
+        "guidance": null,
+        "poseOrTopic": "Chó úp mặt, biến thể chữ V ngược",
+        "cautions": [
+          "Đầu thấp hơn tim: người có huyết áp bất thường, vấn đề về mắt hoặc tai trong nên hỏi người có chuyên môn.",
+          "Cổ tay: người đang đau cổ tay nên cân nhắc, vì bài có thể đặt trọng lượng lên tay.",
+          "Vai: người đang đau hoặc từng chấn thương vai nên chọn biên độ thấp hơn video hoặc hỏi người có chuyên môn.",
+          "Mặt sau đùi: người đang đau hoặc mới chấn thương vùng này nên giữ biên độ nhỏ."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/26",
+      "courseId": "poses",
+      "lessonId": "26",
+      "youtubeId": "oFWjSKxXvKY",
+      "title": "Trường tấn cao",
+      "durationText": "0:46",
+      "durationSeconds": 46,
+      "proposed": {
+        "regionCodes": [
+          "knee_unspecified",
+          "glute_unspecified"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "hips-legs"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Tập trung"
+        ],
+        "pace": "steady",
+        "floorContact": false,
+        "guidance": null,
+        "poseOrTopic": "Trường tấn cao (tư thế đứng chân rộng hoặc chân trước chân sau)",
+        "cautions": [
+          "Gối: người đang đau gối hoặc mới chấn thương gối nên cân nhắc, vì bài có thể quỳ hoặc gập gối.",
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/27",
+      "courseId": "poses",
+      "lessonId": "27",
+      "youtubeId": "rWl5ySBsrG0",
+      "title": "Bò mèo",
+      "durationText": "0:35",
+      "durationSeconds": 35,
+      "proposed": {
+        "regionCodes": [
+          "upper_back",
+          "lower_back",
+          "neck"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "back",
+          "neck-shoulders"
+        ],
+        "inCurrentChutSequence": [
+          "back"
+        ],
+        "level": "nhẹ",
+        "suitableEnergy": [
+          "Rất thấp",
+          "Thấp",
+          "Bình thường"
+        ],
+        "intents": [
+          "Thả lỏng"
+        ],
+        "pace": "slow",
+        "floorContact": true,
+        "guidance": null,
+        "poseOrTopic": "Bò mèo (chống bốn điểm, gập và duỗi cột sống)",
+        "cautions": [
+          "Cổ tay: người đang đau cổ tay nên cân nhắc, vì bài có thể đặt trọng lượng lên tay.",
+          "Gối: người đang đau gối hoặc mới chấn thương gối nên cân nhắc, vì bài có thể quỳ hoặc gập gối.",
+          "Lưng: người đang đau lưng, có bệnh cột sống hoặc loãng xương nên hỏi người có chuyên môn trước khi tập."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/28",
+      "courseId": "poses",
+      "lessonId": "28",
+      "youtubeId": "6Y-eWBnD8r8",
+      "title": "Bánh xe thấp",
+      "durationText": "0:54",
+      "durationSeconds": 54,
+      "proposed": {
+        "regionCodes": [
+          "lower_back",
+          "shoulder_unspecified",
+          "forearm_wrist_unspecified"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "back",
+          "neck-shoulders"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Tập trung"
+        ],
+        "pace": "steady",
+        "floorContact": true,
+        "guidance": null,
+        "poseOrTopic": "Bánh xe thấp (ngả sau, chống tay; mức 'thấp' chưa rõ)",
+        "cautions": [
+          "Tư thế ngả sau: người có vấn đề ở cổ, lưng, huyết áp hoặc đang mang thai nên hỏi người có chuyên môn.",
+          "Cổ tay: người đang đau cổ tay nên cân nhắc, vì bài có thể đặt trọng lượng lên tay.",
+          "Vai: người đang đau hoặc từng chấn thương vai nên chọn biên độ thấp hơn video hoặc hỏi người có chuyên môn.",
+          "Cổ: người đang đau hoặc có vấn đề ở cổ nên giữ biên độ nhỏ và hỏi người có chuyên môn trước khi tập.",
+          "Đầu thấp hơn tim: người có huyết áp bất thường, vấn đề về mắt hoặc tai trong nên hỏi người có chuyên môn."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/29",
+      "courseId": "poses",
+      "lessonId": "29",
+      "youtubeId": "wnenFwBE5oY",
+      "title": "Đầu bò",
+      "durationText": "0:48",
+      "durationSeconds": 48,
+      "proposed": {
+        "regionCodes": [
+          "shoulder_unspecified",
+          "glute_unspecified",
+          "knee_unspecified"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "neck-shoulders",
+          "hips-legs"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Tập trung"
+        ],
+        "pace": "steady",
+        "floorContact": true,
+        "guidance": null,
+        "poseOrTopic": "Đầu bò (ngồi, chéo chân, tay sau lưng; tên gọi chưa chắc)",
+        "cautions": [
+          "Vai: người đang đau hoặc từng chấn thương vai nên chọn biên độ thấp hơn video hoặc hỏi người có chuyên môn.",
+          "Gối: người đang đau gối hoặc mới chấn thương gối nên cân nhắc, vì bài có thể quỳ hoặc gập gối.",
+          "Có nằm hoặc ngồi sàn: người khó xuống hoặc đứng lên từ sàn nên cân nhắc."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/30",
+      "courseId": "poses",
+      "lessonId": "30",
+      "youtubeId": "wYiSFpP7vjs",
+      "title": "Chó ba chân",
+      "durationText": "0:33",
+      "durationSeconds": 33,
+      "proposed": {
+        "regionCodes": [
+          "shoulder_unspecified",
+          "forearm_wrist_unspecified"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "neck-shoulders",
+          "hips-legs"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Tập trung"
+        ],
+        "pace": "steady",
+        "floorContact": true,
+        "guidance": null,
+        "poseOrTopic": "Chó ba chân (chó úp mặt, nhấc một chân)",
+        "cautions": [
+          "Đầu thấp hơn tim: người có huyết áp bất thường, vấn đề về mắt hoặc tai trong nên hỏi người có chuyên môn.",
+          "Cổ tay: người đang đau cổ tay nên cân nhắc, vì bài có thể đặt trọng lượng lên tay.",
+          "Vai: người đang đau hoặc từng chấn thương vai nên chọn biên độ thấp hơn video hoặc hỏi người có chuyên môn.",
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "poses/31",
+      "courseId": "poses",
+      "lessonId": "31",
+      "youtubeId": "gkiWrw9hREU",
+      "title": "Chiến binh II",
+      "durationText": "0:47",
+      "durationSeconds": 47,
+      "proposed": {
+        "regionCodes": [
+          "knee_unspecified",
+          "glute_unspecified",
+          "shoulder_unspecified"
+        ],
+        "regionCodeNote": null,
+        "chutAreas": [
+          "hips-legs"
+        ],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Tập trung"
+        ],
+        "pace": "steady",
+        "floorContact": false,
+        "guidance": null,
+        "poseOrTopic": "Chiến binh II (đứng, chân rộng, tay dang ngang)",
+        "cautions": [
+          "Gối: người đang đau gối hoặc mới chấn thương gối nên cân nhắc, vì bài có thể quỳ hoặc gập gối.",
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "cao",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "thường",
+      "labelSource": "tiêu đề + tên tư thế yoga phổ biến (người soạn suy ra, chưa xem video)",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "sequences/32",
+      "courseId": "sequences",
+      "lessonId": "32",
+      "youtubeId": "6DwXHdN_ccg",
+      "title": "Chuỗi tư thế cơ bản · bài 32",
+      "durationText": "0:22",
+      "durationSeconds": 22,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "toàn thân hoặc nhiều tư thế nối nhau; chưa rõ",
+        "chutAreas": [],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Bắt nhịp"
+        ],
+        "pace": "steady",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Một đoạn của chuỗi tư thế cơ bản (thứ tự và nội dung đoạn chưa biết)",
+        "cautions": [
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tên khóa và lưu ý của khóa 'Chuỗi tư thế cơ bản'; tiêu đề chỉ có số bài",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "sequences/33",
+      "courseId": "sequences",
+      "lessonId": "33",
+      "youtubeId": "f7UfRc4TKdM",
+      "title": "Chuỗi tư thế cơ bản · bài 33",
+      "durationText": "0:21",
+      "durationSeconds": 21,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "toàn thân hoặc nhiều tư thế nối nhau; chưa rõ",
+        "chutAreas": [],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Bắt nhịp"
+        ],
+        "pace": "steady",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Một đoạn của chuỗi tư thế cơ bản (thứ tự và nội dung đoạn chưa biết)",
+        "cautions": [
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tên khóa và lưu ý của khóa 'Chuỗi tư thế cơ bản'; tiêu đề chỉ có số bài",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "sequences/34",
+      "courseId": "sequences",
+      "lessonId": "34",
+      "youtubeId": "ZV-eHhsNlgo",
+      "title": "Chuỗi tư thế cơ bản · bài 34",
+      "durationText": "0:21",
+      "durationSeconds": 21,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "toàn thân hoặc nhiều tư thế nối nhau; chưa rõ",
+        "chutAreas": [],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Bắt nhịp"
+        ],
+        "pace": "steady",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Một đoạn của chuỗi tư thế cơ bản (thứ tự và nội dung đoạn chưa biết)",
+        "cautions": [
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tên khóa và lưu ý của khóa 'Chuỗi tư thế cơ bản'; tiêu đề chỉ có số bài",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "sequences/35",
+      "courseId": "sequences",
+      "lessonId": "35",
+      "youtubeId": "npBdMvsuIto",
+      "title": "Chuỗi tư thế cơ bản · bài 35",
+      "durationText": "0:19",
+      "durationSeconds": 19,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "toàn thân hoặc nhiều tư thế nối nhau; chưa rõ",
+        "chutAreas": [],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Bắt nhịp"
+        ],
+        "pace": "steady",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Một đoạn của chuỗi tư thế cơ bản (thứ tự và nội dung đoạn chưa biết)",
+        "cautions": [
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tên khóa và lưu ý của khóa 'Chuỗi tư thế cơ bản'; tiêu đề chỉ có số bài",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "sequences/36",
+      "courseId": "sequences",
+      "lessonId": "36",
+      "youtubeId": "jgQLZsoIDKc",
+      "title": "Chuỗi tư thế cơ bản · bài 36",
+      "durationText": "0:21",
+      "durationSeconds": 21,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "toàn thân hoặc nhiều tư thế nối nhau; chưa rõ",
+        "chutAreas": [],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Bắt nhịp"
+        ],
+        "pace": "steady",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Một đoạn của chuỗi tư thế cơ bản (thứ tự và nội dung đoạn chưa biết)",
+        "cautions": [
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tên khóa và lưu ý của khóa 'Chuỗi tư thế cơ bản'; tiêu đề chỉ có số bài",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "sequences/37",
+      "courseId": "sequences",
+      "lessonId": "37",
+      "youtubeId": "rSOEcU1xGYA",
+      "title": "Chuỗi tư thế cơ bản · bài 37",
+      "durationText": "0:21",
+      "durationSeconds": 21,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "toàn thân hoặc nhiều tư thế nối nhau; chưa rõ",
+        "chutAreas": [],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Bắt nhịp"
+        ],
+        "pace": "steady",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Một đoạn của chuỗi tư thế cơ bản (thứ tự và nội dung đoạn chưa biết)",
+        "cautions": [
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tên khóa và lưu ý của khóa 'Chuỗi tư thế cơ bản'; tiêu đề chỉ có số bài",
+      "status": "DE_XUAT_CHUA_DUYET"
+    },
+    {
+      "clipRef": "sequences/38",
+      "courseId": "sequences",
+      "lessonId": "38",
+      "youtubeId": "AfMciZa5npw",
+      "title": "Chuỗi tư thế cơ bản · bài 38",
+      "durationText": "0:18",
+      "durationSeconds": 18,
+      "proposed": {
+        "regionCodes": [],
+        "regionCodeNote": "toàn thân hoặc nhiều tư thế nối nhau; chưa rõ",
+        "chutAreas": [],
+        "inCurrentChutSequence": [],
+        "level": "vừa",
+        "suitableEnergy": [
+          "Bình thường",
+          "Khá ổn",
+          "Tràn đầy"
+        ],
+        "intents": [
+          "Bắt nhịp"
+        ],
+        "pace": "steady",
+        "floorContact": null,
+        "guidance": null,
+        "poseOrTopic": "Một đoạn của chuỗi tư thế cơ bản (thứ tự và nội dung đoạn chưa biết)",
+        "cautions": [
+          "Cần giữ thăng bằng: người hay choáng hoặc đang mệt nên tập gần tường hoặc ghế, hoặc chọn bài khác."
+        ],
+        "aiEligible": false
+      },
+      "confidence": "thấp",
+      "needsVideoCheck": true,
+      "videoCheckPriority": "cao",
+      "labelSource": "tên khóa và lưu ý của khóa 'Chuỗi tư thế cơ bản'; tiêu đề chỉ có số bài",
+      "status": "DE_XUAT_CHUA_DUYET"
+    }
+  ]
+}
