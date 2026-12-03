@@ -187,6 +187,17 @@ test('the drift guard refuses to run beside the collaboration enrollment table a
   } finally { await db.close(); }
 });
 
+test('QC G-1: the migration refuses to apply where auth.users lacks banned_until or deleted_at', async () => {
+  for (const column of ['banned_until', 'deleted_at']) {
+    const db = await chainDb();
+    try {
+      await db.exec(`alter table auth.users drop column ${column};`);
+      await assert.rejects(db.exec(read(candidate)), /auth\.users lacks banned_until or deleted_at/);
+      assert.equal((await one(db, `select to_regclass('private.mcy_entitlements') is null as v`)).v, true, 'nothing was created');
+    } finally { await db.close(); }
+  }
+});
+
 test('only the Owner runs Owner actions; every other actor is refused, and inputs (reason codes, notes, end-date modes) are checked', async () => {
   const { db } = await fixture();
   try {
@@ -725,7 +736,6 @@ test('QC gap: a banned or soft-deleted account is refused everywhere, the Owner 
   const { db } = await fixture();
   try {
     const { s1 } = await classWithA(db);
-    await asAdmin(db, () => db.exec('alter table auth.users add column banned_until timestamptz, add column deleted_at timestamptz;'));
     assert.equal(await linkUrl(db, A, s1.id), URL);
     await asAdmin(db, () => db.query(`update auth.users set banned_until = now() + interval '1 day' where id = $1`, [A]));
     await refused(() => link(db, A, s1.id), '42501', 'account_blocked');

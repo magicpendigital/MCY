@@ -49,6 +49,12 @@ begin
     or to_regclass('public.profiles') is null or to_regclass('private.mcy_content_items') is null then
     raise exception 'entitlements: prerequisite tables are missing' using errcode = '55000';
   end if;
+  -- QC G-1: mcy_live_actor reads the GoTrue columns banned_until and deleted_at directly; refuse to apply where either is absent
+  -- rather than silently skipping the ban / soft-delete check.
+  if (select pg_catalog.count(*) from information_schema.columns c
+      where c.table_schema = 'auth' and c.table_name = 'users' and c.column_name in ('banned_until', 'deleted_at')) <> 2 then
+    raise exception 'entitlements: auth.users lacks banned_until or deleted_at' using errcode = '55000';
+  end if;
   if to_regclass('private.mcy_collaboration_enrollments') is not null then
     raise exception 'entitlements: the collaboration candidate with its own enrollment table is applied; reconcile it first' using errcode = '55000';
   end if;
@@ -259,18 +265,19 @@ create function private.mcy_live_is_teacher(p_user uuid) returns boolean languag
     and exists (select 1 from public.teachers t where t.user_id = p_user and t.active)
 $$;
 -- 'owner' | 'teacher' | 'learner'. An unknown actor is refused; an ended staff role falls back to 'learner'.
--- A banned (auth.users.banned_until in the future) or soft-deleted (deleted_at) account is refused too. Read through to_jsonb so the
--- function also compiles where those GoTrue columns are absent (local rehearsal scaffolding).
+-- A banned (auth.users.banned_until in the future) or soft-deleted (deleted_at) account is refused too. Both columns are read
+-- directly; the guard at the top refuses to apply where either is absent (QC G-1).
 create function private.mcy_live_actor(p_actor uuid) returns text language plpgsql stable set search_path = '' as $$
 declare
-  v_user jsonb;
+  v_found boolean;
+  v_banned timestamptz;
+  v_deleted timestamptz;
 begin
-  select pg_catalog.to_jsonb(u) into v_user from auth.users u where u.id = p_actor;
-  if p_actor is null or v_user is null then
+  select true, u.banned_until, u.deleted_at into v_found, v_banned, v_deleted from auth.users u where u.id = p_actor;
+  if p_actor is null or v_found is null then
     raise exception using errcode = '42501', message = 'actor_required';
   end if;
-  if (v_user ->> 'deleted_at') is not null
-    or ((v_user ->> 'banned_until') is not null and (v_user ->> 'banned_until')::timestamptz > pg_catalog.clock_timestamp()) then
+  if v_deleted is not null or (v_banned is not null and v_banned > pg_catalog.clock_timestamp()) then
     raise exception using errcode = '42501', message = 'account_blocked';
   end if;
   if private.mcy_live_is_owner(p_actor) then return 'owner'; end if;
