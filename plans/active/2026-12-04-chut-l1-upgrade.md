@@ -77,6 +77,19 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng (role=status, aria-la
 - Owner nhận nhánh và cho gộp vào `main`; push cần yêu cầu riêng của Owner.
 - Owner đọc các chuỗi "chưa duyệt" (nếu có) trong báo cáo.
 
+## 13. Kết quả đo (3/12, máy Windows của nhánh, Edge)
+- **Gói JS bản production** (`vite build`, cùng môi trường không có biến Supabase, b93b31c so với nhánh 9768c34): tổng JS 1 453 386 → 1 466 430 byte (+13 044, gzip 451 685 → 455 493, +3 808); toàn bộ phần tăng nằm ở chunk vào `index` (449 159 → 462 203, gzip +3 787) vì thẻ Chút ở Hôm nay nằm trong chunk này; CSS +2 156 byte (gzip +309). Không thư viện mới, số chunk giữ 63.
+- **Thời gian mở Hôm nay** (bản production phục vụ từ đĩa, khách đã vào, tải lại 8 lần mỗi lượt, CPU chậm 4 lần, 2 lượt xen kẽ; trung vị): thẻ Chút hiện 269 / 237 ms (b93b31c) và 276 / 206 ms (nhánh); dòng "N bài · ~M phút" trên chip hiện 316 / 291 ms và 361 / 312 ms. Chênh lệch nằm trong dao động giữa các lượt; chưa đo trên điện thoại thật.
+- **Danh mục không tải hai lần:** mỗi lần mở chỉ một yêu cầu `manifest.json`; màn chuỗi dùng lại lời hứa đã lưu của `loadCatalog`.
+- **Test chập chờn (QC 3/12):** nguyên nhân thật không nằm ở mã nhánh. `loadCatalog` chờ `manifest.json` ở máy chủ giả `https://mcy-playwright.invalid`; trên Windows lỗi DNS của tên này có lúc mất khoảng 21 giây (đo được ở cả b93b31c và nhánh), trong lúc đó chip trống và màn chuỗi đứng ở "Đang mở bài học…". Sửa trong test: `chut-slice1`, `share-card`, `invite-link` trả 404 ngay cho manifest (như các spec khác đã làm), không nới điều kiện nào. Sau sửa: `chut-slice1 --repeat-each=2` 32/32 và `chut-slice1 + share-card + invite-link --repeat-each=2` 56/56, 2 worker, không chạy lại. `learner-ux` chưa sửa (ngoài phạm vi): cả file 38/39, đỏ 1 bài (dòng 674) vì Khám phá đứng ở "Đang mở thư viện bài học…", cùng nguyên nhân; 3 bài QC nêu chạy riêng `--repeat-each=2` 6/6.
+- **Lỗi thật cũ phát hiện thêm (không thuộc CL1, chưa sửa):** `fetchManifest` không có giới hạn thời gian, nên mạng chậm hoặc treo làm danh mục (Chút, Khám phá, màn chuỗi) chờ tới khi yêu cầu tự hỏng, dù bản đóng gói đã có sẵn. Đề xuất đưa vào backlog: giới hạn thời gian cho manifest (dùng wrapper trong `src/compat`, không dùng `AbortSignal.timeout`) và cho các spec còn lại trả 404 manifest dùng chung.
+
+## 14. Chờ Owner quyết (nhánh không tự quyết)
+- (a) **Thứ tự quy tắc:** mã xét R1 → R2 → R5 → R3/R4 (R5 sau R2, trước R3/R4), trong khi NOTES của mock ghi "kiểm từ trên xuống" theo thứ tự R1…R6. Đọc đúng từng chữ thì R5 không bao giờ tới được vì R4 khớp mọi trường hợp còn lại. Owner chọn: R2 trước R5 (như mã hiện nay: một buổi dừng sớm vẫn được gợi ý bản ngắn dù đã tập đủ 4 vùng hôm nay), hay R5 trước cả R2.
+- (b) **Sau buổi dừng sớm (≥1 bài)** không còn nút chia sẻ (X1), "Rủ bạn tập cùng" (X2) và lời mời tạo tài khoản, kể cả sau khi người học bấm "Ghi cảm nhận về phần đã xem" và trả lời. Đây là thay đổi so với hành vi X1/X2 đã duyệt 29/11 (trước đây buổi dừng sớm trả lời tốt vẫn có chia sẻ/rủ bạn). Mã theo màn 7 của mock; cần Owner xác nhận hoặc yêu cầu trả lại sau khi trả lời.
+- (c) **Ba chỗ lệch mock:** (1) Hôm nay vẫn giữ dòng "Lần trước: …" cũ, mock trạng thái D không có; (2) câu ghi chú đã duyệt "Một chạm là bắt đầu…" vẫn hiện ở R2, mock R2 không có; (3) câu quy tắc đã duyệt "Không gợi ý lại vùng vừa tập…" hiện cả ở R2, trong khi R2 gợi ý đúng vùng vừa tập (bản ngắn).
+- (d) **Chuỗi chưa duyệt:** dòng độ dài ở trang "Vì sao" cho R2 ghép thành "Độ dài thật của chuỗi Cổ và vai · bản ngắn: 2 bài · ~1 phút" (mock chỉ có mẫu cho chuỗi đủ bài); toàn bộ bản tiếng Anh trong `src/i18n/chut.ts` là nháp nội bộ.
+
 ## Progress
 - [x] 1 Kế hoạch
 - [x] 2 Quy tắc + dữ liệu trên máy + test node (96dfb66)
