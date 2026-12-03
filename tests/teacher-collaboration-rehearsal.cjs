@@ -4,7 +4,8 @@ const engine=process.env.MCY_PGLITE_MODULE_PATH||'@electric-sql/pglite';
 const {PGlite}=require(engine);
 const {pgcrypto}=require(require('node:path').join(engine,'dist/contrib/pgcrypto.cjs'));
 const dir=require('node:path').resolve(__dirname,'../supabase/migrations');
-const candidate=require('node:path').join(dir,'20261005004000_private_teacher_collaboration.sql');
+// The candidate was rejected (never applied) and lives outside the CLI folder; see supabase/rejected-migrations/README.md.
+const candidate=require('node:path').resolve(__dirname,'../supabase/rejected-migrations/20261005004000_private_teacher_collaboration.sql');
 const ids=Array.from({length:8},(_,i)=>`${i+1}${'0'.repeat(7)}-0000-4000-8000-00000000000${i+1}`);
 const [A,B,R,M,L,X,U,O]=ids;
 const checks=[];
@@ -13,7 +14,7 @@ const checks=[];
  try{
  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
  create schema auth;create schema storage;create schema extensions;
- create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}'::jsonb,raw_app_meta_data jsonb default '{}'::jsonb,email_confirmed_at timestamptz,created_at timestamptz default now());
+ create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}'::jsonb,raw_app_meta_data jsonb default '{}'::jsonb,email_confirmed_at timestamptz,created_at timestamptz default now(),banned_until timestamptz,deleted_at timestamptz);
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  create function auth.role() returns text language sql stable as $$select nullif(current_setting('request.jwt.claim.role',true),'')$$;
  create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
@@ -23,7 +24,7 @@ const checks=[];
  create function storage.foldername(text) returns text[] language sql immutable as $$select string_to_array($1,'/')$$;
  grant usage on schema auth,storage,public to anon,authenticated,service_role;
  grant select,insert,update,delete on storage.objects to authenticated;`);
- const files=fs.readdirSync(dir).filter(f=>f.endsWith('.sql') && f!=='20261005004000_private_teacher_collaboration.sql').sort();
+ const files=fs.readdirSync(dir).filter(f=>f.endsWith('.sql')).sort();
  for(const file of files)await db.exec(fs.readFileSync(dir+'/'+file,'utf8'));
  await db.exec(`insert into auth.users(id,email,email_confirmed_at) values ${ids.map((id,i)=>`('${id}','synthetic${i}@example.test',now())`).join(',')};
  insert into public.teachers(user_id,public_name,active) values('${A}','Fictional A',true),('${B}','Fictional B',true);

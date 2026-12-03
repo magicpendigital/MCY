@@ -5,6 +5,7 @@ import { handleTeacherProfile } from "./teacherProfile.ts";
 import { handleTeacherCertificates } from "./teacherCertificates.ts";
 import { handleTeacherCertificatesPublic } from "./teacherCertificatesPublic.ts";
 import { handleTeacherPortraits } from "./teacherPortraits.ts";
+import { handleLiveStaff } from "./liveClasses.ts";
 
 export type OwnerControlPlaneClients = {
   user: {
@@ -110,6 +111,11 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
 
       const portraits = await handleTeacherPortraits(payload, identity.user.id, server);
       if (portraits) return json(portraits.status, portraits.body);
+
+      // LC0 live classes (draft migration 20261204000000, not applied): Owner and the cohort's teacher; off unless
+      // MCY_LIVE_CLASSES_ENABLED is "true"; roles, the DB switch and quotas are re-checked inside the RPCs.
+      const live = await handleLiveStaff(payload, identity.user.id, server, dependencies.env);
+      if (live) return json(live.status, live.body);
 
       const review = await handleContentReview(payload, identity.user.id, server);
       if (review) return json(review.status, review.body);
