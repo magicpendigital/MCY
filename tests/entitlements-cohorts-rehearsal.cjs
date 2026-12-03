@@ -659,6 +659,14 @@ test('session status: held only after start, cancel needs a reason, both final; 
     await refused(() => sessionSave(db, T, { id: soon.id, at: at(30), reason: 'Late notice', rev: 1 }), 'PT409', 'teacher_notice_24h');
     const ownerMove = await sessionSave(db, O, { id: soon.id, at: at(30), reason: 'Owner moved it', rev: 1 });
     assert.equal(ownerMove.status, 'rescheduled');
+    // QC B-3: a teacher cannot cancel inside 24 hours (same code as a late move); the Owner can, and the audit marks it late.
+    const late = await sessionSave(db, O, { cohort: cohort.id, at: at(3) });
+    await refused(() => setStatus(db, T, late.id, 'cancelled', 1, 'Teacher late cancel (fictional)'), 'PT409', 'teacher_notice_24h');
+    const ownerLate = await setStatus(db, O, late.id, 'cancelled', 1, 'Owner late cancel (fictional)');
+    assert.equal(ownerLate.status, 'cancelled');
+    const lateRow = (await audits(db)).find(r => r.action === 'live.session_cancel' && r.object_id === late.id);
+    assert.deepEqual([lateRow.actor_id, lateRow.metadata.late_notice, lateRow.metadata.by_role], [O, true, 'owner']);
+    assert.equal((await audits(db)).filter(r => r.action === 'live.session_cancel').length, 1, 'the refused teacher cancel left no row');
     // A learner sees the new time, not the reason.
     const a = await mine(db, A);
     const seen = a.entitlements[0].cohort.sessions.find(x => x.id === s1.id);

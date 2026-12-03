@@ -40,7 +40,8 @@ export function liveFailure(error: LiveRpcError): LiveResult {
   const code = error?.code, message = error?.message ?? "";
   if (code === "PT409") {
     const name = conflicts.has(message) ? message : "live_conflict";
-    // Rule (a): the app shows "24-hour notice rule, contact the administrator".
+    // Rule (a) for adding or moving a session, and QC B-3 for a teacher's cancel: the app shows "24-hour notice rule, contact the
+    // administrator".
     return { status: 409, body: name === "teacher_notice_24h" ? { error: name, notice_hours: 24 } : { error: name } };
   }
   if (code === "PT429") return { status: 429, body: { error: limits.has(message) ? message : "live_limit_reached" } };

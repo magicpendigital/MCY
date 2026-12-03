@@ -19,7 +19,8 @@
 --    or fetch a link; the Owner can still prepare cohorts and grants.
 --  * Owner decisions 3/12 (plan section 12; sub-plan plans/active/2026-12-04-lc0-backend.md):
 --    (a) a teacher adds a session only >= 24 hours ahead and moves one only while its OLD time is >= 24 hours away (the new time only
---        has to be in the future); otherwise PT409 'teacher_notice_24h'. The Owner is not bound by it.
+--        has to be in the future); otherwise PT409 'teacher_notice_24h'. The Owner is not bound by it. QC B-3 (default awaiting
+--        Owner confirmation): a teacher's cancel follows the same 24-hour rule; an Owner cancel inside 24 hours is audited late_notice.
 --    (b) no two non-cancelled sessions of the same teacher or the same cohort overlap on [starts_at, starts_at + duration):
 --        PT409 'session_overlap', also when the Owner gives a cohort to another teacher.
 --    (c) a cohort entitlement may take its end date automatically (valid_until_mode 'auto'): PT 1-1 = first session + number of
@@ -795,7 +796,7 @@ begin
 end $$;
 
 -- Mark a session held (only after it started) or cancelled (reason required). Both are final. A finished or cancelled cohort is
--- closed for this too. Cancelling moves the automatic end dates of the cohort (rule c).
+-- closed for this too. A teacher cancels only >= 24 hours ahead (QC B-3). Cancelling moves the automatic end dates (rule c).
 create function public.mcy_live_session_set_status(p_actor uuid, p_session_id uuid, p_status text, p_reason text, p_expected_revision integer)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -824,6 +825,9 @@ begin
   if s.status in ('held', 'cancelled') then raise exception using errcode = 'PT409', message = 'session_closed'; end if;
   if p_status = 'held' and s.starts_at > pg_catalog.now() then raise exception using errcode = 'PT409', message = 'session_not_started'; end if;
   v_late := p_status = 'cancelled' and s.starts_at < pg_catalog.now() + interval '24 hours';
+  -- QC B-3 (default awaiting Owner confirmation): a teacher cancels only while the session is >= 24 hours away, like a move; the
+  -- Owner is exempt and her late cancels keep late_notice in the audit. To relax it, drop this one check (nothing else depends on it).
+  if v_late and v_role = 'teacher' then raise exception using errcode = 'PT409', message = 'teacher_notice_24h'; end if;
   update private.mcy_live_sessions set status = p_status, status_reason = v_reason, revision = revision + 1, updated_at = pg_catalog.now()
   where id = s.id returning * into s;
   perform private.mcy_live_audit(p_actor, case when p_status = 'held' then 'live.session_held' else 'live.session_cancel' end,
