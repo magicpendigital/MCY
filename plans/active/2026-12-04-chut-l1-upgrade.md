@@ -82,4 +82,4 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng (role=status, aria-la
 - [x] 2 Quy tắc + dữ liệu trên máy + test node (96dfb66)
 - [x] 3 Thẻ Chút (6775e94)
 - [x] 4 Màn chuỗi, dừng 0 bài, màn 7/10 (9021fa3)
-- [ ] 5 Playwright, kiểm tay, báo cáo
+- [x] 5 Playwright, kiểm tay 390px (ảnh `test-results/cl1-manual/`, không commit), báo cáo — chờ Owner nhận nhánh
