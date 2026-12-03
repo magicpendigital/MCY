@@ -132,16 +132,17 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 - B5 (QC R3): đua điều kiện thật (hai phiên cùng cấp chỗ cuối, cùng đổi lịch) chưa kiểm bằng hai phiên song song; PGlite chỉ một kết nối. Thiết kế dựa vào `for update` trên hàng lớp/buổi, chỉ mục duy nhất từng phần và khóa advisory theo `idempotency_key`; cần thử hai phiên trên staging.
 
 ## 12. Cần duyệt
-- Owner: duyệt mô hình F0 + LC0 ở mục 5 (một bảng quyền dùng, ghi danh = quyền `cohort`, không bảng ghi danh riêng).
-- Owner: học viên có cần `teacher_sharing` mới **lấy link họp** không? (Đề xuất: không; chỉ cần cho giảng viên thấy tên.)
-- Owner: giảng viên có được **thêm buổi** và **đổi lịch** không, hay chỉ Owner? Quy tắc "báo trước 24 giờ" (29/11) có chặn cứng giảng viên đổi lịch sát giờ không (bản nháp: chặn, Owner vẫn đổi được)?
-- Owner: hạn quyền mặc định của gói PT 1-1 = số buổi × 1 tuần (29/11) do Owner nhập tay khi cấp, hay máy tự tính? Bản nháp: Owner nhập; để trống = không hết hạn.
-- Owner: giảng viên thấy gì về học viên chưa bật chia sẻ — chỉ con số "n học viên chưa chia sẻ" (bản nháp) hay không gì?
-- Owner: hạn mức mặc định (100 lần cấp/24 giờ cho Owner, 60 lần lấy link/24 giờ cho mỗi người) có hợp không?
-- Owner (B1): có **cửa sổ vào lớp** không, tức là học viên chỉ lấy được link từ N phút trước giờ (thiết kế gốc 15 phút) đến hết buổi? Bản nháp: không có cửa sổ.
-- Owner (B4): khi giảng viên dời buổi, **giờ MỚI** có phải cách hiện tại ≥24 giờ không (bản nháp chỉ xét giờ cũ ≥24 giờ, giờ mới chỉ cần ở tương lai)? Có kiểm **trùng giờ** giữa các buổi của cùng giảng viên/lớp không (bản nháp: không)?
-- Owner: có cần **danh sách tên miền cho phép** cho link họp (ví dụ chỉ Google Meet/Zoom) không? Bản nháp: không có danh sách, chỉ chặn dạng nguy hiểm (IP, localhost, userinfo, ký tự lạ).
-- Thao tác ra ngoài cần Owner yêu cầu riêng: áp migration lên `mcy-staging`, deploy Edge, push `origin/main`. Đợt 1 không làm việc nào trong số này.
+Owner đã duyệt bảng mock LC0 và trả lời các câu hỏi (3/12). Quyết định, thay cho câu hỏi cũ:
+- **Mô hình F0 + LC0 (mục 5) được duyệt**: một bảng quyền dùng, ghi danh = quyền `cohort`, không bảng ghi danh riêng.
+- **Link họp**: học viên **không** cần `teacher_sharing` để lấy link (theo đề xuất).
+- **Giảng viên được thêm buổi và đổi lịch**, với điều kiện còn ≥24 giờ. Dưới 24 giờ thì **chặn** và hiện chú thích rõ rằng đây là quy tắc, nêu lý do và bảo liên hệ quản trị viên (Owner vẫn thao tác được). Áp cho cả buổi mới thêm lẫn giờ cũ của buổi bị dời. Giờ mới chỉ cần ở tương lai. **Kiểm trùng giờ** giữa các buổi của cùng giảng viên/lớp. Mọi lần chặn phải trả mã lỗi có tên để giao diện giải thích, không để giảng viên tưởng hệ thống lỗi.
+- **Hạn quyền gói PT 1-1**: máy tự tính (số buổi × 1 tuần), Owner chỉnh tay được; lớp nhóm: cuối đợt + 3 tuần (đề xuất của bảng mock).
+- **Giảng viên thấy học viên chưa chia sẻ**: chỉ con số `hidden_count` (theo đề xuất).
+- **Hạn mức** giữ mặc định (100 lần cấp/24 giờ cho Owner, 60 lần lấy link/24 giờ mỗi người); Owner sẽ yêu cầu chỉnh khi vận hành.
+- **Cửa sổ vào lớp (B1)**: Owner giao tôi phân tích và đề xuất. Đề xuất áp dụng trong bản làm mã: học viên chỉ lấy được link từ **15 phút trước giờ** đến **hết giờ buổi + 30 phút** (trạng thái buổi chưa `held`/`cancelled`); giảng viên của lớp và Owner lấy được bất cứ lúc nào để chuẩn bị. Lý do: bớt rò link ra ngoài buổi, khớp thiết kế gốc; rủi ro là học viên vào sớm/muộn bị từ chối nên giao diện phải hiện giờ mở và mã lỗi riêng. Giá trị phút nằm trong `mcy_live_settings` để Owner đổi mà không cần migration.
+- **Danh sách tên miền cho link họp**: không cần; chặn dạng nguy hiểm và danh sách đen nếu có (đã làm: IP, localhost, userinfo, ký tự lạ).
+- **Nhắc lịch và mốc quan trọng cho giảng viên và học viên**: Owner muốn có. Đây là phạm vi **mới** (thuộc LC1: thư/thông báo trong app, `.ics`): lập kế hoạch và mock riêng, không làm trong lát này.
+- Thao tác ra ngoài cần Owner yêu cầu riêng: áp migration lên `mcy-staging`, deploy Edge, push `origin/main`. Chưa có yêu cầu nào.
 - Không định giá, không chọn pháp nhân bán hàng trong việc này.
 
 ## Progress

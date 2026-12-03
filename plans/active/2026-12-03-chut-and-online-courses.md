@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Hoàn thiện Trợ lý Chút và khóa học online / PT (kế hoạch hướng đi, Đợt 0–3)
 
-Trạng thái: đã duyệt Đợt 0–1 (Owner, 2026-12-03). Đợt 2–3 chưa được lệnh làm: mỗi lát cần mock được duyệt và kế hoạch riêng. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Khi xong, cập nhật `PLAN.md`.
+Trạng thái: đã duyệt Đợt 0–1 và hai bảng mock Chút + LC0 (Owner, 2026-12-03); Đợt 2 đang làm theo từng lát có kế hoạch riêng; Đợt 3 chưa cam kết. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner (3/12): rà soát hiện trạng và tiếp tục hoàn thiện Trợ lý Chút và các tính năng khóa học online, khóa PT; chia việc cho agent chuyên trách, coordinator kiểm soát chất lượng. Owner duyệt Đợt 0–1 và chọn effort **high** (không xhigh) cho kế hoạch R3/migration/diễn tập F0 + LC0 và cho Đợt 2 (Chút lớp 1, LC0 backend, LC0 giao diện, hợp đồng AI v2). Model: Opus 5.5 cho mã và thiết kế, Sonnet 5.5 cho kiểm thử, sửa lỗi, nội dung.
@@ -88,4 +88,7 @@ Xét: iOS 15 (INC-001, INC-005) áp cho mọi thay đổi client; không đổi 
 - [x] 1f bộ kiểm an toàn lớp 3: 17 pass, 28 chờ mã (BLOCKED), 7 GAP thật ghi ở [plans/backlog/2026-12-04-chut-layer3-safety-gaps.md](../backlog/2026-12-04-chut-layer3-safety-gaps.md); danh sách từ dừng chờ người duyệt chuyên môn; gộp `main` cục bộ 3/12
 - [x] sửa test CI `account-sync.spec.ts` (lỗi fixture, không phải lỗi sản phẩm); gộp `main` cục bộ 3/12
 - [x] 1g coordinator: `check:quick`, `test:unit`, `check:ios15` PASS trên `main` cục bộ 3/12; chưa push
-- [ ] Owner xem mock Chút + LC0, trả lời câu hỏi, chỉ định người duyệt chuyên môn; sau đó mới lập kế hoạch từng lát cho Đợt 2
+- [x] Owner duyệt mock Chút + LC0 và trả lời mục 12 kế hoạch F0+LC0 (3/12; quyết định ghi ở mục 12 của kế hoạch đó). Chút: "Duyệt mock" = làm theo các đề xuất đang vẽ trên mock; câu hỏi 1–9 của NOTES.md không trả lời riêng
+- [ ] Đợt 2 (Opus 5.5, high, local, không push/áp/deploy): Chút lớp 1 nâng cấp ([kế hoạch](2026-12-04-chut-l1-upgrade.md)); LC0 backend ([kế hoạch](2026-12-04-lc0-backend.md)); sau đó LC0 giao diện; hợp đồng AI v2 (tắt)
+- [ ] Mới từ Owner 3/12: nhắc lịch và mốc quan trọng cho giảng viên và học viên (LC1: thư/thông báo trong app, `.ics`): cần mock và kế hoạch riêng
+- [ ] Còn chờ Owner: người duyệt chuyên môn có tên
