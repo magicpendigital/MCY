@@ -65,6 +65,7 @@
     "test:chut": "node --test tests/chut-sequences.test.mjs",
     "test:youtube-input": "node --test tests/youtube-input.test.mjs",
     "test:practice-log": "node --test tests/practice-log.test.mjs",
+    "test:week-contrast": "node --test tests/week-card-contrast.test.mjs",
     "test:share-lines": "node --test tests/share-lines.test.mjs",
     "test:invite-link": "node --test tests/invite-link.test.mjs",
     "test:agents-size": "node --test tests/agents-size.test.mjs",
