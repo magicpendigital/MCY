@@ -1,5 +1,5 @@
 // Wave B, slice B2: the certificate fields, shared by the Edge function and the staff UI. The database repeats every rule.
-export const certificateConsentVersion = "teacher-certificate-2026-11-29";
+export const certificateConsentVersion = "teacher-certificate-2026-12-03";
 export const certificateMimes = ["image/jpeg", "image/png", "application/pdf"] as const;
 export const certificateMaxBytes = 10 * 1024 * 1024;
 export type CertificateFields = { title: string; issuer: string; issuedYear: number; verifyUrl: string };
@@ -22,7 +22,7 @@ export const validUpload = (mime: unknown, size: unknown) => typeof mime === "st
 
 // Slice C2 (Owner 2/12): the teacher's per-certificate choice to show it on the teacher page. The database repeats every rule
 // (supabase/migrations/20261202163418_teacher_certificates_public.sql); this file adds no behaviour the database lacks.
-export const certificatePublicConsentVersion = "teacher-certificate-public-2026-12-02";
+export const certificatePublicConsentVersion = "teacher-certificate-public-2026-12-03";
 export const certificatePublicBucket = "teacher-certificates-public";
 export const certificatePublicSources = ["original", "redacted"] as const;
 export type CertificatePublicSource = (typeof certificatePublicSources)[number];

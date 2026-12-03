@@ -1,5 +1,5 @@
 // Wave B, slice B4: the portrait rules, shared by the Edge function, the staff page and the learner app. The database repeats them.
-export const portraitConsentVersion = "teacher-portrait-2026-11-30";
+export const portraitConsentVersion = "teacher-portrait-2026-12-03";
 /** The file the teacher picks, before the staff page crops and re-encodes it. */
 export const portraitPickMaxBytes = 5 * 1024 * 1024;
 export const portraitPickMimes = ["image/jpeg", "image/png"];

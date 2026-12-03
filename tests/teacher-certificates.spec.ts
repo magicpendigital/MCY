@@ -68,7 +68,7 @@ test("a teacher adds a certificate: consent first, a one-time signed upload, the
   await expect(c.getByRole("row", { name: /RYT 200 giờ/ })).toContainText("Chờ Owner xem");
   const writes = sent.filter(b => b.action !== "certificates_read");
   expect(writes).toEqual([
-    { action: "certificate_begin", fields: { title: "RYT 200 giờ", issuer: "Trường Thử", issuedYear: 2020, verifyUrl: "https://example.test/check" }, mime: "image/jpeg", size: expect.any(Number), consentVersion: "teacher-certificate-2026-11-29" },
+    { action: "certificate_begin", fields: { title: "RYT 200 giờ", issuer: "Trường Thử", issuedYear: 2020, verifyUrl: "https://example.test/check" }, mime: "image/jpeg", size: expect.any(Number), consentVersion: "teacher-certificate-2026-12-03" },
     { action: "certificate_finish", certificateId: cert }]);
   expect(uploads).toHaveLength(1);
   expect(uploads[0]).toContain(`/storage/v1/object/upload/sign/teacher-private/${path}`);
