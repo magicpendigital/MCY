@@ -59,7 +59,7 @@ test("a teacher shows an accepted certificate only after consent, sees the priva
   await p.getByRole("button", { name: "Lưu lựa chọn hiện" }).click();
   await expect(p.getByRole("status").filter({ hasText: "Đã lưu lựa chọn hiện." })).toBeVisible();
   await expect(p.getByTestId("public-state")).toHaveText("Đã bật, chờ trang giảng viên hiện");
-  expect(sent).toEqual([{ action: "certificate_public_set", certificateId: cert, show: true, source: "original", consentVersion: "teacher-certificate-public-2026-12-02" }]);
+  expect(sent).toEqual([{ action: "certificate_public_set", certificateId: cert, show: true, source: "original", consentVersion: "teacher-certificate-public-2026-12-03" }]);
   await p.getByRole("button", { name: "Tắt hiện" }).click();
   await expect(p.getByRole("status").filter({ hasText: "rời trang giảng viên ngay" })).toBeVisible();
   await expect(p.getByTestId("public-state")).toHaveText("Chưa hiện cho học viên");

@@ -18,7 +18,7 @@ Chuyển chữ trang giảng viên (học viên) từ viết cứng tiếng Vi�
 - Hiện trạng: commit 868abdc (= origin/main), cây sạch.
 
 ## 4. Cố ý không đụng
-- **Phiên bản chữ đồng ý** `teacher-certificate-public-2026-12-02` giữ nguyên: hàm cơ sở dữ liệu kiểm đúng chuỗi này và Edge v29 đang chạy; đổi cần migration mới + deploy, chỉ làm khi Owner yêu cầu. Hiện 0 đồng ý thật trên staging.
+- **Phiên bản chữ đồng ý** `teacher-certificate-public-2026-12-02` giữ nguyên: hàm cơ sở dữ liệu kiểm đúng chuỗi này và Edge v29 đang chạy; đã tăng lên `2026-12-03` ở [kế hoạch riêng](2026-12-03-teacher-consent-versions.md) (Owner 3/12 "làm luôn").
 - Hơn 20 chỗ "MCY" phía học viên ngoài trang giảng viên: đợt riêng.
 - Nội dung giảng viên viết (tên, giới thiệu, tên chứng chỉ) không dịch. Nhãn chuyên môn/ngôn ngữ dạy lấy từ hợp đồng chung chỉ có tiếng Việt: giữ.
 - Chưa có trang riêng tư tiếng Anh; chưa nhập Data safety vào Play Console.

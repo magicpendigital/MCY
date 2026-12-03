@@ -21,6 +21,8 @@ const pub = 'a'.repeat(32) + '.jpg', pubPdf = 'b'.repeat(32) + '.pdf';
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1]);
 const pdf = new TextEncoder().encode('%PDF-1.7\n%fictional');
 const migration = fs.readFileSync(new URL('../supabase/migrations/20261202163418_teacher_certificates_public.sql', import.meta.url), 'utf8');
+// The consent string moved to 2026-12-03 in a later migration that patches the C1 function (Owner 3/12).
+const versionMigration = fs.readFileSync(new URL('../supabase/migrations/20261203062431_teacher_consent_versions_1203.sql', import.meta.url), 'utf8');
 const newRpcs = ['mcy_teacher_certificate_public_read', 'mcy_teacher_certificate_public_set', 'mcy_teacher_certificate_redacted_begin', 'mcy_teacher_certificate_redacted_finish',
   'mcy_owner_teacher_certificate_public_read', 'mcy_owner_teacher_certificate_public_decide', 'mcy_certificate_public_plan', 'mcy_certificate_public_published',
   'mcy_certificate_public_redacted_open', 'mcy_certificate_public_cleanup_claim', 'mcy_certificate_public_cleanup_done'];
@@ -96,8 +98,9 @@ function harness(options = {}) {
 const shownManifest = uploads => uploads.find(u => u.teachers)?.teachers[0];
 
 test('the contract matches the C1 migration: consent wording, bucket and all eleven RPC signatures', () => {
-  assert.equal(certificatePublicConsentVersion, 'teacher-certificate-public-2026-12-02');
-  assert.ok(migration.includes(`p_consent_version is distinct from '${certificatePublicConsentVersion}'`));
+  assert.equal(certificatePublicConsentVersion, 'teacher-certificate-public-2026-12-03');
+  assert.ok(migration.includes("p_consent_version is distinct from 'teacher-certificate-public-2026-12-02'"));
+  assert.ok(versionMigration.includes(`'${certificatePublicConsentVersion}'`));
   assert.ok(migration.includes(`'${certificatePublicBucket}'`));
   assert.equal(newRpcs.length, 11);
   assert.deepEqual(params.mcy_certificate_public_cleanup_done, ['p_actor_id', 'p_paths']);
@@ -161,6 +164,7 @@ test('set refuses a bad request before any database call: consent, source, ids, 
     { action: 'certificate_public_set', certificateId: cert, show: true, source: 'original' },
     { action: 'certificate_public_set', certificateId: cert, show: true, source: 'original', consentVersion: 'teacher-certificate-2026-11-29' },
     { action: 'certificate_public_set', certificateId: cert, show: true, source: 'original', consentVersion: 'teacher-certificate-public-2026-12-01' },
+    { action: 'certificate_public_set', certificateId: cert, show: true, source: 'original', consentVersion: 'teacher-certificate-public-2026-12-02' },
     { action: 'certificate_public_set', certificateId: cert, show: true, source: 'elsewhere', consentVersion: certificatePublicConsentVersion },
     { action: 'certificate_public_set', certificateId: cert, show: true, consentVersion: certificatePublicConsentVersion },
     { action: 'certificate_public_set', certificateId: cert, show: 'true', source: 'original', consentVersion: certificatePublicConsentVersion },

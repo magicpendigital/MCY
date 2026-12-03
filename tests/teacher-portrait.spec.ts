@@ -64,7 +64,7 @@ test("a teacher picks a photo: it is cropped to a square JPEG, consent comes fir
   await expect(r.getByTestId("portrait-row")).toContainText("Chờ Owner duyệt");
   const writes = sent.filter(b => b.action !== "portrait_read");
   expect(writes[0].action).toBe("portrait_begin");
-  expect(writes[0].consentVersion).toBe("teacher-portrait-2026-11-30");
+  expect(writes[0].consentVersion).toBe("teacher-portrait-2026-12-03");
   expect(writes[0].size).toBeGreaterThan(0);
   expect(writes[0].size).toBeLessThanOrEqual(1024 * 1024);
   expect(Object.keys(writes[0]).sort()).toEqual(["action", "consentVersion", "size"]);
