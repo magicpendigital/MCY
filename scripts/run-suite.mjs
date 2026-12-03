@@ -48,6 +48,7 @@ export const suites = {
     "test:week-contrast",
     "test:share-lines",
     "test:invite-link",
+    "test:invite-prompt",
   ],
 };
 // `npm test`: everything that runs without a build, each step once (test:sites needs dist/, so it runs after check:ios15 in CI and `npm run verify`).

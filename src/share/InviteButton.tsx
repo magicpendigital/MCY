@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import type { ChutRegionId } from "../chut/sequences";
 import { chutRegion } from "../chut/sequences";
+import { mondayOf, localDay } from "../chut/practiceLog";
 import { INVITE_LINKS_ENABLED, inviteMessage, inviteOrigin, inviteUrl, newInviteCode } from "./inviteLink";
+import { INVITE_MORE_ENABLED, markInvited, updateInvitePrompt } from "./invitePrompt";
 import { shareInviteLink } from "./shareActions";
 
 function isNative(): boolean {
@@ -20,9 +22,11 @@ export function makeInviteLink(regionId: ChutRegionId | null | undefined, kind: 
   return inviteUrl(origin, regionId, kind, newInviteCode());
 }
 
-// X2 S4 (Owner 29/11): "Rủ bạn tập cùng" shares the invite text and a link to this Chút topic. Nothing about the sender
-// goes into the link. Without a share sheet the text and link are copied, with "Đã chép link rủ bạn."
-export function InviteButton({ regionId, minutes, className }: { regionId: ChutRegionId; minutes: string; className: string }) {
+/** The share step behind every "Rủ bạn tập cùng" (X2 S4, and the CL2 card on Hôm nay): the system share sheet with the
+ * approved invite text and an s4 link; without one, copy and "Đã chép link rủ bạn."; when nothing can be copied, the link
+ * itself as the status line. CL2: a tap is remembered on this device (Monday of this week only) so the Hôm nay card does
+ * not ask again the same week. */
+export function useInviteShare() {
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -30,12 +34,12 @@ export function InviteButton({ regionId, minutes, className }: { regionId: ChutR
     const timer = window.setTimeout(() => setToast(null), 4000);
     return () => window.clearTimeout(timer);
   }, [toast]);
-  const region = chutRegion(regionId);
-  if (!INVITE_LINKS_ENABLED || !region) return null;
-  const invite = async () => {
-    if (busy) return;
+  const invite = async (regionId: ChutRegionId, minutes: string) => {
+    const region = chutRegion(regionId);
+    if (busy || !region) return;
     const url = makeInviteLink(regionId, "s4");
     if (!url) return;
+    if (INVITE_MORE_ENABLED) updateInvitePrompt(memory => markInvited(memory, mondayOf(localDay())));
     setToast(null);
     setBusy(true);
     try {
@@ -47,8 +51,21 @@ export function InviteButton({ regionId, minutes, className }: { regionId: ChutR
       setBusy(false);
     }
   };
+  return { toast, busy, invite };
+}
+
+export function InviteToast({ toast }: { toast: string | null }) {
+  return toast ? <p className="mcy-share-toast mcy-share-link" role="status" data-testid="invite-toast">{toast}</p> : null;
+}
+
+// X2 S4 (Owner 29/11): "Rủ bạn tập cùng" shares the invite text and a link to this Chút topic. Nothing about the sender
+// goes into the link. Without a share sheet the text and link are copied, with "Đã chép link rủ bạn."
+export function InviteButton({ regionId, minutes, className }: { regionId: ChutRegionId; minutes: string; className: string }) {
+  const { toast, busy, invite } = useInviteShare();
+  const region = chutRegion(regionId);
+  if (!INVITE_LINKS_ENABLED || !region) return null;
   return <>
-    <button type="button" className={className} data-testid="chut-invite-friend" disabled={busy} onClick={() => { void invite(); }}>Rủ bạn tập cùng</button>
-    {toast && <p className="mcy-share-toast mcy-share-link" role="status" data-testid="invite-toast">{toast}</p>}
+    <button type="button" className={className} data-testid="chut-invite-friend" disabled={busy} onClick={() => { void invite(regionId, minutes); }}>Rủ bạn tập cùng</button>
+    <InviteToast toast={toast} />
   </>;
 }

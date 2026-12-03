@@ -34,6 +34,10 @@ export type ShareS2Data = {
   seconds: number;
   days: readonly boolean[];
   topics: readonly string[];
+  /** CL2 N2: the invite link for the most practised topic this week (whole body on a tie), or null without topics. */
+  inviteUrl?: string | null;
+  /** The topic named in the hint, only when it really was the most practised one this week. */
+  inviteTopic?: string | null;
 };
 
 export type ShareData = ShareS1Data | ShareS2Data;
@@ -265,7 +269,7 @@ export function ShareSheet({ open, onOpenChange, data: incoming }: { open: boole
   const outgoingCaption = () => {
     const text = captionDraft.trim();
     // The link names the topic, so it goes out only while "Hiện chủ đề" is on.
-    const link = data?.kind === "s1" && withLink && showTopic ? data.inviteUrl ?? null : null;
+    const link = withLink && showTopic ? data?.inviteUrl ?? null : null;
     return link ? (text ? `${text}
 ${link}` : link) : text;
   };
@@ -319,7 +323,9 @@ ${link}` : link) : text;
   };
 
   const lineEdited = Boolean(machine) && lineDraft !== machine?.card;
-  const inviteLink = data?.kind === "s1" && showTopic ? data.inviteUrl ?? null : null;
+  // X2 for S1; CL2 N2 for S2 (the same switch, Owner 5/12).
+  const inviteLink = showTopic ? data?.inviteUrl ?? null : null;
+  const inviteHint = data?.kind === "s2" && data.inviteTopic ? `Link mở chuỗi ${data.inviteTopic}, chủ đề bạn tập nhiều nhất tuần này.` : undefined;
   const blur = hideUnlessTextField(keyboard);
   const tag = data?.kind === "s2" ? "Chia sẻ nhịp tuần" : "Chia sẻ buổi này";
   const hasTopic = data ? (data.kind === "s1" ? Boolean(data.topic) : data.topics.length > 0) : false;
@@ -366,7 +372,7 @@ ${link}` : link) : text;
         <KeyboardTextarea id="share-caption" rows={3} value={captionDraft} onChange={(event) => { setCaptionDraft(event.target.value); setCaptionEdited(true); }} onBlur={blur} />
         {captionEdited && <button type="button" className="mcy-quiet-link" onClick={resetCaption}>Dùng lại chữ máy soạn</button>}
         {inviteLink && <div className="mcy-share-invite" data-testid="share-invite">
-          <Switch label="Kèm link rủ bạn tập" checked={withLink} onToggle={() => setWithLink(!withLink)} />
+          <Switch label="Kèm link rủ bạn tập" hint={inviteHint} checked={withLink} onToggle={() => setWithLink(!withLink)} />
           {withLink && <p className="mcy-share-hint mcy-share-link" data-testid="share-invite-link">{inviteLink}</p>}
         </div>}
       </div>
@@ -380,8 +386,8 @@ ${link}` : link) : text;
   </BottomSheet>;
 }
 
-function Switch({ label, checked, onToggle }: { label: string; checked: boolean; onToggle: () => void }) {
+function Switch({ label, hint, checked, onToggle }: { label: string; hint?: string; checked: boolean; onToggle: () => void }) {
   return <div className="mcy-chut-toggle mcy-share-switch">
-    <button type="button" role="switch" aria-checked={checked} onClick={onToggle}><span className="mcy-chut-toggle-copy"><strong>{label}</strong></span><span className="mcy-chut-switch" aria-hidden="true"><span /></span></button>
+    <button type="button" role="switch" aria-checked={checked} onClick={onToggle}><span className="mcy-chut-toggle-copy"><strong>{label}</strong>{hint && <small data-testid="share-invite-hint">{hint}</small>}</span><span className="mcy-chut-switch" aria-hidden="true"><span /></span></button>
   </div>;
 }
