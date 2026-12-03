@@ -24,6 +24,11 @@ async function backend(page: Page, options: Options = {}) {
   const calls: Record<string, unknown>[] = [];
   const unexpected: string[] = [];
   const state = { abortSavedPut: options.abortSavedPut ?? false };
+  // The fixture server keeps what it was sent, like the real function: after a successful saved_put the next saved_list
+  // returns it. A fixed list would make a synced lesson vanish from the screen after the pull, so the row could be gone
+  // before a test looks at it.
+  const stored = new Map<string, Record<string, unknown>>();
+  for (const item of (options.remote ?? []) as Record<string, unknown>[]) stored.set(`${item.courseId}:${item.lessonId}`, item);
   await page.addInitScript(({ key, value, seed, signedIn }) => {
     if (signedIn && !sessionStorage.getItem("signedOut") && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value));
     if (!sessionStorage.getItem("seeded")) { for (const [name, raw] of Object.entries(seed)) localStorage.setItem(name, raw); sessionStorage.setItem("seeded", "1"); }
@@ -47,9 +52,10 @@ async function backend(page: Page, options: Options = {}) {
       calls.push(body);
       if (body.action === "saved_put") {
         if (state.abortSavedPut) return route.abort("internetdisconnected");
+        for (const item of body.items as Record<string, unknown>[]) stored.set(`${item.courseId}:${item.lessonId}`, item);
         return route.fulfill({ json: { result: { saved: (body.items as unknown[]).length } } });
       }
-      if (body.action === "saved_list") return route.fulfill({ json: { result: { items: options.remote ?? [] } } });
+      if (body.action === "saved_list") return route.fulfill({ json: { result: { items: [...stored.values()] } } });
       if (body.action === "data_delete") return route.fulfill({ json: { result: { savedDeleted: 2, journalDeleted: 0 } } });
       if (body.action === "list") return route.fulfill({ json: { result: { entries: [] } } });
       if (body.action === "save") return route.fulfill({ json: { result: { saved: (body.entries as unknown[]).length, created: 1 } } });
