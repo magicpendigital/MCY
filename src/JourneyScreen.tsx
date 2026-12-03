@@ -12,6 +12,8 @@ import { clearPracticeLog, localDay, mondayOf } from "./chut/practiceLog";
 import { chutRegion } from "./chut/sequences";
 import { clearShareData } from "./share/sharePhoto";
 import { SHARE_CARDS_ENABLED, ShareSheet, type ShareS2Data } from "./share/ShareSheet";
+import { makeInviteLink } from "./share/InviteButton";
+import { INVITE_MORE_ENABLED, weekInviteTopic } from "./share/invitePrompt";
 import { usePracticeWeek, WeekBlock } from "./screens/chut/PracticeWeek";
 import { SavedLessonsJourneyRow } from "./sync/SavedLessonsSync";
 
@@ -118,7 +120,12 @@ export default function JourneyScreen({
     const topics = practice.areasAllowed
       ? [...counts.entries()].sort((left, right) => right[1] - left[1]).map(([id]) => chutRegion(id)?.label).filter((label): label is string => Boolean(label)).slice(0, 2)
       : [];
-    return { kind: "s2", today: todayDay, monday, count: practice.week.count, seconds: practice.week.seconds, days: practice.week.days, topics };
+    // CL2 N2 (Owner 5/12): "Kèm link rủ bạn tập", only where topics may be shown; the link opens the most practised area,
+    // whole body on a tie. The link holds the topic only, never a count or the learner.
+    const linkTopic = weekInviteTopic(counts);
+    const inviteUrl = INVITE_MORE_ENABLED && topics.length ? makeInviteLink(chutRegion(linkTopic.regionId)?.id, "s1") : null;
+    const inviteTopic = inviteUrl ? chutRegion(linkTopic.top)?.label ?? null : null;
+    return { kind: "s2", today: todayDay, monday, count: practice.week.count, seconds: practice.week.seconds, days: practice.week.days, topics, inviteUrl, inviteTopic };
   };
   const [shareData, setShareData] = useState<ShareS2Data | null>(null);
   const timelineRef = useRef<HTMLDivElement>(null);

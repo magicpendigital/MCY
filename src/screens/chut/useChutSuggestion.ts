@@ -15,7 +15,8 @@ const REGION_ORDER = CHUT_REGIONS.map(region => region.id);
 // Sessions: the device practice log, plus Chút sessions saved in the account that this device does not hold (oldest
 // first, before the device ones). Answers: a guest's "Sau tập" answers in the device journal, or for a signed-in learner
 // with the feedback-saving consent the answers in their history and account. Body check-ins are never read.
-export function useChutSuggestion(): ChutSuggestion & { fromAccount: boolean } {
+export type ChutSuggestionView = ChutSuggestion & { fromAccount: boolean };
+export function useChutSuggestion(): ChutSuggestionView {
   const { state } = useDemo();
   const entries = usePracticeLog();
   const account = useAccountPractice(state);

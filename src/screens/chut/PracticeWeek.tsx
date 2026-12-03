@@ -35,9 +35,10 @@ export function weekLine(week: WeekSummary): string {
   return week.seconds > 0 ? `Tuần này: ${week.count} buổi tập · khoảng ${approxMinutes(week.seconds)} phút` : `Tuần này: ${week.count} buổi tập`;
 }
 
-export function WeekBlock({ week, light = false, showTopArea = false, action }: { week: WeekSummary; light?: boolean; showTopArea?: boolean; action?: ReactNode }) {
+/** `focusId` (CL2): lets another control move focus here (the block itself is not a tab stop). */
+export function WeekBlock({ week, light = false, showTopArea = false, action, focusId }: { week: WeekSummary; light?: boolean; showTopArea?: boolean; action?: ReactNode; focusId?: string }) {
   const top = showTopArea ? chutRegion(week.topRegionId) : null;
-  return <section className={`mcy-week${light ? " mcy-week-light" : ""}`} data-testid="practice-week" aria-label="Tuần này">
+  return <section className={`mcy-week${light ? " mcy-week-light" : ""}`} data-testid="practice-week" aria-label="Tuần này" id={focusId} tabIndex={focusId ? -1 : undefined}>
     <p className={`mcy-week-line${week.count ? "" : " mcy-week-line-empty"}`}>{weekLine(week)}</p>
     {top && <p className="mcy-week-top">Hay tập: {top.label}</p>}
     <ul className="mcy-week-dots" aria-label="Các ngày trong tuần, từ thứ Hai">

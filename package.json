@@ -71,6 +71,7 @@
     "test:week-contrast": "node --test tests/week-card-contrast.test.mjs",
     "test:share-lines": "node --test tests/share-lines.test.mjs",
     "test:invite-link": "node --test tests/invite-link.test.mjs",
+    "test:invite-prompt": "node --test tests/invite-prompt.test.mjs",
     "test:agents-size": "node --test tests/agents-size.test.mjs",
     "test:reading-publication-rehearsal": "node --test tests/reading-publication-rehearsal.cjs tests/glute-region-rehearsal.cjs",
     "test:content-review-rehearsal": "node --test tests/content-review-rehearsal.cjs",

@@ -27,9 +27,11 @@ export function deviceRowsWithAnswers(entries: readonly PracticeEntry[], journal
 
 // X3 Q3 (Owner 30/11): sessions already on this phone are never moved to the account on their own. Once per account on
 // this device, after sign-in with the wellbeing-data consent and once the account copy is known, the learner is asked.
-export function PracticeOfferSheet({ entries, account }: { entries: readonly PracticeEntry[]; account: readonly AccountPracticeEntry[] | null }) {
+export function PracticeOfferSheet({ entries, account, onOpenChange }: { entries: readonly PracticeEntry[]; account: readonly AccountPracticeEntry[] | null; onOpenChange?: (open: boolean) => void }) {
   const { state } = useDemo();
   const [count, setCount] = useState(0);
+  // CL2: Hôm nay shows one prompt at a time, so it needs to know while this sheet is open.
+  useEffect(() => { onOpenChange?.(count > 0); }, [count, onOpenChange]);
   const eligible = practiceSyncEligible(state);
   const userId = eligible ? state.userId : null;
   useEffect(() => {
