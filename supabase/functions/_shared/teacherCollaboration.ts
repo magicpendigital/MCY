@@ -1,4 +1,5 @@
-type RpcResult = { data: unknown; error: { code?: string } | null };
+import { handleLiveLearner, liveClassesOpen, liveLearnerActions, liveUnavailable } from './liveClasses.ts';
+type RpcResult = { data: unknown; error: { code?: string; message?: string } | null };
 export type CollaborationClients = {
  user: { auth: { getUser(token: string): Promise<{ data: { user: { id: string; email_confirmed_at?: string | null } | null }; error: unknown }> } };
  server: { rpc(name: string, args: Record<string, unknown>): PromiseLike<RpcResult> };
@@ -12,7 +13,10 @@ export type CollaborationDependencies = {
 };
 const actions = new Set(['workspace','save_profile','invite_request','admit_member','admin_report','revoke_member','decide_invite_request',
  'read_document','save_document','submit_document','withdraw_document','assign_reviewer','review_document',
- 'approved_catalog','admin_enrollment','admin_completion','read_feedback','save_feedback','send_feedback']);
+ 'approved_catalog','admin_enrollment','admin_completion','read_feedback','save_feedback','send_feedback',
+ 'live_my_entitlements','live_meeting_link']);
+// LC0: these go to the F0 RPCs (liveClasses.ts) behind MCY_LIVE_CLASSES_ENABLED; the rest stays on the candidate dispatch.
+const live = new Set(liveLearnerActions);
 const headers = { 'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',
  'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info',
  'Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin' };
@@ -24,8 +28,9 @@ export function createTeacherCollaborationHandler(deps: CollaborationDependencie
  return async (request: Request): Promise<Response> => {
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(request.method!=='POST')return response(405,{error:'method_not_allowed'});
-  if(deps.env('MCY_TEACHER_COLLABORATION_ENABLED')!=='true' || deps.env('SUPABASE_URL')!=='https://mhumbczqrzutdnraafhs.supabase.co')
-   return response(404,{error:'collaboration_unavailable'});
+  const collaborationOpen=deps.env('MCY_TEACHER_COLLABORATION_ENABLED')==='true' && deps.env('SUPABASE_URL')==='https://mhumbczqrzutdnraafhs.supabase.co';
+  const liveOpen=liveClassesOpen(deps.env);
+  if(!collaborationOpen && !liveOpen)return response(404,{error:'collaboration_unavailable'});
   const authorization=request.headers.get('authorization')??'';
   if(!/^Bearer \S+$/i.test(authorization))return response(401,{error:'authentication_required'});
   try {
@@ -38,6 +43,12 @@ export function createTeacherCollaborationHandler(deps: CollaborationDependencie
    if(!record(body) || Object.keys(body).some(key=>!['action','payload'].includes(key)) || typeof body.action!=='string' || !actions.has(body.action) || !record(body.payload)
     || Object.keys(body.payload).some(key=>['actor_id','user_id','role','expert_verified','publish','publication_enabled'].includes(key)))
     return response(400,{error:'invalid_collaboration_request'});
+   if(live.has(body.action)){
+    if(!liveOpen)return response(liveUnavailable.status,liveUnavailable.body);
+    const answer=await handleLiveLearner(body.action,body.payload,actor.id,clients.server);
+    return answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body);
+   }
+   if(!collaborationOpen)return response(404,{error:'collaboration_unavailable'});
    const result=await clients.server.rpc('mcy_collaboration_dispatch',{p_actor_id:actor.id,p_action:body.action,p_payload:body.payload});
    if(result.error){
     const code=result.error.code;

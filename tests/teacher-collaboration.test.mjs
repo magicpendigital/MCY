@@ -46,6 +46,15 @@ test('OPTIONS and unsupported verbs never dispatch',async()=>{
  assert.equal((await s.handler(new Request('https://example.test'))).status,405);assert.equal(s.calls.length,0);
 });
 
+test('admin_enrollment no longer reaches the candidate dispatch: it is an F0 cohort entitlement (LC0)',async()=>{
+ const s=setup();
+ const response=await s.handler(req({action:'admin_enrollment',payload:{op:'revoke',enrollment_id:'6c000000-0000-4000-8000-0000000000e1',reason_code:'refund',expected_revision:1}}));
+ assert.equal(response.status,200);assert.deepEqual(s.calls.map(c=>c.name),['mcy_owner_entitlement_revoke']);assert.equal(s.calls[0].args.p_actor,actor);
+ const old=setup();
+ assert.equal((await old.handler(req({action:'admin_enrollment',payload:{teacher_id:actor,learner_id:actor,learner_label:'Fictional',course_version_id:actor,status:'active'}}))).status,400);
+ assert.equal(old.calls.length,0);
+});
+
 test('domain conflict and real serialization failure stay distinct without handler retries',async()=>{
  for(const [code,status,error] of [['PT409',409,'collaboration_conflict'],['40001',503,'collaboration_unavailable']]){
   const s=setup({error:code});const response=await s.handler(req());
