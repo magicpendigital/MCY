@@ -34,7 +34,7 @@ Dựng nền dữ liệu cho P1 = F0 + LC0 theo thứ tự Owner chốt 29/11 (3
 ## 5. Ảnh hưởng
 | Lối vào / phụ thuộc | Thứ thay đổi | Ai dùng / hành vi kề cần giữ | Bằng chứng hoặc lý do loại trừ |
 |---|---|---|---|
-| Schema `private` | 4 bảng mới: `mcy_entitlements`, `mcy_live_cohorts`, `mcy_live_sessions`, `mcy_live_meeting_links` + 1 dòng cài đặt `mcy_live_settings` | Không ai đọc trực tiếp; chỉ qua RPC | Rehearsal: so ACL trước/sau, bảng cũ không đổi |
+| Schema `private` | 5 bảng mới: `mcy_entitlements`, `mcy_live_cohorts`, `mcy_live_sessions`, `mcy_live_meeting_links`, `mcy_live_settings` (bảng cài đặt chỉ một dòng) | Không ai đọc trực tiếp; chỉ qua RPC | Rehearsal: so ACL trước/sau, bảng cũ không đổi |
 | RPC `public.mcy_*` mới (12 hàm) | Thêm, EXECUTE chỉ `service_role` | Edge Đợt 2 gọi bằng service key, actor lấy từ JWT | Rehearsal kiểm `prosecdef`, `proconfig`, EXECUTE theo vai trò |
 | `private.audit_events` | Thêm hàng hành động `entitlement.*`, `live.*` | Nhật ký chung; hạn mức đếm từ đây | Rehearsal đếm hàng theo từng thao tác |
 | `private.consent_events` (`teacher_sharing`) | Chỉ đọc; phiên bản bắt buộc lưu ở `mcy_live_settings.teacher_sharing_version` (mặc định `teacher-sharing-review-0.1`, khớp `src/backend/learnerData.ts`) | Học viên đồng ý/rút trong Cài đặt như hiện nay | Rehearsal: rút đồng ý → biến khỏi danh sách giảng viên ngay |
@@ -50,12 +50,13 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 - `private.mcy_entitlements` — **bảng quyền dùng chung (F0)**: `id`, `user_id` (học viên, xóa theo tài khoản), `subject_kind` `course|cohort`, `course_item_id` (khi `course`, phải là `course_group`) hoặc `cohort_id` (khi `cohort`), `source` `owner_grant|manual_transfer|play|web|promo` (Đợt 1 RPC chỉ nhận `owner_grant`, `manual_transfer`), `valid_from`, `valid_until` (trống = không hết hạn), `status` `active|revoked` (hết hạn tính từ `valid_until`, không cần job), `granted_by`, `granted_at`, `reason`, `revoked_by`, `revoked_at`, `revoke_reason`, `revision`, `idempotency_key` (duy nhất). Mỗi học viên chỉ một quyền `active` cho cùng một lớp/khóa (chỉ mục duy nhất từng phần). Gia hạn = sửa `valid_until` trên cùng hàng; thu hồi là cuối (ghi danh lại = hàng mới). Trigger chặn đổi người, đối tượng, nguồn, người cấp, khóa lặp; chặn mở lại hàng đã thu hồi.
 - `private.mcy_live_cohorts`: `id`, `kind` `pt_1_1|group` (không đổi sau khi tạo), `title`, `teacher_id` (giảng viên đang hoạt động), `max_learners` (trống = không giới hạn; PT 1-1 bắt buộc 1), `course_item_id` (tùy chọn), `timezone`, `status` `open|active|finished|cancelled`, `revision`.
 - `private.mcy_live_sessions`: `id`, `cohort_id`, `seq`, `starts_at`, `duration_minutes` (15–240), `status` `scheduled|rescheduled|held|cancelled`, `status_reason`, `revision`. `held`/`cancelled` là cuối.
-- `private.mcy_live_meeting_links`: `session_id` → `meeting_url` (chỉ `https://`). Bảng riêng để không lọt vào bất kỳ đọc lịch hay snapshot công khai nào; chỉ RPC `mcy_live_meeting_link` trả ra.
+- `private.mcy_live_meeting_links`: `session_id` → `meeting_url` (kiểm bằng `private.mcy_live_meeting_url_ok`, cả ở ràng buộc bảng lẫn RPC: chỉ `https://`, 11–500 ký tự, chỉ ASCII in được 0x21–0x7E (chặn NBSP, ký tự đảo chiều như U+202E, chữ giống Latin), không `@`/userinfo trong authority, cổng 1–65535, host là tên miền có nhãn cuối bắt đầu bằng chữ cái nên mọi IP literal (127.*, 10.*, 192.168.*, 172.16–31.*, 169.254.*, dạng rút gọn/hex, `[::1]`, mọi IPv6) và `localhost`/`*.localhost` bị chặn; chưa có danh sách tên miền cho phép, xem mục 12). Bảng riêng để không lọt vào bất kỳ đọc lịch hay snapshot công khai nào; chỉ RPC `mcy_live_meeting_link` trả ra.
 - `private.mcy_live_settings` (một dòng): `enabled` (mặc định **tắt**), `teacher_sharing_version`, `owner_grant_daily_limit` (mặc định 100), `link_read_daily_limit` (mặc định 60), `revision`.
 - Nhật ký: `private.audit_events` sẵn có, hành động `entitlement.grant|update|revoke`, `live.cohort_create|cohort_update|session_create|session_reschedule|session_link_set|session_held|session_cancel|settings_update|meeting_link_read`, `outcome` `success`, `metadata` không chứa email, link họp hay id học viên.
 
 ### Tương thích `admin_enrollment` (không có bảng ghi danh thứ hai)
 - Ghi danh vào lớp **chính là** một hàng `mcy_entitlements` với `subject_kind='cohort'`. Không tạo `mcy_collaboration_enrollments`.
+- **Điều kiện trước khi áp F0+LC0 (guard ngược, QC R3 B6):** migration này chỉ tự từ chối khi bảng `mcy_collaboration_enrollments` của ứng viên **đã có**; nó không ngăn ai áp ứng viên **sau** F0+LC0, khi đó sẽ có hai bảng ghi danh. Vì vậy trước bước 6 phải đưa `20261005004000_private_teacher_collaboration.sql` ra khỏi luồng áp (đổi tên thành bản bị loại, ví dụ đuôi `.rejected` hoặc thư mục loại trừ, kèm ghi chú lý do), trong một lát riêng có duyệt. Lát này **không** sửa tệp ứng viên; chỉ ghi điều kiện.
 - Ứng viên `20261005004000` chưa từng áp lên staging nên **không có dữ liệu cần chuyển**. Đợt 2: hành động `admin_enrollment` của Edge đổi sang gọi `mcy_owner_entitlement_grant` / `_update` / `_revoke` (`teacher_id` lấy từ lớp, `learner_label` thay bằng tên hiển thị hồ sơ, `expected_generation` thay bằng `expected_revision`, cùng nghĩa PT409). Phần còn lại của ứng viên (điểm danh, phản hồi) sẽ viết lại ở P2, tham chiếu `mcy_entitlements.id`/`mcy_live_sessions.id`, và phải bỏ đoạn `revoke select on public.teachers` của nó trước khi áp.
 
 ### Ma trận thao tác × vai trò
@@ -86,7 +87,8 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 ## 6. Bảo mật
 - Không bí mật, không email thật trong mã/test (dữ liệu giả `example.test`); không khóa service-role trong mã.
 - Bảng `private`, RLS bật, `revoke all` khỏi `public, anon, authenticated, service_role`; hàm trợ giúp `private` thu hồi EXECUTE cả bốn; RPC `public` chỉ `service_role`. Rehearsal đọc quyền thực tế (`has_table_privilege`, `aclexplode` cho PUBLIC, `has_function_privilege`).
-- Đầu vào không tin cậy: mọi tham số được kiểm kiểu/độ dài/biểu thức (link chỉ `https://`, ≤500 ký tự, không khoảng trắng; lý do 1–500 ký tự; `idempotency_key` `^[A-Za-z0-9_-]{8,100}$`).
+- Bất biến phủ cả TRUNCATE: trigger dòng không chạy khi TRUNCATE, nên 5 bảng có thêm trigger `BEFORE TRUNCATE` mức câu lệnh (42501 `truncate_not_allowed`), chặn cả vai trò chủ bảng; rehearsal thử bằng vai trò chủ bảng.
+- Đầu vào không tin cậy: mọi tham số được kiểm kiểu/độ dài/biểu thức (link theo quy tắc ở mục 5 `mcy_live_meeting_links`; lý do 1–500 ký tự; `idempotency_key` `^[A-Za-z0-9_-]{8,100}$`).
 - Link họp không bao giờ nằm trong snapshot công khai, lịch, nhật ký hay thông báo lỗi; lỗi "không được xem link" giống nhau cho buổi không tồn tại và buổi không thuộc quyền (không dò được id).
 - Không thư viện mới trong repo; PGlite cài ở thư mục tạm (scratchpad) như các rehearsal trước.
 - Đây là R3: cần người duyệt độc lập (không phải tác giả) trước khi áp staging.
@@ -105,7 +107,7 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 | 3 | Owner trả lời mục 12; Owner duyệt bảng LC0 trên canvas | Owner | S |
 | 4 | Đợt 2a: hành động Edge (`owner-control-plane`/`teacher-control-plane`, learner Edge) gọi RPC mới; bỏ `admin_enrollment` cũ; test Edge | agent | M |
 | 5 | Đợt 2b: giao diện web Owner/giảng viên/học viên theo bảng canvas đã duyệt (web-only), iOS 15, Playwright | agent | L |
-| 6 | Áp staging + deploy Edge khi Owner yêu cầu (skill `mcy-supabase-rollout`, đổi tên tệp theo phiên bản remote, đọc lại quyền) | agent + Owner | S |
+| 6 | Áp staging + deploy Edge khi Owner yêu cầu (skill `mcy-supabase-rollout`, đổi tên tệp theo phiên bản remote, đọc lại quyền). **Điều kiện trước:** ứng viên `20261005004000` đã được đưa ra khỏi luồng áp (đổi tên thành bản bị loại, xem mục 5 "Tương thích `admin_enrollment`") | agent + Owner | S |
 
 ## 9. Cách thử
 1. Đợt 1 chưa có gì để Owner bấm thử; Owner đọc ma trận ở mục 5 và trả lời mục 12.
@@ -124,6 +126,10 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 - Hết hạn tính theo đồng hồ máy chủ; không có job đổi `status` sang `expired` (cố ý), báo cáo phải dùng trạng thái hiệu lực.
 - Link họp (Google Meet/Zoom) ai có link vẫn vào được; máy chủ chỉ giới hạn ai lấy được link từ MCY, không kiểm soát việc học viên chuyển tiếp link.
 - Giảng viên bị xóa tài khoản sẽ vướng khóa ngoại lớp (cố ý): Owner phải chuyển lớp trước.
+- B1 (QC R3): link họp chưa có cửa sổ thời gian; học viên có quyền lấy được link bất cứ lúc nào trước buổi (thiết kế gốc: mở 15 phút trước giờ). Chờ Owner quyết ở mục 12.
+- B3 (QC R3): lý do tự do Owner gõ khi cấp/thu hồi nằm lại trong `audit_events` sau khi học viên xóa tài khoản (id học viên đã biến khỏi metadata, nhưng chữ Owner gõ có thể chứa tên). Giao diện Đợt 2 phải dùng mã lý do cố định hoặc cảnh báo "không ghi tên/thông tin cá nhân".
+- Lần lấy link bị từ chối (42501) không được ghi nhật ký và không tính vào hạn mức, vì lỗi làm hoàn tác cả giao dịch; dò id buổi bị từ chối không để lại dấu vết trong DB. Nếu cần, Đợt 2 ghi ở tầng Edge.
+- B5 (QC R3): đua điều kiện thật (hai phiên cùng cấp chỗ cuối, cùng đổi lịch) chưa kiểm bằng hai phiên song song; PGlite chỉ một kết nối. Thiết kế dựa vào `for update` trên hàng lớp/buổi, chỉ mục duy nhất từng phần và khóa advisory theo `idempotency_key`; cần thử hai phiên trên staging.
 
 ## 12. Cần duyệt
 - Owner: duyệt mô hình F0 + LC0 ở mục 5 (một bảng quyền dùng, ghi danh = quyền `cohort`, không bảng ghi danh riêng).
@@ -132,6 +138,9 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 - Owner: hạn quyền mặc định của gói PT 1-1 = số buổi × 1 tuần (29/11) do Owner nhập tay khi cấp, hay máy tự tính? Bản nháp: Owner nhập; để trống = không hết hạn.
 - Owner: giảng viên thấy gì về học viên chưa bật chia sẻ — chỉ con số "n học viên chưa chia sẻ" (bản nháp) hay không gì?
 - Owner: hạn mức mặc định (100 lần cấp/24 giờ cho Owner, 60 lần lấy link/24 giờ cho mỗi người) có hợp không?
+- Owner (B1): có **cửa sổ vào lớp** không, tức là học viên chỉ lấy được link từ N phút trước giờ (thiết kế gốc 15 phút) đến hết buổi? Bản nháp: không có cửa sổ.
+- Owner (B4): khi giảng viên dời buổi, **giờ MỚI** có phải cách hiện tại ≥24 giờ không (bản nháp chỉ xét giờ cũ ≥24 giờ, giờ mới chỉ cần ở tương lai)? Có kiểm **trùng giờ** giữa các buổi của cùng giảng viên/lớp không (bản nháp: không)?
+- Owner: có cần **danh sách tên miền cho phép** cho link họp (ví dụ chỉ Google Meet/Zoom) không? Bản nháp: không có danh sách, chỉ chặn dạng nguy hiểm (IP, localhost, userinfo, ký tự lạ).
 - Thao tác ra ngoài cần Owner yêu cầu riêng: áp migration lên `mcy-staging`, deploy Edge, push `origin/main`. Đợt 1 không làm việc nào trong số này.
 - Không định giá, không chọn pháp nhân bán hàng trong việc này.
 
