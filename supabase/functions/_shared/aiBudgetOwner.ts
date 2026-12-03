@@ -1,0 +1,265 @@
+// S4 (plans/active/2026-12-05-ai-provider-gateway.md): the Owner's AI budget, provider acknowledgements, model prices,
+// provider order and provider-aware save, over the draft RPCs of migration 20261203183103 (NOT applied; the Edge and the
+// migration go out together). Owner-only: every RPC re-checks the actor taken from the verified JWT. Inputs are checked
+// strictly here and again in the database; errors are stable codes, never database text. Keys never leave Edge: only
+// whether one is set and its 12-character fingerprint. No money ceiling is coded anywhere (the Owner decides one later);
+// amounts are only required to be exact whole micro-USD numbers.
+import { aiSpendGateOpen } from "./aiGates.ts";
+import { isAnthropicModelId } from "./aiProviders/anthropic.ts";
+import { keyFingerprint } from "./aiProviders/fingerprint.ts";
+import { isGeminiModelId } from "./aiProviders/gemini.ts";
+import { isOpenRouterModelId } from "./aiProviders/openrouter.ts";
+import { AI_PROVIDER_DESCRIPTORS, AI_PROVIDER_IDS, createAiProvider, isAiProviderId } from "./aiProviders/registry.ts";
+import type { AiAcknowledgementKind, AiFetch, AiProviderId } from "./aiProviders/types.ts";
+import { AI_ACK_TEXT_VERSIONS, ackKindForDb, providerKey } from "./aiProviderSelection.ts";
+
+type RpcError = { code?: string; message?: string } | null;
+type Server = { rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: RpcError }> };
+type Env = (name: string) => string | undefined;
+export type AiBudgetOwnerDependencies = {
+  env: Env;
+  readModels(apiKey: string): Promise<Array<{ id: string }>>;
+  /** Provider HTTP for the Anthropic and Gemini model lists (save with a provider). OpenRouter keeps readModels. */
+  fetchProvider?: AiFetch;
+};
+export type AiBudgetOwnerResult = { status: number; body: Record<string, unknown> } | null;
+
+const ACTIONS = new Set([
+  "read_ai_budget", "set_ai_budget_cap", "set_ai_provider_ack", "set_ai_model_price", "read_ai_priority", "set_ai_priority",
+]);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const isRevision = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+// Whole micro-USD. Number.isSafeInteger is an exactness check for JSON numbers, not a money ceiling.
+const isMicroUsd = (value: unknown, min: number): value is number => Number.isSafeInteger(value) && (value as number) >= min;
+const reject = (status: number, error: string, extra: Record<string, unknown> = {}) => ({ status, body: { error, ...extra } });
+
+function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+// The adapter's shape check, plus the stored-id rule for OpenRouter: the database cannot persist ':' variants (read_ai
+// already hides them), so they are refused here instead of surfacing as a database rejection.
+const OPENROUTER_STORED_ID = /^[a-z0-9][a-z0-9._/-]{1,200}$/;
+function isModelIdFor(provider: AiProviderId, value: unknown): value is string {
+  if (provider === "openrouter") return isOpenRouterModelId(value) && OPENROUTER_STORED_ID.test(value);
+  return provider === "anthropic" ? isAnthropicModelId(value) : isGeminiModelId(value);
+}
+
+/** Stable public codes for the budget RPCs. Database messages are matched, never returned. */
+function mapRpcError(error: RpcError): { status: number; body: Record<string, unknown> } {
+  const code = error?.code;
+  const message = error?.message;
+  if (code === "42501") return reject(403, "owner_access_required");
+  if (code === "PT409") {
+    if (message === "ai_price_change_unconfirmed") return reject(409, "price_change_unconfirmed", { confirmationRequired: "large_change" });
+    if (message === "ai_price_reverify_unconfirmed") return reject(409, "price_reverify_unconfirmed", { confirmationRequired: "unchanged_reverified" });
+    return reject(409, "revision_conflict");
+  }
+  if (code === "22023") return reject(400, "request_rejected");
+  return reject(503, "owner_service_unavailable");
+}
+
+async function call(server: Server, name: string, args: Record<string, unknown>) {
+  const { data, error } = await server.rpc(name, args);
+  if (error) return { failure: mapRpcError(error) };
+  if (!isRecord(data)) return { failure: reject(503, "owner_service_unavailable") };
+  return { data };
+}
+
+async function providerKeys(env: Env) {
+  const result: Record<AiProviderId, { key: string | null; fingerprint: string | null }> = {
+    openrouter: { key: null, fingerprint: null }, anthropic: { key: null, fingerprint: null }, gemini: { key: null, fingerprint: null },
+  };
+  for (const id of AI_PROVIDER_IDS) {
+    const key = providerKey(env, id);
+    result[id] = { key, fingerprint: key ? await keyFingerprint(key) : null };
+  }
+  return result;
+}
+
+async function readBudget(actorId: string, server: Server, env: Env): Promise<AiBudgetOwnerResult> {
+  const read = await call(server, "mcy_ai_get_budget_status", { p_actor_id: actorId });
+  if (read.failure) return read.failure;
+  const status = read.data;
+  const acknowledgements = Array.isArray(status.acknowledgements) ? status.acknowledgements.filter(isRecord) : [];
+  const keys = await providerKeys(env);
+  const providers = AI_PROVIDER_IDS.map(id => {
+    const { fingerprint } = keys[id];
+    const required = AI_PROVIDER_DESCRIPTORS[id].requiredAcknowledgements.map(kind => {
+      const current = Boolean(fingerprint) && acknowledgements.some(ack => ack.provider === id && ack.ack_kind === ackKindForDb(kind)
+        && ack.text_version === AI_ACK_TEXT_VERSIONS[id] && ack.key_fingerprint === fingerprint);
+      return { kind, current };
+    });
+    return {
+      provider: id,
+      keyConfigured: Boolean(fingerprint),
+      keyFingerprint: fingerprint,
+      ackTextVersion: AI_ACK_TEXT_VERSIONS[id],
+      acknowledgements: required,
+      acknowledgementsCurrent: Boolean(fingerprint) && required.every(item => item.current),
+    };
+  });
+  return { status: 200, body: { budget: status, providers } };
+}
+
+async function setCap(payload: Record<string, unknown>, actorId: string, server: Server): Promise<AiBudgetOwnerResult> {
+  // No upper bound by design: the Owner sets the ceiling; 0 stops every new reservation.
+  if (!isRevision(payload.expectedRevision) || !isMicroUsd(payload.dailyCapMicroUsd, 0)) return reject(400, "invalid_request");
+  const saved = await call(server, "mcy_ai_set_budget_cap", {
+    p_actor_id: actorId, p_expected_revision: payload.expectedRevision, p_daily_cap_micro_usd: payload.dailyCapMicroUsd,
+  });
+  return saved.failure ?? { status: 200, body: { cap: saved.data } };
+}
+
+async function setAck(payload: Record<string, unknown>, actorId: string, server: Server, env: Env): Promise<AiBudgetOwnerResult> {
+  const { provider, kind, acknowledged, textVersion } = payload;
+  if (!isAiProviderId(provider) || typeof acknowledged !== "boolean"
+    || !AI_PROVIDER_DESCRIPTORS[provider].requiredAcknowledgements.includes(kind as AiAcknowledgementKind)) {
+    return reject(400, "invalid_request");
+  }
+  let fingerprint: string | null = null;
+  let version: string | null = null;
+  if (acknowledged) {
+    // The Owner confirms the text the screen showed; an older text is never recorded as the current one.
+    if (typeof textVersion !== "string") return reject(400, "invalid_request");
+    if (textVersion !== AI_ACK_TEXT_VERSIONS[provider]) return reject(409, "ack_text_outdated");
+    const key = providerKey(env, provider);
+    if (!key) return reject(409, "ai_key_missing");
+    fingerprint = await keyFingerprint(key);
+    version = textVersion;
+  }
+  const saved = await call(server, "mcy_ai_set_provider_ack", {
+    p_actor_id: actorId, p_provider: provider, p_ack_kind: ackKindForDb(kind as AiAcknowledgementKind),
+    p_text_version: version, p_key_fingerprint: fingerprint, p_acknowledged: acknowledged,
+  });
+  return saved.failure ?? { status: 200, body: { acknowledgement: saved.data } };
+}
+
+async function setPrice(payload: Record<string, unknown>, actorId: string, server: Server): Promise<AiBudgetOwnerResult> {
+  const p = payload;
+  if (!isAiProviderId(p.provider) || !isModelIdFor(p.provider, p.modelId)
+    || !isMicroUsd(p.inputMicroUsdPerMtok, 1) || !isMicroUsd(p.outputMicroUsdPerMtok, 1)
+    || typeof p.sourceUrl !== "string" || p.sourceUrl.length < 12 || p.sourceUrl.length > 500 || !/^https:\/\/[!-~]+$/.test(p.sourceUrl)
+    || !isCalendarDate(p.observedOn) || !isRevision(p.expectedRevision)
+    || typeof p.confirmLargeChange !== "boolean" || typeof p.confirmUnchangedReverified !== "boolean") {
+    return reject(400, "invalid_request");
+  }
+  const saved = await call(server, "mcy_ai_set_model_price", {
+    p_actor_id: actorId, p_provider: p.provider, p_model_id: p.modelId,
+    p_input_micro_usd_per_mtok: p.inputMicroUsdPerMtok, p_output_micro_usd_per_mtok: p.outputMicroUsdPerMtok,
+    p_source_url: p.sourceUrl, p_observed_on: p.observedOn, p_expected_revision: p.expectedRevision,
+    p_confirm_large_change: p.confirmLargeChange, p_confirm_unchanged_reverified: p.confirmUnchangedReverified,
+  });
+  return saved.failure ?? { status: 200, body: { price: saved.data } };
+}
+
+async function readPriority(actorId: string, server: Server, env: Env): Promise<AiBudgetOwnerResult> {
+  // mcy_ai_get_priority_order serves any confirmed actor (the learner gateway reads it), so the Owner is checked first.
+  const owner = await server.rpc("mcy_ai_get_owner_config", { p_actor_id: actorId });
+  if (owner.error || !owner.data) return reject(403, "owner_access_required");
+  const read = await call(server, "mcy_ai_get_priority_order", { p_actor_id: actorId });
+  if (read.failure) return read.failure;
+  const providers = AI_PROVIDER_IDS.map(id => ({ provider: id, keyConfigured: Boolean(providerKey(env, id)) }));
+  return { status: 200, body: { order: read.data, providers } };
+}
+
+async function setPriority(payload: Record<string, unknown>, actorId: string, server: Server): Promise<AiBudgetOwnerResult> {
+  const { expectedRevision, providers, models } = payload;
+  if (!isRevision(expectedRevision) || !Array.isArray(providers) || providers.length < 1 || providers.length > AI_PROVIDER_IDS.length
+    || !providers.every(isAiProviderId) || new Set(providers).size !== providers.length
+    || !Array.isArray(models) || models.length > 30) {
+    return reject(400, "invalid_request");
+  }
+  const pairs: Array<{ provider: AiProviderId; model_id: string }> = [];
+  const seen = new Set<string>();
+  for (const entry of models) {
+    if (!isRecord(entry) || Object.keys(entry).sort().join(",") !== "modelId,provider") return reject(400, "invalid_request");
+    const { provider, modelId } = entry;
+    if (!isAiProviderId(provider) || !providers.includes(provider) || !isModelIdFor(provider, modelId)) return reject(400, "invalid_request");
+    const pairKey = `${provider} ${modelId}`;
+    if (seen.has(pairKey)) return reject(400, "invalid_request");
+    seen.add(pairKey);
+    pairs.push({ provider, model_id: modelId });
+  }
+  const saved = await call(server, "mcy_ai_set_priority_order", {
+    p_actor_id: actorId, p_expected_revision: expectedRevision, p_providers: providers, p_models: pairs,
+  });
+  return saved.failure ?? { status: 200, body: { order: saved.data } };
+}
+
+/** The six S4 Owner actions; null for any other action. */
+export async function handleAiBudgetOwner(
+  payload: Record<string, unknown>, actorId: string, server: Server, env: Env,
+): Promise<AiBudgetOwnerResult> {
+  if (typeof payload.action !== "string" || !ACTIONS.has(payload.action)) return null;
+  switch (payload.action) {
+    case "read_ai_budget": return await readBudget(actorId, server, env);
+    case "set_ai_budget_cap": return await setCap(payload, actorId, server);
+    case "set_ai_provider_ack": return await setAck(payload, actorId, server, env);
+    case "set_ai_model_price": return await setPrice(payload, actorId, server);
+    case "read_ai_priority": return await readPriority(actorId, server, env);
+    case "set_ai_priority": return await setPriority(payload, actorId, server);
+    default: return null;
+  }
+}
+
+/**
+ * save_ai with a provider (mcy_ai_save_owner_config_v2). Without `config.provider` the caller keeps the applied
+ * OpenRouter-only path unchanged. Same gates as before, per provider: enabling needs the staging spend gate with THIS
+ * provider's key, the current configuration version, and the model in this provider's live catalogue.
+ */
+export async function saveAiWithProvider(
+  config: Record<string, unknown>, actorId: string, server: Server, dependencies: AiBudgetOwnerDependencies,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const provider = config.provider;
+  if (!isAiProviderId(provider) || typeof config.enabled !== "boolean" || typeof config.model_id !== "string"
+    || typeof config.system_prompt !== "string" || typeof config.temperature !== "number"
+    || !Number.isInteger(config.max_output_tokens) || !Number.isInteger(config.per_user_daily_limit)
+    || !Number.isInteger(config.global_daily_limit) || !Number.isInteger(config.version_no)) {
+    return reject(400, "invalid_configuration");
+  }
+  const key = providerKey(dependencies.env, provider);
+  if (config.enabled) {
+    if (!aiSpendGateOpen({
+      supabaseUrl: dependencies.env("SUPABASE_URL"),
+      stagingEnabled: dependencies.env("MCY_AI_ENABLE_STAGING"),
+      spendControlApproved: dependencies.env("MCY_AI_SPEND_CONTROL_APPROVED"),
+      providerApiKey: key ?? undefined,
+    }) || !key) return reject(409, "ai_staging_gate_closed");
+    const { data: current, error: ownerError } = await server.rpc("mcy_ai_get_owner_config", { p_actor_id: actorId });
+    if (ownerError || !isRecord(current)) return reject(403, "owner_access_required");
+    if (Number(current.version_no) !== config.version_no) return reject(409, "configuration_conflict");
+    if (!isModelIdFor(provider, config.model_id)) return reject(400, "unsupported_model");
+    const adapter = createAiProvider(provider, { apiKey: key, fetcher: dependencies.fetchProvider, readModels: dependencies.readModels });
+    let listed: Array<{ id: string }>;
+    try {
+      listed = await adapter.listModels();
+    } catch {
+      return reject(503, "model_catalog_unavailable");
+    }
+    if (!listed.some(item => item.id === config.model_id)) return reject(400, "unsupported_model");
+  }
+  const { data: saved, error } = await server.rpc("mcy_ai_save_owner_config_v2", {
+    p_actor_id: actorId,
+    p_expected_version: config.version_no,
+    p_enabled: config.enabled,
+    p_provider: provider,
+    p_model_id: config.model_id,
+    p_system_prompt: config.system_prompt,
+    p_temperature: config.temperature,
+    p_max_output_tokens: config.max_output_tokens,
+    p_per_user_daily_limit: config.per_user_daily_limit,
+    p_global_daily_limit: config.global_daily_limit,
+  });
+  if (error || !saved) {
+    if (error?.code === "40001") return reject(503, "owner_service_unavailable");
+    if (error?.code === "PT409") return reject(409, "configuration_conflict");
+    if (error?.code === "42501") return reject(403, "owner_access_required");
+    return reject(400, "configuration_rejected");
+  }
+  return { status: 200, body: { config: saved } };
+}
