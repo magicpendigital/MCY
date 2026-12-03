@@ -34,8 +34,9 @@ async function enterAsGuest(page: Page) {
   if (await start.isVisible()) await start.click();
   await expect(page.getByTestId("chut-card")).toBeVisible();
 }
+/** The full sequence of an area (CL1: not its short-version chip, which starts with the same label). */
 async function openRegion(page: Page, label: string) {
-  await current(page).getByTestId("chut-card").getByRole("button", { name: new RegExp(`^${label}`) }).click();
+  await current(page).getByTestId("chut-card").getByRole("button", { name: new RegExp(`^${label}(?! · bản ngắn)`) }).click();
   await expect(current(page).getByTestId("chut-sequence")).toBeVisible();
 }
 /** The fake player plays the loaded clip for a few seconds and then reports its end. */
@@ -49,8 +50,9 @@ async function playToEnd(page: Page) {
   });
 }
 const stubbed = new WeakSet<Page>();
-/** One session that ends early on the sequence screen, then an answer on the end screen. */
-async function sessionWithAnswer(page: Page, label: string, answer: string) {
+/** One session, then an answer on the end screen. By default it ends early after the first clip (CL1 screen 7: the
+ * question is behind the quiet link "Ghi cảm nhận về phần đã xem"); `full` watches every clip to the end. */
+async function sessionWithAnswer(page: Page, label: string, answer: string, options: { full?: boolean } = {}) {
   // K0 HV-11: the end screen asks only after at least one clip was watched, so watch the first clip with the fake player.
   if (!stubbed.has(page)) { await stubYouTube(page); stubbed.add(page); }
   await openRegion(page, label);
@@ -58,10 +60,32 @@ async function sessionWithAnswer(page: Page, label: string, answer: string) {
   await page.evaluate(() => { delete (window as unknown as { __yt?: unknown }).__yt; });
   await current(page).getByRole("button", { name: /^Phát bài học/ }).click();
   await playToEnd(page);
-  await current(page).getByTestId("chut-countdown").getByRole("button", { name: "Dừng lại" }).click();
-  await current(page).getByRole("button", { name: "Dừng chuỗi" }).click();
-  await expect(current(page).getByTestId("chut-end")).toBeVisible();
+  if (options.full) {
+    const end = current(page).getByTestId("chut-end");
+    for (let clip = 0; clip < 10 && !(await end.isVisible()); clip += 1) {
+      await current(page).getByTestId("chut-countdown").getByRole("button", { name: "Tiếp ngay" }).click();
+      await playToEnd(page);
+    }
+    await expect(end).toBeVisible();
+  } else {
+    await current(page).getByTestId("chut-countdown").getByRole("button", { name: "Dừng lại" }).click();
+    await current(page).getByRole("button", { name: "Dừng chuỗi" }).click();
+    await expect(current(page).getByTestId("chut-end")).toBeVisible();
+    await current(page).getByTestId("chut-early-feedback").click();
+  }
   await current(page).getByRole("button", { name: new RegExp(`^${answer}`) }).click();
+}
+type SeedSession = { regionId: string | null; daysAgo: number; watched: number; total: number; short?: boolean; answer?: string };
+/** CL1: earlier Chút sessions (device practice log) and their guest answers (device journal, linked by practiceId). */
+async function seedGuestPractice(page: Page, sessions: SeedSession[]) {
+  await page.addInitScript(items => {
+    if (localStorage.getItem("mcy.practice.log.v1")) return;
+    const day = (daysAgo: number) => { const date = new Date(); date.setDate(date.getDate() - daysAgo); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; };
+    const id = (index: number) => `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+    localStorage.setItem("mcy.practice.log.v1", JSON.stringify({ version: 1, entries: items.map((item, index) => ({ id: id(index), day: day(item.daysAgo), regionId: item.regionId, watched: item.watched, total: item.total, seconds: item.watched * 40, ...(item.short ? { short: true } : {}) })) }));
+    const answers = items.map((item, index) => ({ item, index })).filter(({ item }) => item.answer);
+    if (answers.length) localStorage.setItem("mcy.guest.journal.v1", JSON.stringify({ version: 1, entries: answers.map(({ item, index }) => ({ id: `seed-${index}`, date: day(item.daysAgo), time: "08:30", kind: "Sau tập", status: null, observations: [], lessonTitle: "Chuỗi", outcome: item.answer, practiceId: id(index) })) }));
+  }, sessions);
 }
 
 test("Hôm nay shows the Chút card with four areas, counts and the approved copy", async ({ page }) => {
@@ -144,6 +168,72 @@ test("a chip opens its sequence; the learner presses Play, a clip end counts dow
   await expect(end.getByRole("heading", { name: "Buổi vừa rồi" })).toBeVisible();
   await expect(end).toContainText(/^CỔ VÀ VAI · KHOẢNG \d+(,5)? PHÚT/);
   await expect(end.getByTestId("chut-summary")).toContainText(/Đã xem 2\/4 bài · khoảng \d+(,5)? phút/);
+
+  // CL1 screen 7 (Owner 3/12): no question first as if the whole session was done. "Xong, về Hôm nay" comes first, the
+  // question is a quiet link that opens exactly the five approved choices; no share, invite or "Lần sau" here.
+  const early = end.getByTestId("chut-early");
+  await expect(early).toContainText("Gợi ý theo quy tắc · chưa dùng AI");
+  await expect(early).toContainText("Dừng lúc nào cũng được. Mình ghi đây là buổi dừng sớm, không tính là tốt hơn hay kém hơn.");
+  await expect(early.getByTestId("chut-early-next")).toHaveText("Lần tới, Chút sẽ gợi ý bản ngắn của vùng này. Bạn vẫn chọn vùng khác được.");
+  await expect(end.locator(".mcy-chut-choice")).toHaveCount(0);
+  const done = end.getByRole("button", { name: "Xong, về Hôm nay" });
+  const link = end.getByRole("button", { name: "Ghi cảm nhận về phần đã xem" });
+  await expect(end.getByRole("button", { name: "Tôi đang đau hoặc khó chịu" })).toBeVisible();
+  expect((await done.boundingBox())!.y).toBeLessThan((await link.boundingBox())!.y);
+  expect((await done.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await link.click();
+  await expect(end.locator(".mcy-chut-choice")).toHaveText(["Dễ chịu hơn", "Như cũ", "Khó chịu hơn", "Chưa rõ", /^Bỏ qua/]);
+  await end.getByRole("button", { name: "Như cũ" }).click();
+  await expect(end).toContainText("Cảm ơn bạn đã ghi lại.");
+  await expect(end.getByTestId("chut-share")).toHaveCount(0);
+  await expect(end.getByTestId("chut-next")).toHaveCount(0);
+  await expect(end.getByRole("button", { name: "Rủ bạn tập cùng" })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const journal = await readJson(page, GUEST_KEY);
+  const log = await readJson(page, "mcy.practice.log.v1");
+  expect(journal.entries[0]).toMatchObject({ outcome: "Như cũ", endedEarly: true, practiceId: log.entries[0].id });
+  expect(log.entries[0]).toMatchObject({ regionId: "neck-shoulders", watched: 2, total: 4 });
+  expect("short" in log.entries[0]).toBe(false);
+
+  // Back on Hôm nay, rule R2: the 2-clip short version of the same area is suggested, with its reason and "Vì sao".
+  await end.getByRole("button", { name: "Xong, về Hôm nay" }).click();
+  const card = current(page).getByTestId("chut-card");
+  await expect(card.getByTestId("chut-reason")).toHaveText("Lần trước bạn xem 2 trên 4 bài rồi dừng. Hôm nay có bản ngắn 2 bài, nếu bạn muốn.");
+  const shortChip = card.locator('[data-short="true"]');
+  await expect(shortChip).toContainText("Cổ và vai · bản ngắn");
+  await expect(shortChip).toContainText("Gợi ý hôm nay");
+  await expect(shortChip.getByTestId("chut-short-summary")).toHaveText(/^2 bài · ~\d+(,5)? phút$/);
+  await expect(card.locator('[data-suggested="true"]')).toHaveCount(1);
+  await expect(card.getByTestId("chut-chip-summary")).toHaveCount(4);
+  await expect(card.getByRole("button", { name: "Vì sao gợi ý này" })).toBeVisible();
+  // Two taps to the video: the short chip, then Phát.
+  await shortChip.click();
+  await expect(page.getByText("Cổ và vai · chuỗi 2 bài", { exact: true })).toBeVisible();
+  await expect(current(page).locator("main")).toContainText("Chút: Bản ngắn 2 bài vì lần trước bạn dừng sớm. Gợi ý theo quy tắc, chưa dùng AI. Dừng nếu đau tăng.");
+  await expect(current(page).getByTestId("chut-progress")).toContainText("Bài 1 trên 2");
+  await expect(current(page).getByRole("button", { name: /^Phát bài học/ })).toBeVisible();
+});
+
+test("CL1: a short version stopped early again is marked on this device and Chút goes back to rotation", async ({ page }) => {
+  await seedGuestPractice(page, [{ regionId: "neck-shoulders", daysAgo: 1, watched: 1, total: 4 }]);
+  await stubYouTube(page);
+  await enterAsGuest(page);
+  await current(page).getByTestId("chut-card").locator('[data-short="true"]').click();
+  await current(page).getByRole("button", { name: /^Phát bài học/ }).click();
+  await playToEnd(page);
+  await current(page).getByTestId("chut-countdown").getByRole("button", { name: "Dừng lại" }).click();
+  await current(page).getByRole("button", { name: "Dừng chuỗi" }).click();
+  const end = current(page).getByTestId("chut-end");
+  await expect(end.getByTestId("chut-summary")).toContainText("Đã xem 1/2 bài");
+  await expect(end.getByTestId("chut-early")).toBeVisible();
+  await expect(end.getByTestId("chut-early-next")).toHaveCount(0);
+  const log = await readJson(page, "mcy.practice.log.v1");
+  expect(log.entries.at(-1)).toMatchObject({ regionId: "neck-shoulders", watched: 1, total: 2, short: true });
+  await end.getByRole("button", { name: "Xong, về Hôm nay" }).click();
+  const card = current(page).getByTestId("chut-card");
+  await expect(card.locator('[data-short="true"]')).toHaveCount(0);
+  await expect(card.getByTestId("chut-reason")).toHaveText("Gợi ý Lưng, vì lần trước bạn tập Cổ và vai.");
+  await expect(card.locator('[data-suggested="true"]')).toHaveAttribute("data-region", "back");
 });
 
 test("a sequence watched to the end reaches the end screen; turning auto-advance off waits for Bài tiếp and is remembered", async ({ page }) => {
@@ -216,13 +306,15 @@ test("a guest answer goes to the device journal and shows in Hành trình; Bỏ 
   const stored = await readJson(page, GUEST_KEY);
   expect(stored.entries).toHaveLength(1);
   expect(stored.entries[0]).toMatchObject({ kind: "Sau tập", lessonTitle: "Chuỗi Cổ và vai", outcome: "Dễ chịu hơn", endedEarly: true });
+  // CL1 (Owner 3/12, question 9): the answer keeps the id of its session in the device practice log, on this device only.
+  expect(stored.entries[0].practiceId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  expect((await readJson(page, "mcy.practice.log.v1")).entries.map((entry: { id: string }) => entry.id)).toContain(stored.entries[0].practiceId);
   // K0 HV-13: the week card on the end screen is ivory text on dark forest green (readable, WCAG AA), and says "buổi tập".
   const week = current(page).getByTestId("chut-end").getByTestId("practice-week");
   await expect(week).toContainText(/Tuần này: \d+ buổi tập/);
   expect(await week.evaluate(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el.querySelector(".mcy-week-line") as Element).color])).toEqual(["rgb(37, 55, 45)", "rgb(243, 241, 233)"]);
-  // The second session opens the invitation (N = 2); close it to reach Hôm nay.
-  await expect(page.getByRole("dialog", { name: "Lưu cảm nhận và Hành trình của bạn" })).toBeVisible();
-  await page.getByRole("button", { name: "Để sau" }).click();
+  // CL1 screen 7: a session stopped early never opens the account invitation, even as the 2nd session.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await current(page).getByRole("button", { name: "Xong, về Hôm nay" }).click();
   await nav(page, "Hành trình").click();
   await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible();
@@ -239,11 +331,15 @@ test("a guest answer goes to the device journal and shows in Hành trình; Bỏ 
 
 test("the account invitation opens after the 2nd session, at most once per run, and not on the next session after Để sau", async ({ page }) => {
   await enterAsGuest(page);
-  await sessionWithAnswer(page, "Lưng", "Như cũ");
+  await sessionWithAnswer(page, "Hông và chân", "Như cũ", { full: true });
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // CL1 screen 10: after a full session answered "Như cũ", one line says why the next area.
+  await expect(current(page).getByTestId("chut-next-reason")).toHaveText("Vì hôm nay bạn tập Hông và chân. Bạn ghi “Như cũ”, nên chuỗi vẫn đủ bài.");
   await current(page).getByRole("button", { name: "Xong, về Hôm nay" }).click();
 
-  await sessionWithAnswer(page, "Lưng", "Chưa rõ");
+  await sessionWithAnswer(page, "Hông và chân", "Chưa rõ", { full: true });
+  await expect(current(page).getByTestId("chut-next")).toBeVisible();
+  await expect(current(page).getByTestId("chut-next-reason")).toHaveCount(0);
   const dialog = page.getByRole("dialog", { name: "Lưu cảm nhận và Hành trình của bạn" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Tạo tài khoản để lưu cảm nhận và Hành trình của bạn khi đổi điện thoại. Bạn vẫn xem bài mà không cần tài khoản.");
@@ -257,7 +353,7 @@ test("the account invitation opens after the 2nd session, at most once per run, 
   // A new app run: the 3rd session is inside the wait after "Để sau".
   await page.reload();
   await enterAsGuest(page);
-  await sessionWithAnswer(page, "Lưng", "Như cũ");
+  await sessionWithAnswer(page, "Hông và chân", "Như cũ", { full: true });
   await expect(current(page).getByText("Cảm ơn bạn đã ghi lại.")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await readJson(page, CHUT_KEY)).toMatchObject({ sessions: 3, invitesShown: 1 });
@@ -266,7 +362,7 @@ test("the account invitation opens after the 2nd session, at most once per run, 
 test("Tạo tài khoản in the invitation opens account creation", async ({ page }) => {
   await page.addInitScript(key => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ version: 1, sessions: 1, invitesShown: 0, nextInviteAt: 2, autoAdvance: true })); }, CHUT_KEY);
   await enterAsGuest(page);
-  await sessionWithAnswer(page, "Toàn thân", "Khó chịu hơn");
+  await sessionWithAnswer(page, "Hông và chân", "Khó chịu hơn", { full: true });
   await page.getByRole("dialog").getByRole("button", { name: "Tạo tài khoản" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Tài khoản" })).toBeVisible();
@@ -330,11 +426,100 @@ test("without the YouTube API the learner moves on and finishes with their own t
   await expect(current(page).getByTestId("chut-end").getByTestId("chut-summary")).toContainText("Đã xem 3/3 bài");
 });
 
-test("stopping before the first clip ends goes back to Hôm nay without asking (K0 HV-11)", async ({ page }) => {
+test("stopping before the first clip ends goes back to Hôm nay without asking (K0 HV-11), with one status line (CL1 screen 8)", async ({ page }) => {
   await enterAsGuest(page);
   await openRegion(page, "Cổ và vai");
   await current(page).getByRole("button", { name: "Dừng chuỗi" }).click();
   await expect(current(page).getByTestId("chut-card")).toBeVisible();
   await expect(page.getByTestId("chut-end")).toHaveCount(0);
   await expect(current(page).last()).not.toContainText("Đã xem 0/");
+  const status = current(page).getByTestId("chut-zero-stop");
+  await expect(status).toHaveAttribute("role", "status");
+  await expect(status).toHaveText("Chưa xong bài nào nên Chút không ghi buổi này.");
+  expect(await readJson(page, "mcy.practice.log.v1")).toBeNull();
+  await expect(current(page).getByTestId("chut-card").locator('[data-suggested="true"]')).toHaveCount(0);
+  // Gone at the next touch.
+  await current(page).getByRole("heading", { level: 1 }).click();
+  await expect(status).toHaveText("");
+});
+
+test("CL1 R3 and “Vì sao gợi ý này”: the learner's own answer keeps the full sequence; the sheet lists what was used", async ({ page }) => {
+  await seedGuestPractice(page, [{ regionId: "neck-shoulders", daysAgo: 2, watched: 4, total: 4, answer: "Như cũ" }]);
+  await enterAsGuest(page);
+  const card = current(page).getByTestId("chut-card");
+  await expect(card).toHaveAttribute("data-rule", "R3");
+  await expect(card).toContainText("Chào bạn. Hôm nay bạn muốn tập gì?");
+  await expect(card.getByTestId("chut-reason")).toHaveText("Gợi ý Lưng, vì lần trước bạn tập Cổ và vai. Bạn ghi “Như cũ”, nên chuỗi vẫn đủ bài như thường.");
+  const suggested = card.locator('[data-suggested="true"]');
+  await expect(suggested).toHaveCount(1);
+  await expect(suggested).toHaveAttribute("data-region", "back");
+  await expect(suggested).toContainText("Gợi ý hôm nay");
+  // Not colour alone: a thicker border than the other chips.
+  const [strong, plain] = await Promise.all([suggested.evaluate(el => getComputedStyle(el).borderTopWidth), card.locator('.mcy-chut-chip[data-region="hips-legs"]').evaluate(el => getComputedStyle(el).borderTopWidth)]);
+  expect(parseFloat(strong)).toBeGreaterThan(parseFloat(plain));
+  await expect(card.getByTestId("chut-chip-summary")).toHaveCount(4);
+  await expect(card.getByTestId("chut-chip-summary").first()).toContainText("bài");
+  const why = card.getByRole("button", { name: "Vì sao gợi ý này" });
+  expect((await why.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await why.click();
+  const sheet = page.getByRole("dialog", { name: "Vì sao gợi ý này" });
+  await expect(sheet).toBeVisible();
+  const body = sheet.getByTestId("chut-why");
+  await expect(body).toContainText("Gợi ý theo quy tắc · chưa dùng AI");
+  await expect(body.locator("h3")).toHaveText(["CHÚT ĐÃ DÙNG", "QUY TẮC", "CHÚT KHÔNG DÙNG"]);
+  await expect(body.locator("li")).toHaveText([/^Buổi lần trước: Cổ và vai · Thứ .+ \d+\/\d+$/, "Bạn ghi sau buổi đó: Như cũ", /^Độ dài thật của chuỗi Lưng: 4 bài · ~\d+(,5)? phút$/]);
+  await expect(body).toContainText("Không gợi ý lại vùng vừa tập, ưu tiên vùng lâu chưa tập. Câu trả lời của bạn chỉ quyết định chuỗi đủ bài, bản ngắn, hay tạm không gợi ý.");
+  await expect(body).toContainText("Ghi nhận cơ thể (check-in), AI, dữ liệu của người khác.");
+  await expect(body).toContainText("Các thông tin trên chỉ đọc trên máy này. Gợi ý theo quy tắc, chưa phải chỉ định.");
+  await body.getByRole("button", { name: "Đã hiểu" }).click();
+  await expect(sheet).toHaveCount(0);
+  // Two taps to the video from the suggested area.
+  await stubYouTube(page);
+  await suggested.click();
+  await expect(page.getByText("Lưng · chuỗi 4 bài", { exact: true })).toBeVisible();
+  await expect(current(page).getByRole("button", { name: /^Phát bài học/ })).toBeVisible();
+});
+
+test("CL1 R1: after “Khó chịu hơn” no area is suggested and the pain path comes first", async ({ page }) => {
+  await seedGuestPractice(page, [{ regionId: "back", daysAgo: 1, watched: 4, total: 4, answer: "Khó chịu hơn" }]);
+  await enterAsGuest(page);
+  const card = current(page).getByTestId("chut-card");
+  await expect(card).toHaveAttribute("data-rule", "R1");
+  await expect(card).toContainText("Câu cố định · không do AI viết");
+  await expect(card.getByTestId("chut-rest-note")).toHaveText("Nghỉ ngơi cũng là một lựa chọn tốt. Nếu khó chịu kéo dài, hãy hỏi ý kiến người có chuyên môn.");
+  await expect(card).toContainText("Nếu hôm nay bạn vẫn muốn tập, chọn vùng nào cũng được. Chút tạm không gợi ý vùng nào.");
+  await expect(card).not.toContainText("Chào bạn. Hôm nay bạn muốn tập gì?");
+  await expect(card.locator('[data-suggested="true"]')).toHaveCount(0);
+  await expect(card.getByTestId("chut-reason")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Vì sao gợi ý này" })).toHaveCount(0);
+  const pain = card.getByRole("button", { name: "Tôi đang đau hoặc khó chịu" });
+  await expect(pain).toHaveCount(1);
+  expect((await pain.boundingBox())!.y).toBeLessThan((await card.locator(".mcy-chut-chip").first().boundingBox())!.y);
+  await expect(card.locator(".mcy-chut-chip")).toHaveCount(4);
+  await pain.click();
+  await expect(current(page).getByTestId("chut-pain")).toBeVisible();
+});
+
+test("CL1 R5 and R6: all four areas today, or a last session older than 7 days, suggest nothing", async ({ page }) => {
+  await seedGuestPractice(page, ["neck-shoulders", "back", "hips-legs", "whole-body"].map(regionId => ({ regionId, daysAgo: 0, watched: 2, total: 2, answer: "Dễ chịu hơn" })));
+  await enterAsGuest(page);
+  const card = current(page).getByTestId("chut-card");
+  await expect(card).toHaveAttribute("data-rule", "R5");
+  await expect(card).toContainText("Hôm nay bạn đã tập cả 4 vùng. Bạn có thể nghỉ, hoặc chọn lại vùng nào cũng được.");
+  await expect(card.locator('[data-suggested="true"]')).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Vì sao gợi ý này" })).toHaveCount(0);
+  await expect(card.locator(".mcy-chut-chip")).toHaveCount(4);
+
+  await page.evaluate(() => {
+    const date = new Date(); date.setDate(date.getDate() - 8);
+    const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    localStorage.setItem("mcy.practice.log.v1", JSON.stringify({ version: 1, entries: [{ id: "00000000-0000-4000-8000-000000000009", day, regionId: "back", watched: 1, total: 4, seconds: 40 }] }));
+    localStorage.removeItem("mcy.guest.journal.v1");
+  });
+  await page.reload();
+  await enterAsGuest(page);
+  await expect(current(page).getByTestId("chut-card")).toHaveAttribute("data-rule", "R6");
+  await expect(current(page).getByTestId("chut-card")).toContainText("Chào bạn. Hôm nay bạn muốn tập gì?");
+  await expect(current(page).getByTestId("chut-card").locator('[data-suggested="true"]')).toHaveCount(0);
+  await expect(current(page).getByTestId("chut-reason")).toHaveCount(0);
 });

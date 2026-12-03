@@ -73,7 +73,8 @@ async function openHome(page: Page) {
   await page.goto("/?mode=web");
   await expect(current(page).getByTestId("chut-card")).toBeVisible();
 }
-/** One clip watched to its end, then the learner stops the sequence and answers. */
+/** One clip watched to its end, then the learner stops the sequence and answers (CL1 screen 7: through the quiet link
+ * "Ghi cảm nhận về phần đã xem"). */
 async function watchOneAndAnswer(page: Page, answer: string) {
   await current(page).getByTestId("chut-card").getByRole("button", { name: /^Cổ và vai/ }).click();
   const screen = current(page).locator("main");
@@ -87,6 +88,7 @@ async function watchOneAndAnswer(page: Page, answer: string) {
   });
   await current(page).getByRole("button", { name: "Dừng chuỗi" }).click();
   await expect(current(page).getByTestId("chut-end")).toBeVisible();
+  await current(page).getByTestId("chut-early-feedback").click();
   await current(page).getByRole("button", { name: new RegExp(`^${answer}`) }).click();
 }
 
@@ -97,7 +99,7 @@ test("with the consent, a Chút session and its answer go to the account under o
   const lead = current(page).getByTestId("sync-lead");
   await expect(lead).toHaveAttribute("data-status", "saved");
   await expect(lead).toHaveText("Đã lưu vào tài khoản. Bạn xem lại được trên máy khác.");
-  // R3 HV-03: the learner stays on the end screen, with this week, sharing and the next area.
+  // R3 HV-03: the learner stays on the end screen, with this week (CL1: no sharing or next area after an early stop).
   await expect(current(page).getByTestId("chut-end")).toBeVisible();
   await expect(current(page).getByTestId("practice-week")).toBeVisible();
   await expect(current(page).getByRole("button", { name: "Xong, về Hôm nay" })).toBeVisible();

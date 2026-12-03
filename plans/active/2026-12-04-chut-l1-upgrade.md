@@ -79,7 +79,7 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng (role=status, aria-la
 
 ## Progress
 - [x] 1 Kế hoạch
-- [ ] 2 Quy tắc + dữ liệu trên máy + test node
-- [ ] 3 Thẻ Chút
-- [ ] 4 Màn chuỗi, dừng 0 bài, màn 7/10
+- [x] 2 Quy tắc + dữ liệu trên máy + test node (96dfb66)
+- [x] 3 Thẻ Chút (6775e94)
+- [x] 4 Màn chuỗi, dừng 0 bài, màn 7/10 (9021fa3)
 - [ ] 5 Playwright, kiểm tay, báo cáo
