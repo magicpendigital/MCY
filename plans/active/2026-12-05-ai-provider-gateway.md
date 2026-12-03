@@ -168,7 +168,7 @@ Thao tác ra ngoài, mỗi cái cần Owner yêu cầu trong task đó: đọc t
 - [ ] S0 chuẩn hoá chữ an toàn
 - [ ] S1 giao diện nhà cung cấp + OpenRouter không đổi hành vi
 - [ ] S2 adapter Anthropic
-- [ ] S3 migration nháp + PGlite
+- [x] S3 migration nháp + PGlite — 04/12 (giờ máy), nhánh `claude/ai-gateway-budget-migration`: `supabase/migrations/20261203183103_ai_providers_and_budget.sql` (CHƯA áp; đổi tên theo phiên bản remote khi áp ở S10) + `tests/ai-budget-rehearsal.cjs` 12/12 PASS (`MCY_PGLITE_MODULE_PATH=<thư mục pglite> npm run test:ai-budget-rehearsal`; không nằm trong run-suite vì cần PGlite). Một kết nối PGlite không chứng minh được chạy song song: hai yêu cầu cùng lúc trên staging là CHƯA CHẠY. Áp S3 cùng lúc với S4 (Edge hiện tại từ chối khi max tokens > 512 và chưa đọc `provider`).
 - [ ] S4 nối Edge + ngân sách
 - [ ] S5 adapter Gemini (chỉ nếu câu 2 cho phép)
 - [ ] S6 bảng vẽ → màn Owner
