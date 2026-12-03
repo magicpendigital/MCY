@@ -95,6 +95,19 @@ test('every meeting-link refusal the SQL can answer is a named Edge answer', () 
   // The refusal is an answer, so its audit row is kept and counts toward the link quota.
   assert.match(sql, /'live\.meeting_link_denied'/);
   assert.match(sql, /mcy_live_recent\(p_actor, array\['live\.meeting_link_read', 'live\.meeting_link_denied'\]\)/);
+  // QC G-2: over quota is an answer too (one trace row per actor per day), never a raise that rolls the trace back.
+  assert.match(sql, /return jsonb_build_object\('ok', false, 'error', 'link_limit_reached'\)/);
+  assert.doesNotMatch(sql, /message = 'link_limit_reached'/);
+  assert.ok(edge.includes('"link_limit_reached"'));
+});
+
+test('QC G-2: both quota counts run under one per-actor advisory lock', () => {
+  for (const fn of ['mcy_owner_entitlement_grant', 'mcy_live_meeting_link']) {
+    const body = sql.split(`create function public.${fn}(`)[1].split('end $$;')[0];
+    const lock = body.indexOf(`hashtextextended('mcy.live-quota:' || p_actor::text, 0)`);
+    const count = body.indexOf('private.mcy_live_recent(p_actor');
+    assert.ok(lock > 0 && count > lock, `${fn}: the quota lock comes before the count`);
+  }
 });
 
 test('the Edge switch is off unless set to exactly "true"', () => {

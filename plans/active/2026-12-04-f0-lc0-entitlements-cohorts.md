@@ -80,7 +80,7 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 - Owner thấy đủ danh sách vì Owner là bên ghi danh và nhận chuyển khoản.
 
 ### Hạn mức và chống lạm dụng
-- Owner cấp ≤ `owner_grant_daily_limit`/24 giờ (PT429 `entitlement_limit_reached`); học viên lấy link ≤ `link_read_daily_limit`/24 giờ (PT429 `link_limit_reached`), mỗi lần lấy link ghi nhật ký; tối đa 200 buổi/lớp (PT409 `too_many_sessions`).
+- Owner cấp ≤ `owner_grant_daily_limit`/24 giờ (PT429 `entitlement_limit_reached`); học viên lấy link ≤ `link_read_daily_limit`/24 giờ (trả lời `link_limit_reached`, Edge 429; sau QC G-2 là câu trả lời chứ không ném lỗi, để giữ một dòng vết/ngày), mỗi lần lấy link ghi nhật ký; hai lần đếm hạn mức chạy dưới khóa advisory theo người gọi; tối đa 200 buổi/lớp (PT409 `too_many_sessions`).
 - Lớp đầy (PT409 `cohort_full`, khóa hàng lớp `for update` khi cấp), lớp đã đóng (`cohort_closed`), giảm sĩ số dưới số đang học (`cohort_over_capacity`), quyền đã có (`entitlement_exists`), khóa lặp dùng lại với nội dung khác (`idempotency_key_reused`), sai `revision` (`stale_revision`), buổi đã đóng (`session_closed`), giảng viên đổi lịch sát giờ (`reschedule_notice_too_short`) — tất cả `PT409`.
 - Giảng viên không tự ghi danh vào lớp mình dạy; quyền cho lớp chỉ cấp cho tài khoản đã xác thực email.
 

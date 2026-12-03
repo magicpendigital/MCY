@@ -709,7 +709,7 @@ test('session status: held only after start, cancel needs a reason, both final; 
   } finally { await db.close(); }
 });
 
-test('quotas (rule f): Owner grants and link reads per 24 hours answer PT429, and refused link reads count', async () => {
+test('quotas (rule f): Owner grants answer PT429, link reads answer link_limit_reached with one trace a day, and refused link reads count', async () => {
   const { db } = await fixture();
   try {
     const { cohort, s1 } = await classWithA(db);
@@ -717,18 +717,30 @@ test('quotas (rule f): Owner grants and link reads per 24 hours answer PT429, an
     await grant(db, O, { user: B, ref: cohort.id });
     await refused(() => grant(db, O, { user: C, ref: cohort.id }), 'PT429', 'entitlement_limit_reached');
     for (let i = 0; i < 3; i += 1) await linkUrl(db, A, s1.id);
-    await refused(() => link(db, A, s1.id), 'PT429', 'link_limit_reached');
+    // QC G-2: over quota is an answer, not a raise; the first one leaves one trace row, later ones none.
+    for (let i = 0; i < 4; i += 1) await linkDenied(db, A, s1.id, 'link_limit_reached');
+    const limited = (await audits(db)).filter(a => a.action === 'live.meeting_link_limited');
+    assert.deepEqual(limited.map(a => [a.actor_id, a.object_id, a.outcome, a.reason, a.metadata]),
+      [[A, null, 'denied', 'link_limit_reached', { by_role: 'learner', limit: 3 }]], 'one trace per actor per day, no session id');
+    assert.equal((await audits(db)).filter(a => a.actor_id === A && a.action === 'live.meeting_link_denied').length, 0,
+      'over-quota answers are not denied rows, so they do not feed the quota');
     assert.equal(await linkUrl(db, B, s1.id), URL, 'the limit is per person');
     // A stranger probing session ids is stopped by the same quota: refusals are logged and counted.
     for (let i = 0; i < 3; i += 1) await linkDenied(db, C, id(9000 + i), 'meeting_link_not_allowed');
-    await refused(() => link(db, C, s1.id), 'PT429', 'link_limit_reached');
+    await linkDenied(db, C, s1.id, 'link_limit_reached');
     // Mixed: two refusals and one read use B's quota of three.
     await startIn(db, s1.id, 120);
     await linkDenied(db, B, s1.id, 'meeting_link_not_open');
     await startIn(db, s1.id, 5);
     assert.equal(await linkUrl(db, B, s1.id), URL);
-    await refused(() => link(db, B, s1.id), 'PT429', 'link_limit_reached');
+    await linkDenied(db, B, s1.id, 'link_limit_reached');
     for (let i = 0; i < 5; i += 1) await linkUrl(db, O, s1.id);
+    assert.deepEqual((await audits(db)).filter(a => a.action === 'live.meeting_link_limited').map(a => a.actor_id).sort(), [A, B, C].sort());
+    // The trace window is 24 hours: an older trace no longer suppresses a new one.
+    await asAdmin(db, () => db.query(`update private.audit_events set occurred_at = now() - interval '25 hours'
+      where actor_id = $1 and action in ('live.meeting_link_limited')`, [A]));
+    await linkDenied(db, A, s1.id, 'link_limit_reached');
+    assert.equal((await audits(db)).filter(a => a.actor_id === A && a.action === 'live.meeting_link_limited').length, 2);
   } finally { await db.close(); }
 });
 

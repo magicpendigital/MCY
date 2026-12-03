@@ -179,7 +179,10 @@ export const liveStaffActions = Object.keys(staffOperations);
 
 const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** The {ok:false} answer of mcy_live_meeting_link: its denied audit row is kept and counts toward the quota. */
+/**
+ * The {ok:false} answer of mcy_live_meeting_link: its denied audit row is kept and counts toward the quota.
+ * Over quota (QC G-2) is an answer too: 429 link_limit_reached, with at most one trace row per actor per 24 hours.
+ */
 function linkAnswer(data: unknown): LiveResult {
   if (!plain(data)) return liveFailure(null);
   if (data.ok === true) {
@@ -187,14 +190,15 @@ function linkAnswer(data: unknown): LiveResult {
     const { ok: _ok, ...link } = data;
     return { status: 200, body: link };
   }
-  const named = ["meeting_link_not_allowed", "session_closed", "meeting_link_not_open", "meeting_link_closed", "meeting_link_missing"];
+  const named = ["meeting_link_not_allowed", "session_closed", "meeting_link_not_open", "meeting_link_closed", "meeting_link_missing",
+    "link_limit_reached"];
   const error = typeof data.error === "string" && named.includes(data.error) ? data.error : "meeting_link_not_allowed";
   const body: Record<string, unknown> = { error };
   // Opening times only when the asker already has the session (they see the schedule anyway).
   if (error === "meeting_link_not_open" || error === "meeting_link_closed") {
     for (const key of ["session_id", "opens_at", "closes_at"]) if (key in data) body[key] = data[key];
   }
-  return { status: error === "meeting_link_not_allowed" ? 403 : 409, body };
+  return { status: error === "meeting_link_not_allowed" ? 403 : error === "link_limit_reached" ? 429 : 409, body };
 }
 
 async function run(operation: Operation, payload: Record<string, unknown>, actor: string, server: LiveServer): Promise<LiveResult> {

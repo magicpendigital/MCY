@@ -14,7 +14,9 @@
 --  * teacher_sharing is enforced here: a teacher sees a learner (display name, period) only while that learner's latest
 --    teacher_sharing consent event is 'granted' at the current version in private.mcy_live_settings.
 --  * Every add / edit / revoke / reschedule / cancel / link set / link read writes private.audit_events (no email, no link, no learner id
---    in metadata). Quotas count from audit_events (PT429). Business conflicts are PT409, never 40001/40P01.
+--    in metadata). Quotas count from audit_events under a per-actor advisory lock (QC G-2): Owner grants answer PT429, link reads
+--    answer {"ok": false, "error": "link_limit_reached"}. Business conflicts are PT409, never 40001/40P01.
+--    Lock order (never taken the other way round): idempotency key -> actor quota -> cohort row -> teacher lock -> entitlement rows.
 --  * Switch: private.mcy_live_settings.enabled, default OFF. While off, learners and teachers read {"enabled": false} and cannot write
 --    or fetch a link; the Owner can still prepare cohorts and grants.
 --  * Owner decisions 3/12 (plan section 12; sub-plan plans/active/2026-12-04-lc0-backend.md):
@@ -553,6 +555,10 @@ begin
   if not exists (select 1 from auth.users u where u.id = p_user_id and u.email_confirmed_at is not null) then
     raise exception using errcode = '22023', message = 'learner_not_found';
   end if;
+  -- QC G-2: one quota lock per actor, taken after the idempotency lock and before any row lock, so two grants with different keys
+  -- cannot both count the same audit rows. Over quota is a raise (nothing written): only the Owner grants, and an Owner who hits
+  -- the cap sees the 429 at once; the attempt leaves no audit row (documented in the plan).
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy.live-quota:' || p_actor::text, 0));
   select s.owner_grant_daily_limit into v_limit from private.mcy_live_settings s where s.id = 1;
   if private.mcy_live_recent(p_actor, array['entitlement.grant']) >= v_limit then
     raise exception using errcode = 'PT429', message = 'entitlement_limit_reached';
@@ -608,6 +614,7 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   e private.mcy_entitlements;
   c private.mcy_live_cohorts;
+  v_cohort uuid;
   v_before timestamptz;
   v_until timestamptz := p_valid_until;
   v_note text := pg_catalog.btrim(p_note);
@@ -618,6 +625,10 @@ begin
     or coalesce(p_valid_until_mode, '') not in ('auto', 'date', 'none') or (p_valid_until_mode = 'date') <> (p_valid_until is not null) then
     raise exception using errcode = '22023', message = 'invalid_request';
   end if;
+  -- QC G-2 lock order: the cohort row before the entitlement row, as in grant, cohort save and session RPCs (their recompute
+  -- locks entitlement rows after the cohort). cohort_id never changes after insert, so the unlocked read is safe.
+  select x.cohort_id into v_cohort from private.mcy_entitlements x where x.id = p_entitlement_id;
+  if v_cohort is not null then select * into c from private.mcy_live_cohorts where id = v_cohort for update; end if;
   select * into e from private.mcy_entitlements where id = p_entitlement_id for update;
   if not found then raise exception using errcode = '22023', message = 'entitlement_not_found'; end if;
   if e.revision <> p_expected_revision then raise exception using errcode = 'PT409', message = 'stale_revision'; end if;
@@ -631,7 +642,6 @@ begin
     raise exception using errcode = '22023', message = 'invalid_period';
   end if;
   if e.cohort_id is not null and e.valid_until is not null and e.valid_until <= pg_catalog.now() then
-    select * into c from private.mcy_live_cohorts where id = e.cohort_id for update;
     if c.status in ('finished', 'cancelled') then raise exception using errcode = 'PT409', message = 'cohort_closed'; end if;
     if c.max_learners is not null and private.mcy_live_active_count(c.id, e.id) >= c.max_learners then
       raise exception using errcode = 'PT409', message = 'cohort_full';
@@ -911,9 +921,9 @@ end $$;
 -- The meeting link (rules d, e). Who: the Owner, the cohort's teacher, or a learner whose cohort entitlement is in force (not
 -- revoked, started, not expired); no teacher_sharing needed. When: a learner only from link_open_before_minutes before the start
 -- until link_close_after_minutes after the end; staff at any time. Only for a scheduled/rescheduled session of an open cohort.
--- A refusal after the switch and quota checks is an answer {"ok": false, "error": ...}, not an exception, so its audit row
--- (outcome 'denied', no link) is kept and counts toward the same daily quota as reads. "No such session" and "not yours" are one
--- answer and carry no session id.
+-- A refusal after the switch check is an answer {"ok": false, "error": ...}, not an exception, so its audit row (outcome
+-- 'denied', no link) is kept and counts toward the same daily quota as reads. Over quota is an answer too ('link_limit_reached',
+-- at most one trace row per actor per 24 hours, QC G-2). "No such session" and "not yours" are one answer and carry no session id.
 create function public.mcy_live_meeting_link(p_actor uuid, p_session_id uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -929,8 +939,19 @@ declare
 begin
   select * into st from private.mcy_live_settings where id = 1;
   if v_role <> 'owner' and not st.enabled then raise exception using errcode = '42501', message = 'feature_disabled'; end if;
-  if v_role <> 'owner' and private.mcy_live_recent(p_actor, array['live.meeting_link_read', 'live.meeting_link_denied']) >= st.link_read_daily_limit then
-    raise exception using errcode = 'PT429', message = 'link_limit_reached';
+  -- QC G-2: one quota lock per actor (the only lock this function takes), so parallel calls cannot all pass the count. Over quota
+  -- is an answer, not a raise, so a trace survives: the first refusal in a 24-hour window writes one 'live.meeting_link_limited'
+  -- row (not counted toward the quota); later ones in that window write nothing, so a flood cannot grow the audit log.
+  if v_role <> 'owner' then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy.live-quota:' || p_actor::text, 0));
+    if private.mcy_live_recent(p_actor, array['live.meeting_link_read', 'live.meeting_link_denied']) >= st.link_read_daily_limit then
+      if private.mcy_live_recent(p_actor, array['live.meeting_link_limited']) = 0 then
+        insert into private.audit_events (actor_id, actor_type, action, object_schema, object_table, object_id, outcome, reason, metadata)
+        values (p_actor, 'user', 'live.meeting_link_limited', 'private', 'mcy_live_sessions', null, 'denied', 'link_limit_reached',
+          jsonb_build_object('by_role', v_role, 'limit', st.link_read_daily_limit));
+      end if;
+      return jsonb_build_object('ok', false, 'error', 'link_limit_reached');
+    end if;
   end if;
   if p_session_id is not null then
     select * into s from private.mcy_live_sessions where id = p_session_id;

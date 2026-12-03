@@ -193,6 +193,7 @@ test('meeting link: refusals keep their audit row (answer, not exception) and ne
       { error: 'meeting_link_not_open', session_id: session, opens_at: '2026-12-20T09:45:00Z', closes_at: '2026-12-20T11:30:00Z' }],
     [{ ok: false, error: 'meeting_link_closed', session_id: session, opens_at: 'a', closes_at: 'b', meeting_url: 'https://leak.invalid' }, 409,
       { error: 'meeting_link_closed', session_id: session, opens_at: 'a', closes_at: 'b' }],
+    [{ ok: false, error: 'link_limit_reached', session_id: session, meeting_url: 'https://leak.invalid' }, 429, { error: 'link_limit_reached' }],
     [{ ok: false, error: 'unexpected', meeting_url: 'https://leak.invalid' }, 403, { error: 'meeting_link_not_allowed' }],
     [{ ok: true, meeting_url: 'javascript:alert(1)' }, 503, { error: 'live_unavailable' }],
   ];
