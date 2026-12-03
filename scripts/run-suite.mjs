@@ -18,6 +18,7 @@ export const suites = {
     "test:checkin-migration-contract",
     "test:consent-event-migration-contract",
     "test:ai-gateway",
+    "test:ai-providers",
     "test:owner-control-plane",
     "test:practice-assistant",
     "test:chut-layer3",

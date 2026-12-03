@@ -33,6 +33,7 @@
     "test:runtime": "playwright test",
     "test:playwright-environment": "node --test tests/playwright-test-environment.test.mjs",
     "test:ai-gateway": "npm run test:ai-openrouter",
+    "test:ai-providers": "node --test tests/ai-provider-openrouter.test.mjs",
     "test:ai-openrouter": "node --test tests/ai-gateway-models.test.mjs tests/ai-safety-boundaries.test.mjs tests/ai-assistant-handler.test.mjs tests/ai-current-turn-contract.test.mjs tests/client-bundle-openrouter-secret.test.mjs",
     "test:dependency-security": "node --test tests/dependency-security.test.mjs",
     "test:owner-control-plane": "node --test tests/owner-control-plane.test.mjs",
