@@ -28,6 +28,7 @@ Deno.serve(createOwnerControlPlaneHandler({
   env: name => Deno.env.get(name),
   clients,
   readModels: readOpenRouterModels,
+  fetchProvider: (input, init) => fetch(input, init),
   readJson: readBoundedJson,
   isBodyTooLarge: error => error instanceof RequestBodyTooLargeError,
   isBodyTimeout: error => error instanceof RequestBodyTimeoutError,

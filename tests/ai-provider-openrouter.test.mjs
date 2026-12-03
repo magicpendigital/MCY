@@ -59,6 +59,21 @@ test("OpenRouter adapter keeps the reported tokens on an answer it rejects", asy
   }
 });
 
+test("S4: an OpenRouter answer cut at the output cap (finish_reason length) is provider_truncated, sent, with its usage kept", async () => {
+  for (const usage of [OK_BODY.usage, undefined]) {
+    const { calls, fetcher } = fakeFetch(() => Response.json({ ...OK_BODY, usage, choices: [{ finish_reason: "length", message: { role: "assistant", content: "{\"status\":\"no_" } }] }));
+    const error = await rejectsWith(createOpenRouterProvider({ apiKey: KEY, fetcher }).complete(REQUEST), "provider_truncated");
+    assert.equal(calls.length, 1, "never retried");
+    assert.equal(error.sentToProvider, true, "the request left the server, so the budget settles it");
+    if (usage) { assert.deepEqual(error.usage, { inputTokens: 80, outputTokens: 20 }); assert.deepEqual(error.reportedTokens, { input: 80, output: 20 }); }
+    else { assert.equal(error.usage, null, "missing usage stays null: the budget keeps the worst case"); }
+  }
+  for (const finish_reason of ["stop", null, undefined]) {
+    const { fetcher } = fakeFetch(() => Response.json({ ...OK_BODY, choices: [{ finish_reason, message: { role: "assistant", content: "{\"status\":\"no_match\"}" } }] }));
+    assert.equal((await createOpenRouterProvider({ apiKey: KEY, fetcher }).complete(REQUEST)).text, "{\"status\":\"no_match\"}", String(finish_reason));
+  }
+});
+
 test("OpenRouter adapter reports missing or invalid usage as null, never as zero", async () => {
   for (const usage of [undefined, { prompt_tokens: 80 }, { prompt_tokens: -1, completion_tokens: 20 }, { prompt_tokens: 1.5, completion_tokens: 20 }, { prompt_tokens: "80", completion_tokens: 20 }, { prompt_tokens: 100001, completion_tokens: 20 }]) {
     const { fetcher } = fakeFetch(() => Response.json({ ...OK_BODY, usage }));

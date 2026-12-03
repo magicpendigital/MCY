@@ -1,4 +1,6 @@
 import { aiSpendGateOpen } from "./aiGates.ts";
+import { handleAiBudgetOwner, saveAiWithProvider } from "./aiBudgetOwner.ts";
+import type { AiFetch } from "./aiProviders/types.ts";
 import { handleContentReview } from "./contentReview.ts";
 import { handleContentWorkspace } from "./contentWorkspace.ts";
 import { handleTeacherProfile } from "./teacherProfile.ts";
@@ -45,6 +47,8 @@ export type OwnerControlPlaneDependencies = {
   env(name: string): string | undefined;
   clients(authorization: string): OwnerControlPlaneClients;
   readModels(apiKey: string): Promise<Array<{ id: string }>>;
+  /** Anthropic and Gemini model lists for a save that names its provider (S4). OpenRouter keeps readModels. */
+  fetchProvider?: AiFetch;
   readJson(request: Request, maxBytes: number): Promise<unknown>;
   isBodyTooLarge(error: unknown): boolean;
   isBodyTimeout(error: unknown): boolean;
@@ -149,6 +153,17 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
           enableGateOpen,
           environment: "staging",
         });
+      }
+
+      // S4 AI budget (draft migration 20261203183103, not applied): budget, acknowledgements, prices and provider order.
+      const budget = await handleAiBudgetOwner(payload, identity.user.id, server, dependencies.env);
+      if (budget) return json(budget.status, budget.body);
+
+      if (payload.action === "save_ai" && payload.config && typeof payload.config === "object" && !Array.isArray(payload.config)
+        && "provider" in payload.config) {
+        // A save that names its provider uses mcy_ai_save_owner_config_v2; without one the applied path below is unchanged.
+        const saved = await saveAiWithProvider(payload.config as Record<string, unknown>, identity.user.id, server, dependencies);
+        return json(saved.status, saved.body);
       }
 
       if (payload.action === "save_ai") {
