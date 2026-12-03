@@ -26,7 +26,7 @@ export function harness(options = {}) {
       return { data: null, error: { message: "unsupported" } };
     } } }),
     readModels: async key => { modelCalls.push(key); if (options.onModels) await options.onModels(); return [{ id: "provider/model" }]; },
-    fetchProvider: async (url, init) => { providerCalls.push({ url, body: JSON.parse(init.body) }); if (options.onProvider) await options.onProvider(); return Response.json({ model: "provider/model", usage: { prompt_tokens: 80, completion_tokens: 20 }, choices: [{ message: { content: JSON.stringify(options.decision ?? { status: "selected", sessionId: SESSION.id }) } }] }); },
+    fetchProvider: async (url, init) => { providerCalls.push({ url, body: JSON.parse(init.body) }); if (options.onProvider) await options.onProvider(); return Response.json({ model: "provider/model", usage: { prompt_tokens: 80, completion_tokens: 20 }, choices: [{ message: { content: options.rawContent ?? JSON.stringify(options.decision ?? { status: "selected", sessionId: SESSION.id }) } }] }); },
     readJson: readBoundedJson, isBodyTooLarge: e => e instanceof RequestBodyTooLargeError, isBodyTimeout: e => e instanceof RequestBodyTimeoutError,
   }); return { handler, calls, providerCalls, modelCalls, env };
 }

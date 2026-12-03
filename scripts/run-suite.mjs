@@ -20,6 +20,7 @@ export const suites = {
     "test:ai-gateway",
     "test:owner-control-plane",
     "test:practice-assistant",
+    "test:chut-layer3",
     "test:practice-catalog",
     "test:content-review",
     "test:reading-publication",
