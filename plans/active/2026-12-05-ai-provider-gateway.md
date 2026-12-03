@@ -98,10 +98,10 @@ Mỗi lát một nhánh/commit nhỏ, gộp vào `main` khi cổng của lát xa
 | S0 | Chuẩn hoá chữ trước lọc an toàn (GAP 4): NFC, so khớp không dấu, NBSP/zero-width; `aiSafety.ts` + test. `check:quick`, `test:unit`. R2 | Opus 5.5, Sonnet 5.5 test | S |
 | S1 | Giao diện nhà cung cấp + adapter OpenRouter (dời bộ đọc có giới hạn và danh mục model vào `aiProviders/`; `openRouter.ts` tái xuất); `practiceAssistant.ts` qua adapter; **không đổi hành vi**. Test AI cũ xanh không sửa kỳ vọng, `npm test`. R3 | Opus 5.5 | M |
 | S2 | Adapter Anthropic theo mục 6 (`GET /v1/models` lọc `structured_outputs`, `lifecycle=active` [A11]; không `temperature`; thinking tắt + effort low; `refusal`, 529, hai loại 429, 400 trần tháng) + test fixture dựng từ ví dụ trong [A1, A8, A10, A19]. Gọi thật: CHƯA CHẠY. R3 | Opus 5.5, Sonnet 5.5 test | M |
-| S3 | Migration nháp (CHƯA áp): cột `provider` + ràng buộc id; nới `max_output_tokens` lên 64–2048 (giữ mặc định 320) để Owner có chỗ nếu model cần thinking; bảng xác nhận (có dấu vân tay), bảng giá, trần, sổ chi tiêu; RPC `mcy_ai_save_owner_config_v2` (thêm `p_provider`; bản cũ giữ), `mcy_ai_reserve_budget`, `mcy_ai_settle_budget`, `mcy_ai_get_budget_status`, `mcy_ai_set_budget_cap`, `mcy_ai_set_provider_ack`, `mcy_ai_set_model_price` (Owner, nhật ký). Kiểm trôi vì trạng thái áp của `20261007174155` chưa đọc lại. PGlite `tests/ai-budget-rehearsal.cjs`. R3 | Opus 5.5 SQL, Sonnet 5.5 test | L |
-| S4 | Nối Edge: registry theo cấu hình; cổng theo khóa + xác nhận + dấu vân tay; đặt chỗ/quyết toán; `owner-control-plane` thêm `read_ai_budget`, `set_ai_budget_cap`, `set_ai_provider_ack`, `set_ai_model_price`, `save_ai` có `provider`. Sửa dòng ngân sách `AGENTS.md`. `test:practice-assistant`, `test:ai-openrouter`, `npm test`. R3 | Opus 5.5, Sonnet 5.5 test | L |
-| S5 | **Có điều kiện — chỉ bắt đầu nếu Owner trả lời câu 2 cho phép Gemini; không thì hoãn.** Adapter Gemini `generateContent` theo mục 6; bắt đầu bằng test fixture dựng từ [G6, G7, G8, G10, G14, G17]; hai xác nhận riêng. Gọi thật: CHƯA CHẠY. R3 | Opus 5.5, Sonnet 5.5 test | M |
-| S6 | Màn Owner AI: vẽ trên bảng vẽ trước (nhà cung cấp, model, giá + ngày nguồn, xác nhận, khóa có/không, ngân sách hôm nay, cảnh báo 80%, tắt); Owner duyệt; rồi `src/staff/owner.tsx`. `check:ios15`, Playwright staff dữ liệu giả. R2 | Opus 5.5 | M |
+| S3 | Migration nháp (CHƯA áp): cột `provider` + ràng buộc id; nới `max_output_tokens` lên 64–2048 (giữ mặc định 320) để Owner có chỗ nếu model cần thinking; bảng xác nhận (có dấu vân tay), bảng giá, trần, sổ chi tiêu, **thứ tự ưu tiên cổng và model do Owner cấu hình (Owner 5/12 câu 1; RPC đổi thứ tự có `p_expected_revision` + nhật ký)**; RPC `mcy_ai_save_owner_config_v2` (thêm `p_provider`; bản cũ giữ), `mcy_ai_reserve_budget`, `mcy_ai_settle_budget`, `mcy_ai_get_budget_status`, `mcy_ai_set_budget_cap`, `mcy_ai_set_provider_ack`, `mcy_ai_set_model_price` (Owner, nhật ký). Kiểm trôi vì trạng thái áp của `20261007174155` chưa đọc lại. PGlite `tests/ai-budget-rehearsal.cjs`. R3 | Opus 5.5 SQL, Sonnet 5.5 test | L |
+| S4 | Nối Edge: registry theo cấu hình **và thứ tự ưu tiên của Owner (chọn cổng đầu tiên đủ điều kiện; không tự chuyển khi lỗi, câu 8)**; cổng theo khóa + xác nhận + dấu vân tay; đặt chỗ/quyết toán; `owner-control-plane` thêm `read_ai_budget`, `set_ai_budget_cap`, `set_ai_provider_ack`, `set_ai_model_price`, `save_ai` có `provider`. Sửa dòng ngân sách `AGENTS.md`. `test:practice-assistant`, `test:ai-openrouter`, `npm test`. R3 | Opus 5.5, Sonnet 5.5 test | L |
+| S5 | **Owner cho phép Gemini (5/12, câu 2); giữ chặn gói miễn phí.** Adapter Gemini `generateContent` theo mục 6; bắt đầu bằng test fixture dựng từ [G6, G7, G8, G10, G14, G17]; hai xác nhận riêng. Gọi thật: CHƯA CHẠY. R3 | Opus 5.5, Sonnet 5.5 test | M |
+| S6 | Màn Owner AI: vẽ trên bảng vẽ trước (nhà cung cấp, **sắp xếp thứ tự cổng và model**, model, giá + ngày nguồn, xác nhận, khóa có/không, ngân sách hôm nay, cảnh báo 80%, tắt); Owner duyệt; rồi `src/staff/owner.tsx`. `check:ios15`, Playwright staff dữ liệu giả. R2 | Opus 5.5 | M |
 | S7 | Lớp 2 thật: hợp đồng v2 (id bài video/chuỗi Chút, `aiEligible`); Owner duyệt danh mục trong "Duyệt nội dung"; danh mục rỗng → lớp 2 không chạy. `practice-safety-suite`, `test:unit`. R3 | Opus 5.5, Sonnet 5.5 test | L |
 | S8 | Lớp 3a trên máy: `src/chut/intentParser.ts` (`parseChutIntent`, `CHUT_INTENT_MAX_CHARS` = 120), từ dừng (46 cụm đề xuất, chờ Owner duyệt), GAP 5. Không gọi mạng. `test:chut-layer3`, `check:ios15`. R2 | Opus 5.5, Sonnet 5.5 test | M |
 | S9 | Lớp 3b: `chutIntentOutput.ts` (chỉ enum), `chutIntentAssistant.ts` (GAP 3 không chuyển câu y tế; GAP 2 giới hạn 120; GAP 1 quét từ dừng; GAP 6 vùng `glute_*`), `aiPrivacy.ts` (GAP 7), đồng ý mới cho 3b, xóa `aiAssistant.ts`; thay bài "honest reporting". `MCY_L3_STRICT=1 npm run test:chut-layer3`, `npm test`. R3 | Opus 5.5, Sonnet 5.5 test | L |
@@ -144,12 +144,27 @@ Câu hỏi cho Owner (trả lời "theo đề xuất" là nhận mặc định):
 9. Lớp chặn thứ hai: Owner tự đặt trong bảng điều khiển từng nhà cung cấp; **kế hoạch không đề xuất số tiền** (số tiền là của Owner). Việc nên làm, không kèm số: OpenRouter dùng khóa riêng có `limit` với `limit_reset: daily` và bật "chỉ ZDR" (lưu ý ngày của họ đổi lúc 07:00 giờ Việt Nam); Anthropic dùng workspace riêng có trần tháng và nạp trước, RPM thấp; Gemini (nếu câu 2 qua) dùng dự án trả trước. Đề xuất: **Owner đặt các giới hạn này trước khi bật AI thật**; mã không kiểm được và chỉ nhắc trong danh sách việc của Owner.
 10. Ai được dùng AI trước khi có thanh toán? Đề xuất: **chỉ nhóm thử ≤ 20 tài khoản trên staging**.
 
+### Owner trả lời mục 12 (5/12, chat)
+1. **Thứ tự cổng:** mặc định là OpenRouter. **Owner tự cấu hình trong workspace** thứ tự ưu tiên của danh sách cổng và danh sách model. → S3 thêm bảng/cột thứ tự (cổng và model, có `revision`, chỉ Owner đổi, có nhật ký); S4 registry đọc thứ tự này; S6 có màn sắp xếp (vẽ trên bảng vẽ trước, Owner duyệt). Thứ tự chỉ quyết **cổng nào được chọn để gọi**; việc tự chuyển sang cổng kế tiếp khi lỗi là câu 8 (xem dưới).
+2. **Gemini:** vẫn tích hợp và dùng bình thường; Owner nói nhóm học viên hướng tới đã trên 18 tuổi. → S5 không còn điều kiện chờ. Lưu ý giữ nguyên: Owner trả lời câu hỏi tuổi cho nhóm mục tiêu; điều khoản Gemini cấm app có khả năng người dưới 18 truy cập vẫn là rủi ro pháp lý của Owner (ghi ở mục 11); chặn gói miễn phí (hai xác nhận gắn dấu vân tay khóa) không đổi, vì gói miễn phí dùng dữ liệu để huấn luyện.
+3. Đồng ý: sửa chính sách riêng tư, đồng ý AI, Play Data safety trước khi bật thật.
+4. Đồng ý: chấp nhận lưu 30 ngày của Anthropic cho nhóm thử staging; Owner hỏi ZDR.
+5. **Model đang cấu hình trên staging** (đọc chỉ-đọc `private.ai_configurations` 5/12): `deepseek/deepseek-v4.1-flash-1017`, `enabled=false`, `max_output_tokens` 320, mỗi người 10 lượt/ngày, toàn hệ thống 100 lượt/ngày, phiên bản 2, cập nhật 27/11. Đây là model Owner chọn (DeepSeek v4.1 flash); giá vẫn lấy từ OpenRouter `/models/user` khi chạy, không hardcode.
+6. Đồng ý: ngày theo 0 giờ Việt Nam, lượt Owner có tính, thiếu token → xấu nhất, giá cũ hơn 30 ngày thì chặn, đệm 1,2.
+7. Đồng ý: hết ngân sách thì lặng lẽ dùng lớp 1.
+8. **Chưa trả lời.** Giữ mặc định đề xuất (không tự chuyển nhà cung cấp; lỗi → lớp 1) trong lúc code; hỏi lại Owner khi xong S4, vì Owner đã chọn "danh sách ưu tiên" và có thể muốn thử cổng kế tiếp khi lỗi.
+9. Đồng ý: Owner tự đặt giới hạn trong bảng điều khiển từng nhà cung cấp trước khi bật AI thật; kế hoạch không đề xuất số tiền.
+10. Đồng ý: chỉ nhóm thử ≤ 20 tài khoản trên staging.
+
+Trạng thái migration staging đọc lại 5/12: chuỗi từ `20260925160352` đến `20261203141401` (có `20261007174155`), không có phiên bản chỉ-có-trên-remote; kiểm trôi của S3 vẫn bắt buộc khi áp.
+
 Thao tác ra ngoài, mỗi cái cần Owner yêu cầu trong task đó: đọc trạng thái migration/cấu hình staging; áp migration S3 lên `mcy-staging`; deploy Edge `mcy-ai-assistant` và `owner-control-plane`; Owner tự đặt secret; bật `ai_configurations.enabled`; thử thật có trần; push `origin/main`. Owner duyệt bảng vẽ màn AI (S6), chữ đồng ý 3b và từ dừng (S8/S9), danh mục bài cho AI (S7).
 
 ## Progress
 - [x] Điều tra chỉ đọc mã hiện có (OpenRouter, cổng, RPC, test, 7 GAP) — 03/12
 - [x] Đối chiếu nghiên cứu `plans/backlog/2026-12-05-ai-providers-research.md` — 03/12
-- [ ] Owner trả lời mục 12
+- [x] Owner trả lời mục 12 (9/10 câu; câu 8 chưa trả lời, giữ mặc định) — 05/12
+- [x] Đọc chỉ-đọc cấu hình AI + trạng thái migration staging — 05/12
 - [ ] S0 chuẩn hoá chữ an toàn
 - [ ] S1 giao diện nhà cung cấp + OpenRouter không đổi hành vi
 - [ ] S2 adapter Anthropic
