@@ -3,7 +3,9 @@
 // model price and a fictional key fingerprint. Plan: plans/active/2026-12-05-ai-provider-gateway.md, slice S3 (R3), section 7 and the
 // Owner answers of 5/12: provider column, 64-2048 output bound, acknowledgements bound to a key fingerprint, price table (30-day
 // staleness), daily cap (default 1,000,000 micro-USD), worst-case reservation x 1.2 under the 'mcy-ai-global' lock, settlement with
-// real tokens at the locked price, Vietnam day, Owner-ordered providers and models, audit, drift guard.
+// real tokens at the locked price, Vietnam day, Owner-ordered providers and models, audit, drift guard. After the R3 review (S3):
+// a closed request cannot be reserved again, price plausibility confirmations (no coded money ceiling), clock_timestamp() after the
+// lock, the ledger trigger's settle marker, column and lock-position drift checks, and object-level revokes proven with USAGE given.
 // LIMIT: this is ONE PGlite connection. It proves the arithmetic, the gates, the codes and the privileges, NOT concurrent behaviour:
 // two Edge requests racing for the last cents of the cap must be tried on staging (two parallel requests, with the Owner's leave).
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH); not in run-suite for that reason.
@@ -42,7 +44,7 @@ const newPublic = ['mcy_ai_save_owner_config_v2', 'mcy_ai_reserve_budget', 'mcy_
 const services = ['public.mcy_ai_save_owner_config_v2(uuid,integer,boolean,text,text,text,numeric,integer,integer,integer)',
   'public.mcy_ai_reserve_budget(uuid,uuid,text,text,integer,text,text)', 'public.mcy_ai_settle_budget(uuid,uuid,boolean,integer,integer)',
   'public.mcy_ai_get_budget_status(uuid)', 'public.mcy_ai_set_budget_cap(uuid,integer,bigint)',
-  'public.mcy_ai_set_provider_ack(uuid,text,text,text,text,boolean)', 'public.mcy_ai_set_model_price(uuid,text,text,bigint,bigint,text,date,integer)',
+  'public.mcy_ai_set_provider_ack(uuid,text,text,text,text,boolean)', 'public.mcy_ai_set_model_price(uuid,text,text,bigint,bigint,text,date,integer,boolean,boolean)',
   'public.mcy_ai_get_priority_order(uuid)', 'public.mcy_ai_set_priority_order(uuid,integer,text[],jsonb)'];
 const newPrivate = ['mcy_ai_model_id_ok', 'mcy_ai_fee_factor', 'mcy_ai_budget_day', 'mcy_ai_ledger_guard', 'mcy_ai_require_actor', 'mcy_ai_require_owner',
   'mcy_ai_audit', 'mcy_ai_day_totals', 'mcy_ai_ledger_json', 'mcy_ai_priority_json'];
@@ -69,8 +71,10 @@ const status = (db, a) => q(db, 'select public.mcy_ai_get_budget_status($1::uuid
 const setCap = (db, a, rev, cap) => q(db, 'select public.mcy_ai_set_budget_cap($1::uuid,$2::int,$3::bigint) as v', [a, rev, cap]);
 const setAck = (db, a, provider, kind, version, fp, acknowledged = true) => q(db, 'select public.mcy_ai_set_provider_ack($1::uuid,$2,$3,$4,$5,$6::boolean) as v',
   [a, provider, kind, version, fp, acknowledged]);
-const setPrice = (db, a, provider, model, input, output, observed, rev, url = SRC) => q(db,
-  'select public.mcy_ai_set_model_price($1::uuid,$2,$3,$4::bigint,$5::bigint,$6,$7::date,$8::int) as v', [a, provider, model, input, output, url, observed, rev]);
+// o.large / o.reverified: the Owner's explicit confirmations (false unless a test says otherwise; null only to test the refusal).
+const setPrice = (db, a, provider, model, input, output, observed, rev, url = SRC, o = {}) => q(db,
+  'select public.mcy_ai_set_model_price($1::uuid,$2,$3,$4::bigint,$5::bigint,$6,$7::date,$8::int,$9::boolean,$10::boolean) as v',
+  [a, provider, model, input, output, url, observed, rev, 'large' in o ? o.large : false, 'reverified' in o ? o.reverified : false]);
 const getOrder = (db, a) => q(db, 'select public.mcy_ai_get_priority_order($1::uuid) as v', [a]);
 const setOrder = (db, a, rev, providers, models) => q(db, 'select public.mcy_ai_set_priority_order($1::uuid,$2::int,$3::text[],$4::jsonb) as v',
   [a, rev, providers, JSON.stringify(models)]);
@@ -202,21 +206,32 @@ test('the draft adds five locked tables and nine service-only definer RPCs, chan
     for (const t of ['ai_provider_acknowledgements', 'ai_model_prices', 'ai_budget_ledger']) assert.equal((await one(db, `select count(*)::int as v from private.${t}`)).v, 0, t);
     assert.equal((await one(db, `select pg_get_constraintdef(oid) as v from pg_constraint where conname = 'ai_configurations_max_output_tokens_check'`)).v,
       'CHECK (((max_output_tokens >= 64) AND (max_output_tokens <= 2048)))');
-    // Browser roles are refused by Postgres before any code runs; the service role cannot touch the tables directly.
+    // Browser roles are refused by Postgres before any code runs.
     await db.exec('set role authenticated;');
     await refused(() => status(db, O), '42501');
     await refused(() => reserve(db, L, randomUUID()), '42501');
     await db.exec('set role anon;');
     await refused(() => getOrder(db, L), '42501');
     await refused(() => setCap(db, O, 1, 0), '42501');
+    // The service role cannot touch the tables or helpers directly, and that is the object revokes, not a missing schema USAGE:
+    // give it USAGE on private for this check, then each object still refuses with "permission denied for table/function".
+    await db.exec('reset role;');
+    const hadUsage = (await one(db, `select has_schema_privilege('service_role', 'private', 'USAGE') as v`)).v;
+    if (!hadUsage) await db.exec('grant usage on schema private to service_role;');
     await db.exec('set role service_role;');
-    for (const t of newTables) await refused(() => db.query(`select * from private.${t}`), '42501');
-    await refused(() => db.query('truncate private.ai_budget_ledger'), '42501');
-    await refused(() => db.query('select private.mcy_ai_budget_day(now())'), '42501');
+    const objectDenied = kind => e => e.code === '42501' && new RegExp(`permission denied for ${kind}`).test(e.message);
+    for (const t of newTables) await assert.rejects(db.query(`select * from private.${t}`), objectDenied('table'), t);
+    await assert.rejects(db.query('truncate private.ai_budget_ledger'), objectDenied('table'));
+    await assert.rejects(db.query(`insert into private.ai_budget_settings (singleton) values (false)`), objectDenied('table'));
+    await assert.rejects(db.query('select private.mcy_ai_budget_day(now())'), objectDenied('function'));
+    await assert.rejects(db.query(`select private.mcy_ai_require_owner('${O}'::uuid)`), objectDenied('function'));
+    await db.exec('reset role;');
+    if (!hadUsage) await db.exec('revoke usage on schema private from service_role;');
+    await db.exec('set role service_role;');
   } finally { await db.close(); }
 });
 
-test('drift guard: a changed old save, a changed admission lock or a changed output bound stops the draft before it creates anything; a second run is refused', async () => {
+test('drift guard: a changed old save, admission lock (text, count or position), output bound or a missing column the draft reads stops it before it creates anything; a second run is refused', async () => {
   const cases = [
     ['old save', `do $x$ begin execute replace(pg_get_functiondef('public.mcy_ai_save_owner_config(uuid,integer,boolean,text,text,numeric,integer,integer,integer)'::regprocedure),
       'Choose a supported model', 'Choose another model'); end $x$;`, /drift in public\.mcy_ai_save_owner_config/],
@@ -225,16 +240,32 @@ test('drift guard: a changed old save, a changed admission lock or a changed out
     ['admission lock twice', `do $x$ begin execute replace(pg_get_functiondef('public.mcy_ai_begin_request(uuid,uuid)'::regprocedure),
       'perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_actor_id::text, 0));',
       'perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(''mcy-ai-global'', 0));'); end $x$;`, /drift in public\.mcy_ai_begin_request/],
+    // Same lock text once, but taken after the admitted row is inserted: the reservation could see a row written without the lock.
+    ['admission lock after the insert', `do $x$ begin execute replace(replace(pg_get_functiondef('public.mcy_ai_begin_request(uuid,uuid)'::regprocedure),
+      'perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(''mcy-ai-global'', 0));', ''),
+      'return pg_catalog.to_jsonb(v_config) - ''singleton'';',
+      'perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(''mcy-ai-global'', 0)); return pg_catalog.to_jsonb(v_config) - ''singleton'';'); end $x$;`,
+      /drift in public\.mcy_ai_begin_request/,
+      // The change really moved the single lock after the insert (so the refusal is about position, not count).
+      `select (length(d) - length(replace(d, 'hashtextextended(''mcy-ai-global'', 0)', ''))) / length('hashtextextended(''mcy-ai-global'', 0)') = 1
+         and strpos(d, 'hashtextextended(''mcy-ai-global'', 0)') > strpos(lower(d), 'insert into') as v
+       from pg_get_functiondef('public.mcy_ai_begin_request(uuid,uuid)'::regprocedure) d`],
+    ['usage error_code renamed', 'alter table private.ai_usage_events rename column error_code to error_kind;', /prerequisite columns are missing: ai_usage_events\.error_code/],
+    ['usage created_at renamed', 'alter table private.ai_usage_events rename column created_at to made_at;', /prerequisite columns are missing: ai_usage_events\.created_at/],
+    ['role ends_at renamed', 'alter table private.role_assignments rename column ends_at to finished_at;', /prerequisite columns are missing: role_assignments\.ends_at/],
+    ['role scope_type renamed', 'alter table private.role_assignments rename column scope_type to scope_kind;', /prerequisite columns are missing: role_assignments\.scope_type/],
+    ['audit metadata renamed', 'alter table private.audit_events rename column metadata to details;', /prerequisite columns are missing: audit_events\.metadata/],
     ['output bound', `alter table private.ai_configurations drop constraint ai_configurations_max_output_tokens_check;
       alter table private.ai_configurations add constraint ai_configurations_max_output_tokens_check check (max_output_tokens between 64 and 1024);`, /drift in ai_configurations_max_output_tokens_check/],
     ['auth.users without deleted_at', 'alter table auth.users drop column deleted_at;', /auth\.users lacks/],
     ['two configuration rows', `alter table private.ai_configurations drop constraint ai_configurations_pkey;
       insert into private.ai_configurations (singleton, system_prompt) values (true, '${PROMPT}');`, /exactly one AI configuration row/],
   ];
-  for (const [name, change, message] of cases) {
+  for (const [name, change, message, check] of cases) {
     const db = await chainDb();
     try {
       await db.exec(change);
+      if (check) assert.equal((await one(db, check)).v, true, `${name}: the fixture change took effect`);
       await assert.rejects(db.exec(read(candidate)), message, name);
       await notApplied(db);
     } finally { await db.close(); }
@@ -400,7 +431,7 @@ test('the budget day starts at 00:00 Vietnam time: yesterday\'s spending does no
   } finally { await db.close(); }
 });
 
-test('settlement: missing usage keeps the worst case; a call that never left is released; repeats are idempotent; a hold older than 5 minutes is spent and final', async () => {
+test('settlement: missing usage keeps the worst case; a call that never left is released; repeats are idempotent; a closed request cannot be reserved again; a hold older than 5 minutes is spent and final', async () => {
   const { db } = await fixture();
   try {
     await ready(db);
@@ -426,6 +457,11 @@ test('settlement: missing usage keeps the worst case; a call that never left is 
     assert.deepEqual([rel.status, rel.settled_micro_usd], ['released', 0]);
     assert.equal((await settle(db, L, r3, false)).repeat, true);
     await refused(() => settle(db, L, r3, true, 1, 1), 'PT409', 'already_settled');
+    // A closed request cannot be reserved again: a repeat after settle (usage known or missing) or after release would let a
+    // provider call go out with nothing held.
+    await refused(() => reserve(db, L, r1), 'PT409', 'request_closed');
+    await refused(() => reserve(db, L, r2), 'PT409', 'request_closed');
+    await refused(() => reserve(db, L, r3), 'PT409', 'request_closed');
     // Reservation repeats: same request, same model = the stored row, no second hold; anything else is a conflict.
     const r4 = await admit(db, L);
     const first = await reserve(db, L, r4);
@@ -449,7 +485,9 @@ test('settlement: missing usage keeps the worst case; a call that never left is 
     assert.deepEqual([s.spent_micro_usd, s.held_micro_usd, s.held_count, s.expired_hold_count], [908 + 135 + 908, 0, 0, 1]);
     await refused(() => settle(db, L, r4, true, 1, 1), 'PT409', 'reservation_expired');
     await refused(() => settle(db, L, r4, false), 'PT409', 'reservation_expired');
+    await refused(() => reserve(db, L, r4), 'PT409', 'request_closed');
     assert.equal((await ledger(db, r4)).status, 'reserved', 'the expired hold stays at its worst case');
+    assert.equal((await status(db, O)).spent_micro_usd, 908 + 135 + 908, 'refused repeats hold nothing new');
   } finally { await db.close(); }
 });
 
@@ -497,7 +535,7 @@ test('gates before money: admitted request, AI switch, selected model, provider 
     await setPrice(db, O, 'anthropic', HAIKU, IN, OUT, await day(db, 31), 1);
     await refused(() => reserve(db, L, r1, { fp: FP2 }), 'PT412', 'ai_price_stale');
     assert.equal((await status(db, O)).prices[0].stale, true);
-    await setPrice(db, O, 'anthropic', HAIKU, IN, OUT, await day(db, 30), 2);
+    await setPrice(db, O, 'anthropic', HAIKU, IN, OUT, await day(db, 30), 2, SRC, { reverified: true });
     assert.equal((await reserve(db, L, r1, { fp: FP2 })).reserved_micro_usd, 908);
     // Price input rules: no future date, https source, positive amounts, revision 0 = new row only.
     const today = await day(db), tomorrow = await day(db, -1);
@@ -582,6 +620,13 @@ test('Owner status: spent, held, remaining, 80% warning, blocked turns from the 
     await finish(db, M, r3, 'provider_timeout');
     s = await status(db, O);
     assert.equal(s.blocked_count, 1);
+    // The count covers the Vietnam day [00:00, next 00:00): one second before midnight is yesterday, midnight itself is today.
+    const midnight = `((clock_timestamp() at time zone 'Asia/Ho_Chi_Minh')::date::timestamp at time zone 'Asia/Ho_Chi_Minh')`;
+    await asAdmin(db, () => db.query(`update private.ai_usage_events set created_at = ${midnight} - interval '1 second' where request_id = $1`, [r2]));
+    assert.equal((await status(db, O)).blocked_count, 0, 'yesterday (Vietnam) is not counted');
+    await asAdmin(db, () => db.query(`update private.ai_usage_events set created_at = ${midnight} where request_id = $1`, [r2]));
+    assert.equal((await status(db, O)).blocked_count, 1, 'Vietnam midnight starts today');
+    s = await status(db, O);
     const text = JSON.stringify(s);
     for (const leak of [L, M, O, '@example.test', PROMPT]) assert.ok(!text.includes(leak), `status leaks ${leak}`);
     // Every Owner action of this test is in the audit log; no prompt or key appears there.
@@ -594,7 +639,10 @@ test('Owner status: spent, held, remaining, 80% warning, blocked turns from the 
   } finally { await db.close(); }
 });
 
-test('the ledger is append-only (no delete, truncate or rewrite, even for an admin); deleting an account keeps the money row', async () => {
+// The trigger stays ON in this test (asAdmin only resets the role). It guards direct SQL by any role, the table owner included; it
+// does not stop a superuser who sets the settle marker (shown below, rolled back) or disables the trigger (the test-only clock moves
+// in ledgerAdmin do exactly that).
+test('the ledger is append-only for direct SQL while its trigger is on: no delete, truncate, rewrite, or closing a hold outside settle; deleting an account keeps the money row', async () => {
   const { db } = await fixture();
   try {
     await ready(db);
@@ -611,6 +659,22 @@ test('the ledger is append-only (no delete, truncate or rewrite, even for an adm
       await assert.rejects(db.query('update private.ai_budget_ledger set budget_day = budget_day - 1 where request_id = $1', [r1]), append);
       await assert.rejects(db.query(`update private.ai_budget_ledger set settled_micro_usd = 0 where request_id = $1`, [r2]), append);
       await assert.rejects(db.query(`update private.ai_budget_ledger set actor_id = $2 where request_id = $1`, [r2, L]), append);
+      // A held reservation is closed only by mcy_ai_settle_budget: releasing it for free, settling it, or changing its usage
+      // while it stays reserved is refused from plain SQL, and a settle marker for another request does not help.
+      await assert.rejects(db.query(`update private.ai_budget_ledger set status = 'released', settled_micro_usd = 0, settled_at = now() where request_id = $1`, [r1]), append);
+      await assert.rejects(db.query(`update private.ai_budget_ledger set status = 'settled', settled_micro_usd = 1, settled_at = now() where request_id = $1`, [r1]), append);
+      await assert.rejects(db.query(`update private.ai_budget_ledger set input_tokens = 5 where request_id = $1`, [r1]), append);
+      await db.exec('begin');
+      await db.query(`select set_config('mcy.ai_ledger_settle', $1, true)`, [r2]);
+      await assert.rejects(db.query(`update private.ai_budget_ledger set status = 'released', settled_micro_usd = 0, settled_at = now() where request_id = $1`, [r1]), append);
+      await db.exec('rollback');
+      // Documented limit: whoever can write the table and sets the marker to this request can close it; then it is final.
+      await db.exec('begin');
+      await db.query(`select set_config('mcy.ai_ledger_settle', $1, true)`, [r1]);
+      await db.query(`update private.ai_budget_ledger set status = 'released', settled_micro_usd = 0, settled_at = now() where request_id = $1`, [r1]);
+      await assert.rejects(db.query(`update private.ai_budget_ledger set status = 'settled', settled_micro_usd = 1 where request_id = $1`, [r1]), append);
+      await db.exec('rollback');
+      assert.equal((await one(db, 'select status from private.ai_budget_ledger where request_id = $1', [r1])).status, 'reserved', 'rolled back');
       // Deleting the account: usage rows go (existing cascade), the money rows stay with no actor.
       await db.query('delete from auth.users where id = $1', [K]);
       const rows = (await db.query('select request_id, actor_id, status, reserved_micro_usd::int as r, settled_micro_usd::int as s from private.ai_budget_ledger order by reserved_at')).rows;
@@ -622,5 +686,77 @@ test('the ledger is append-only (no delete, truncate or rewrite, even for an adm
     // Settlement matches the reserving actor on the row and does not re-check account status (a ban between reserve and settle must
     // still record the real cost); a deleted actor no longer matches, so the hold stays and becomes spent after 5 minutes.
     await refused(() => settle(db, K, r1, true, 1, 1), '22023', 'reservation_not_found');
+  } finally { await db.close(); }
+});
+
+test('price plausibility without a coded ceiling: more than 5x either way needs the Owner\'s confirmation; the same price with a newer date needs a re-verified confirmation', async () => {
+  const { db } = await fixture();
+  try {
+    const d12 = await day(db, 12), d10 = await day(db, 10), d5 = await day(db, 5), d2 = await day(db, 2), today = await day(db);
+    const price = (input, output, observed, rev, o) => setPrice(db, O, 'anthropic', HAIKU, input, output, observed, rev, SRC, o);
+    const amounts = p => [p.input_micro_usd_per_mtok, p.output_micro_usd_per_mtok, p.observed_on, p.revision];
+    // A first price for a model needs no confirmation, whatever the amount.
+    assert.deepEqual(amounts(await price(IN, OUT, d10, 0)), [IN, OUT, d10, 1]);
+    // Exactly 5x up (input 100,000 -> 500,000) and exactly 5x down (output 500,000 -> 100,000) is allowed as it is.
+    assert.deepEqual(amounts(await price(IN * 5, OUT / 5, d10, 1)), [500000, 100000, d10, 2]);
+    // More than 5x up or down, on either price, needs p_confirm_large_change.
+    for (const [input, output] of [[2500001, 100000], [99999, 100000], [500000, 500001], [500000, 19999]]) {
+      await refused(() => price(input, output, d10, 2), 'PT409', 'ai_price_change_unconfirmed');
+    }
+    assert.deepEqual(amounts(await price(2500001, 100000, d10, 2, { large: true })), [2500001, 100000, d10, 3]);
+    // Same price with a newer observed date: the Owner must say it was checked again (resets the 30-day staleness clock).
+    await refused(() => price(2500001, 100000, d5, 3), 'PT409', 'ai_price_reverify_unconfirmed');
+    // Same price with the same or an older date does not make it look fresher: allowed as it is.
+    assert.deepEqual(amounts(await price(2500001, 100000, d10, 3)), [2500001, 100000, d10, 4]);
+    assert.deepEqual(amounts(await price(2500001, 100000, d12, 4)), [2500001, 100000, d12, 5]);
+    assert.deepEqual(amounts(await price(2500001, 100000, d5, 5, { reverified: true })), [2500001, 100000, d5, 6]);
+    // A changed price (within 5x) with a newer date is a new observation, not a blind re-save.
+    assert.deepEqual(amounts(await price(2500000, 100000, d2, 6)), [2500000, 100000, d2, 7]);
+    // The confirmations are explicit booleans; a refusal changes nothing.
+    await refused(() => price(2500000, 100000, today, 7, { large: null }), '22023', 'invalid_request');
+    await refused(() => price(2500000, 100000, today, 7, { reverified: null }), '22023', 'invalid_request');
+    const rows = (await audits(db)).filter(r => r.action === 'ai_budget.price_set');
+    assert.deepEqual(rows.map(r => [r.metadata.revision, r.metadata.confirmed_large_change, r.metadata.confirmed_unchanged_reverified, r.metadata.old_observed_on ?? null]),
+      [[1, false, false, null], [2, false, false, d10], [3, true, false, d10], [4, false, false, d10], [5, false, false, d10], [6, false, true, d12], [7, false, false, d5]]);
+  } finally { await db.close(); }
+});
+
+// Within one PGlite connection a transaction can be made older than its own now(): pg_sleep inside it moves clock_timestamp() on
+// while now() stays at the transaction start. That shows which clock the RPCs read; it does not show waiting on the lock itself,
+// which needs two connections (staging, CHƯA CHẠY).
+test('time is clock_timestamp() read after the lock, not the transaction start: holds are stamped, aged, expired and settled on the real clock', async () => {
+  const { db } = await fixture();
+  try {
+    await ready(db);
+    const r1 = await admit(db, L);
+    await db.exec('begin');
+    await db.query('select pg_sleep(0.3)');
+    await reserve(db, L, r1);
+    const stamp = await asAdmin(db, () => one(db, `select reserved_at > now() + interval '250 milliseconds' as late,
+      budget_day = (clock_timestamp() at time zone 'Asia/Ho_Chi_Minh')::date as today from private.ai_budget_ledger where request_id = $1`, [r1]));
+    await db.exec('commit');
+    assert.deepEqual([stamp.late, stamp.today], [true, true], 'reserved_at is the clock after the wait, not now()');
+    // A hold 4 min 59.7 s old at the transaction start is more than 5 minutes old after a 0.6 s wait inside the transaction. With
+    // now() each of these would still see a live hold.
+    const aged = `update private.ai_budget_ledger set reserved_at = now() - interval '5 minutes' + interval '300 milliseconds' where request_id = $1`;
+    await db.exec('begin');
+    await ledgerAdmin(db, aged, [r1]);
+    await db.query('select pg_sleep(0.6)');
+    const s = await status(db, O);
+    assert.deepEqual([s.held_count, s.expired_hold_count, s.held_micro_usd, s.spent_micro_usd], [0, 1, 0, 908], 'status ages the hold on the clock');
+    await refused(() => settle(db, L, r1, true, 1, 1), 'PT409', 'reservation_expired');
+    await db.exec('rollback');
+    await db.exec('begin');
+    await ledgerAdmin(db, aged, [r1]);
+    await db.query('select pg_sleep(0.6)');
+    await refused(() => reserve(db, L, r1), 'PT409', 'request_closed');
+    await db.exec('rollback');
+    // Rolled back: the hold is fresh again; settled_at is also the clock after the wait.
+    await db.exec('begin');
+    await db.query('select pg_sleep(0.3)');
+    assert.equal((await settle(db, L, r1, true, 600, 150)).settled_micro_usd, 135);
+    const settled = await asAdmin(db, () => one(db, `select settled_at > now() + interval '250 milliseconds' as late from private.ai_budget_ledger where request_id = $1`, [r1]));
+    await db.exec('commit');
+    assert.equal(settled.late, true);
   } finally { await db.close(); }
 });

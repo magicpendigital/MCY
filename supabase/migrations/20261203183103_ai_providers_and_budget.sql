@@ -12,11 +12,20 @@
 --  * private.ai_model_prices: provider list price per model in micro-USD per 1M tokens, source URL, observed date, who recorded it.
 --    Only the Owner records a price. Missing, or observed more than 30 days before today (Vietnam time), blocks with ai_price_stale.
 --    OpenRouter rows are multiplied by its 5.5% credit fee (factor 1.055) when money is computed (plan section 7).
+--    No money ceiling is coded (amounts are the Owner's): a change of more than 5x either way from the stored price needs
+--    p_confirm_large_change, and re-saving the same price with a newer observed date needs p_confirm_unchanged_reverified, so the
+--    30-day staleness check is never reset without the Owner saying the price was checked again.
 --  * private.ai_budget_settings: one row, daily cap in micro-USD, default 1,000,000 (US$1.00, Owner 5/12, all providers together).
 --  * private.ai_budget_ledger: one row per AI request. Reservation = worst case [(prompt bytes + 2,000) x input price + max output
 --    tokens x output price] x fee x 1.2, taken under the same advisory lock as mcy_ai_begin_request ('mcy-ai-global'). Settlement =
 --    real tokens x the price locked at reservation; missing usage keeps the worst case; a reservation not settled within 5 minutes
---    counts as spent and can no longer be settled or released. Day = (now() at time zone 'Asia/Ho_Chi_Minh')::date.
+--    counts as spent and can no longer be settled, released or repeated. Day = (t at time zone 'Asia/Ho_Chi_Minh')::date, where t is
+--    clock_timestamp() read AFTER the global lock is held (reserve, settle) or at the call (status), never the transaction start
+--    now(): a call that waited on the lock must not use the time it started waiting.
+--    A ledger row is append-only: never deleted or truncated; a reserved row is closed (settled or released) only by
+--    mcy_ai_settle_budget, which marks its own update with a transaction-local setting the trigger checks; a closed row never changes
+--    again except actor_id -> null on account deletion. This guards against accidental or out-of-path SQL; it does not stop a
+--    superuser, who can set the marker or disable the trigger.
 --  * private.ai_priority_order: the Owner-ordered list of providers and of (provider, model) pairs (Owner 5/12 answer 1), revision,
 --    Owner-only, audited. Default: OpenRouter only, no model entry (the configured provider/model pair is always allowed).
 -- Codes: business conflicts PT409 (never 40001/40P01, INC-002); budget exhausted PT429 'ai_budget_exhausted'; missing/stale price
@@ -34,10 +43,32 @@ declare
   v_def text;
   v_lock constant text := 'pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(''mcy-ai-global'', 0))';
   v_check text;
+  v_missing text;
+  v_lock_at integer;
+  v_insert_at integer;
 begin
   if to_regclass('private.ai_configurations') is null or to_regclass('private.ai_usage_events') is null
     or to_regclass('private.audit_events') is null or to_regclass('private.role_assignments') is null then
     raise exception 'ai budget: prerequisite tables are missing' using errcode = '55000';
+  end if;
+  -- Every existing column the new code reads or writes.
+  select pg_catalog.string_agg(v.t || '.' || v.c, ', ' order by v.t, v.c) into v_missing
+  from (values
+    ('ai_configurations', 'singleton'), ('ai_configurations', 'enabled'), ('ai_configurations', 'model_id'),
+    ('ai_configurations', 'system_prompt'), ('ai_configurations', 'temperature'), ('ai_configurations', 'max_output_tokens'),
+    ('ai_configurations', 'per_user_daily_limit'), ('ai_configurations', 'global_daily_limit'), ('ai_configurations', 'version_no'),
+    ('ai_configurations', 'updated_by'), ('ai_configurations', 'updated_at'),
+    ('ai_usage_events', 'request_id'), ('ai_usage_events', 'user_id'), ('ai_usage_events', 'status'),
+    ('ai_usage_events', 'error_code'), ('ai_usage_events', 'created_at'),
+    ('role_assignments', 'user_id'), ('role_assignments', 'role'), ('role_assignments', 'scope_type'),
+    ('role_assignments', 'status'), ('role_assignments', 'starts_at'), ('role_assignments', 'ends_at'),
+    ('audit_events', 'actor_id'), ('audit_events', 'actor_type'), ('audit_events', 'action'), ('audit_events', 'object_schema'),
+    ('audit_events', 'object_table'), ('audit_events', 'outcome'), ('audit_events', 'reason'), ('audit_events', 'metadata')
+  ) v(t, c)
+  where not exists (select 1 from pg_catalog.pg_attribute a
+    where a.attrelid = pg_catalog.to_regclass('private.' || v.t) and a.attname = v.c and a.attnum > 0 and not a.attisdropped);
+  if v_missing is not null then
+    raise exception 'ai budget: prerequisite columns are missing: %', v_missing using errcode = '55000';
   end if;
   if (select pg_catalog.count(*) from information_schema.columns c
       where c.table_schema = 'auth' and c.table_name = 'users'
@@ -60,13 +91,17 @@ begin
   if v_oid is null or pg_catalog.md5(pg_catalog.pg_get_functiondef(v_oid)) <> '5ad67fe52caf79bd07c51caa0c30db92' then
     raise exception 'ai budget: drift in public.mcy_ai_save_owner_config; reconcile 20261007174155 first' using errcode = '55000';
   end if;
-  -- The reservation shares the admission lock: the exact lock text must occur exactly once in mcy_ai_begin_request.
+  -- The reservation shares the admission lock: the exact lock text must occur exactly once in mcy_ai_begin_request, before its
+  -- first insert (the admitted 'started' row the reservation looks for is written while the lock is held).
   v_oid := pg_catalog.to_regprocedure('public.mcy_ai_begin_request(uuid,uuid)');
   if v_oid is null then
     raise exception 'ai budget: drift in public.mcy_ai_begin_request' using errcode = '55000';
   end if;
   v_def := pg_catalog.pg_get_functiondef(v_oid);
-  if (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_lock, ''))) / pg_catalog.length(v_lock) <> 1 then
+  v_lock_at := pg_catalog.strpos(v_def, v_lock);
+  v_insert_at := pg_catalog.strpos(pg_catalog.lower(v_def), 'insert into');
+  if (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_lock, ''))) / pg_catalog.length(v_lock) <> 1
+     or v_insert_at = 0 or v_lock_at > v_insert_at then
     raise exception 'ai budget: drift in public.mcy_ai_begin_request' using errcode = '55000';
   end if;
   -- The bound being loosened must be the reviewed one.
@@ -214,8 +249,14 @@ revoke all on table private.ai_budget_settings from public, anon, authenticated,
 revoke all on table private.ai_priority_order from public, anon, authenticated, service_role;
 revoke all on table private.ai_budget_ledger from public, anon, authenticated, service_role;
 
--- A ledger row is never deleted or truncated; once settled or released it never changes again, except that deleting an account
--- sets its actor_id to null.
+-- What the trigger guarantees while it is enabled (for any role, the table owner included):
+--  * no DELETE, no TRUNCATE;
+--  * request, day, provider, model, locked price, fee, prompt size, max tokens, reserved amount and reserved_at never change;
+--  * actor_id only ever becomes null (account deletion), never another id;
+--  * every other change is the one-way close of a 'reserved' row to 'settled' or 'released', and only inside an update that
+--    mcy_ai_settle_budget marked with the transaction-local setting mcy.ai_ledger_settle = that request_id; a closed row never
+--    changes again (the row checks then also hold: released means 0, settled means an amount).
+-- It is a guard against accidental or out-of-path SQL, not against a superuser, who can set the marker or disable the trigger.
 create function private.mcy_ai_ledger_guard() returns trigger
 language plpgsql set search_path = '' as $$
 begin
@@ -228,10 +269,12 @@ begin
         - 'settled_micro_usd' - 'settled_at') then
     raise exception using errcode = '42501', message = 'ai_ledger_append_only';
   end if;
-  if old.status <> 'reserved' and (pg_catalog.to_jsonb(new) - 'actor_id') is distinct from (pg_catalog.to_jsonb(old) - 'actor_id') then
+  if new.actor_id is distinct from old.actor_id and new.actor_id is not null then
     raise exception using errcode = '42501', message = 'ai_ledger_append_only';
   end if;
-  if new.actor_id is distinct from old.actor_id and new.actor_id is not null then
+  if (pg_catalog.to_jsonb(new) - 'actor_id') is distinct from (pg_catalog.to_jsonb(old) - 'actor_id')
+     and (old.status <> 'reserved' or new.status = 'reserved'
+          or pg_catalog.current_setting('mcy.ai_ledger_settle', true) is distinct from old.request_id::text) then
     raise exception using errcode = '42501', message = 'ai_ledger_append_only';
   end if;
   return new;
@@ -275,19 +318,19 @@ language sql set search_path = '' as $$
   insert into private.audit_events (actor_id, actor_type, action, object_schema, object_table, outcome, reason, metadata)
   values (p_actor, 'user', p_action, 'private', p_table, 'success', p_reason, coalesce(p_metadata, '{}'::jsonb))
 $$;
--- Money committed on one budget day. spent = settled + reservations older than 5 minutes (worst case, never released);
--- held = reservations younger than 5 minutes.
-create function private.mcy_ai_day_totals(p_day date,
+-- Money committed on one budget day at time p_now (the caller's clock_timestamp()). spent = settled + reservations older than
+-- 5 minutes (worst case, never released); held = reservations younger than 5 minutes.
+create function private.mcy_ai_day_totals(p_day date, p_now timestamptz,
   out spent_micro_usd bigint, out held_micro_usd bigint, out settled_count integer, out held_count integer, out expired_count integer)
 language sql stable set search_path = '' as $$
   select
     coalesce(pg_catalog.sum(case when l.status = 'settled' then l.settled_micro_usd
-      when l.status = 'reserved' and l.reserved_at <= pg_catalog.now() - interval '5 minutes' then l.reserved_micro_usd else 0 end), 0)::bigint,
-    coalesce(pg_catalog.sum(case when l.status = 'reserved' and l.reserved_at > pg_catalog.now() - interval '5 minutes'
+      when l.status = 'reserved' and l.reserved_at <= p_now - interval '5 minutes' then l.reserved_micro_usd else 0 end), 0)::bigint,
+    coalesce(pg_catalog.sum(case when l.status = 'reserved' and l.reserved_at > p_now - interval '5 minutes'
       then l.reserved_micro_usd else 0 end), 0)::bigint,
     (pg_catalog.count(*) filter (where l.status = 'settled'))::integer,
-    (pg_catalog.count(*) filter (where l.status = 'reserved' and l.reserved_at > pg_catalog.now() - interval '5 minutes'))::integer,
-    (pg_catalog.count(*) filter (where l.status = 'reserved' and l.reserved_at <= pg_catalog.now() - interval '5 minutes'))::integer
+    (pg_catalog.count(*) filter (where l.status = 'reserved' and l.reserved_at > p_now - interval '5 minutes'))::integer,
+    (pg_catalog.count(*) filter (where l.status = 'reserved' and l.reserved_at <= p_now - interval '5 minutes'))::integer
   from private.ai_budget_ledger l
   where l.budget_day = p_day
 $$;
@@ -382,7 +425,8 @@ end
 $$;
 
 -- 6. Reserve the worst case before a provider call. Order inside: input check, actor, global AI lock (shared with
---    mcy_ai_begin_request), idempotent repeat, admitted request, switch, selected model, acknowledgement, price, cap.
+--    mcy_ai_begin_request), clock read, repeat of an open hold (a closed or expired request is PT409 request_closed),
+--    admitted request, switch, selected model, acknowledgement, price, cap.
 create function public.mcy_ai_reserve_budget(
   p_actor_id uuid,
   p_request_id uuid,
@@ -404,7 +448,8 @@ declare
   v_order private.ai_priority_order%rowtype;
   v_price private.ai_model_prices%rowtype;
   v_cap bigint;
-  v_day date := private.mcy_ai_budget_day(pg_catalog.now());
+  v_now timestamptz;
+  v_day date;
   v_totals record;
   v_fee numeric := private.mcy_ai_fee_factor(p_provider);
   v_worst numeric;
@@ -419,11 +464,19 @@ begin
   perform private.mcy_ai_require_actor(p_actor_id);
 
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-ai-global', 0));
+  -- Time is read after the lock is held, so a call that waited does not count with the time it started waiting.
+  v_now := pg_catalog.clock_timestamp();
+  v_day := private.mcy_ai_budget_day(v_now);
 
+  -- A repeat returns the open hold only while it still holds money (reserved, younger than 5 minutes). A settled, released or
+  -- expired request is closed: repeating it would let a call go out with nothing held, so it is a conflict.
   select l.* into v_existing from private.ai_budget_ledger l where l.request_id = p_request_id;
   if found then
     if v_existing.actor_id is distinct from p_actor_id or v_existing.provider <> p_provider or v_existing.model_id <> p_model_id then
       raise exception using errcode = 'PT409', message = 'request_conflict';
+    end if;
+    if v_existing.status <> 'reserved' or v_existing.reserved_at <= v_now - interval '5 minutes' then
+      raise exception using errcode = 'PT409', message = 'request_closed';
     end if;
     return private.mcy_ai_ledger_json(v_existing, true);
   end if;
@@ -463,15 +516,15 @@ begin
   if v_worst < 1 then v_worst := 1; end if;
 
   select s.daily_cap_micro_usd into strict v_cap from private.ai_budget_settings s where s.singleton = true;
-  select * into strict v_totals from private.mcy_ai_day_totals(v_day);
+  select * into strict v_totals from private.mcy_ai_day_totals(v_day, v_now);
   if v_totals.spent_micro_usd::numeric + v_totals.held_micro_usd + v_worst > v_cap then
     raise exception using errcode = 'PT429', message = 'ai_budget_exhausted';
   end if;
 
   insert into private.ai_budget_ledger (request_id, budget_day, actor_id, provider, model_id, input_micro_usd_per_mtok,
-    output_micro_usd_per_mtok, fee_factor, price_observed_on, prompt_bytes, max_output_tokens, reserved_micro_usd)
+    output_micro_usd_per_mtok, fee_factor, price_observed_on, prompt_bytes, max_output_tokens, reserved_micro_usd, reserved_at)
   values (p_request_id, v_day, p_actor_id, p_provider, p_model_id, v_price.input_micro_usd_per_mtok,
-    v_price.output_micro_usd_per_mtok, v_fee, v_price.observed_on, p_prompt_bytes, v_config.max_output_tokens, v_worst::bigint)
+    v_price.output_micro_usd_per_mtok, v_fee, v_price.observed_on, p_prompt_bytes, v_config.max_output_tokens, v_worst::bigint, v_now)
   returning * into v_row;
   return private.mcy_ai_ledger_json(v_row, false);
 end
@@ -496,6 +549,7 @@ as $$
 declare
   v_row private.ai_budget_ledger%rowtype;
   v_cost numeric;
+  v_now timestamptz;
 begin
   if p_actor_id is null or p_request_id is null or p_sent is null
      or (p_input_tokens is not null and p_input_tokens not between 0 and 1000000)
@@ -505,6 +559,7 @@ begin
   end if;
 
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-ai-global', 0));
+  v_now := pg_catalog.clock_timestamp();
   select l.* into v_row from private.ai_budget_ledger l where l.request_id = p_request_id for update;
   if not found or v_row.actor_id is distinct from p_actor_id then
     raise exception using errcode = '22023', message = 'reservation_not_found';
@@ -518,39 +573,43 @@ begin
     end if;
     raise exception using errcode = 'PT409', message = 'already_settled';
   end if;
-  if v_row.reserved_at <= pg_catalog.now() - interval '5 minutes' then
+  if v_row.reserved_at <= v_now - interval '5 minutes' then
     raise exception using errcode = 'PT409', message = 'reservation_expired';
   end if;
 
+  -- Marks this update for the ledger trigger (transaction-local), cleared right after.
+  perform pg_catalog.set_config('mcy.ai_ledger_settle', p_request_id::text, true);
   if not p_sent then
-    update private.ai_budget_ledger l set status = 'released', settled_micro_usd = 0, settled_at = pg_catalog.now()
+    update private.ai_budget_ledger l set status = 'released', settled_micro_usd = 0, settled_at = v_now
     where l.request_id = p_request_id returning * into v_row;
   elsif p_input_tokens is null or p_output_tokens is null then
     update private.ai_budget_ledger l set status = 'settled', usage_missing = true, input_tokens = p_input_tokens,
-      output_tokens = p_output_tokens, settled_micro_usd = l.reserved_micro_usd, settled_at = pg_catalog.now()
+      output_tokens = p_output_tokens, settled_micro_usd = l.reserved_micro_usd, settled_at = v_now
     where l.request_id = p_request_id returning * into v_row;
   else
     v_cost := pg_catalog.ceil((p_input_tokens::numeric * v_row.input_micro_usd_per_mtok
       + p_output_tokens::numeric * v_row.output_micro_usd_per_mtok) * v_row.fee_factor / 1000000);
     update private.ai_budget_ledger l set status = 'settled', input_tokens = p_input_tokens, output_tokens = p_output_tokens,
-      settled_micro_usd = least(v_cost, 9223372036854775807::numeric)::bigint, settled_at = pg_catalog.now()
+      settled_micro_usd = least(v_cost, 9223372036854775807::numeric)::bigint, settled_at = v_now
     where l.request_id = p_request_id returning * into v_row;
   end if;
+  perform pg_catalog.set_config('mcy.ai_ledger_settle', '', true);
   return private.mcy_ai_ledger_json(v_row, false);
 end
 $$;
 
 -- 8. Owner read: today's money, cap, blocked turns (from the usage ledger, error codes written by Edge), prices,
 --    current acknowledgements and the priority order.
+-- Volatile (not stable): it reads clock_timestamp().
 create function public.mcy_ai_get_budget_status(p_actor_id uuid)
 returns jsonb
 language plpgsql
-stable
 security definer
 set search_path = ''
 as $$
 declare
-  v_day date := private.mcy_ai_budget_day(pg_catalog.now());
+  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_day date := private.mcy_ai_budget_day(v_now);
   v_settings private.ai_budget_settings%rowtype;
   v_config private.ai_configurations%rowtype;
   v_totals record;
@@ -560,11 +619,13 @@ begin
   perform private.mcy_ai_require_owner(p_actor_id);
   select s.* into strict v_settings from private.ai_budget_settings s where s.singleton = true;
   select c.* into strict v_config from private.ai_configurations c where c.singleton = true;
-  select * into strict v_totals from private.mcy_ai_day_totals(v_day);
+  select * into strict v_totals from private.mcy_ai_day_totals(v_day, v_now);
   v_committed := v_totals.spent_micro_usd + v_totals.held_micro_usd;
+  -- Range on created_at (Vietnam midnight to midnight) so the existing created_at index can serve it.
   select pg_catalog.count(*)::integer into v_blocked from private.ai_usage_events u
   where u.error_code in ('ai_budget_exhausted', 'ai_price_stale', 'ai_provider_not_acknowledged')
-    and private.mcy_ai_budget_day(u.created_at) = v_day;
+    and u.created_at >= (v_day::timestamp at time zone 'Asia/Ho_Chi_Minh')
+    and u.created_at < ((v_day + 1)::timestamp at time zone 'Asia/Ho_Chi_Minh');
   return pg_catalog.jsonb_build_object(
     'budget_day', v_day,
     'timezone', 'Asia/Ho_Chi_Minh',
@@ -686,6 +747,10 @@ end
 $$;
 
 -- 11. Owner: record a model's list price with its source and observed date. p_expected_revision 0 = new row.
+--     No amount ceiling is coded. Plausibility instead: a new input or output price more than 5x above or below the stored one
+--     needs p_confirm_large_change = true (PT409 ai_price_change_unconfirmed otherwise); the same input and output price with a
+--     newer observed date needs p_confirm_unchanged_reverified = true (PT409 ai_price_reverify_unconfirmed otherwise), so the
+--     30-day staleness check is not reset by a blind re-save. A first price for a model needs neither.
 create function public.mcy_ai_set_model_price(
   p_actor_id uuid,
   p_provider text,
@@ -694,7 +759,9 @@ create function public.mcy_ai_set_model_price(
   p_output_micro_usd_per_mtok bigint,
   p_source_url text,
   p_observed_on date,
-  p_expected_revision integer
+  p_expected_revision integer,
+  p_confirm_large_change boolean,
+  p_confirm_unchanged_reverified boolean
 )
 returns jsonb
 language plpgsql
@@ -712,13 +779,29 @@ begin
      or p_input_micro_usd_per_mtok is null or p_input_micro_usd_per_mtok <= 0
      or p_output_micro_usd_per_mtok is null or p_output_micro_usd_per_mtok <= 0
      or p_source_url is null or pg_catalog.char_length(p_source_url) not between 12 and 500 or p_source_url !~ '^https://[!-~]+$'
-     or p_observed_on is null or p_observed_on > v_today or p_expected_revision is null or p_expected_revision < 0 then
+     or p_observed_on is null or p_observed_on > v_today or p_expected_revision is null or p_expected_revision < 0
+     or p_confirm_large_change is null or p_confirm_unchanged_reverified is null then
     raise exception using errcode = '22023', message = 'invalid_request';
   end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-ai-price:' || p_provider || ':' || p_model_id, 0));
   select p.* into v_old from private.ai_model_prices p where p.provider = p_provider and p.model_id = p_model_id for update;
   if coalesce(v_old.revision, 0) <> p_expected_revision then
     raise exception using errcode = 'PT409', message = 'stale_revision';
+  end if;
+  if v_old.revision is not null then
+    if not p_confirm_large_change
+       and (p_input_micro_usd_per_mtok::numeric > v_old.input_micro_usd_per_mtok::numeric * 5
+         or p_input_micro_usd_per_mtok::numeric * 5 < v_old.input_micro_usd_per_mtok::numeric
+         or p_output_micro_usd_per_mtok::numeric > v_old.output_micro_usd_per_mtok::numeric * 5
+         or p_output_micro_usd_per_mtok::numeric * 5 < v_old.output_micro_usd_per_mtok::numeric) then
+      raise exception using errcode = 'PT409', message = 'ai_price_change_unconfirmed';
+    end if;
+    if not p_confirm_unchanged_reverified
+       and p_input_micro_usd_per_mtok = v_old.input_micro_usd_per_mtok
+       and p_output_micro_usd_per_mtok = v_old.output_micro_usd_per_mtok
+       and p_observed_on > v_old.observed_on then
+      raise exception using errcode = 'PT409', message = 'ai_price_reverify_unconfirmed';
+    end if;
   end if;
   if v_old.revision is null then
     insert into private.ai_model_prices (provider, model_id, input_micro_usd_per_mtok, output_micro_usd_per_mtok, source_url,
@@ -735,7 +818,8 @@ begin
     pg_catalog.jsonb_build_object('provider', v_new.provider, 'model_id', v_new.model_id, 'revision', v_new.revision,
       'input_micro_usd_per_mtok', v_new.input_micro_usd_per_mtok, 'output_micro_usd_per_mtok', v_new.output_micro_usd_per_mtok,
       'old_input_micro_usd_per_mtok', v_old.input_micro_usd_per_mtok, 'old_output_micro_usd_per_mtok', v_old.output_micro_usd_per_mtok,
-      'source_url', v_new.source_url, 'observed_on', v_new.observed_on));
+      'source_url', v_new.source_url, 'observed_on', v_new.observed_on, 'old_observed_on', v_old.observed_on,
+      'confirmed_large_change', p_confirm_large_change, 'confirmed_unchanged_reverified', p_confirm_unchanged_reverified));
   return pg_catalog.jsonb_build_object('provider', v_new.provider, 'model_id', v_new.model_id,
     'input_micro_usd_per_mtok', v_new.input_micro_usd_per_mtok, 'output_micro_usd_per_mtok', v_new.output_micro_usd_per_mtok,
     'source_url', v_new.source_url, 'observed_on', v_new.observed_on, 'revision', v_new.revision, 'recorded_at', v_new.recorded_at);
@@ -810,7 +894,7 @@ revoke all on function private.mcy_ai_ledger_guard() from public, anon, authenti
 revoke all on function private.mcy_ai_require_actor(uuid) from public, anon, authenticated, service_role;
 revoke all on function private.mcy_ai_require_owner(uuid) from public, anon, authenticated, service_role;
 revoke all on function private.mcy_ai_audit(uuid, text, text, text, jsonb) from public, anon, authenticated, service_role;
-revoke all on function private.mcy_ai_day_totals(date) from public, anon, authenticated, service_role;
+revoke all on function private.mcy_ai_day_totals(date, timestamptz) from public, anon, authenticated, service_role;
 revoke all on function private.mcy_ai_ledger_json(private.ai_budget_ledger, boolean) from public, anon, authenticated, service_role;
 revoke all on function private.mcy_ai_priority_json() from public, anon, authenticated, service_role;
 
@@ -820,7 +904,7 @@ revoke all on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integer,
 revoke all on function public.mcy_ai_get_budget_status(uuid) from public, anon, authenticated;
 revoke all on function public.mcy_ai_set_budget_cap(uuid, integer, bigint) from public, anon, authenticated;
 revoke all on function public.mcy_ai_set_provider_ack(uuid, text, text, text, text, boolean) from public, anon, authenticated;
-revoke all on function public.mcy_ai_set_model_price(uuid, text, text, bigint, bigint, text, date, integer) from public, anon, authenticated;
+revoke all on function public.mcy_ai_set_model_price(uuid, text, text, bigint, bigint, text, date, integer, boolean, boolean) from public, anon, authenticated;
 revoke all on function public.mcy_ai_get_priority_order(uuid) from public, anon, authenticated;
 revoke all on function public.mcy_ai_set_priority_order(uuid, integer, text[], jsonb) from public, anon, authenticated;
 grant execute on function public.mcy_ai_save_owner_config_v2(uuid, integer, boolean, text, text, text, numeric, integer, integer, integer) to service_role;
@@ -829,7 +913,7 @@ grant execute on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integ
 grant execute on function public.mcy_ai_get_budget_status(uuid) to service_role;
 grant execute on function public.mcy_ai_set_budget_cap(uuid, integer, bigint) to service_role;
 grant execute on function public.mcy_ai_set_provider_ack(uuid, text, text, text, text, boolean) to service_role;
-grant execute on function public.mcy_ai_set_model_price(uuid, text, text, bigint, bigint, text, date, integer) to service_role;
+grant execute on function public.mcy_ai_set_model_price(uuid, text, text, bigint, bigint, text, date, integer, boolean, boolean) to service_role;
 grant execute on function public.mcy_ai_get_priority_order(uuid) to service_role;
 grant execute on function public.mcy_ai_set_priority_order(uuid, integer, text[], jsonb) to service_role;
 
@@ -839,6 +923,6 @@ comment on table private.ai_budget_settings is 'Daily AI budget cap in micro-USD
 comment on table private.ai_priority_order is 'Owner-ordered AI providers and (provider, model) pairs; decides which gateway is chosen, never an automatic failover.';
 comment on table private.ai_budget_ledger is 'Append-only AI money ledger: worst-case reservation, then real-usage settlement; no prompt, output or learner content.';
 comment on function public.mcy_ai_reserve_budget(uuid, uuid, text, text, integer, text, text) is
-  'Service-only: reserves the worst-case cost of one admitted AI request under the mcy-ai-global lock; PT429 ai_budget_exhausted, PT412 ai_price_stale / ai_provider_not_acknowledged.';
+  'Service-only: reserves the worst-case cost of one admitted AI request under the mcy-ai-global lock; PT429 ai_budget_exhausted, PT412 ai_price_stale / ai_provider_not_acknowledged, PT409 request_closed for a settled, released or expired request.';
 comment on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integer, integer) is
   'Service-only: settles a reservation with real usage (missing usage keeps the worst case) or releases a call that never left the server; idempotent; refused after 5 minutes.';
