@@ -137,8 +137,8 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 
 ## Progress
 - [x] 1. Kế hoạch (2026-12-03)
-- [ ] 1. Migration nháp `20261204000000_entitlements_and_cohorts.sql`
-- [ ] 1. Rehearsal PGlite `tests/entitlements-cohorts-rehearsal.cjs` chạy xanh
+- [x] 1. Migration nháp `20261204000000_entitlements_and_cohorts.sql` (CHƯA áp ở đâu cả)
+- [x] 1. Rehearsal PGlite `tests/entitlements-cohorts-rehearsal.cjs` chạy xanh: 9/9 PASS, exit 0 (2026-12-03, PGlite 0.6.1 tạm ngoài repo, dữ liệu giả; không phải bằng chứng Supabase)
 - [ ] 2. Duyệt độc lập R3
 - [ ] 3. Owner trả lời mục 12 + duyệt canvas LC0
 - [ ] 4–6. Đợt 2 và staging (khi Owner yêu cầu)
