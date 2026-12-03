@@ -41,6 +41,7 @@ export const suites = {
     "test:teacher-migration-contract",
     "test:guest-journal",
     "test:chut",
+    "test:chut-rules",
     "test:youtube-input",
     "test:practice-log",
     "test:week-contrast",

@@ -117,6 +117,32 @@
 .mcy-chut-pain .mcy-chut-secondary { margin-top: 10px; }
 .mcy-chut-pain-small { display: block; margin-top: 8px; color: var(--mcy-muted); font-size: 12px; line-height: 1.45; text-align: center; }
 
+/* CL1 (mock approved by the Owner 3/12): the suggested area differs by a strong border and the words "Gợi ý hôm nay",
+   never by colour alone, and nothing animates in (so reduced motion needs no extra rule). */
+.mcy-chut-why-line { margin: -2px 0 12px; padding: 8px 12px; border-left: 3px solid var(--color-forest); border-radius: 0 10px 10px 0; background: var(--color-sage-soft); color: var(--mcy-ink); font-size: 14px; line-height: 1.5; }
+.mcy-chut-chip-suggested { padding: 9px 11px; border: 2px solid var(--color-forest-dark); background: var(--color-sage-soft); }
+.mcy-chut-chip em { margin-top: 2px; color: var(--color-forest-dark); font-size: 11.5px; font-style: normal; font-weight: 800; line-height: 1.3; }
+.mcy-chut-chip-short { grid-column: 1 / -1; }
+.mcy-chut-why-link { display: inline-flex; min-height: 44px; align-items: center; margin: 4px 0 0; padding: 0 2px; border: 0; background: none; color: var(--color-forest); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.mcy-chut-why-link:focus-visible { outline: 2px solid var(--mcy-sage); outline-offset: 2px; }
+.mcy-chut-pain-top { margin: 0 0 8px; color: var(--mcy-clay); }
+.mcy-chut-rest-pick { margin: 0 0 12px; color: var(--mcy-muted); font-size: 13px; line-height: 1.5; }
+.mcy-chut-why { display: grid; gap: 6px; padding: 0 2px 8px; }
+.mcy-chut-why-tag { color: var(--mcy-muted); font-size: 12px; }
+.mcy-chut-why h3 { margin: 10px 0 0; color: var(--mcy-sage); font-size: 11.5px; font-weight: 800; letter-spacing: .06em; }
+.mcy-chut-why ul { margin: 0; padding-left: 18px; }
+.mcy-chut-why li, .mcy-chut-why p { margin: 0; color: var(--mcy-ink); font-size: 14px; line-height: 1.55; }
+.mcy-chut-why .mcy-chut-why-source { margin-top: 10px; color: var(--mcy-muted); font-size: 12.5px; }
+.mcy-chut-why .mcy-chut-primary { margin-top: 12px; }
+/* Screen 7 (early stop) and screen 10 (reason under "Lần sau"); screen 8's status line on Hôm nay. */
+.mcy-chut-early { margin: 0 0 4px; padding: 14px 16px; border: 1px solid var(--mcy-border); border-radius: var(--radius-card); background: #fffdf8; }
+.mcy-chut-early-message { margin: 12px 0 0; color: var(--mcy-ink); font: 17px/1.4 var(--font-editorial); }
+.mcy-chut-early-next { margin: 8px 0 0; color: var(--mcy-muted); font-size: 13px; line-height: 1.5; }
+.mcy-chut-early-actions { display: grid; gap: 4px; margin: 16px 0 0; }
+.mcy-chut-early-actions .mcy-chut-pain-link { border-top: 0; }
+.mcy-chut-next-reason { margin: -4px 0 8px; color: var(--mcy-muted); font-size: 13px; line-height: 1.5; }
+.mcy-chut-zero-stop { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--color-sage-soft); color: var(--mcy-ink); font-size: 14px; line-height: 1.5; }
+
 @media (prefers-reduced-motion: reduce) {
   .mcy-chut-countdown-bar { display: none; }
   .mcy-chut-switch, .mcy-chut-switch span { transition: none; }

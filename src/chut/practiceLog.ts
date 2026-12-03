@@ -18,8 +18,9 @@ const MAX_CLIPS = 100;
 const DAY_MS = 86_400_000;
 
 /** `id` (X3, plan 2026-11-30): a random id made on this device so the account copy is never saved twice; older entries
- * have none until they are offered to the account. */
-export type PracticeEntry = { id?: string; day: string; regionId: string | null; watched: number; total: number; seconds: number };
+ * have none until they are offered to the account. `short` (CL1, Owner 3/12): the session was the 2-clip short version
+ * (rule R2); it stays on this device and is never part of the account row. */
+export type PracticeEntry = { id?: string; day: string; regionId: string | null; watched: number; total: number; seconds: number; short?: true };
 /** One counted session, from the log or from a course "Sau tập" record. */
 export type PracticeSession = { day: string; regionId: string | null; seconds: number };
 export type WeekSummary = { count: number; seconds: number; topRegionId: string | null; days: boolean[]; todayIndex: number };
@@ -51,7 +52,7 @@ function validEntry(value: unknown): value is PracticeEntry {
   return (item.id === undefined || (typeof item.id === "string" && ID_PATTERN.test(item.id))) && validDay(item.day)
     && (item.regionId === null || (typeof item.regionId === "string" && REGION_PATTERN.test(item.regionId)))
     && whole(item.total, MAX_CLIPS) && whole(item.watched, MAX_CLIPS) && item.watched >= 1 && item.watched <= item.total
-    && whole(item.seconds, MAX_SECONDS);
+    && whole(item.seconds, MAX_SECONDS) && (item.short === undefined || item.short === true);
 }
 
 /** Keeps entries of the last 8 weeks (none dated after today) and at most the 60 newest, in the order they were added. */
@@ -77,6 +78,7 @@ export function parsePracticeLog(raw: string | null, today: string = localDay())
 
 function copyEntry(entry: PracticeEntry): PracticeEntry {
   const copy: PracticeEntry = { day: entry.day, regionId: entry.regionId, watched: entry.watched, total: entry.total, seconds: entry.seconds };
+  if (entry.short === true) copy.short = true;
   return entry.id ? { id: entry.id, ...copy } : copy;
 }
 
@@ -133,7 +135,7 @@ export function lastSession(sessions: readonly PracticeSession[]): PracticeSessi
 
 /** Rule-based next area: never the one just practised; prefers an area not practised yet, then the one practised longest
  * ago, keeping the Owner's area order for ties. */
-export function suggestNextRegion(entries: readonly PracticeEntry[], currentRegionId: string | null, regionOrder: readonly string[]): string | null {
+export function suggestNextRegion(entries: readonly Pick<PracticeEntry, "regionId">[], currentRegionId: string | null, regionOrder: readonly string[]): string | null {
   const lastSeen = new Map<string, number>();
   entries.forEach((entry, index) => { if (entry.regionId) lastSeen.set(entry.regionId, index); });
   let best: string | null = null;

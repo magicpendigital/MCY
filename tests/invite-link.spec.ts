@@ -18,6 +18,11 @@ const current = (page: Page) => page.locator('[data-testid="flow-current"]');
 const sheet = (page: Page) => page.getByTestId("share-sheet");
 const LINK = /^https:\/\/motchutyoga\.magicpendigital\.com\/tap\/co-vai\?k=(s1|s4)&m=[a-z0-9]{8}$/;
 
+// No published snapshot in these tests: answer at once instead of waiting on the fixture host's DNS failure (see chut-slice1).
+test.beforeEach(async ({ page }) => {
+  await page.route("**/content-published/manifest.json", route => route.fulfill({ status: 404, body: "" }));
+});
+
 async function prepare(page: Page) {
   await page.route("https://www.youtube-nocookie.com/embed/**", route => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Embedded player fixture</title>" }));
   await page.route("https://www.youtube.com/iframe_api", route => route.fulfill({ status: 200, contentType: "text/javascript", body: fakeApi }));
@@ -31,7 +36,9 @@ async function prepare(page: Page) {
 }
 const copied = (page: Page) => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
 
-async function playFirstClipAndStop(page: Page) {
+/** Plays every clip to its end. CL1 (Owner 3/12): the invite follows a session watched to the end; a session stopped
+ * early shows screen 7 without it. */
+async function playWholeSequence(page: Page) {
   const screen = current(page);
   await screen.getByRole("button", { name: /^Phát bài học/ }).click();
   await page.waitForFunction(() => Boolean((window as unknown as { __yt?: unknown }).__yt));
@@ -42,9 +49,17 @@ async function playFirstClipAndStop(page: Page) {
     player.state = 0; player.options.events.onStateChange({ data: 0 });
   });
   await expect(screen.getByTestId("chut-countdown")).toContainText("Bài 1 vừa xong");
-  await screen.getByTestId("chut-countdown").getByRole("button", { name: "Dừng lại" }).click();
-  await screen.getByRole("button", { name: "Dừng chuỗi" }).click();
-  await expect(current(page).getByTestId("chut-end")).toBeVisible();
+  const end = current(page).getByTestId("chut-end");
+  for (let clip = 0; clip < 10 && !(await end.isVisible()); clip += 1) {
+    await screen.getByTestId("chut-countdown").getByRole("button", { name: "Tiếp ngay" }).click();
+    await page.evaluate(() => {
+      const player = (window as unknown as { __yt: { time: number; state: number; duration: number; options: { events: { onStateChange: (event: { data: number }) => void } } } }).__yt;
+      player.duration = 40; player.state = 1;
+      for (let t = 0; t <= 40; t += 1) { player.time = t; player.options.events.onStateChange({ data: 1 }); }
+      player.state = 0; player.options.events.onStateChange({ data: 0 });
+    });
+  }
+  await expect(end).toBeVisible();
 }
 
 test("the /tap page opens its own sequence for a guest, with the greeting; Back goes to Hôm nay", async ({ page }) => {
@@ -134,7 +149,7 @@ test("S4: Rủ bạn tập cùng copies the approved invite and a topic-only lin
   expect(link).toContain("k=s4");
 
   // At the end, only after a good or unchanged answer.
-  await playFirstClipAndStop(page);
+  await playWholeSequence(page);
   await expect(current(page).getByTestId("chut-invite-friend")).toHaveCount(0);
   await current(page).getByRole("button", { name: /^Khó chịu hơn/ }).click();
   await expect(current(page).getByTestId("chut-invite-friend")).toHaveCount(0);
@@ -144,7 +159,7 @@ test("S4: the end screen offers the invite after a good answer; each link gets a
   await prepare(page);
   await page.goto("/?chuoi=co-vai");
   await expect(current(page).getByTestId("chut-sequence")).toBeVisible();
-  await playFirstClipAndStop(page);
+  await playWholeSequence(page);
   await current(page).getByRole("button", { name: /^Dễ chịu hơn/ }).click();
   const invite = current(page).getByTestId("chut-invite-friend");
   await expect(invite).toHaveText("Rủ bạn tập cùng");
@@ -163,7 +178,7 @@ test("S1 sheet: Kèm link rủ bạn tập is on by default, hides with the topi
   await prepare(page);
   await page.goto("/?chuoi=co-vai");
   await expect(current(page).getByTestId("chut-sequence")).toBeVisible();
-  await playFirstClipAndStop(page);
+  await playWholeSequence(page);
   await current(page).getByRole("button", { name: /^Dễ chịu hơn/ }).click();
   await current(page).getByTestId("chut-share").click();
   await expect(sheet(page)).toBeVisible();

@@ -4,7 +4,9 @@ import { MobileScroll, useFlow } from "../../mobile";
 import { useRoutes } from "../../app/navigation";
 import { Header } from "../../app/ui/Header";
 import { buildChutSequence, chutRegion, remainingLabel, type ChutSequence } from "../../chut/sequences";
-import { finishChutRun, setChutClipCount, useChutRun } from "../../chut/chutRun";
+import { finishChutRun, getChutRun, setChutClipCount, setChutRunShort, showZeroStopNotice, useChutRun } from "../../chut/chutRun";
+import { useDemo } from "../../app/state";
+import { msg } from "../../i18n";
 import { loadChutMemory, updateChutMemory, withAutoAdvance } from "../../chut/chutMemory";
 import { controlSequencePlayer, type SequencePlayer } from "../../courses/youtubeProgress";
 import { recordLessonOpened, recordLessonProgress } from "../../courses/lessonMemory";
@@ -41,6 +43,7 @@ function Poster({ youtubeId, title, duration }: { youtubeId: string; title: stri
 export function ChutSequenceScreen() {
   const flow = useFlow();
   const routes = useRoutes();
+  const { state } = useDemo();
   const run = useChutRun();
   const region = chutRegion(run?.regionId);
   const [sequence, setSequence] = useState<ChutSequence | null>(null);
@@ -71,8 +74,10 @@ export function ChutSequenceScreen() {
     void import("../../courses/contentSnapshot").then(async snapshot => {
       const { courses } = await snapshot.loadCatalog();
       if (!active) return;
-      const built = buildChutSequence(courses, region);
+      // CL1 R2: the run says whether this is the 2-clip short version; a short version that fell back is an ordinary run.
+      const built = buildChutSequence(courses, region, { short: Boolean(getChutRun()?.short) });
       setSequence(built);
+      setChutRunShort(built.short);
       setChutClipCount(built.clips.length, built.totalSeconds);
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
@@ -97,7 +102,8 @@ export function ChutSequenceScreen() {
     const endedEarly = stoppedByLearner || watched < clips.length;
     // K0 HV-11 (board R2-1, Owner 30/11): stopping before the first clip ends is not a session. Back to Hôm nay without
     // asking how it felt and without recording anything (the run keeps no result, so nothing is counted).
-    if (stoppedByLearner && watched === 0) { flow.replace(routes.home); return; }
+    // CL1 screen 8 (Owner 3/12): Hôm nay then says so once, in a status line.
+    if (stoppedByLearner && watched === 0) { showZeroStopNotice(); flow.replace(routes.home); return; }
     finishChutRun({ total: clips.length, watched, endedEarly, seconds: watchedClips.reduce((total, item) => total + item.seconds, 0) });
     flow.replace(routes.chutEnd);
   };
@@ -239,7 +245,7 @@ export function ChutSequenceScreen() {
         <button type="button" role="switch" aria-checked={autoAdvance} aria-describedby="chut-toggle-help" onClick={toggleAutoAdvance}><span className="mcy-chut-toggle-copy"><strong>Tự chuyển sang bài tiếp</strong><small>Mỗi lần chuyển có 3 giây để bạn dừng.</small></span><span className="mcy-chut-switch" aria-hidden="true"><span /></span></button>
         <p id="chut-toggle-help">Tắt thì Chút chờ bạn bấm “Bài tiếp”. Lựa chọn này chỉ lưu trên máy này.</p>
       </div>
-      <p className="mcy-chut-reason"><b>Chút:</b> Vì bạn chọn {regionLower}. Gợi ý theo quy tắc, chưa dùng AI. Dừng nếu đau tăng.</p>
+      <p className="mcy-chut-reason" data-testid="chut-sequence-reason"><b>Chút:</b> {sequence?.short ? msg(state.locale, "chut.shortReason") : `Vì bạn chọn ${regionLower}.`} Gợi ý theo quy tắc, chưa dùng AI. Dừng nếu đau tăng.</p>
       {upcoming.length > 0 && <section className="mcy-chut-upcoming" aria-labelledby="chut-upcoming-heading">
         <h3 id="chut-upcoming-heading">SẮP TỚI</h3>
         <ol>{upcoming.map((item, offset) => <li key={`${item.courseId}-${item.lessonId}`}><span className="mcy-chut-upcoming-number">{index + offset + 2}</span><span><strong>{item.lesson.title}</strong><small>{item.lesson.duration}</small></span></li>)}</ol>

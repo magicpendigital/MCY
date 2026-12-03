@@ -25,6 +25,11 @@ async function stubYouTube(page: Page) {
   await page.route("https://www.youtube.com/iframe_api", route => route.fulfill({ status: 200, contentType: "text/javascript", body: fakeApi }));
 }
 
+// No published snapshot in these tests: answer at once instead of waiting on the fixture host's DNS failure (see chut-slice1).
+test.beforeEach(async ({ page }) => {
+  await page.route("**/content-published/manifest.json", route => route.fulfill({ status: 404, body: "" }));
+});
+
 async function enterAsGuest(page: Page) {
   await stubYouTube(page);
   await page.goto("/?mode=web");
@@ -32,8 +37,9 @@ async function enterAsGuest(page: Page) {
   await expect(page.getByTestId("chut-card")).toBeVisible();
 }
 
-/** Plays the first clip of "Cổ và vai" to its end, then stops the sequence. */
-async function watchOneClip(page: Page) {
+/** Plays every clip of "Cổ và vai" to its end. CL1 (Owner 3/12): sharing follows a session watched to the end; a session
+ * stopped early shows screen 7 without the share button. */
+async function watchSequence(page: Page) {
   await current(page).getByTestId("chut-card").getByRole("button", { name: /^Cổ và vai/ }).first().click();
   const screen = current(page);
   await expect(screen.getByTestId("chut-sequence")).toBeVisible();
@@ -46,9 +52,17 @@ async function watchOneClip(page: Page) {
     player.state = 0; player.options.events.onStateChange({ data: 0 });
   });
   await expect(screen.getByTestId("chut-countdown")).toContainText("Bài 1 vừa xong");
-  await screen.getByTestId("chut-countdown").getByRole("button", { name: "Dừng lại" }).click();
-  await screen.getByRole("button", { name: "Dừng chuỗi" }).click();
-  await expect(current(page).getByTestId("chut-end")).toBeVisible();
+  const end = current(page).getByTestId("chut-end");
+  for (let clip = 0; clip < 10 && !(await end.isVisible()); clip += 1) {
+    await screen.getByTestId("chut-countdown").getByRole("button", { name: "Tiếp ngay" }).click();
+    await page.evaluate(() => {
+      const player = (window as unknown as { __yt: { time: number; state: number; duration: number; options: { events: { onStateChange: (event: { data: number }) => void } } } }).__yt;
+      player.duration = 40; player.state = 1;
+      for (let t = 0; t <= 40; t += 1) { player.time = t; player.options.events.onStateChange({ data: 1 }); }
+      player.state = 0; player.options.events.onStateChange({ data: 0 });
+    });
+  }
+  await expect(end).toBeVisible();
 }
 
 async function answer(page: Page, label: string) {
@@ -59,7 +73,7 @@ const sheet = (page: Page) => page.getByTestId("share-sheet");
 
 test("S1: the share button follows a good answer and opens the approved sheet", async ({ page }) => {
   await enterAsGuest(page);
-  await watchOneClip(page);
+  await watchSequence(page);
   await expect(current(page).getByTestId("chut-share")).toHaveCount(0);
   await answer(page, "Dễ chịu hơn");
   const button = current(page).getByTestId("chut-share");
@@ -127,7 +141,7 @@ test("S1: the share button follows a good answer and opens the approved sheet", 
 
 test("S1: no share button after Khó chịu hơn", async ({ page }) => {
   await enterAsGuest(page);
-  await watchOneClip(page);
+  await watchSequence(page);
   await answer(page, "Khó chịu hơn");
   await expect(current(page).getByTestId("chut-rest")).toBeVisible();
   await expect(current(page).getByTestId("chut-share")).toHaveCount(0);
@@ -144,7 +158,7 @@ test("S1: no share button when no clip was watched (K0 HV-11: stopping at 0 goes
 
 test("S1: hiding the topic drops it from the sheet; the photo stays on the device only when asked", async ({ page }) => {
   await enterAsGuest(page);
-  await watchOneClip(page);
+  await watchSequence(page);
   await answer(page, "Như cũ");
   await current(page).getByTestId("chut-share").click();
   await expect(sheet(page).getByTestId("share-preview")).toBeVisible();
@@ -175,7 +189,7 @@ test("S2: Journey offers Chia sẻ nhịp tuần after a session, with the week 
   await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible();
   await expect(current(page).getByTestId("journey-share-week")).toHaveCount(0);
   await nav(page, "Hôm nay").click();
-  await watchOneClip(page);
+  await watchSequence(page);
   await answer(page, "Bỏ qua");
   await current(page).getByRole("button", { name: "Xem Hành trình" }).click();
   await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible();

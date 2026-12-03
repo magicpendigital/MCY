@@ -64,6 +64,7 @@
     "test:skills": "node --test tests/skills-integrity.test.mjs",
     "test:guest-journal": "node --test tests/guest-journal.test.mjs",
     "test:chut": "node --test tests/chut-sequences.test.mjs",
+    "test:chut-rules": "node --test tests/chut-rules.test.mjs",
     "test:youtube-input": "node --test tests/youtube-input.test.mjs",
     "test:practice-log": "node --test tests/practice-log.test.mjs",
     "test:week-contrast": "node --test tests/week-card-contrast.test.mjs",
