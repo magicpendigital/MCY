@@ -132,7 +132,7 @@ test('the draft adds five locked tables and twelve service-only definer RPCs, ch
     }
     const helpers = await db.query(`select p.oid::regprocedure::text as f, array_to_string(p.proconfig,',') as c from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'private' and (p.proname like 'mcy_live_%' or p.proname like 'mcy_entitlement%')`);
-    assert.equal(helpers.rows.length, 15);
+    assert.equal(helpers.rows.length, 17, 'guards, truncate guard, meeting URL check and private helpers');
     for (const { f, c } of helpers.rows) {
       assert.equal(c, 'search_path=""', f);
       for (const role of ['public', 'anon', 'authenticated', 'service_role']) {
@@ -332,6 +332,25 @@ test('only an enrolled learner in force, the cohort teacher and the Owner get th
     await refused(() => sessionSave(db, O, { cohort: cohort.id, at: at(5), url: 'http://plain.example.test/x' }), '22023', 'invalid_request');
     await refused(() => sessionSave(db, O, { cohort: cohort.id, at: at(5), url: 'https://meet.example.test/' + 'x'.repeat(480) }), '22023', 'invalid_request');
     await refused(() => sessionSave(db, O, { cohort: cohort.id, at: at(5), url: 'https://meet.example.test/a b' }), '22023', 'invalid_request');
+    // Meeting link shape: printable ASCII only, no userinfo, no localhost, no IP literal (private or not).
+    const badUrls = [
+      'https://meet.example.test/a b', 'https://meet.example.test/‮abc', 'https://meet.examрle.test/x',
+      'https://good@evil', 'https://good@evil.example.test/x', 'https://a:b@meet.example.test/x',
+      'https://localhost/x', 'https://LOCALHOST:8443/x', 'https://app.localhost/x', 'https://localhost./x',
+      'https://127.0.0.1/x', 'https://10.0.0.5/x', 'https://192.168.1.10/x', 'https://172.16.0.1/x', 'https://172.31.255.255/x',
+      'https://169.254.169.254/latest', 'https://[::1]/x', 'https://[fd00::1]/x', 'https://0x7f.1/x', 'https://2130706433/x',
+      'https://meet.example.test:99999/x', 'https://meet.example.test\\@evil.example.test/', 'https:///x'];
+    for (const bad of badUrls) {
+      await refused(() => sessionSave(db, O, { cohort: cohort.id, at: at(5), url: bad }), '22023', 'invalid_request');
+    }
+    await asAdmin(db, async () => {
+      for (const bad of badUrls) assert.equal((await one(db, 'select private.mcy_live_meeting_url_ok($1) as v', [bad])).v, false, bad);
+      for (const good of [URL, 'https://meet.example.test:8443/abc?pwd=x#y', 'https://Zoom.Example.Test/j/123']) {
+        assert.equal((await one(db, 'select private.mcy_live_meeting_url_ok($1) as v', [good])).v, true, good);
+      }
+      // The table check holds even for a write that skips the RPC.
+      await assert.rejects(db.query('insert into private.mcy_live_meeting_links (session_id, meeting_url) values ($1, $2)', [s2.id, 'https://10.0.0.5/x']), e => e.code === '23514');
+    });
     await refused(() => sessionSave(db, O, { cohort: cohort.id, at: at(5), minutes: 5 }), '22023', 'invalid_request');
     const s2l = await sessionSave(db, T, { id: s2.id, at: s2.starts_at, url: URL, rev: 1 });
     assert.deepEqual([s2l.has_link, s2l.changed, s2l.status, s2l.revision], [true, true, 'scheduled', 2]);
@@ -467,6 +486,12 @@ test('the audit log records every change without links, emails or learner ids; g
       await assert.rejects(db.query(`update private.mcy_live_cohorts set kind = 'pt_1_1', max_learners = 1 where id = $1`, [cohort.id]), /cohort_change_not_allowed/);
       // A teacher with a cohort cannot disappear underneath it (ON DELETE RESTRICT answers 23001 restrict_violation).
       await assert.rejects(db.query('delete from auth.users where id = $1', [T]), e => e.code === '23001' && /mcy_live_cohorts_teacher_id_fkey/.test(e.message));
+      // TRUNCATE skips row triggers, so each table refuses it at statement level, even for the table owner running this block.
+      assert.equal((await one(db, `select pg_get_userbyid(c.relowner) = current_user as v from pg_class c where c.oid = 'private.mcy_entitlements'::regclass`)).v, true, 'runs as the table owner');
+      for (const t of newTables) {
+        await assert.rejects(db.query(`truncate private.${t} cascade`), e => e.code === '42501' && e.message === 'truncate_not_allowed', t);
+      }
+      assert.ok((await one(db, 'select count(*)::int as v from private.mcy_entitlements')).v > 0, 'rows survive the refused truncate');
     });
     // The learner deletes their own account: entitlements go, the audit trail stays without them.
     const again = await grant(db, O, { user: A, ref: cohort.id });

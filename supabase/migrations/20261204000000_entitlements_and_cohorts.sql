@@ -80,11 +80,30 @@ create table private.mcy_live_sessions (
   unique (cohort_id, seq)
 );
 
+-- Meeting link shape: https only, 11-500 characters, printable ASCII only (0x21-0x7E: no space, no NBSP, no bidi control such as
+-- U+202E), no userinfo ('@') in the authority, an optional numeric port, and a DNS host name whose last label starts with a letter.
+-- That last rule rejects every IP literal (127.*, 10.*, 192.168.*, 172.16-31.*, 169.254.*, short or hex forms, [::1] and any IPv6)
+-- as well as bare 'localhost'; '*.localhost' is refused by name. No allowlist of meeting providers here: that is an Owner decision.
+-- (Postgres regex repetition is capped at 255, so the length bound is a separate check.)
+create function private.mcy_live_meeting_url_ok(p_url text) returns boolean language plpgsql immutable set search_path = '' as $$
+declare
+  v_auth text;
+  v_host text;
+begin
+  if p_url is null or char_length(p_url) not between 11 and 500 or p_url !~ '^https://[!-~]+$' then return false; end if;
+  v_auth := substring(p_url from '^https://([^/?#]*)');
+  if v_auth is null or v_auth = '' or pg_catalog.strpos(v_auth, '@') > 0 or v_auth !~ '^[^:]+(:[0-9]{1,5})?$' then return false; end if;
+  if pg_catalog.strpos(v_auth, ':') > 0 and pg_catalog.split_part(v_auth, ':', 2)::integer not between 1 and 65535 then return false; end if;
+  v_host := pg_catalog.lower(pg_catalog.split_part(v_auth, ':', 1));
+  if v_host !~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$' then return false; end if;
+  if v_host = 'localhost' or v_host like '%.localhost' then return false; end if;
+  return true;
+end $$;
+
 -- Kept apart from the schedule so no read of sessions can carry it by accident.
 create table private.mcy_live_meeting_links (
   session_id uuid primary key references private.mcy_live_sessions(id) on delete cascade,
-  -- Postgres regex repetition is capped at 255, so the length bound is a separate check.
-  meeting_url text not null check (meeting_url ~ '^https://[^[:space:]]+$' and char_length(meeting_url) between 11 and 500),
+  meeting_url text not null check (private.mcy_live_meeting_url_ok(meeting_url)),
   updated_by uuid references auth.users(id) on delete set null,
   updated_at timestamptz not null default now()
 );
@@ -170,6 +189,17 @@ begin
   return new;
 end $$;
 create trigger mcy_live_sessions_guard before update or delete on private.mcy_live_sessions for each row execute function private.mcy_live_sessions_guard();
+
+-- Row triggers do not fire on TRUNCATE, so each table also refuses it at statement level (even for the table owner).
+create function private.mcy_live_no_truncate() returns trigger language plpgsql set search_path = '' as $$
+begin
+  raise exception using errcode = '42501', message = 'truncate_not_allowed', detail = tg_table_name;
+end $$;
+create trigger mcy_live_settings_no_truncate before truncate on private.mcy_live_settings for each statement execute function private.mcy_live_no_truncate();
+create trigger mcy_live_cohorts_no_truncate before truncate on private.mcy_live_cohorts for each statement execute function private.mcy_live_no_truncate();
+create trigger mcy_live_sessions_no_truncate before truncate on private.mcy_live_sessions for each statement execute function private.mcy_live_no_truncate();
+create trigger mcy_live_meeting_links_no_truncate before truncate on private.mcy_live_meeting_links for each statement execute function private.mcy_live_no_truncate();
+create trigger mcy_entitlements_no_truncate before truncate on private.mcy_entitlements for each statement execute function private.mcy_live_no_truncate();
 
 -- 3. Private helpers (no role may execute them directly).
 create function private.mcy_live_is_owner(p_user uuid) returns boolean language sql stable set search_path = '' as $$
@@ -493,7 +523,7 @@ begin
     raise exception using errcode = '42501', message = 'feature_disabled';
   end if;
   if p_starts_at is null or p_duration_minutes is null or p_duration_minutes not between 15 and 240 or p_expected_revision is null
-    or (v_url is not null and v_url <> '' and (v_url !~ '^https://[^[:space:]]+$' or char_length(v_url) not between 11 and 500))
+    or (v_url is not null and v_url <> '' and not private.mcy_live_meeting_url_ok(v_url))
     or (v_reason is not null and char_length(v_reason) > 500) then
     raise exception using errcode = '22023', message = 'invalid_request';
   end if;
@@ -691,6 +721,7 @@ end $$;
 
 -- 7. Privileges.
 revoke all on function private.mcy_entitlements_guard(), private.mcy_live_cohorts_guard(), private.mcy_live_sessions_guard(),
+  private.mcy_live_no_truncate(), private.mcy_live_meeting_url_ok(text),
   private.mcy_live_is_owner(uuid), private.mcy_live_is_teacher(uuid), private.mcy_live_actor(uuid), private.mcy_live_require_owner(uuid),
   private.mcy_live_sharing_current(uuid, text), private.mcy_entitlement_state(text, timestamptz, timestamptz),
   private.mcy_live_audit(uuid, text, text, uuid, text, jsonb), private.mcy_live_recent(uuid, text),
