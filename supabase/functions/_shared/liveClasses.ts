@@ -32,7 +32,8 @@ const limits = new Set(["entitlement_limit_reached", "link_limit_reached"]);
 const forbidden = new Set(["owner_required", "staff_required", "feature_disabled", "account_blocked", "actor_required"]);
 const notFound = new Set(["cohort_not_found", "session_not_found", "entitlement_not_found", "learner_not_found", "course_not_found"]);
 const invalidNamed = new Set(["invalid_request", "pt_1_1_max_is_one", "teacher_not_active", "cohort_kind_fixed", "teacher_enrolled_in_cohort",
-  "source_not_open", "invalid_period", "teacher_cannot_enroll_own_cohort", "schedule_required", "invalid_time", "reason_required"]);
+  "source_not_open", "invalid_period", "teacher_cannot_enroll_own_cohort", "schedule_required", "invalid_time", "reason_required",
+  "paid_sessions_required", "auto_max_days_too_short"]);
 
 /** Maps an RPC error to a public answer. Unknown codes (including a real 40001) are "unavailable", never a business conflict. */
 export function liveFailure(error: LiveRpcError): LiveResult {
@@ -139,10 +140,12 @@ const staffOperations: Record<string, Operation> = {
       p_expected_revision: revision(p.expectedRevision) }),
   },
   live_cohort_save: {
-    keys: ["cohortId", "kind", "title", "teacherId", "maxLearners", "courseItemId", "status", "expectedRevision"],
+    // paidSessions (PT 1-1 only) and autoMaxDays are the Owner's limits on automatic end dates (rule c, QC B-2); null keeps them.
+    keys: ["cohortId", "kind", "title", "teacherId", "maxLearners", "courseItemId", "paidSessions", "autoMaxDays", "status", "expectedRevision"],
     rpc: "mcy_owner_live_cohort_save",
     args: p => ({ p_cohort_id: id(p.cohortId, true), p_kind: pick(p.kind, ["pt_1_1", "group"] as const), p_title: text(p.title, 120),
       p_teacher_id: id(p.teacherId), p_max_learners: int(p.maxLearners, 1, 500, true), p_course_item_id: text(p.courseItemId, 200, true),
+      p_paid_sessions: int(p.paidSessions, 1, 200, true), p_auto_max_days: int(p.autoMaxDays, 7, 400, true),
       p_status: pick(p.status, ["open", "active", "finished", "cancelled"] as const), p_expected_revision: revision(p.expectedRevision) }),
   },
   live_entitlement_grant: grant,

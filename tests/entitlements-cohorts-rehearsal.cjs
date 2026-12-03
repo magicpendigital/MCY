@@ -30,7 +30,7 @@ const NOTE = 'Fictional private note about a transfer';
 const newNames = ['mcy_live_', 'mcy_entitlement', 'mcy_owner_live_', 'mcy_owner_entitlement', 'mcy_my_entitlements'];
 const newTables = ['mcy_live_settings', 'mcy_live_cohorts', 'mcy_live_sessions', 'mcy_live_meeting_links', 'mcy_entitlements'];
 const services = ['public.mcy_owner_live_settings_set(uuid,boolean,text,integer,integer,integer,integer,integer)',
-  'public.mcy_owner_live_cohort_save(uuid,uuid,text,text,uuid,integer,text,text,integer)',
+  'public.mcy_owner_live_cohort_save(uuid,uuid,text,text,uuid,integer,text,integer,integer,text,integer)',
   'public.mcy_owner_entitlement_grant(uuid,uuid,text,text,text,timestamptz,text,timestamptz,text,text,text)',
   'public.mcy_owner_entitlement_update(uuid,uuid,text,timestamptz,text,text,integer)', 'public.mcy_owner_entitlement_revoke(uuid,uuid,text,text,integer)',
   'public.mcy_owner_entitlements_read(uuid,uuid,uuid)', 'public.mcy_owner_live_audit_read(uuid,integer)',
@@ -50,8 +50,10 @@ const key = () => `fixture-key-${String(++keyN).padStart(6, '0')}`;
 // RPC wrappers (the Edge Functions make the same calls with the actor taken from the caller's JWT).
 const settingsSet = (db, a, enabled, rev, o = {}) => q(db, 'select public.mcy_owner_live_settings_set($1::uuid,$2::boolean,$3,$4::int,$5::int,$6::int,$7::int,$8::int) as v',
   [a, enabled, o.version ?? null, o.open ?? null, o.close ?? null, o.grants ?? null, o.links ?? null, rev]);
-const cohortSave = (db, a, o = {}) => q(db, 'select public.mcy_owner_live_cohort_save($1::uuid,$2::uuid,$3,$4,$5::uuid,$6::int,$7,$8,$9::int) as v',
-  [a, o.id ?? null, o.kind ?? 'group', o.title ?? 'Fictional group class', o.teacher ?? T, o.max ?? null, o.course ?? null, o.status ?? 'open', o.rev ?? 0]);
+// A new PT 1-1 cohort gets 4 paid sessions unless o.paid says otherwise (QC B-2: required for PT 1-1); o.maxDays = auto_max_days.
+const cohortSave = (db, a, o = {}) => q(db, 'select public.mcy_owner_live_cohort_save($1::uuid,$2::uuid,$3,$4,$5::uuid,$6::int,$7,$8::int,$9::int,$10,$11::int) as v',
+  [a, o.id ?? null, o.kind ?? 'group', o.title ?? 'Fictional group class', o.teacher ?? T, o.max ?? null, o.course ?? null,
+    o.paid !== undefined ? o.paid : (o.kind === 'pt_1_1' && !o.id ? 4 : null), o.maxDays ?? null, o.status ?? 'open', o.rev ?? 0]);
 const grant = (db, a, o) => q(db, 'select public.mcy_owner_entitlement_grant($1::uuid,$2::uuid,$3,$4,$5,$6::timestamptz,$7,$8::timestamptz,$9,$10,$11) as v',
   [a, o.user, o.kind ?? 'cohort', o.ref, o.source ?? 'manual_transfer', o.from ?? null, o.mode ?? (o.until ? 'date' : 'none'), o.until ?? null,
     o.reason ?? 'bank_transfer', o.note ?? null, o.key ?? key()]);
@@ -540,13 +542,13 @@ test('rule c: automatic end dates (PT 1-1 = sessions x 1 week, group = last sess
   const { db } = await fixture();
   try {
     await enable(db);
-    const pt = await cohortSave(db, O, { kind: 'pt_1_1', title: 'Fictional PT' });
+    const pt = await cohortSave(db, O, { kind: 'pt_1_1', title: 'Fictional PT', paid: 3 });
     const p1 = await sessionSave(db, O, { cohort: pt.id, at: at(10) });
     await sessionSave(db, O, { cohort: pt.id, at: at(10 + 168) });
     await sessionSave(db, O, { cohort: pt.id, at: at(10 + 336) });
     const e1 = await grant(db, O, { user: A, ref: pt.id, mode: 'auto', reason: 'pilot_free' });
     assert.equal(e1.valid_until_mode, 'auto');
-    near(e1.valid_until, plus(p1.starts_at, 3 * 168), 'PT: first session + 3 x 7 days');
+    near(e1.valid_until, plus(p1.starts_at, 3 * 168), 'PT: first session + 3 paid sessions x 7 days');
 
     const group = await cohortSave(db, O, { title: 'Fictional group', teacher: U });
     await sessionSave(db, O, { cohort: group.id, at: at(10) });
@@ -579,7 +581,7 @@ test('rule c: automatic end dates (PT 1-1 = sessions x 1 week, group = last sess
     assert.equal(auto.valid_until_mode, 'auto');
     near(auto.valid_until, plus(g4.starts_at, 1 + 21 * 24), 'auto again from the current schedule');
     // A spread-out PT schedule never ends before the last session's link window closes.
-    const pt2 = await cohortSave(db, O, { kind: 'pt_1_1', title: 'Fictional spread PT' });
+    const pt2 = await cohortSave(db, O, { kind: 'pt_1_1', title: 'Fictional spread PT', paid: 2 });
     await sessionSave(db, O, { cohort: pt2.id, at: at(200) });
     const far = await sessionSave(db, O, { cohort: pt2.id, at: at(200 + 24 * 20) });
     const e4 = await grant(db, O, { user: B, ref: pt2.id, mode: 'auto' });
@@ -588,6 +590,57 @@ test('rule c: automatic end dates (PT 1-1 = sessions x 1 week, group = last sess
     await asAdmin(db, () => db.query(`update private.mcy_entitlements set valid_until = valid_from + interval '1 millisecond' where id = $1`, [e1.id]));
     await sessionSave(db, O, { cohort: pt.id, at: at(700) });
     assert.equal((await ownerRead(db, O, A, pt.id)).entitlements[0].state, 'expired');
+  } finally { await db.close(); }
+});
+
+test('QC B-2: no teacher schedule stretches an automatic end date past the Owner limits (paid sessions, auto_max_days); an Owner date still wins', async () => {
+  const { db } = await fixture();
+  try {
+    await enable(db);
+    // The Owner's limits are checked: paid_sessions only and always for PT 1-1 (1-200), auto_max_days 7-400 and >= 7 x paid_sessions.
+    await refused(() => cohortSave(db, O, { kind: 'pt_1_1', paid: null }), '22023', 'paid_sessions_required');
+    for (const o of [{ paid: 3 }, { kind: 'pt_1_1', paid: 0 }, { kind: 'pt_1_1', paid: 201 }, { maxDays: 6 }, { maxDays: 401 }]) {
+      await refused(() => cohortSave(db, O, o), '22023', 'invalid_request');
+    }
+    await refused(() => cohortSave(db, O, { kind: 'pt_1_1', paid: 18 }), '22023', 'auto_max_days_too_short');
+    // PT 1-1 with 4 paid sessions: the teacher adds 40 more sessions and the end date does not move.
+    const pt = await cohortSave(db, O, { kind: 'pt_1_1', title: 'Fictional PT of four', paid: 4 });
+    assert.deepEqual([pt.paid_sessions, pt.auto_max_days], [4, 120]);
+    const first = await sessionSave(db, O, { cohort: pt.id, at: at(30) });
+    const e = await grant(db, O, { user: A, ref: pt.id, mode: 'auto', reason: 'bank_transfer' });
+    near(e.valid_until, plus(first.starts_at, 4 * 168), 'PT: first session + 4 paid x 7 days');
+    for (let i = 1; i <= 40; i += 1) await sessionSave(db, T, { cohort: pt.id, at: at(30 + i * 48) });
+    let a = (await ownerRead(db, O, A, pt.id)).entitlements[0];
+    assert.deepEqual([a.valid_until, a.revision], [e.valid_until, 1], '40 extra teacher sessions leave the end date and the row alone');
+    assert.equal((await audits(db)).filter(r => r.action === 'entitlement.auto_recompute').length, 0);
+    await refused(() => cohortSave(db, O, { id: pt.id, kind: 'pt_1_1', title: 'Fictional PT of four', paid: 18, rev: 1 }), '22023', 'auto_max_days_too_short');
+    // Only the Owner moves it: more paid sessions recompute at once.
+    await cohortSave(db, O, { id: pt.id, kind: 'pt_1_1', title: 'Fictional PT of four', paid: 6, rev: 1 });
+    a = (await ownerRead(db, O, A, pt.id)).entitlements[0];
+    near(a.valid_until, plus(first.starts_at, 6 * 168), 'the Owner raised paid sessions to 6');
+
+    // Group: one session 399 days ahead does not push the date past valid_from + auto_max_days (default 120).
+    const group = await cohortSave(db, O, { title: 'Fictional capped group', teacher: U });
+    const g1 = await sessionSave(db, O, { cohort: group.id, at: at(30) });
+    const eg = await grant(db, O, { user: B, ref: group.id, mode: 'auto' });
+    near(eg.valid_until, plus(g1.starts_at, 1 + 21 * 24), 'group: end of last session + 21 days');
+    await sessionSave(db, U, { cohort: group.id, at: at(399 * 24) });
+    let b = (await ownerRead(db, O, B, group.id)).entitlements[0];
+    near(b.valid_until, plus(eg.valid_from, 120 * 24), 'capped at valid_from + 120 days');
+    // The Owner lowers the cap: rows in force follow at once.
+    await cohortSave(db, O, { id: group.id, title: 'Fictional capped group', teacher: U, maxDays: 60, rev: 1 });
+    b = (await ownerRead(db, O, B, group.id)).entitlements[0];
+    near(b.valid_until, plus(eg.valid_from, 60 * 24), 'capped at valid_from + 60 days');
+    // A date the Owner sets by hand wins: beyond the cap, and untouched by later teacher sessions or a new cap.
+    const manual = await update(db, O, eg.id, at(300 * 24), b.revision, { reason: 'extension' });
+    assert.equal(manual.valid_until_mode, 'owner');
+    await sessionSave(db, U, { cohort: group.id, at: at(398 * 24) });
+    await cohortSave(db, O, { id: group.id, title: 'Fictional capped group', teacher: U, maxDays: 30, rev: 2 });
+    b = (await ownerRead(db, O, B, group.id)).entitlements[0];
+    assert.deepEqual([b.valid_until, b.valid_until_mode, b.revision], [manual.valid_until, 'owner', manual.revision], 'an Owner date is never capped or moved');
+    // Closed cohorts keep their limits.
+    await cohortSave(db, O, { id: group.id, title: 'Fictional capped group', teacher: U, maxDays: 30, status: 'finished', rev: 3 });
+    await asAdmin(db, () => assert.rejects(db.query('update private.mcy_live_cohorts set auto_max_days = 400 where id = $1', [group.id]), /cohort_change_not_allowed/));
   } finally { await db.close(); }
 });
 

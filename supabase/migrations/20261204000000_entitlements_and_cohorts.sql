@@ -25,6 +25,10 @@
 --    (c) a cohort entitlement may take its end date automatically (valid_until_mode 'auto'): PT 1-1 = first session + number of
 --        sessions x 7 days (never before the end of the last session's link window); group = end of the last session + 21 days.
 --        Recomputed for rows still in force when the schedule changes; the Owner can always set a date by hand ('owner').
+--        QC B-2: a teacher's schedule must not stretch a learner's end date past what the Owner set. So the number of sessions is
+--        the cohort's paid_sessions (Owner-set, required for PT 1-1; extra sessions a teacher adds do not count, and only the first
+--        paid_sessions sessions by time can hold the link-window clamp), and every automatic date is capped at valid_from +
+--        auto_max_days (Owner-set per cohort, default 120). A date the Owner sets by hand is never capped or moved.
 --    (d) a learner gets the link from link_open_before_minutes (15) before the start until link_close_after_minutes (30) after the end,
 --        only for a scheduled/rescheduled session; the cohort's teacher and the Owner at any time. Minutes live in the settings row.
 --        A refused read answers {"ok": false, "error": ...} instead of raising, so it is written to the audit log (outcome 'denied')
@@ -76,13 +80,19 @@ create table private.mcy_live_cohorts (
   teacher_id uuid not null references auth.users(id) on delete restrict,
   max_learners integer check (max_learners between 1 and 500),
   course_item_id text references private.mcy_content_items(item_id) on delete restrict,
+  -- Rule (c) after QC B-2, both Owner-set: the sessions a PT 1-1 learner paid for (the "n" of n x 7 days; group: none), and the
+  -- longest an automatic end date may run from the entitlement's valid_from, whatever the schedule says.
+  paid_sessions integer check (paid_sessions between 1 and 200),
+  auto_max_days integer not null default 120 check (auto_max_days between 7 and 400),
   timezone text not null default 'Asia/Ho_Chi_Minh',
   status text not null default 'open' check (status in ('open', 'active', 'finished', 'cancelled')),
   revision integer not null default 1 check (revision >= 1),
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint mcy_live_cohorts_pt_one check (kind <> 'pt_1_1' or max_learners = 1)
+  constraint mcy_live_cohorts_pt_one check (kind <> 'pt_1_1' or max_learners = 1),
+  constraint mcy_live_cohorts_paid check ((kind = 'pt_1_1') = (paid_sessions is not null)),
+  constraint mcy_live_cohorts_paid_fits check (paid_sessions is null or paid_sessions * 7 <= auto_max_days)
 );
 create index mcy_live_cohorts_teacher_idx on private.mcy_live_cohorts (teacher_id);
 
@@ -202,8 +212,9 @@ begin
   if tg_op = 'DELETE' then raise exception using errcode = '42501', message = 'cohort_change_not_allowed'; end if;
   if new.id <> old.id or new.kind <> old.kind or new.created_at <> old.created_at
     or (new.created_by is distinct from old.created_by and new.created_by is not null)
-    or (old.status in ('finished', 'cancelled') and (new.status, new.teacher_id, new.max_learners, new.title, new.revision)
-        is distinct from (old.status, old.teacher_id, old.max_learners, old.title, old.revision)) then
+    or (old.status in ('finished', 'cancelled') and (new.status, new.teacher_id, new.max_learners, new.title, new.paid_sessions,
+        new.auto_max_days, new.revision)
+        is distinct from (old.status, old.teacher_id, old.max_learners, old.title, old.paid_sessions, old.auto_max_days, old.revision)) then
     raise exception using errcode = '42501', message = 'cohort_change_not_allowed';
   end if;
   return new;
@@ -303,7 +314,8 @@ $$;
 create function private.mcy_live_cohort_json(c private.mcy_live_cohorts) returns jsonb language sql stable set search_path = '' as $$
   select jsonb_build_object('id', c.id, 'kind', c.kind, 'title', c.title, 'teacher_id', c.teacher_id,
     'teacher_name', (select t.public_name from public.teachers t where t.user_id = c.teacher_id), 'max_learners', c.max_learners,
-    'course_item_id', c.course_item_id, 'timezone', c.timezone, 'status', c.status, 'revision', c.revision, 'created_at', c.created_at)
+    'course_item_id', c.course_item_id, 'paid_sessions', c.paid_sessions, 'auto_max_days', c.auto_max_days, 'timezone', c.timezone,
+    'status', c.status, 'revision', c.revision, 'created_at', c.created_at)
 $$;
 -- Schedule only. p_staff adds the status reason and revision; the link itself is never included.
 create function private.mcy_live_session_json(s private.mcy_live_sessions, p_staff boolean) returns jsonb language sql stable set search_path = '' as $$
@@ -330,36 +342,42 @@ $$;
 create function private.mcy_live_teacher_lock(p_teacher uuid) returns void language sql set search_path = '' as $$
   select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy.live-teacher:' || p_teacher::text, 0))
 $$;
--- Rule (c): the automatic end date of a cohort entitlement from the current schedule (non-cancelled sessions), or null if the
--- cohort has no session yet. PT 1-1: from the first session, number of sessions x 7 days, never before the end of the last
--- session's link window (a spread-out schedule must not lose the link of its last session). Group: end of the last session + 21 days.
-create function private.mcy_live_auto_until(p_cohort uuid) returns timestamptz language sql stable set search_path = '' as $$
+-- Rule (c): the automatic end date of a cohort entitlement that starts at p_from, from the current schedule (non-cancelled
+-- sessions), or null if the cohort has no session yet. PT 1-1: first session + paid_sessions x 7 days, never before the end of the
+-- link window of the last of the first paid_sessions sessions by time (a spread-out schedule must not lose the link of a paid
+-- session; sessions beyond the paid number change nothing). Group: end of the last session + 21 days. Both are capped at
+-- p_from + auto_max_days (QC B-2), so no schedule a teacher can make moves the date past what the Owner set.
+create function private.mcy_live_auto_until(p_cohort uuid, p_from timestamptz) returns timestamptz language sql stable set search_path = '' as $$
   select case when x.n = 0 then null
-    when c.kind = 'pt_1_1' then greatest(x.first_start + pg_catalog.make_interval(days => 7 * x.n),
-      x.last_end + pg_catalog.make_interval(mins => st.link_close_after_minutes))
-    else x.last_end + interval '21 days' end
+    else least(case when c.kind = 'pt_1_1' then greatest(x.first_start + pg_catalog.make_interval(days => 7 * c.paid_sessions),
+        x.last_end + pg_catalog.make_interval(mins => st.link_close_after_minutes))
+      else x.last_end + interval '21 days' end,
+      p_from + pg_catalog.make_interval(days => c.auto_max_days)) end
   from private.mcy_live_cohorts c
   cross join private.mcy_live_settings st
-  cross join lateral (select count(*)::integer as n, min(s.starts_at) as first_start,
-      max(s.starts_at + pg_catalog.make_interval(mins => s.duration_minutes)) as last_end
-    from private.mcy_live_sessions s where s.cohort_id = c.id and s.status <> 'cancelled') x
+  cross join lateral (select count(*)::integer as n, min(y.starts_at) as first_start,
+      max(y.starts_at + pg_catalog.make_interval(mins => y.duration_minutes)) as last_end
+    from (select s.starts_at, s.duration_minutes, pg_catalog.row_number() over (order by s.starts_at, s.seq) as k
+      from private.mcy_live_sessions s where s.cohort_id = c.id and s.status <> 'cancelled') y
+    where c.kind <> 'pt_1_1' or y.k <= c.paid_sessions) x
   where c.id = p_cohort and st.id = 1
 $$;
--- After a schedule change: move the end date of this cohort's 'auto' rows that are still in force. An expired row is never
--- revived here (only the Owner revives, with the capacity check). One audit row per change, with the number of rows.
+-- After a schedule or cohort change: move the end date of this cohort's 'auto' rows that are still in force, each from its own
+-- valid_from (the cap depends on it). An expired row is never revived here (only the Owner revives, with the capacity check).
+-- One audit row per change, with the number of rows.
 create function private.mcy_live_recompute_auto(p_actor uuid, p_cohort uuid) returns integer language plpgsql set search_path = '' as $$
 declare
-  v_until timestamptz := private.mcy_live_auto_until(p_cohort);
   v_rows integer;
 begin
-  if v_until is null then return 0; end if;
-  update private.mcy_entitlements e set valid_until = v_until, revision = e.revision + 1, updated_at = pg_catalog.now()
-  where e.cohort_id = p_cohort and e.status = 'active' and e.valid_until_mode = 'auto'
-    and (e.valid_until is null or e.valid_until > pg_catalog.now()) and v_until > e.valid_from and e.valid_until is distinct from v_until;
+  update private.mcy_entitlements e set valid_until = a.u, revision = e.revision + 1, updated_at = pg_catalog.now()
+  from (select x.id, private.mcy_live_auto_until(p_cohort, x.valid_from) as u from private.mcy_entitlements x
+    where x.cohort_id = p_cohort and x.status = 'active' and x.valid_until_mode = 'auto'
+      and (x.valid_until is null or x.valid_until > pg_catalog.now())) a
+  where e.id = a.id and a.u is not null and a.u > e.valid_from and e.valid_until is distinct from a.u;
   get diagnostics v_rows = row_count;
   if v_rows > 0 then
     perform private.mcy_live_audit(p_actor, 'entitlement.auto_recompute', 'mcy_live_cohorts', p_cohort, null,
-      jsonb_build_object('rows', v_rows, 'valid_until', v_until));
+      jsonb_build_object('rows', v_rows));
   end if;
   return v_rows;
 end $$;
@@ -399,17 +417,23 @@ begin
   return private.mcy_live_settings_json(s);
 end $$;
 
+-- p_paid_sessions (PT 1-1 only, required on create; null on update = keep) and p_auto_max_days (7-400; null = keep, 120 on create)
+-- are the Owner's limits for automatic end dates (rule c, QC B-2); changing them recomputes the cohort's 'auto' rows in force.
 create function public.mcy_owner_live_cohort_save(p_actor uuid, p_cohort_id uuid, p_kind text, p_title text, p_teacher_id uuid,
-  p_max_learners integer, p_course_item_id text, p_status text, p_expected_revision integer)
+  p_max_learners integer, p_course_item_id text, p_paid_sessions integer, p_auto_max_days integer, p_status text, p_expected_revision integer)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   c private.mcy_live_cohorts;
   v_title text := pg_catalog.btrim(p_title);
   v_max integer := p_max_learners;
+  v_paid integer;
+  v_days integer;
 begin
   perform private.mcy_live_require_owner(p_actor);
   if coalesce(p_kind, '') not in ('pt_1_1', 'group') or v_title is null or char_length(v_title) not between 1 and 120
     or p_teacher_id is null or (v_max is not null and v_max not between 1 and 500)
+    or (p_paid_sessions is not null and (p_paid_sessions not between 1 and 200 or p_kind <> 'pt_1_1'))
+    or (p_auto_max_days is not null and p_auto_max_days not between 7 and 400)
     or coalesce(p_status, '') not in ('open', 'active', 'finished', 'cancelled') or p_expected_revision is null then
     raise exception using errcode = '22023', message = 'invalid_request';
   end if;
@@ -424,10 +448,15 @@ begin
   if p_cohort_id is null then
     if p_expected_revision <> 0 then raise exception using errcode = 'PT409', message = 'stale_revision'; end if;
     if p_status not in ('open', 'active') then raise exception using errcode = '22023', message = 'invalid_request'; end if;
-    insert into private.mcy_live_cohorts (kind, title, teacher_id, max_learners, course_item_id, status, created_by)
-    values (p_kind, v_title, p_teacher_id, v_max, p_course_item_id, p_status, p_actor) returning * into c;
+    v_paid := p_paid_sessions;
+    v_days := coalesce(p_auto_max_days, 120);
+    if p_kind = 'pt_1_1' and v_paid is null then raise exception using errcode = '22023', message = 'paid_sessions_required'; end if;
+    if v_paid is not null and v_paid * 7 > v_days then raise exception using errcode = '22023', message = 'auto_max_days_too_short'; end if;
+    insert into private.mcy_live_cohorts (kind, title, teacher_id, max_learners, course_item_id, paid_sessions, auto_max_days, status, created_by)
+    values (p_kind, v_title, p_teacher_id, v_max, p_course_item_id, v_paid, v_days, p_status, p_actor) returning * into c;
     perform private.mcy_live_audit(p_actor, 'live.cohort_create', 'mcy_live_cohorts', c.id, null,
-      jsonb_build_object('kind', c.kind, 'teacher_id', c.teacher_id, 'max_learners', c.max_learners, 'course_item_id', c.course_item_id, 'status', c.status));
+      jsonb_build_object('kind', c.kind, 'teacher_id', c.teacher_id, 'max_learners', c.max_learners, 'course_item_id', c.course_item_id,
+        'paid_sessions', c.paid_sessions, 'auto_max_days', c.auto_max_days, 'status', c.status));
     return private.mcy_live_cohort_json(c);
   end if;
 
@@ -436,6 +465,9 @@ begin
   if c.revision <> p_expected_revision then raise exception using errcode = 'PT409', message = 'stale_revision'; end if;
   if c.kind <> p_kind then raise exception using errcode = '22023', message = 'cohort_kind_fixed'; end if;
   if c.status in ('finished', 'cancelled') then raise exception using errcode = 'PT409', message = 'cohort_closed'; end if;
+  v_paid := case when c.kind = 'pt_1_1' then coalesce(p_paid_sessions, c.paid_sessions) end;
+  v_days := coalesce(p_auto_max_days, c.auto_max_days);
+  if v_paid is not null and v_paid * 7 > v_days then raise exception using errcode = '22023', message = 'auto_max_days_too_short'; end if;
   if v_max is not null and private.mcy_live_active_count(c.id, null) > v_max then
     raise exception using errcode = 'PT409', message = 'cohort_over_capacity';
   end if;
@@ -452,9 +484,13 @@ begin
     end if;
   end if;
   update private.mcy_live_cohorts set title = v_title, teacher_id = p_teacher_id, max_learners = v_max, course_item_id = p_course_item_id,
-    status = p_status, revision = revision + 1, updated_at = pg_catalog.now() where id = c.id returning * into c;
+    paid_sessions = v_paid, auto_max_days = v_days, status = p_status, revision = revision + 1, updated_at = pg_catalog.now()
+  where id = c.id returning * into c;
   perform private.mcy_live_audit(p_actor, 'live.cohort_update', 'mcy_live_cohorts', c.id, null,
-    jsonb_build_object('teacher_id', c.teacher_id, 'max_learners', c.max_learners, 'course_item_id', c.course_item_id, 'status', c.status));
+    jsonb_build_object('teacher_id', c.teacher_id, 'max_learners', c.max_learners, 'course_item_id', c.course_item_id,
+      'paid_sessions', c.paid_sessions, 'auto_max_days', c.auto_max_days, 'status', c.status));
+  -- New Owner limits apply at once to the 'auto' rows in force (this cohort's row lock is held, as in the session RPCs).
+  perform private.mcy_live_recompute_auto(p_actor, c.id);
   return private.mcy_live_cohort_json(c);
 end $$;
 
@@ -526,7 +562,7 @@ begin
       raise exception using errcode = 'PT409', message = 'cohort_full';
     end if;
     if p_valid_until_mode = 'auto' then
-      v_until := private.mcy_live_auto_until(c.id);
+      v_until := private.mcy_live_auto_until(c.id, v_from);
       if v_until is null then raise exception using errcode = '22023', message = 'schedule_required'; end if;
     end if;
   else
@@ -580,7 +616,7 @@ begin
   if e.status = 'revoked' then raise exception using errcode = 'PT409', message = 'entitlement_revoked'; end if;
   if p_valid_until_mode = 'auto' then
     if e.cohort_id is null then raise exception using errcode = '22023', message = 'invalid_request'; end if;
-    v_until := private.mcy_live_auto_until(e.cohort_id);
+    v_until := private.mcy_live_auto_until(e.cohort_id, e.valid_from);
     if v_until is null then raise exception using errcode = '22023', message = 'schedule_required'; end if;
   end if;
   if v_until is not null and (v_until <= e.valid_from or v_until <= pg_catalog.now()) then
@@ -933,10 +969,10 @@ revoke all on function private.mcy_entitlements_guard(), private.mcy_live_cohort
   private.mcy_entitlement_json(private.mcy_entitlements), private.mcy_live_cohort_json(private.mcy_live_cohorts),
   private.mcy_live_session_json(private.mcy_live_sessions, boolean), private.mcy_live_active_count(uuid, uuid),
   private.mcy_live_overlap(uuid, uuid, timestamptz, integer, uuid), private.mcy_live_teacher_lock(uuid),
-  private.mcy_live_auto_until(uuid), private.mcy_live_recompute_auto(uuid, uuid), private.mcy_live_settings_json(private.mcy_live_settings)
+  private.mcy_live_auto_until(uuid, timestamptz), private.mcy_live_recompute_auto(uuid, uuid), private.mcy_live_settings_json(private.mcy_live_settings)
   from public, anon, authenticated, service_role;
 revoke all on function public.mcy_owner_live_settings_set(uuid, boolean, text, integer, integer, integer, integer, integer),
-  public.mcy_owner_live_cohort_save(uuid, uuid, text, text, uuid, integer, text, text, integer),
+  public.mcy_owner_live_cohort_save(uuid, uuid, text, text, uuid, integer, text, integer, integer, text, integer),
   public.mcy_owner_entitlement_grant(uuid, uuid, text, text, text, timestamptz, text, timestamptz, text, text, text),
   public.mcy_owner_entitlement_update(uuid, uuid, text, timestamptz, text, text, integer),
   public.mcy_owner_entitlement_revoke(uuid, uuid, text, text, integer),
@@ -946,7 +982,7 @@ revoke all on function public.mcy_owner_live_settings_set(uuid, boolean, text, i
   public.mcy_live_staff_read(uuid), public.mcy_my_entitlements(uuid), public.mcy_live_meeting_link(uuid, uuid)
   from public, anon, authenticated;
 grant execute on function public.mcy_owner_live_settings_set(uuid, boolean, text, integer, integer, integer, integer, integer),
-  public.mcy_owner_live_cohort_save(uuid, uuid, text, text, uuid, integer, text, text, integer),
+  public.mcy_owner_live_cohort_save(uuid, uuid, text, text, uuid, integer, text, integer, integer, text, integer),
   public.mcy_owner_entitlement_grant(uuid, uuid, text, text, text, timestamptz, text, timestamptz, text, text, text),
   public.mcy_owner_entitlement_update(uuid, uuid, text, timestamptz, text, text, integer),
   public.mcy_owner_entitlement_revoke(uuid, uuid, text, text, integer),
