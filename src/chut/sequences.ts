@@ -23,8 +23,12 @@ export const CHUT_REGIONS: readonly ChutRegion[] = [
 export const CHUT_FALLBACK_CLIPS: readonly ChutClipRef[] = [gentle("01"), gentle("10")];
 export const CHUT_MIN_CLIPS = 2;
 
+/** CL1 (mock approved by the Owner 3/12, rule R2): the short version of an area is the first two clips of its approved
+ * list (Cổ và vai 06·07, Lưng 04·16, Hông và chân 12·08, Toàn thân 10·13). "Short" is a fact about length only. */
+export const CHUT_SHORT_CLIPS = 2;
+
 export type ChutClip = { courseId: string; lessonId: string; lesson: CourseLesson; seconds: number };
-export type ChutSequence = { region: ChutRegion; clips: ChutClip[]; fallback: boolean; totalSeconds: number };
+export type ChutSequence = { region: ChutRegion; clips: ChutClip[]; fallback: boolean; totalSeconds: number; short: boolean };
 
 export function chutRegion(id: string | null | undefined): ChutRegion | null {
   return CHUT_REGIONS.find(region => region.id === id) ?? null;
@@ -47,14 +51,17 @@ function resolve(courses: readonly FreeCourse[], refs: readonly ChutClipRef[]): 
   return clips;
 }
 
-export function buildChutSequence(courses: readonly FreeCourse[], region: ChutRegion): ChutSequence {
-  let clips = resolve(courses, region.clips);
+/** The area's approved sequence, or with `short` its first two clips. A short version that lost a clip falls back the
+ * same way as a full one. */
+export function buildChutSequence(courses: readonly FreeCourse[], region: ChutRegion, options: { short?: boolean } = {}): ChutSequence {
+  const short = Boolean(options.short);
+  let clips = resolve(courses, short ? region.clips.slice(0, CHUT_SHORT_CLIPS) : region.clips);
   let fallback = false;
   if (clips.length < CHUT_MIN_CLIPS) {
     fallback = true;
     clips = resolve(courses, CHUT_FALLBACK_CLIPS);
   }
-  return { region, clips, fallback, totalSeconds: clips.reduce((total, clip) => total + clip.seconds, 0) };
+  return { region, clips, fallback, totalSeconds: clips.reduce((total, clip) => total + clip.seconds, 0), short: short && !fallback };
 }
 
 /** Whole or half minutes, at least 1, written the Vietnamese way: 117 s → "2", 149 s → "2,5". */

@@ -23,6 +23,9 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // A "Sau tập" entry from the end of a Chút sequence also keeps its title, the one-tap answer and whether it ended early.
 const OUTCOMES: readonly Exclude<Outcome, null>[] = ["Dễ chịu hơn", "Như cũ", "Khó chịu hơn", "Chưa rõ"];
 const MAX_LESSON_TITLE = 200;
+// CL1 (Owner 3/12, question 9): the Chút answer also keeps the random id of the session in the device practice log, so
+// Chút can link the answer to the right session instead of guessing from the title. It stays on this device.
+const PRACTICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function defaultStorage(): StorageLike | null {
   try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; }
@@ -54,6 +57,7 @@ function parseEntry(value: unknown, regions: ReadonlySet<string>): Snapshot | nu
   if (typeof item.lessonTitle === "string" && item.lessonTitle && item.lessonTitle.length <= MAX_LESSON_TITLE) entry.lessonTitle = item.lessonTitle;
   if (OUTCOMES.includes(item.outcome as Exclude<Outcome, null>)) entry.outcome = item.outcome as Outcome;
   if (item.endedEarly === true) entry.endedEarly = true;
+  if (typeof item.practiceId === "string" && PRACTICE_ID.test(item.practiceId)) entry.practiceId = item.practiceId;
   return entry;
 }
 
@@ -86,6 +90,7 @@ export function serializeGuestJournal(entries: readonly Snapshot[]): string {
     ...(item.lessonTitle ? { lessonTitle: item.lessonTitle.slice(0, MAX_LESSON_TITLE) } : {}),
     ...(item.outcome ? { outcome: item.outcome } : {}),
     ...(item.endedEarly ? { endedEarly: true } : {}),
+    ...(item.practiceId && PRACTICE_ID.test(item.practiceId) ? { practiceId: item.practiceId } : {}),
   }));
   return JSON.stringify({ version: VERSION, entries: kept });
 }
