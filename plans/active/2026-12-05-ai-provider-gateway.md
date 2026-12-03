@@ -129,6 +129,8 @@ Vật phẩm Owner phải tạo (agent không viết thay): (1) danh mục id b�
 - Token phụ (schema) vượt 2 000 → chi thật có thể vượt chỗ đã giữ; trần ngày có thể vượt tối đa một lượt. Giá nhập sai thì chặn sai theo.
 - Chưa có quyền lợi "thành viên trả phí" cho AI; tới khi có thanh toán chỉ nhóm thử ≤ 20 tài khoản; mở rộng cần kế hoạch riêng.
 - Trạng thái áp của `20261007174155_fix_owner_config_conflict_sqlstate.sql` chưa đọc lại; migration mới có kiểm trôi.
+- Có từ trước, còn mở (R3 S4): đường `save_ai` cũ (không có `provider`) trả `ai_staging_gate_closed` trước khi kiểm Owner, nên người đăng nhập đoán được có khóa OpenRouter hay không; đề xuất sửa cùng S6/S10, test cũ đang ghi thứ tự này.
+- Lượt lỗi trước khi có phản hồi (5xx, mất kết nối) được quyết toán `sent=true` và giữ mức xấu nhất; trong sự cố nhà cung cấp có thể ăn hết trần ngày mà không tốn tiền thật (hướng an toàn; chờ Owner quyết giữ hay đổi).
 - iPhone/iOS 15, TalkBack, thiết bị thật: CHƯA CHẠY.
 
 ## 12. Cần duyệt
