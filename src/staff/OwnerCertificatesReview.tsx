@@ -148,7 +148,7 @@ export default function OwnerCertificatesReview({ userId, teacherId, onChanged }
                 <b>Dòng chữ học viên sẽ thấy</b>
                 <strong>{c.line.title}</strong>
                 <span>Cấp bởi {c.line.issuer} · {c.line.year}</span>
-                <span>MCY đã xem tháng {c.line.month_seen ? `${c.line.month_seen.slice(5, 7)}/${c.line.month_seen.slice(0, 4)}` : monthNow()}</span>
+                <span>Đã duyệt tháng {c.line.month_seen ? `${c.line.month_seen.slice(5, 7)}/${c.line.month_seen.slice(0, 4)}` : monthNow()}</span>
                 {c.line.verify_url && <span>Có link kiểm tra ở nơi cấp</span>}
                 <span className="owner-muted">Tệp công khai: {c.source === "redacted" ? "bản đã che giảng viên tải lên" : "tệp giảng viên đã gửi"}</span>
                 {c.blocked && c.block_note && <small>Bạn đã nhắn giảng viên: “{c.block_note}”</small>}

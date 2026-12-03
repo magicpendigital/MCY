@@ -1,6 +1,6 @@
 # Chữ trên trang giảng viên và chứng chỉ: tên thương hiệu, vi/en — đề xuất 2026-12-03
 
-Nguồn: Owner 3/12 trả lời Q5 ("MCY chỉ là tên quy ước nội bộ, với khách hàng có thể phải dùng tên thương hiệu; hãy phân tích và đề xuất nội dung phù hợp; sẽ có Tiếng Việt và Tiếng Anh"). Đây là **đề xuất chờ Owner duyệt**, chưa sửa chữ nào trong mã. Không phải tư vấn pháp lý (Owner 3/12: chưa cần luật sư lúc này); chữ dưới đây chỉ chọn cách nói **ít hứa hẹn nhất**, việc đó giảm rủi ro nhưng không thay rà pháp lý sau này.
+Nguồn: Owner 3/12 trả lời Q5 ("MCY chỉ là tên quy ước nội bộ, với khách hàng có thể phải dùng tên thương hiệu; hãy phân tích và đề xuất nội dung phù hợp; sẽ có Tiếng Việt và Tiếng Anh"). **Owner duyệt 3/12** (một chỗ sửa: nhãn trên chứng chỉ "Đã duyệt tháng …" / "Reviewed …", dòng cuối bảng ✓ theo đó là "Duyệt lần gần nhất"; A Little Yoga dùng được trong chữ đồng ý en và trang riêng tư; giữ nội dung giảng viên tiếng Việt kèm dòng báo). Đã làm ở [kế hoạch](../active/2026-12-03-teacher-wording-vi-en.md); bản dưới là đề xuất gốc. Không phải tư vấn pháp lý (Owner 3/12: chưa cần luật sư lúc này); chữ dưới đây chỉ chọn cách nói **ít hứa hẹn nhất**, việc đó giảm rủi ro nhưng không thay rà pháp lý sau này.
 
 ## 1. Hiện trạng
 - Tên công khai đã chốt: vi **Một chút yoga** (`brand.name`), en **A Little Yoga** (Owner chọn 27/9; hướng dẫn thương hiệu ghi "chưa kiểm với người dùng nói tiếng Anh trước khi ra quốc tế").

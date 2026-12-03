@@ -39,7 +39,7 @@ const copyReasonText: Record<string, string> = {
   record_failed: "Chưa ghi nhận xong tệp công khai. Bấm “Thử chuẩn bị lại” sau ít phút.",
   withdrawn: "Lựa chọn đã đổi trong lúc chuẩn bị nên tệp không được đưa lên trang.",
 };
-const consentText = "Tôi đồng ý cho MCY công khai tệp này và các thông tin trên ở trang giảng viên. Tôi có thể bỏ tick bất cứ lúc nào; bỏ tick hoặc xóa chứng chỉ thì tệp rời trang ngay (bản đã tải về máy học viên hoặc nằm trong bộ nhớ đệm có thể còn một thời gian).";
+const consentText = "Tôi đồng ý cho Một chút yoga công khai tệp này và các thông tin trên ở trang giảng viên. Tôi có thể bỏ tick bất cứ lúc nào; bỏ tick hoặc xóa chứng chỉ thì tệp rời trang ngay (bản đã tải về máy học viên hoặc nằm trong bộ nhớ đệm có thể còn một thời gian).";
 const size = (n: number) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 const kindLabel = (m: string | null) => m === "application/pdf" ? "PDF" : m === "image/png" ? "PNG" : "JPG";
 
@@ -157,7 +157,7 @@ export default function TeacherCertificatePublic({ userId, statusOf, refreshKey,
             {item.state === "copying" && !open && <button type="button" className="tw-button" disabled={busy} onClick={() => void retry(item)}>Thử chuẩn bị lại</button>}
           </div>
           {open && <div className="tcp-form" role="group" aria-label={`Hiện chứng chỉ ${item.line.title}`}>
-            <p className="tw-hint">Học viên sẽ thấy: tên chứng chỉ, nơi cấp, năm cấp, tháng MCY xem, link kiểm tra (nếu có) và <b>ảnh/PDF bản công khai</b> bạn chọn bên dưới.</p>
+            <p className="tw-hint">Học viên sẽ thấy: tên chứng chỉ, nơi cấp, năm cấp, tháng Owner duyệt, link kiểm tra (nếu có) và <b>ảnh/PDF bản công khai</b> bạn chọn bên dưới.</p>
             <fieldset className="tcp-source"><legend>Tệp công khai</legend>
               <label><input type="radio" name={id} checked={editing!.source === "original"} disabled={busy} onChange={() => setEditing({ ...editing!, source: "original" })} /> Dùng tệp đã gửi</label>
               <label><input type="radio" name={id} checked={editing!.source === "redacted"} disabled={busy} onChange={() => setEditing({ ...editing!, source: "redacted" })} /> Tải bản đã che thông tin</label>

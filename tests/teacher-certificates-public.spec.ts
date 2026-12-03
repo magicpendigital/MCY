@@ -55,7 +55,7 @@ test("a teacher shows an accepted certificate only after consent, sees the priva
   await expect(p.getByTestId("public-warning")).toContainText("chứng chỉ gửi trước đây thì chưa");
   await expect(p.getByRole("button", { name: "Lưu lựa chọn hiện" })).toBeDisabled();
   expect(sent).toEqual([]);
-  await p.getByRole("checkbox", { name: /Tôi đồng ý cho MCY công khai/ }).check();
+  await p.getByRole("checkbox", { name: /Tôi đồng ý cho Một chút yoga công khai/ }).check();
   await p.getByRole("button", { name: "Lưu lựa chọn hiện" }).click();
   await expect(p.getByRole("status").filter({ hasText: "Đã lưu lựa chọn hiện." })).toBeVisible();
   await expect(p.getByTestId("public-state")).toHaveText("Đã bật, chờ trang giảng viên hiện");
@@ -103,7 +103,7 @@ test("the covered copy is required before saving; the teacher uploads it through
   const p = page.getByRole("region", { name: "Hiện chứng chỉ trên trang giảng viên" });
   await p.getByRole("button", { name: "Hiện trên trang giảng viên" }).click();
   await p.getByRole("radio", { name: "Tải bản đã che thông tin" }).check();
-  await p.getByRole("checkbox", { name: /Tôi đồng ý cho MCY công khai/ }).check();
+  await p.getByRole("checkbox", { name: /Tôi đồng ý cho Một chút yoga công khai/ }).check();
   await expect(p.getByRole("button", { name: "Lưu lựa chọn hiện" })).toBeDisabled();
   // A real, tiny PNG so the browser can re-encode it to JPEG (this is also the EXIF-stripping path).
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64");
@@ -173,7 +173,7 @@ test("the Owner sees the exact public line, can accept without showing publicly 
   await expect(line).toContainText("Dòng chữ học viên sẽ thấy");
   await expect(line).toContainText("RYT 200 giờ");
   await expect(line).toContainText("Cấp bởi Trường Thử · 2020");
-  await expect(line).toContainText("MCY đã xem tháng 12/2026");
+  await expect(line).toContainText("Đã duyệt tháng 12/2026");
   await expect(line).toContainText("Nhắc: tệp công khai có lộ số chứng chỉ");
   await certs.getByRole("button", { name: "Nhận chứng chỉ" }).click();
   await certs.getByLabel(/Bạn đã kiểm điều gì\?/).fill("Đã tra mã.");

@@ -5,6 +5,7 @@ import { viDialogue, enDialogue } from "./i18n/dialogue";
 import { viReflection, enReflection } from "./i18n/reflection";
 import { viJourney, enJourney } from "./i18n/journey";
 import { viDiscover, enDiscover } from "./i18n/discover";
+import { viTeacher, enTeacher } from "./i18n/teacher";
 
 export type AppLocale = "vi-VN" | "en-US";
 
@@ -16,6 +17,7 @@ const vi = {
   ...viReflection,
   ...viJourney,
   ...viDiscover,
+  ...viTeacher,
 } as const;
 
 const en: Record<keyof typeof vi, string> = {
@@ -26,6 +28,7 @@ const en: Record<keyof typeof vi, string> = {
   ...enReflection,
   ...enJourney,
   ...enDiscover,
+  ...enTeacher,
 };
 
 const messages = { "vi-VN": vi, "en-US": en } as const;

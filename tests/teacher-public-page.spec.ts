@@ -32,7 +32,7 @@ test("the teacher card opens the teacher page, and the badge explains what MCY c
   const card = page.getByTestId("teacher-card");
   await expect(card.getByTestId("lesson-byline")).toHaveText("Giảng viên Thử");
   await expect(card).toContainText("Yoga nhẹ · 6 năm dạy");
-  await expect(card.getByRole("img", { name: "Hồ sơ đã được MCY kiểm tra" })).toBeVisible();
+  await expect(card.getByRole("img", { name: "Đã xem chứng chỉ" })).toBeVisible();
   await card.click();
   const p = page.getByTestId("teacher-page");
   await expect(p.getByTestId("teacher-name")).toHaveText("Giảng viên Thử");
@@ -42,8 +42,8 @@ test("the teacher card opens the teacher page, and the badge explains what MCY c
   await expect(p.locator("iframe")).toHaveCount(0);                                            // the video loads only after a tap
   await p.getByTestId("teacher-badge").click();
   const sheet = page.getByTestId("teacher-badge-sheet");
-  await expect(sheet).toContainText("MCY đã xem chứng chỉ yoga giảng viên gửi");
-  await expect(sheet).toContainText("Kiểm lần gần nhất: 11/2026");
+  await expect(sheet).toContainText("Chúng tôi đã xem chứng chỉ yoga giảng viên gửi");
+  await expect(sheet).toContainText("Duyệt lần gần nhất: 11/2026");
   await sheet.getByRole("button", { name: "Đã hiểu" }).click();
   await expect(sheet).toBeHidden();
   await p.getByTestId("teacher-course").click();
@@ -55,7 +55,7 @@ test("an unverified teacher has a card and a page but no badge", async ({ page }
   await serve(page, manifest(true, [teacher({ verified: false, verified_month: null })]));
   await openLesson(page);
   await expect(page.getByTestId("teacher-card")).toBeVisible();
-  await expect(page.getByTestId("teacher-card").getByRole("img", { name: "Hồ sơ đã được MCY kiểm tra" })).toHaveCount(0);
+  await expect(page.getByTestId("teacher-card").getByRole("img", { name: "Đã xem chứng chỉ" })).toHaveCount(0);
   await page.getByTestId("teacher-card").click();
   await expect(page.getByTestId("teacher-badge")).toHaveCount(0);
 });
@@ -127,7 +127,7 @@ test("certificates show on the page in the approved order; the picture loads onl
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("Chứng chỉ giáo viên yoga 200 giờ");
   await expect(rows.first()).toContainText("Cấp bởi Tổ chức Ví dụ A · 2019");
-  await expect(rows.first()).toContainText("MCY đã xem tháng 11/2026");
+  await expect(rows.first()).toContainText("Đã duyệt tháng 11/2026");
   await expect(rows.first().getByRole("link", { name: "Kiểm tra tại nơi cấp" })).toHaveAttribute("href", "https://example.org/kiem-tra/123");
   await expect(rows.first().getByRole("link", { name: "Kiểm tra tại nơi cấp" })).toHaveAttribute("rel", "noopener noreferrer");
   await expect(rows.nth(1).getByRole("link", { name: /Xem chứng chỉ \(PDF\)/ })).toHaveAttribute("href", new RegExp(`teacher-certificates-public/${certPdf}$`));
@@ -146,7 +146,45 @@ test("certificates show on the page in the approved order; the picture loads onl
   await expect(p.getByTestId("teacher-course")).toContainText("1 bài · khoảng 1 phút");
   await expect(p.getByTestId("teacher-course")).not.toContainText("YouTube");
   await p.getByTestId("teacher-badge").click();
-  await expect(page.getByTestId("teacher-badge-sheet")).toContainText("link tra cứu do nơi cấp quản lý");
+  await expect(page.getByTestId("teacher-badge-sheet")).toContainText("liên kết tra cứu do nơi cấp quản lý");
+});
+
+// Owner 3/12: an English learner gets the English frame; the teacher's own words stay as written, with one line saying so.
+test("an English learner sees the teacher page frame in English and a note that the teacher wrote in Vietnamese", async ({ page }) => {
+  await serve(page, manifest(true, [teacher({ certificates: certs() })]));
+  await page.goto("/?mode=web");
+  await page.locator(".mcy-language-toggle").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.locator(".mcy-welcome-bottom .mcy-action").click();
+  await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
+  await page.getByRole("button", { name: "Find a suitable lesson" }).click();
+  await page.getByTestId("editors-choice").getByRole("button", { name: /Bài của giảng viên thử/ }).click();
+  const card = page.getByTestId("teacher-card");
+  await expect(card).toContainText("6 years teaching");
+  await expect(card.getByRole("img", { name: "Certificates reviewed" })).toBeVisible();
+  await expect(page.getByTestId("teacher-card-certificates")).toHaveText("Yoga certificates: 2");
+  await card.click();
+  const p = page.getByTestId("teacher-page");
+  await expect(p.getByTestId("teacher-lang-note")).toHaveText("This page was written by the teacher in Vietnamese.");
+  await expect(p.getByTestId("teacher-name")).toHaveText("Giảng viên Thử");                       // the teacher's own text is not translated
+  await expect(p).toContainText("Tập chậm, thở đều, nghe cơ thể.");
+  const rows = p.getByTestId("teacher-certificate");
+  await expect(rows.first()).toContainText("Issued by Tổ chức Ví dụ A · 2019");
+  await expect(rows.first()).toContainText("Reviewed Nov 2026");
+  await expect(rows.first().getByRole("link", { name: "Check with the issuer" })).toBeVisible();
+  await expect(rows.first().getByRole("button", { name: "View certificate image" })).toBeVisible();
+  await expect(rows.nth(1).getByRole("link", { name: /View certificate \(PDF\)/ })).toBeVisible();
+  await expect(p).toContainText("does not replace a doctor's advice");
+  expect(await p.locator("h2").allInnerTexts()).toEqual(["Yoga certificates", "Who it suits", "Try it free", "Good to know", "Story", "Teaching style"]);
+  await expect(p.getByTestId("teacher-course")).toContainText("1 lesson · about 1 min");
+  await p.getByTestId("teacher-badge").click();
+  const sheet = page.getByTestId("teacher-badge-sheet");
+  await expect(sheet).toContainText("We looked at the yoga certificates this teacher sent us");
+  await expect(sheet).toContainText("This mark is not a promise of results");
+  await expect(sheet).toContainText("Last reviewed: Nov 2026");
+  await sheet.getByRole("button", { name: "Got it" }).click();
+  await expect(sheet).toBeHidden();
+  expect(await page.locator("body").innerText()).not.toMatch(/\bMCY\b/);                    // the short name never appears in the sentences
 });
 
 test("a teacher with no public certificate has no certificate section, no count and no claim of 'none'", async ({ page }) => {
@@ -157,7 +195,7 @@ test("a teacher with no public certificate has no certificate section, no count 
   await expect(page.getByTestId("teacher-certificates")).toHaveCount(0);
   expect(await page.locator("body").innerText()).not.toMatch(/chưa có chứng chỉ/i);
   await page.getByTestId("teacher-badge").click();
-  await expect(page.getByTestId("teacher-badge-sheet")).not.toContainText("link tra cứu");
+  await expect(page.getByTestId("teacher-badge-sheet")).not.toContainText("liên kết tra cứu");
 });
 
 test("a certificate entry that fails a check is dropped on its own and no more than five are shown", async ({ page }) => {

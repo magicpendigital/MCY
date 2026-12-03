@@ -12,7 +12,7 @@ const statusLabel = (i: Item) => i.status === "pending" ? "Chờ Owner duyệt" 
   : i.status === "not_approved" ? "Owner chưa duyệt" : i.status === "replaced" ? "Đã thay bằng ảnh mới" : "Owner đã gỡ";
 const errorText: Record<string, string> = {
   portrait_limit_reached: "Bạn đã gửi ảnh nhiều lần trong 24 giờ. Thử lại sau.",
-  consent_required: "Cần đồng ý cho MCY hiển thị ảnh trước khi gửi.",
+  consent_required: "Cần đồng ý cho Một chút yoga hiển thị ảnh trước khi gửi.",
   invalid_portrait: "Ảnh sau khi thu nhỏ vẫn lớn hơn 1 MB. Chọn ảnh khác.",
   upload_mismatch: "Tệp tải lên không đúng loại hoặc quá lớn nên đã bị bỏ. Chọn ảnh khác.",
   upload_missing: "Ảnh chưa tải lên xong. Thử gửi lại.",
@@ -21,7 +21,7 @@ const errorText: Record<string, string> = {
   active_teacher_required: "Tài khoản này chưa có quyền giảng viên đang hiệu lực.",
   portrait_storage_unavailable: "Kho ảnh đang bận. Thử lại sau ít phút.",
 };
-const consentText = "Tôi đồng ý cho MCY hiển thị ảnh này trên trang giảng viên sau khi Owner duyệt. Tôi có thể xóa ảnh bất cứ lúc nào.";
+const consentText = "Tôi đồng ý cho Một chút yoga hiển thị ảnh này trên trang giảng viên sau khi Owner duyệt. Tôi có thể xóa ảnh bất cứ lúc nào.";
 const validItems = (x: unknown): x is { items: Item[] } => !!x && typeof x === "object" && Array.isArray((x as { items?: unknown }).items);
 
 /** Centre square, portraitSide pixels, JPEG. Drawing to a canvas keeps only the pixels, so the photo's metadata is not sent. */

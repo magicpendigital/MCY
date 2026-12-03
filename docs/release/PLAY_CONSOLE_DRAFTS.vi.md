@@ -33,7 +33,7 @@ Tài khoản nhà phát triển cá nhân **Tuyên Trịnh** (app ID Console 497
 | Cho phép yêu cầu xóa dữ liệu | Có — trong ứng dụng (Cá nhân → Bảo mật tài khoản) và URL web `https://motchutyoga.magicpendigital.com/delete-account.html` | Phải khai cả hai |
 | Dữ liệu YouTube khi nhấn Phát | Ghi chú: ảnh xem trước (i.ytimg.com) tải khi danh sách hiện ra và trình phát YouTube nhúng do Google xử lý theo chính sách của Google (2026-11-02: thêm ảnh xem trước) | Chỉ kết nối khi nhấn Phát |
 
-### 2a. Chứng chỉ yoga công khai của giảng viên (Owner duyệt cập nhật 3/12/2026; chưa nhập vào Console)
+### 2a. Chứng chỉ yoga công khai của giảng viên (Owner đồng ý bản nháp 3/12/2026 trong chat; chưa nhập vào Console)
 
 Nháp để Owner đối chiếu, **chưa rà pháp lý** (Owner 3/12: chưa cần luật sư lúc này). Tôi chưa xem trạng thái hiện tại của Console.
 

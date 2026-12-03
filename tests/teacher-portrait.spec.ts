@@ -56,9 +56,9 @@ test("a teacher picks a photo: it is cropped to a square JPEG, consent comes fir
   const dims = await r.getByRole("img", { name: "Ảnh bạn vừa chọn (đã cắt vuông)" }).evaluate(i => [(i as HTMLImageElement).naturalWidth, (i as HTMLImageElement).naturalHeight]);
   expect(dims).toEqual([512, 512]);
   await r.getByRole("button", { name: "Gửi Owner duyệt" }).click();
-  await expect(r.getByRole("alert").filter({ hasText: "Cần đồng ý cho MCY hiển thị ảnh" })).toBeVisible();
+  await expect(r.getByRole("alert").filter({ hasText: "Cần đồng ý cho Một chút yoga hiển thị ảnh" })).toBeVisible();
   expect(sent.filter(b => b.action !== "portrait_read")).toEqual([]);
-  await r.getByRole("checkbox", { name: /Tôi đồng ý cho MCY hiển thị ảnh này/ }).check();
+  await r.getByRole("checkbox", { name: /Tôi đồng ý cho Một chút yoga hiển thị ảnh này/ }).check();
   await r.getByRole("button", { name: "Gửi Owner duyệt" }).click();
   await expect(r.getByRole("status").filter({ hasText: "Đã gửi ảnh cho Owner duyệt" })).toBeVisible();
   await expect(r.getByTestId("portrait-row")).toContainText("Chờ Owner duyệt");

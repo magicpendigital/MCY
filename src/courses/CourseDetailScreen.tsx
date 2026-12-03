@@ -171,9 +171,9 @@ export default function CourseDetailScreen({
       {lessonTeacher && onOpenTeacher
         ? <button type="button" className="mcy-teacher-card" data-testid="teacher-card" onClick={() => onOpenTeacher(lessonTeacher.ref)}>
           <TeacherAvatar teacher={lessonTeacher} />
-          <span className="mcy-teacher-card-copy"><span className="mcy-teacher-card-name"><strong data-testid="lesson-byline">{lesson.byline}</strong>{lessonTeacher.verified && <VerifiedBadge />}</span>
-            {teacherMeta(lessonTeacher) && <small>{teacherMeta(lessonTeacher)}</small>}
-            {certificateCountLabel(lessonTeacher) && <small data-testid="teacher-card-certificates">{certificateCountLabel(lessonTeacher)}</small>}</span>
+          <span className="mcy-teacher-card-copy"><span className="mcy-teacher-card-name"><strong data-testid="lesson-byline">{lesson.byline}</strong>{lessonTeacher.verified && <VerifiedBadge locale={locale} />}</span>
+            {teacherMeta(lessonTeacher, locale) && <small>{teacherMeta(lessonTeacher, locale)}</small>}
+            {certificateCountLabel(lessonTeacher, locale) && <small data-testid="teacher-card-certificates">{certificateCountLabel(lessonTeacher, locale)}</small>}</span>
           <ArrowRightIcon aria-hidden="true" />
         </button>
         : lesson.byline && <p className="mcy-course-byline" data-testid="lesson-byline">{lesson.byline}</p>}

@@ -16,7 +16,7 @@ type Model = { items: Item[]; badge: Badge };
 const statusLabel: Record<Item["status"], string> = { pending: "Chờ Owner xem", accepted: "Owner đã nhận", not_accepted: "Owner chưa nhận", revoked: "Owner đã thu hồi" };
 const errorText: Record<string, string> = {
   certificate_limit_reached: "Bạn đã có 5 chứng chỉ đang dùng hoặc đã thử tải 10 lần trong 24 giờ. Xóa bớt hoặc thử lại sau.",
-  consent_required: "Cần đồng ý cho MCY lưu tệp trước khi gửi.",
+  consent_required: "Cần đồng ý cho Một chút yoga lưu tệp trước khi gửi.",
   invalid_certificate: "Có ô chưa hợp lệ. Kiểm tra lại tên, nơi cấp, năm cấp và link.",
   upload_mismatch: "Tệp không đúng loại hoặc lớn hơn 10 MB nên đã bị bỏ. Chọn tệp JPG, PNG hoặc PDF khác.",
   upload_missing: "Tệp chưa tải lên xong. Thử gửi lại.",
@@ -25,7 +25,7 @@ const errorText: Record<string, string> = {
   active_teacher_required: "Tài khoản này chưa có quyền giảng viên đang hiệu lực.",
   certificate_storage_unavailable: "Kho tệp đang bận. Thử lại sau ít phút.",
 };
-const consentText = "Tôi đồng ý cho MCY lưu tệp này để kiểm tra hồ sơ. Tôi có thể xóa tệp bất cứ lúc nào; khi xóa, nhãn xác minh có thể tắt.";
+const consentText = "Tôi đồng ý cho Một chút yoga lưu tệp này để kiểm tra hồ sơ. Tôi có thể xóa tệp bất cứ lúc nào; khi xóa, nhãn xác minh có thể tắt.";
 const thisYear = new Date().getFullYear();
 const validModel = (x: unknown): x is Model => !!x && typeof x === "object" && Array.isArray((x as Model).items) && !!(x as Model).badge;
 const blank = { title: "", issuer: "", year: "", verifyUrl: "" };

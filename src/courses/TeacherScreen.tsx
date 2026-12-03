@@ -9,34 +9,51 @@ import { publicStorageBase } from "../backend/supabase";
 import { portraitPublicBucket } from "../../supabase/functions/_shared/teacherPortraitContract";
 import { certificatePublicBucket } from "../../supabase/functions/_shared/teacherCertificateContract";
 import { lessonThumbnailUrl } from "./lessonThumbnail";
+import { formatMessage, type AppLocale, type MessageKey } from "../i18n";
 
 // Wave B3 (Owner 29/11, mock approved on the B4 canvas): the teacher page a learner opens from a course. Only what the published
 // snapshot holds: the Owner-approved profile text, the verify badge, the certificates the teacher chose to show (slice C3, Owner 2/12)
 // and the courses that carry this teacher's name. No contact links.
-export const VERIFIED_LABEL = "Hồ sơ đã được MCY kiểm tra";
+// Texts come from src/i18n/teacher.ts (vi-VN + en-US, Owner 3/12). Every helper takes the locale last and defaults to Vietnamese, which is
+// what the teacher's own preview (outside the app, no locale) uses.
+const tt = (locale: AppLocale, key: MessageKey, values: Record<string, string | number> = {}) => formatMessage(locale, key, values);
+const plural = (locale: AppLocale, n: number, one: MessageKey, other: MessageKey) => (new Intl.PluralRules(locale).select(n) === "one" ? one : other);
+export const verifiedLabel = (locale: AppLocale = "vi-VN") => tt(locale, "teacher.sheetTitle");
 
-export function teacherMeta(t: Pick<PublishedTeacher, "years_teaching" | "expertise">): string {
-  return [t.expertise[0] ? expertiseLabel(t.expertise[0]) : null, t.years_teaching !== null ? `${t.years_teaching} năm dạy` : null].filter(Boolean).join(" · ");
+export function yearsLabel(years: number, locale: AppLocale = "vi-VN"): string {
+  return tt(locale, plural(locale, years, "teacher.yearsOne", "teacher.yearsOther"), { count: years });
+}
+export function teacherMeta(t: Pick<PublishedTeacher, "years_teaching" | "expertise">, locale: AppLocale = "vi-VN"): string {
+  return [t.expertise[0] ? expertiseLabel(t.expertise[0]) : null, t.years_teaching !== null ? yearsLabel(t.years_teaching, locale) : null].filter(Boolean).join(" · ");
 }
 const languageLabel = (id: string) => languageOptions.find(o => o.id === id)?.label ?? id;
-const monthLabel = (m: string | null) => m ? `${m.slice(5, 7)}/${m.slice(0, 4)}` : null;
+/** "11/2026" in Vietnamese; "Nov 2026" in English (a numeric month/year reads as day/month for some English readers). */
+export function monthLabel(m: string | null, locale: AppLocale = "vi-VN"): string | null {
+  if (!m) return null;
+  if (locale === "vi-VN") return `${m.slice(5, 7)}/${m.slice(0, 4)}`;
+  return new Intl.DateTimeFormat(locale, { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1)));
+}
 export const teacherCourses = (courses: FreeCourse[], ref: string) => courses.filter(c => c.teacherRef === ref || c.lessons.some(l => l.teacherRef === ref));
 
 // Slice C3: "n bài · khoảng x phút" replaces "n bài · YouTube". Durations are "m:ss"; the total is rounded to whole minutes.
-export function courseLine(c: Pick<FreeCourse, "lessons">): string {
+export function courseLine(c: Pick<FreeCourse, "lessons">, locale: AppLocale = "vi-VN"): string {
   const seconds = c.lessons.reduce((sum, l) => { const m = /^([0-9]{1,2}):([0-9]{2})$/.exec(l.duration); return sum + (m ? Number(m[1]) * 60 + Number(m[2]) : 0); }, 0);
-  return seconds > 0 ? `${c.lessons.length} bài · khoảng ${Math.max(1, Math.round(seconds / 60))} phút` : `${c.lessons.length} bài`;
+  const count = c.lessons.length;
+  return seconds > 0
+    ? tt(locale, plural(locale, count, "teacher.courseTimedOne", "teacher.courseTimedOther"), { count, minutes: Math.max(1, Math.round(seconds / 60)) })
+    : tt(locale, plural(locale, count, "teacher.coursePlainOne", "teacher.coursePlainOther"), { count });
 }
 /** The line on the teacher card of a lesson page. Counts only certificates the snapshot holds, which are only the ones shown to learners. */
-export const certificateCountLabel = (t: Pick<PublishedTeacher, "certificates">): string | null => t.certificates?.length ? `${t.certificates.length} chứng chỉ yoga` : null;
+export const certificateCountLabel = (t: Pick<PublishedTeacher, "certificates">, locale: AppLocale = "vi-VN"): string | null => t.certificates?.length ? tt(locale, "teacher.certCount", { count: t.certificates.length }) : null;
 export function certificateFileUrl(c: Pick<PublishedCertificate, "file">): string | null {
   const root = publicStorageBase(certificatePublicBucket);
   return root ? `${root}/${c.file}` : null;
 }
 
-export function VerifiedBadge({ onOpen }: { onOpen?: () => void }) {
-  if (!onOpen) return <span className="mcy-teacher-badge" role="img" aria-label={VERIFIED_LABEL}><CheckIcon aria-hidden="true" /></span>;
-  return <button type="button" className="mcy-teacher-badge" aria-label={VERIFIED_LABEL} data-testid="teacher-badge" onClick={onOpen}><CheckIcon aria-hidden="true" /></button>;
+export function VerifiedBadge({ onOpen, locale = "vi-VN" }: { onOpen?: () => void; locale?: AppLocale }) {
+  const label = verifiedLabel(locale);
+  if (!onOpen) return <span className="mcy-teacher-badge" role="img" aria-label={label}><CheckIcon aria-hidden="true" /></span>;
+  return <button type="button" className="mcy-teacher-badge" aria-label={label} data-testid="teacher-badge" onClick={onOpen}><CheckIcon aria-hidden="true" /></button>;
 }
 
 // Wave B4: the Owner-approved portrait from the public bucket; the initial shows while there is none or when the image fails to load.
@@ -55,30 +72,32 @@ export function TeacherAvatar({ teacher }: { teacher: Pick<PublishedTeacher, "na
 
 // A certificate the teacher chose to show. The picture loads only after a tap (weight, and nothing is fetched for a learner who does not
 // look); a PDF opens by link in the system browser and is never embedded. Plain text only; the issuer link is https (checked when the file is read).
-function CertificateCard({ c, fileUrl }: { c: PublishedCertificate; fileUrl: string | null }) {
+function CertificateCard({ c, fileUrl, locale }: { c: PublishedCertificate; fileUrl: string | null; locale: AppLocale }) {
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
-  const month = monthLabel(c.month_seen);
+  const month = monthLabel(c.month_seen, locale);
   return <li className="mcy-teacher-cert" data-testid="teacher-certificate">
     <strong>{c.title}</strong>
-    <span className="mcy-teacher-cert-meta">Cấp bởi {c.issuer} · {c.year}</span>
-    {month && <span className="mcy-teacher-cert-seen">MCY đã xem tháng {month}</span>}
+    <span className="mcy-teacher-cert-meta">{tt(locale, "teacher.certIssued", { issuer: c.issuer, year: c.year })}</span>
+    {month && <span className="mcy-teacher-cert-seen">{tt(locale, "teacher.certReviewed", { month })}</span>}
     {c.kind === "image" && (fileUrl
       ? <>
-        <button type="button" className="mcy-teacher-cert-toggle" aria-expanded={open} onClick={() => { setOpen(v => !v); setFailed(false); }}>{open ? "Ẩn ảnh chứng chỉ" : "Xem ảnh chứng chỉ"}</button>
+        <button type="button" className="mcy-teacher-cert-toggle" aria-expanded={open} onClick={() => { setOpen(v => !v); setFailed(false); }}>{tt(locale, open ? "teacher.certImageHide" : "teacher.certImageShow")}</button>
         {open && (failed
-          ? <small role="status">Chưa mở được ảnh. Thử lại sau.</small>
-          : <img className="mcy-teacher-cert-image" src={fileUrl} alt={`Ảnh chứng chỉ: ${c.title}`} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />)}
+          ? <small role="status">{tt(locale, "teacher.certImageFailed")}</small>
+          : <img className="mcy-teacher-cert-image" src={fileUrl} alt={tt(locale, "teacher.certImageAlt", { title: c.title })} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />)}
       </>
-      : <small>Ảnh chứng chỉ sẽ hiện ở đây khi giảng viên bật hiện và Owner đã nhận.</small>)}
+      : <small>{tt(locale, "teacher.certImagePending")}</small>)}
     {c.kind === "pdf" && (fileUrl
-      ? <a className="mcy-teacher-cert-link" href={fileUrl} target="_blank" rel="noopener noreferrer">Xem chứng chỉ (PDF) · mở ở trình duyệt</a>
-      : <small>Liên kết tệp PDF sẽ có ở đây khi giảng viên bật hiện và Owner đã nhận.</small>)}
-    {c.verify_url && <a className="mcy-teacher-cert-link" href={c.verify_url} target="_blank" rel="noopener noreferrer">Kiểm tra tại nơi cấp</a>}
+      ? <a className="mcy-teacher-cert-link" href={fileUrl} target="_blank" rel="noopener noreferrer">{tt(locale, "teacher.certPdf")}</a>
+      : <small>{tt(locale, "teacher.certPdfPending")}</small>)}
+    {c.verify_url && <a className="mcy-teacher-cert-link" href={c.verify_url} target="_blank" rel="noopener noreferrer">{tt(locale, "teacher.certVerify")}</a>}
   </li>;
 }
 
 type TeacherPageViewProps = {
+  /** Interface language of the frame around the teacher's own text (Owner 3/12); the teacher's text itself is never translated. */
+  locale?: AppLocale;
   teacher: PublishedTeacher; courses: FreeCourse[]; active?: boolean; onOpenCourse: (courseId: string, lessonId: string | null) => void;
   /** Teacher preview (slice C4): the same page on draft data. Certificate files are not public yet there, so the caller passes () => null. */
   fileUrl?: (c: PublishedCertificate) => string | null;
@@ -88,65 +107,68 @@ type TeacherPageViewProps = {
 
 // The page itself, shared by the learner screen and the teacher's "see it as a learner" preview. The order follows the learner's three
 // questions (Owner mock T1, 2/12): who teaches and are they trained, is it for me, can I try it now. The cautions stay in full below the courses.
-export function TeacherPageView({ teacher: t, courses, active = true, onOpenCourse, fileUrl = certificateFileUrl, preview = false }: TeacherPageViewProps) {
+export function TeacherPageView({ teacher: t, courses, active = true, onOpenCourse, fileUrl = certificateFileUrl, preview = false, locale = "vi-VN" }: TeacherPageViewProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
   useEffect(() => { if (!active) { setVideoOpen(false); setSheetOpen(false); } }, [active]);
 
-  const facts = [t.years_teaching !== null ? `${t.years_teaching} năm dạy` : null, t.languages.length ? t.languages.map(languageLabel).join(", ") : null].filter(Boolean).join(" · ");
+  const facts = [t.years_teaching !== null ? yearsLabel(t.years_teaching, locale) : null, t.languages.length ? t.languages.map(languageLabel).join(", ") : null].filter(Boolean).join(" · ");
   const thumb = t.intro_video_id ? lessonThumbnailUrl(t.intro_video_id) : null;
   const certificates = t.certificates ?? [];
   const hasVerifyLink = certificates.some(c => c.verify_url);
-  const section = ([title, body, key]: [string, string, string]) => body ? <section className="mcy-teacher-section" key={key} data-testid={`teacher-${key}`}><h2>{title}</h2><p>{body}</p></section> : null;
+  const section = ([titleKey, body, key]: [MessageKey, string, string]) => body ? <section className="mcy-teacher-section" key={key} data-testid={`teacher-${key}`}><h2>{tt(locale, titleKey)}</h2><p>{body}</p></section> : null;
+  const verifiedTitle = verifiedLabel(locale);
+  const lastReviewed = monthLabel(t.verified_month, locale);
 
   return <main className="mcy-page mcy-teacher-page" data-testid="teacher-page">
     <header className="mcy-teacher-head">
       <TeacherAvatar teacher={t} />
       <div>
-        <h1><span data-testid="teacher-name">{t.name}</span>{t.verified && <VerifiedBadge onOpen={preview ? undefined : () => setSheetOpen(true)} />}</h1>
+        <h1><span data-testid="teacher-name">{t.name}</span>{t.verified && <VerifiedBadge locale={locale} onOpen={preview ? undefined : () => setSheetOpen(true)} />}</h1>
         {facts && <p className="mcy-teacher-facts">{facts}</p>}
       </div>
     </header>
+    {locale !== "vi-VN" && <p className="mcy-inline-note" data-testid="teacher-lang-note">{tt(locale, "teacher.langNote")}</p>}
     <p className="mcy-teacher-tagline">{t.tagline}</p>
-    {t.expertise.length > 0 && <ul className="mcy-teacher-chips" aria-label="Chuyên môn">{t.expertise.map(e => <li key={e}>{expertiseLabel(e)}</li>)}</ul>}
+    {t.expertise.length > 0 && <ul className="mcy-teacher-chips" aria-label={tt(locale, "teacher.expertiseAria")}>{t.expertise.map(e => <li key={e}>{expertiseLabel(e)}</li>)}</ul>}
     {t.intro_video_id && <div className="mcy-teacher-video" data-testid="teacher-video">
       {videoOpen
-        ? <iframe title={`Video giới thiệu · ${t.name}`} src={`https://www.youtube-nocookie.com/embed/${t.intro_video_id}?autoplay=1&playsinline=1&rel=0&modestbranding=1`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
-        : <button type="button" onClick={() => setVideoOpen(true)}>{thumb && <img src={thumb} alt="" loading="lazy" decoding="async" draggable={false} referrerPolicy="no-referrer" />}<span><PlayIcon aria-hidden="true" />Video giới thiệu</span></button>}
+        ? <iframe title={tt(locale, "teacher.introVideoTitle", { name: t.name })} src={`https://www.youtube-nocookie.com/embed/${t.intro_video_id}?autoplay=1&playsinline=1&rel=0&modestbranding=1`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
+        : <button type="button" onClick={() => setVideoOpen(true)}>{thumb && <img src={thumb} alt="" loading="lazy" decoding="async" draggable={false} referrerPolicy="no-referrer" />}<span><PlayIcon aria-hidden="true" />{tt(locale, "teacher.introVideo")}</span></button>}
     </div>}
     {certificates.length > 0 && <section className="mcy-teacher-section" aria-labelledby="teacher-certs-heading" data-testid="teacher-certificates">
-      <h2 id="teacher-certs-heading">Chứng chỉ yoga</h2>
-      <ul className="mcy-teacher-certs">{certificates.map(c => <CertificateCard key={c.file} c={c} fileUrl={fileUrl(c)} />)}</ul>
-      <p className="mcy-teacher-cert-note">MCY xem chứng chỉ giảng viên gửi; đây không phải lời bảo đảm về kết quả tập và không thay thế ý kiến bác sĩ.</p>
+      <h2 id="teacher-certs-heading">{tt(locale, "teacher.certHeading")}</h2>
+      <ul className="mcy-teacher-certs">{certificates.map(c => <CertificateCard key={c.file} c={c} fileUrl={fileUrl(c)} locale={locale} />)}</ul>
+      <p className="mcy-teacher-cert-note">{tt(locale, "teacher.certNote")}</p>
     </section>}
-    {section(["Phù hợp với ai", t.suited_for, "suited"])}
+    {section(["teacher.sectionSuited", t.suited_for, "suited"])}
     {courses.length > 0 && <section className="mcy-teacher-section" aria-labelledby="teacher-courses-heading">
-      <h2 id="teacher-courses-heading">Thử miễn phí</h2>
+      <h2 id="teacher-courses-heading">{tt(locale, "teacher.sectionTry")}</h2>
       <div className="mcy-teacher-courses">{courses.map(c => {
         const first = c.lessons.find(l => l.teacherRef === t.ref) ?? c.lessons[0];
         return <button type="button" className="mcy-teacher-course" key={c.id} data-testid="teacher-course" onClick={() => onOpenCourse(c.id, first?.id ?? null)}>
-          <span><strong>{c.title}</strong><small>{courseLine(c)}</small></span><ArrowRightIcon aria-hidden="true" />
+          <span><strong>{c.title}</strong><small>{courseLine(c, locale)}</small></span><ArrowRightIcon aria-hidden="true" />
         </button>;
       })}</div>
     </section>}
-    {section(["Lưu ý", t.cautions, "cautions"])}
-    {section(["Câu chuyện", t.story, "story"])}
-    {section(["Cách dạy", t.style, "style"])}
-    {!preview && <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title={VERIFIED_LABEL} snap={0.5}>
+    {section(["teacher.sectionCautions", t.cautions, "cautions"])}
+    {section(["teacher.sectionStory", t.story, "story"])}
+    {section(["teacher.sectionStyle", t.style, "style"])}
+    {!preview && <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title={verifiedTitle} snap={0.5}>
       <div className="mcy-sheet-actions mcy-teacher-sheet" data-testid="teacher-badge-sheet">
-        <p>MCY đã xem chứng chỉ yoga giảng viên gửi và đối chiếu thông tin trên hồ sơ này.</p>
-        {hasVerifyLink && <p>Có chứng chỉ kèm link tra cứu do nơi cấp quản lý. MCY không đứng ra bảo đảm nơi cấp; bạn có thể tự kiểm tra ở link.</p>}
-        <p>Nhãn này <strong>không</strong> phải lời bảo đảm về kết quả tập, và không phải chứng nhận chất lượng. Hãy nghe cơ thể bạn và dừng khi thấy đau.</p>
-        {monthLabel(t.verified_month) && <small>Kiểm lần gần nhất: {monthLabel(t.verified_month)}</small>}
-        <button type="button" className="mcy-action" onClick={() => setSheetOpen(false)}>Đã hiểu</button>
+        <p>{tt(locale, "teacher.sheetSeen")}</p>
+        {hasVerifyLink && <p>{tt(locale, "teacher.sheetLink")}</p>}
+        <p>{tt(locale, "teacher.sheetNotPre")}<strong>{tt(locale, "teacher.sheetNotStrong")}</strong>{tt(locale, "teacher.sheetNotPost")}</p>
+        {lastReviewed && <small>{tt(locale, "teacher.sheetLast", { month: lastReviewed })}</small>}
+        <button type="button" className="mcy-action" onClick={() => setSheetOpen(false)}>{tt(locale, "teacher.sheetOk")}</button>
       </div>
     </BottomSheet>}
   </main>;
 }
 
-type TeacherScreenProps = { teacherRef: string | null; active: boolean; onOpenCourse: (courseId: string, lessonId: string | null) => void };
+type TeacherScreenProps = { locale?: AppLocale; teacherRef: string | null; active: boolean; onOpenCourse: (courseId: string, lessonId: string | null) => void };
 
-export default function TeacherScreen({ teacherRef, active, onOpenCourse }: TeacherScreenProps) {
+export default function TeacherScreen({ locale = "vi-VN", teacherRef, active, onOpenCourse }: TeacherScreenProps) {
   const [state, setState] = useState<{ teacher: PublishedTeacher | null; courses: FreeCourse[] } | null>(null);
 
   useEffect(() => {
@@ -159,7 +181,7 @@ export default function TeacherScreen({ teacherRef, active, onOpenCourse }: Teac
     return () => { mounted = false; };
   }, [teacherRef]);
 
-  if (!state) return <MobileScroll className="mcy-scroll"><main className="mcy-page"><div className="mcy-inline-note" role="status">Đang mở trang giảng viên…</div></main></MobileScroll>;
-  if (!state.teacher) return <MobileScroll className="mcy-scroll"><main className="mcy-page"><div className="mcy-inline-note" role="status" data-testid="teacher-missing">Trang giảng viên này hiện không hiển thị.</div></main></MobileScroll>;
-  return <MobileScroll className="mcy-scroll"><TeacherPageView teacher={state.teacher} courses={state.courses} active={active} onOpenCourse={onOpenCourse} /></MobileScroll>;
+  if (!state) return <MobileScroll className="mcy-scroll"><main className="mcy-page"><div className="mcy-inline-note" role="status">{tt(locale, "teacher.opening")}</div></main></MobileScroll>;
+  if (!state.teacher) return <MobileScroll className="mcy-scroll"><main className="mcy-page"><div className="mcy-inline-note" role="status" data-testid="teacher-missing">{tt(locale, "teacher.missing")}</div></main></MobileScroll>;
+  return <MobileScroll className="mcy-scroll"><TeacherPageView locale={locale} teacher={state.teacher} courses={state.courses} active={active} onOpenCourse={onOpenCourse} /></MobileScroll>;
 }

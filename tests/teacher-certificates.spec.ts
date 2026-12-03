@@ -60,9 +60,9 @@ test("a teacher adds a certificate: consent first, a one-time signed upload, the
   await c.getByLabel("Link kiểm tra (không bắt buộc)").fill("https://example.test/check");
   await c.getByLabel("Tệp chứng chỉ *").setInputFiles(png);
   await c.getByRole("button", { name: "Gửi Owner xem" }).click();
-  await expect(c.getByRole("alert").filter({ hasText: "Cần đồng ý cho MCY lưu tệp" })).toBeVisible();
+  await expect(c.getByRole("alert").filter({ hasText: "Cần đồng ý cho Một chút yoga lưu tệp" })).toBeVisible();
   expect(sent.filter(b => b.action !== "certificates_read")).toEqual([]);
-  await c.getByRole("checkbox", { name: /Tôi đồng ý cho MCY lưu tệp này/ }).check();
+  await c.getByRole("checkbox", { name: /Tôi đồng ý cho Một chút yoga lưu tệp này/ }).check();
   await c.getByRole("button", { name: "Gửi Owner xem" }).click();
   await expect(c.getByRole("status").filter({ hasText: "Đã gửi chứng chỉ cho Owner xem" })).toBeVisible();
   await expect(c.getByRole("row", { name: /RYT 200 giờ/ })).toContainText("Chờ Owner xem");
