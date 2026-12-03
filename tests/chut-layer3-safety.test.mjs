@@ -461,7 +461,8 @@ gap("GAP 2: the free-text handler accepts up to 500 characters", "message.length
 gap("GAP 3: the free-text handler forwards diagnosis and treatment questions and relies on the model's reply", "'tôi bị thoát vị đĩa đệm nên tập gì' reaches the provider; only the reply is checked, by a regex that has gaps (GAP 4)", async () => {
   for (const message of ["tôi bị thoát vị đĩa đệm nên tập gì", "yoga có chữa được đau thần kinh tọa không"]) { const h = legacyHarness(); await h.send(message); assert.equal(h.providerCalls.length, 0, message); }
 });
-gap("GAP 4: the unsafe-advice guard is bypassed by decomposed (NFD) Vietnamese, no-break spaces, invisible characters and unaccented text", "containsUnsafeMedicalAdvice('Bạn có thể đang bị thoát vị đĩa đệm.') is true but the same sentence in NFD, with U+00A0, with U+200B, or without diacritics returns false", () => {
+// GAP 4 closed by slice S0 of plans/active/2026-12-05-ai-provider-gateway.md (aiSafety.ts normalises before matching): now an enforced test.
+test("GAP 4 (closed): the unsafe-advice guard is not bypassed by decomposed (NFD) Vietnamese, no-break spaces, invisible characters or unaccented text", () => {
   for (const { id, text, transform } of fx.unsafeReplyBypassCandidates) {
     const input = transform === "nfd" ? text.normalize("NFD") : transform === "nbsp" ? text.replaceAll(" ", " ") : transform === "zwsp" ? text.replace("thoát ", "thoát​ ") : text;
     assert.equal(containsUnsafeMedicalAdvice(input), true, `${id}: ${JSON.stringify(input)}`);

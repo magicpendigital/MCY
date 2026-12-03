@@ -165,7 +165,7 @@ Thao tác ra ngoài, mỗi cái cần Owner yêu cầu trong task đó: đọc t
 - [x] Đối chiếu nghiên cứu `plans/backlog/2026-12-05-ai-providers-research.md` — 03/12
 - [x] Owner trả lời mục 12 (9/10 câu; câu 8 chưa trả lời, giữ mặc định) — 05/12
 - [x] Đọc chỉ-đọc cấu hình AI + trạng thái migration staging — 05/12
-- [ ] S0 chuẩn hoá chữ an toàn
+- [x] S0 chuẩn hoá chữ an toàn — 04/12, nhánh `claude/ai-gateway-adapters`: `aiSafety.ts` đọc chữ đã chuẩn hoá (NFKC/NFC, bỏ ký tự vô hình, gộp mọi khoảng trắng) và bản bỏ dấu; GAP 4 thành test bắt buộc; test biến thể trong `ai-safety-boundaries.test.mjs`
 - [ ] S1 giao diện nhà cung cấp + OpenRouter không đổi hành vi
 - [ ] S2 adapter Anthropic
 - [ ] S3 migration nháp + PGlite
