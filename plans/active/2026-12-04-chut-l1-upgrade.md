@@ -103,3 +103,6 @@ Owner: (a), (c), (d) "phân tích và chọn giúp"; (b) giữ chia sẻ/rủ b�
 - [x] 3 Thẻ Chút (6775e94)
 - [x] 4 Màn chuỗi, dừng 0 bài, màn 7/10 (9021fa3)
 - [x] 5 Playwright, kiểm tay 390px (ảnh `test-results/cl1-manual/`, không commit), báo cáo — chờ Owner nhận nhánh
+- [x] 6 Áp dụng mục 14 (a)–(d) theo Owner 5/12 (0a72b7b, nhánh `claude/chut-wave-a`); gộp vào `main` do coordinator
+
+Tiến độ (5/12): mục 14 (a) R5 trước R2, (b) chia sẻ/rủ bạn sau buổi dừng sớm trả lời tốt, (c) ba chỗ lệch mock, (d) dòng độ dài "khoảng N phút" đã vào mã trên `claude/chut-wave-a`, có test node và Playwright. iPhone iOS 15 thật, TalkBack: CHƯA CHẠY.
