@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { BottomSheet, MobileScroll, useFlow, useKeyboard } from "../../mobile";
 import { useDemo } from "../../app/state";
 import { useRoutes, finishAtAuthDestination } from "../../app/navigation";
@@ -13,9 +14,10 @@ import { claimChutSessionCount, startChutRun, useChutRun } from "../../chut/chut
 import { localDay, recordPractice, suggestNextRegion, type PracticeEntry } from "../../chut/practiceLog";
 import { chutAccountEntry, outcomeCode, practiceSyncStatus } from "../../chut/practiceSync";
 import { practiceSyncEligible, sendPracticeRows, usePracticeSyncVersion } from "../../chut/usePracticeSync";
-import { msg } from "../../i18n";
+import { formatMessage, msg } from "../../i18n";
+import { BrandMark } from "../../app/ui/Brand";
 import { newId } from "../../compat";
-import { useChutSummaries } from "./ChutCard";
+import { answerText, useChutSummaries } from "./ChutCard";
 import { usePracticeWeek, WeekBlock } from "./PracticeWeek";
 import { SHARE_CARDS_ENABLED, ShareSheet, type ShareData } from "../../share/ShareSheet";
 import { InviteButton, makeInviteLink } from "../../share/InviteButton";
@@ -62,7 +64,8 @@ export function ChutEndScreen() {
     const finished = run?.result;
     if (run && finished && finished.watched >= 1) {
       const areasAllowed = !state.signedIn || state.saveFeedbackConsent;
-      const entry: PracticeEntry = { id: newId(), day: localDay(), regionId: areasAllowed ? run.regionId : null, watched: finished.watched, total: Math.max(finished.total, finished.watched), seconds: Math.max(0, Math.round(finished.seconds)) };
+      // CL1: a short version (rule R2) is marked on this device only; the account row never carries it.
+      const entry: PracticeEntry = { id: newId(), day: localDay(), regionId: areasAllowed ? run.regionId : null, watched: finished.watched, total: Math.max(finished.total, finished.watched), seconds: Math.max(0, Math.round(finished.seconds)), ...(run.short ? { short: true as const } : {}) };
       const recordedAt = new Date().toISOString();
       recordPractice(entry);
       recordedRuns.set(run.id, { entry, recordedAt });
@@ -81,10 +84,19 @@ export function ChutEndScreen() {
   const summary = `Đã xem ${watched}/${total} bài${minutes ? ` · khoảng ${minutes} phút` : ""}`;
   const nextRegion = chutRegion(suggestNextRegion(practice.entries, run?.regionId ?? null, CHUT_REGIONS.map(item => item.id)));
   const worse = answered === "Khó chịu hơn";
+  // CL1 screen 7 (Owner 3/12): stopped after at least one clip but before the end. "Xong, về Hôm nay" comes first and the
+  // question becomes a quiet link; no share, no friend invite, no "Lần sau" and no account invitation on this screen.
+  const stoppedEarly = watched >= 1 && watched < total;
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  // Shown only when Chút really will suggest the short version next time (an ordinary run, the area may be stored).
+  const shortNext = stoppedEarly && Boolean(run && !run.short) && practice.areasAllowed && !worse;
   // X1 (Owner 29/11): S1 only after an answer that is not "Khó chịu hơn" and at least one clip watched.
-  const canShare = SHARE_CARDS_ENABLED && Boolean(answered) && !worse && watched >= 1;
+  const canShare = SHARE_CARDS_ENABLED && Boolean(answered) && !worse && watched >= 1 && !stoppedEarly;
   // X2 S4 (Owner 29/11): same gate as S1, but it does not depend on the share-card switch.
-  const canInvite = Boolean(answered) && !worse && watched >= 1 && Boolean(region);
+  const canInvite = Boolean(answered) && !worse && watched >= 1 && Boolean(region) && !stoppedEarly;
+  // CL1 screen 10: why the next area, only after a full session answered "Dễ chịu hơn" or "Như cũ" (rule R3).
+  const keptAnswer = answered === "Dễ chịu hơn" ? "better" : answered === "Như cũ" ? "unchanged" : null;
+  const nextReason = keptAnswer && !stoppedEarly && region && practice.areasAllowed ? formatMessage(state.locale, "chut.nextReason", { area: region.label, answer: answerText(state.locale, keptAnswer) }) : null;
   const shareData = useMemo<ShareData | null>(() => canShare ? {
     kind: "s1",
     day: localDay(),
@@ -131,12 +143,13 @@ export function ChutEndScreen() {
       return;
     }
     if (guest && choice !== "skip") {
-      const entry = makeSnapshot("Sau tập", null, [], { lessonTitle, outcome, endedEarly });
+      // CL1 (Owner 3/12, question 9): the device journal keeps the session id, so Chút reads the answer of that session.
+      const entry = makeSnapshot("Sau tập", null, [], { lessonTitle, outcome, endedEarly, ...(recorded?.entry.id ? { practiceId: recorded.entry.id } : {}) });
       setState(previous => previous.signedIn || previous.backendStatus === "loading" ? previous : { ...previous, guestJournal: appendGuestEntry(previous.guestJournal, entry) });
       setSaved(true);
     }
     setAnswered(choice);
-    maybeInvite();
+    if (!stoppedEarly) maybeInvite();
   };
 
   const goHome = () => { keyboard.hide(); finishAtAuthDestination(flow, routes, "home"); };
@@ -168,11 +181,28 @@ export function ChutEndScreen() {
         <WeekBlock week={practice.week} light={worse} />
         {canShare && <button type="button" className="mcy-chut-secondary mcy-chut-share" data-testid="chut-share" onClick={openShare}>Chia sẻ buổi này</button>}
         {canInvite && run && <InviteButton regionId={run.regionId} minutes={run.totalSeconds > 0 ? approxMinutes(run.totalSeconds) : ""} className="mcy-chut-secondary mcy-chut-invite-friend" />}
-        {!worse && nextRegion && <section className="mcy-chut-next" aria-labelledby="chut-next-heading" data-testid="chut-next">
+        {!worse && !stoppedEarly && nextRegion && <section className="mcy-chut-next" aria-labelledby="chut-next-heading" data-testid="chut-next">
           <small>Gợi ý cho lần sau</small>
           <h2 id="chut-next-heading">{`Lần sau, thử ${nextRegion.label}?`}</h2>
+          {nextReason && <p className="mcy-chut-next-reason" data-testid="chut-next-reason">{nextReason}</p>}
           <button type="button" className="mcy-chut-chip mcy-chut-chip-hint" data-region={nextRegion.id} onClick={startNext}><strong>{nextRegion.label}</strong><small>{summaries[nextRegion.id] ?? " "}</small></button>
         </section>}
+      </>
+      : stoppedEarly && !feedbackOpen
+      ? <>
+        <section className="mcy-chut-early" aria-labelledby="chut-early-heading" data-testid="chut-early">
+          <div className="mcy-chut-head">
+            <span className="mcy-chut-avatar"><BrandMark /></span>
+            <div><h2 id="chut-early-heading">Chút <span className="mcy-chut-role">trợ lý</span></h2><small>Gợi ý theo quy tắc · chưa dùng AI</small></div>
+          </div>
+          <p className="mcy-chut-early-message">{msg(state.locale, "chut.early.message")}</p>
+          {shortNext && <p className="mcy-chut-early-next" data-testid="chut-early-next">{msg(state.locale, "chut.early.next")}</p>}
+        </section>
+        <div className="mcy-chut-early-actions">
+          <button type="button" className="mcy-chut-primary mcy-chut-done" onClick={goHome}>Xong, về Hôm nay</button>
+          <button type="button" className="mcy-chut-pain-link" onClick={() => { keyboard.hide(); flow.push(routes.chutPain); }}>Tôi đang đau hoặc khó chịu<ArrowRightIcon aria-hidden="true" /></button>
+          <button type="button" className="mcy-quiet-link" data-testid="chut-early-feedback" onClick={() => setFeedbackOpen(true)}>{msg(state.locale, "chut.early.feedbackLink")}</button>
+        </div>
       </>
       : <section className="mcy-chut-question" aria-labelledby="chut-question">
         <h2 id="chut-question">Thấy thế nào sau buổi này? Bạn ghi lại hay bỏ qua đều được.</h2>

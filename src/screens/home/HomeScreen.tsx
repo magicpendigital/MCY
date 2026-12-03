@@ -9,6 +9,8 @@ import { DemoNote, Eyebrow } from "../../app/ui/controls";
 import { chutRegion } from "../../chut/sequences";
 import { dayLabel } from "../../chut/practiceLog";
 import { ChutCard } from "../chut/ChutCard";
+import { useZeroStopNotice } from "../../chut/chutRun";
+import { msg } from "../../i18n";
 import { usePracticeWeek, WeekBlock } from "../chut/PracticeWeek";
 import { PracticeOfferSheet } from "../chut/PracticeOfferSheet";
 
@@ -24,8 +26,11 @@ export function HomeScreen() {
   const returning = practice.sessions.length > 0 || previousFeedback;
   const last = practice.last;
   const lastArea = last && practice.areasAllowed ? chutRegion(last.regionId) : null;
+  // CL1 screen 8 (Owner 3/12): after a stop with no clip finished, one status line, gone at the next touch.
+  const zeroStop = useZeroStopNotice();
   const paceMemory = rememberedPace(state.history, state.saveFeedbackConsent && state.rememberPace);
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-home-page">
+    <div role="status" className={zeroStop ? "mcy-chut-zero-stop" : undefined} data-testid="chut-zero-stop">{zeroStop ? msg(state.locale, "chut.zeroStop") : null}</div>
     <Eyebrow>{returning ? "MỘT LẦN QUAY LẠI, KHÔNG CẦN VỘI" : "MỖI BUỔI BẮT ĐẦU TỪ HÔM NAY"}</Eyebrow>
     <h1>{returning ? "Hôm nay bạn muốn bắt đầu thế nào?" : "Một chút thời gian cho chính mình."}</h1>
     {last && <p className="mcy-home-last" data-testid="home-last">Lần trước: <b>{lastArea ? `${lastArea.label} · ${dayLabel(last.day)}` : dayLabel(last.day)}</b></p>}
