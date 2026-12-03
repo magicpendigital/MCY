@@ -63,6 +63,12 @@ function mapRpcError(error: RpcError): { status: number; body: Record<string, un
   return reject(503, "owner_service_unavailable");
 }
 
+/** The applied Owner read re-checks the actor in the database; anything but a configuration row is "not the Owner". */
+async function isOwner(actorId: string, server: Server): Promise<boolean> {
+  const { data, error } = await server.rpc("mcy_ai_get_owner_config", { p_actor_id: actorId });
+  return !error && isRecord(data);
+}
+
 async function call(server: Server, name: string, args: Record<string, unknown>) {
   const { data, error } = await server.rpc(name, args);
   if (error) return { failure: mapRpcError(error) };
@@ -117,15 +123,16 @@ async function setCap(payload: Record<string, unknown>, actorId: string, server:
 
 async function setAck(payload: Record<string, unknown>, actorId: string, server: Server, env: Env): Promise<AiBudgetOwnerResult> {
   const { provider, kind, acknowledged, textVersion } = payload;
-  if (!isAiProviderId(provider) || typeof acknowledged !== "boolean"
+  if (!isAiProviderId(provider) || typeof acknowledged !== "boolean" || (acknowledged && typeof textVersion !== "string")
     || !AI_PROVIDER_DESCRIPTORS[provider].requiredAcknowledgements.includes(kind as AiAcknowledgementKind)) {
     return reject(400, "invalid_request");
   }
+  // Owner first: the answers below say whether a key is set, which nobody else may learn.
+  if (!await isOwner(actorId, server)) return reject(403, "owner_access_required");
   let fingerprint: string | null = null;
   let version: string | null = null;
   if (acknowledged) {
     // The Owner confirms the text the screen showed; an older text is never recorded as the current one.
-    if (typeof textVersion !== "string") return reject(400, "invalid_request");
     if (textVersion !== AI_ACK_TEXT_VERSIONS[provider]) return reject(409, "ack_text_outdated");
     const key = providerKey(env, provider);
     if (!key) return reject(409, "ai_key_missing");
@@ -159,8 +166,7 @@ async function setPrice(payload: Record<string, unknown>, actorId: string, serve
 
 async function readPriority(actorId: string, server: Server, env: Env): Promise<AiBudgetOwnerResult> {
   // mcy_ai_get_priority_order serves any confirmed actor (the learner gateway reads it), so the Owner is checked first.
-  const owner = await server.rpc("mcy_ai_get_owner_config", { p_actor_id: actorId });
-  if (owner.error || !owner.data) return reject(403, "owner_access_required");
+  if (!await isOwner(actorId, server)) return reject(403, "owner_access_required");
   const read = await call(server, "mcy_ai_get_priority_order", { p_actor_id: actorId });
   if (read.failure) return read.failure;
   const providers = AI_PROVIDER_IDS.map(id => ({ provider: id, keyConfigured: Boolean(providerKey(env, id)) }));
@@ -224,14 +230,15 @@ export async function saveAiWithProvider(
   }
   const key = providerKey(dependencies.env, provider);
   if (config.enabled) {
+    // Owner first: the gate answer says whether this provider's key is set, which nobody else may learn.
+    const { data: current, error: ownerError } = await server.rpc("mcy_ai_get_owner_config", { p_actor_id: actorId });
+    if (ownerError || !isRecord(current)) return reject(403, "owner_access_required");
     if (!aiSpendGateOpen({
       supabaseUrl: dependencies.env("SUPABASE_URL"),
       stagingEnabled: dependencies.env("MCY_AI_ENABLE_STAGING"),
       spendControlApproved: dependencies.env("MCY_AI_SPEND_CONTROL_APPROVED"),
       providerApiKey: key ?? undefined,
     }) || !key) return reject(409, "ai_staging_gate_closed");
-    const { data: current, error: ownerError } = await server.rpc("mcy_ai_get_owner_config", { p_actor_id: actorId });
-    if (ownerError || !isRecord(current)) return reject(403, "owner_access_required");
     if (Number(current.version_no) !== config.version_no) return reject(409, "configuration_conflict");
     if (!isModelIdFor(provider, config.model_id)) return reject(400, "unsupported_model");
     const adapter = createAiProvider(provider, { apiKey: key, fetcher: dependencies.fetchProvider, readModels: dependencies.readModels });

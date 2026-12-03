@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { harness, request, SESSION } from "./fixtures/practice-harness.mjs";
+import { ACTOR, harness, request, REQUEST, SESSION } from "./fixtures/practice-harness.mjs";
 import { AI_ACK_TEXT_VERSIONS, ackKindForDb, ackKindFromDb, anyProviderKey, parsePriorityOrder, providerCandidates, requiredAckKinds } from "../supabase/functions/_shared/aiProviderSelection.ts";
 
 const OPENROUTER_KEY = "fictional-provider-key";
@@ -97,7 +97,8 @@ test("S4: a stale or missing price (PT412 ai_price_stale) stops before any call 
 });
 
 test("S4: a repeat, closed or conflicting reservation (PT409) and any other reserve failure never reach a provider", async () => {
-  for (const result of [pgError("PT409", "request_closed"), pgError("PT409", "request_conflict"), pgError("PT409", "ai_model_not_selected"), pgError("55000", "request_not_admitted"), pgError("22023", "invalid_request"), pgError("42501", "account_blocked"), { data: null, error: { message: "fetch failed" } }]) {
+  // Database refusals (with a SQLSTATE) committed nothing: no release either.
+  for (const result of [pgError("PT409", "request_closed"), pgError("PT409", "request_conflict"), pgError("PT409", "ai_model_not_selected"), pgError("55000", "request_not_admitted"), pgError("22023", "invalid_request"), pgError("42501", "account_blocked"), pgError("PGRST202", "function not found")]) {
     const h = harness({ rpc: rpcs({ mcy_ai_reserve_budget: result }) });
     assert.equal((await h.handler(request())).status, 503, result.error.message);
     assert.equal(h.providerCalls.length, 0, result.error.message); assert.equal(h.modelCalls.length, 0, result.error.message);
@@ -108,9 +109,52 @@ test("S4: a repeat, closed or conflicting reservation (PT409) and any other rese
   const repeat = harness({ rpc: rpcs({ mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: 320, status: "reserved", repeat: true }, error: null }) }) });
   assert.equal((await repeat.handler(request())).status, 503); assert.equal(repeat.providerCalls.length, 0);
   assert.equal(callsOf(repeat, "mcy_ai_settle_budget").length, 0, "the earlier attempt's hold is not released by this one");
-  // A thrown RPC (network) is the same: no call.
-  const thrown = harness({ rpc: name => { if (name === "mcy_ai_reserve_budget") throw new Error("socket hang up"); return null; } });
-  assert.equal((await thrown.handler(request())).status, 503); assert.equal(thrown.providerCalls.length, 0);
+});
+
+test("S4: a reserve whose reply was lost (thrown, or an error without a code) calls nothing and releases a possible hold once, best effort", async () => {
+  const lost = [
+    ["thrown", name => { if (name === "mcy_ai_reserve_budget") throw new Error("socket hang up"); return null; }],
+    ["uncoded", rpcs({ mcy_ai_reserve_budget: { data: null, error: { message: "TypeError: fetch failed", code: "" } } })],
+    ["no code", rpcs({ mcy_ai_reserve_budget: { data: null, error: { message: "fetch failed" } } })],
+  ];
+  for (const [label, rpc] of lost) {
+    const h = harness({ env: ALL_KEYS, fetchProvider: providerNet(), rpc: async (name, args) => {
+      if (name === "mcy_ai_get_priority_order") return priority(["openrouter", "anthropic"], [{ provider: "anthropic", model_id: CLAUDE }]);
+      return rpc(name, args);
+    } });
+    assert.equal((await h.handler(request())).status, 503, label);
+    assert.equal(h.providerCalls.length, 0, label); assert.equal(h.modelCalls.length, 0, label);
+    assert.deepEqual(callsOf(h, "mcy_ai_reserve_budget").map(c => c.args.p_provider), ["openrouter"], `${label}: the next provider is not tried`);
+    const releases = callsOf(h, "mcy_ai_settle_budget").map(c => c.args);
+    assert.deepEqual(releases, [{ p_actor_id: ACTOR, p_request_id: REQUEST, p_sent: false, p_input_tokens: null, p_output_tokens: null }], label);
+    assert.equal(finishOf(h).p_error_code, "ai_budget_unavailable", label);
+    const order = names(h);
+    assert.ok(order.indexOf("mcy_ai_settle_budget") < order.indexOf("mcy_ai_finish_request"), `${label}: release before finish`);
+  }
+  // The best-effort release itself failing (thrown or refused as reservation_not_found) changes nothing for the learner.
+  for (const settleResult of [() => { throw new Error("down"); }, () => pgError("22023", "reservation_not_found")]) {
+    const h = harness({ rpc: (name, args) => {
+      if (name === "mcy_ai_reserve_budget") throw new Error("socket hang up");
+      if (name === "mcy_ai_settle_budget") return settleResult(args);
+      return null;
+    } });
+    const response = await h.handler(request());
+    assert.equal(response.status, 503); assert.deepEqual(await response.json(), { error: "ai_temporarily_unavailable" });
+    assert.equal(callsOf(h, "mcy_ai_settle_budget").length, 1, "never retried");
+    assert.equal(finishOf(h).p_error_code, "ai_budget_unavailable");
+  }
+});
+
+test("S4: a skipped unacknowledged provider does not leave its code on a request that fails later for another reason", async () => {
+  const order = priority(["gemini", "anthropic"], [{ provider: "gemini", model_id: GEMINI }, { provider: "anthropic", model_id: CLAUDE }]);
+  let reserveSeen = false;
+  const h = harness({ env: ALL_KEYS, fetchProvider: providerNet(), rpc: rpcs({ mcy_ai_get_priority_order: order, mcy_ai_reserve_budget: () => { reserveSeen = true; return pgError("PT412", "ai_provider_not_acknowledged"); } }) });
+  // Reading the next provider's key throws (an unexpected runtime fault) after Gemini was skipped.
+  const read = h.env.get.bind(h.env);
+  h.env.get = name => { if (reserveSeen && name === "ANTHROPIC_API_KEY") throw new Error("env fault"); return read(name); };
+  assert.equal((await h.handler(request())).status, 503);
+  assert.equal(h.providerCalls.length, 0);
+  assert.equal(finishOf(h).p_error_code, "request_failed");
 });
 
 test("S4 selection: the Owner's order is followed; a provider without a key is skipped; a missing acknowledgement moves to the next provider before any call", async () => {

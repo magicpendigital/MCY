@@ -42,7 +42,7 @@ export function createPracticeAssistantHandler(d: Dependencies) {
     const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) return json(401, { error: "authentication_required" });
     let actor = "", requestId = "", started = false, finished = false, model = "";
-    let reserved = false, settled = false;
+    let reserved = false, settled = false, reserveLost = false;
     let server: ReturnType<Dependencies["clients"]>["server"] | null = null;
     let inputTokens: number | null = null, outputTokens: number | null = null;
     let failure = "request_failed";
@@ -128,13 +128,26 @@ export function createPracticeAssistantHandler(d: Dependencies) {
       // current (checked by the reserve RPC for this key fingerprint and text version) is chosen; a missing acknowledgement
       // moves on to the next provider in the Owner's order, before any call. Any other refusal stops here: no call at all.
       let chosen: { provider: AiProviderId; model: string; maxOutputTokens: number } | null = null;
+      let skippedUnacknowledged = false;
       for (const gateway of gateways) {
         const key = providerKey(d.env, gateway.provider);
         if (!key) continue;
-        const reservation = await clients.server.rpc("mcy_ai_reserve_budget", { p_actor_id: actor, p_request_id: requestId, p_provider: gateway.provider, p_model_id: gateway.model, p_prompt_bytes: promptBytes, p_key_fingerprint: await keyFingerprint(key), p_ack_version: AI_ACK_TEXT_VERSIONS[gateway.provider] });
+        const reserveArgs = { p_actor_id: actor, p_request_id: requestId, p_provider: gateway.provider, p_model_id: gateway.model, p_prompt_bytes: promptBytes, p_key_fingerprint: await keyFingerprint(key), p_ack_version: AI_ACK_TEXT_VERSIONS[gateway.provider] };
+        let reservation: Awaited<ReturnType<typeof clients.server.rpc>>;
+        try { reservation = await clients.server.rpc("mcy_ai_reserve_budget", reserveArgs); }
+        catch { reservation = { data: null, error: null }; reserveLost = true; }
+        // A database refusal carries its SQLSTATE and committed nothing. A thrown call or an error without a code (the
+        // network lost the reply) may have committed a hold: release it best effort in finally; nothing is called.
+        const reserveCode = (reservation.error as { code?: unknown } | null)?.code;
+        if (!reserveLost && reservation.error && !(typeof reserveCode === "string" && reserveCode)) reserveLost = true;
+        if (reserveLost) { failure = "ai_budget_unavailable"; return json(503, { error: "ai_temporarily_unavailable" }); }
         if (reservation.error) {
           failure = reserveFailure(reservation.error);
-          if (failure === "ai_provider_not_acknowledged") continue;
+          if (failure === "ai_provider_not_acknowledged") {
+            // Not a failure of this request yet: a later throw must not record this provider's code.
+            skippedUnacknowledged = true; failure = "request_failed";
+            continue;
+          }
           return json(503, { error: "ai_temporarily_unavailable" });
         }
         const held = reservation.data as Reservation | null;
@@ -149,7 +162,11 @@ export function createPracticeAssistantHandler(d: Dependencies) {
         chosen = { provider: gateway.provider, model: gateway.model, maxOutputTokens: held.max_output_tokens };
         break;
       }
-      if (!chosen) return json(503, { error: "ai_temporarily_unavailable" });
+      if (!chosen) {
+        // Every keyed provider lacked a current acknowledgement: the turn counts as blocked for the Owner.
+        if (skippedUnacknowledged) failure = "ai_provider_not_acknowledged";
+        return json(503, { error: "ai_temporarily_unavailable" });
+      }
       model = chosen.model;
       const ai = adapter(chosen.provider);
       let models: Awaited<ReturnType<typeof ai.listModels>>;
@@ -197,6 +214,11 @@ export function createPracticeAssistantHandler(d: Dependencies) {
       // A hold still open here never reached a provider (every path after the call settles first): release it, then close
       // the usage row with the real error code (the Owner's blocked-turn count reads it). No raw error, log or retry.
       if (reserved && !settled) await settle(false, null);
+      // The reserve reply was lost before any provider call: release a hold that may exist for this request id, best
+      // effort (a missing reservation is refused by the RPC and ignored here). Never thrown, never retried.
+      if (reserveLost && !reserved && server) {
+        try { await server.rpc("mcy_ai_settle_budget", { p_actor_id: actor, p_request_id: requestId, p_sent: false, p_input_tokens: null, p_output_tokens: null }); } catch { /* no raw error/log or retry */ }
+      }
       if (server && started && !finished) {
         try { await server.rpc("mcy_ai_finish_request", { p_actor_id: actor, p_request_id: requestId, p_model_id: model, p_input_tokens: usageTokens(inputTokens), p_output_tokens: usageTokens(outputTokens), p_status: "failed", p_error_code: failure }); } catch { /* no raw error/log or retry */ }
       }

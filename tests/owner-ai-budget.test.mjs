@@ -145,7 +145,7 @@ test("set_ai_provider_ack binds the current text and the Edge-computed key finge
   const h = harness({ env: { GEMINI_API_KEY: GEMINI_KEY } });
   const r = await send(h, { action: "set_ai_provider_ack", provider: "gemini", kind: "paid_tier_no_logs", acknowledged: true, textVersion: AI_ACK_TEXT_VERSIONS.gemini, keyFingerprint: "ffffffffffff" });
   assert.equal(r.status, 200);
-  assert.deepEqual(h.calls, [{ name: "mcy_ai_set_provider_ack", args: {
+  assert.deepEqual(h.calls, [{ name: "mcy_ai_get_owner_config", args: { p_actor_id: OWNER_ID } }, { name: "mcy_ai_set_provider_ack", args: {
     p_actor_id: OWNER_ID, p_provider: "gemini", p_ack_kind: "paid_project", p_text_version: AI_ACK_TEXT_VERSIONS.gemini,
     p_key_fingerprint: fp(GEMINI_KEY), p_acknowledged: true,
   } }], "the client never chooses the fingerprint");
@@ -153,16 +153,17 @@ test("set_ai_provider_ack binds the current text and the Edge-computed key finge
   const outdated = harness({ env: { GEMINI_API_KEY: GEMINI_KEY } });
   assert.deepEqual(await send(outdated, { action: "set_ai_provider_ack", provider: "gemini", kind: "privacy", acknowledged: true, textVersion: "gemini-ack-older" }),
     { status: 409, body: { error: "ack_text_outdated" } });
-  assert.deepEqual(outdated.calls, []);
+  assert.deepEqual(outdated.calls.map(c => c.name), ["mcy_ai_get_owner_config"], "the Owner is checked before any key or text answer");
 
   const keyless = harness();
   assert.deepEqual(await send(keyless, { action: "set_ai_provider_ack", provider: "anthropic", kind: "privacy", acknowledged: true, textVersion: AI_ACK_TEXT_VERSIONS.anthropic }),
     { status: 409, body: { error: "ai_key_missing" } });
-  assert.deepEqual(keyless.calls, []);
+  assert.deepEqual(keyless.calls.map(c => c.name), ["mcy_ai_get_owner_config"], "the Owner is checked before any key answer");
 
   const withdraw = harness();
   assert.equal((await send(withdraw, { action: "set_ai_provider_ack", provider: "anthropic", kind: "privacy", acknowledged: false })).status, 200);
-  assert.deepEqual(withdraw.calls[0].args, { p_actor_id: OWNER_ID, p_provider: "anthropic", p_ack_kind: "privacy", p_text_version: null, p_key_fingerprint: null, p_acknowledged: false });
+  assert.deepEqual(withdraw.calls.map(c => c.name), ["mcy_ai_get_owner_config", "mcy_ai_set_provider_ack"]);
+  assert.deepEqual(withdraw.calls[1].args,{ p_actor_id: OWNER_ID, p_provider: "anthropic", p_ack_kind: "privacy", p_text_version: null, p_key_fingerprint: null, p_acknowledged: false });
 
   for (const body of [
     { provider: "anthropic", kind: "paid_tier_no_logs", acknowledged: true, textVersion: AI_ACK_TEXT_VERSIONS.anthropic },
@@ -283,7 +284,8 @@ test("enabling a provider needs that provider's key behind the staging gate, the
   // Only the OpenRouter key is set: enabling Anthropic stays closed.
   const otherKey = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY, ...OPEN_GATE } });
   assert.deepEqual(await send(otherKey, save({ enabled: true, model_id: CLAUDE })), { status: 409, body: { error: "ai_staging_gate_closed" } });
-  assert.deepEqual(otherKey.calls, []);
+  assert.deepEqual(otherKey.calls.map(c => c.name), ["mcy_ai_get_owner_config"], "the Owner is checked before the gate answer");
+  assert.deepEqual(otherKey.providerRequests, []);
   const gateClosed = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY, MCY_AI_ENABLE_STAGING: "true" } });
   assert.deepEqual(await send(gateClosed, save({ enabled: true, model_id: CLAUDE })), { status: 409, body: { error: "ai_staging_gate_closed" } });
 
@@ -316,6 +318,30 @@ test("enabling a provider needs that provider's key behind the staging gate, the
   const changed = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY, ...OPEN_GATE }, rpc: { mcy_ai_get_owner_config: { data: { ...CONFIG, version_no: 2 }, error: null } } });
   assert.deepEqual(await send(changed, save({ enabled: true, model_id: CLAUDE })), { status: 409, body: { error: "configuration_conflict" } });
   assert.deepEqual(changed.providerRequests, []);
+});
+
+test("a signed-in non-Owner gets the same 403 whether or not a provider key is set, and learns nothing about keys or gates", async () => {
+  const notOwner = { mcy_ai_get_owner_config: { data: null, error: { code: "42501", message: "owner_required" } } };
+  const requests = [
+    { action: "set_ai_provider_ack", provider: "anthropic", kind: "privacy", acknowledged: true, textVersion: AI_ACK_TEXT_VERSIONS.anthropic },
+    { action: "set_ai_provider_ack", provider: "gemini", kind: "paid_tier_no_logs", acknowledged: true, textVersion: "gemini-ack-older" },
+    { action: "set_ai_provider_ack", provider: "anthropic", kind: "privacy", acknowledged: false },
+    save({ enabled: true, model_id: CLAUDE }),
+    save({ provider: "gemini", enabled: true, model_id: GEMINI }),
+    { action: "read_ai_priority" },
+  ];
+  for (const body of requests) {
+    const answers = [];
+    for (const env of [{}, { ANTHROPIC_API_KEY: ANTHROPIC_KEY, GEMINI_API_KEY: GEMINI_KEY, ...OPEN_GATE }]) {
+      const h = harness({ env, rpc: notOwner });
+      const r = await send(h, body);
+      assert.deepEqual(r, { status: 403, body: { error: "owner_access_required" } }, JSON.stringify(body));
+      assert.deepEqual(h.calls.map(c => c.name), ["mcy_ai_get_owner_config"], "nothing runs after the failed Owner check");
+      assert.deepEqual(h.providerRequests, []); assert.deepEqual(h.modelsCalls, []);
+      answers.push(r);
+    }
+    assert.deepEqual(answers[0], answers[1], "the answer does not depend on which keys exist");
+  }
 });
 
 test("v2 save errors keep the applied save's public codes", async () => {
