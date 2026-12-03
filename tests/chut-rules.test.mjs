@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { FREE_COURSES } from "../src/courses/freeCourses.ts";
 import { buildChutSequence, CHUT_REGIONS, CHUT_SHORT_CLIPS, chutRegion } from "../src/chut/sequences.ts";
-import { answerLabel, CHUT_RULE_DAYS, chutSuggestion, rotateRegion } from "../src/chut/chutRules.ts";
+import { CHUT_RULE_DAYS, chutSuggestion, rotateRegion } from "../src/chut/chutRules.ts";
 import { parsePracticeLog, serializePracticeLog, suggestNextRegion } from "../src/chut/practiceLog.ts";
 import { parseGuestJournal, serializeGuestJournal } from "../src/app/guestJournal.ts";
 import { BODY_REGIONS } from "../src/bodyRegions.ts";
@@ -55,13 +55,10 @@ test("R2: a full sequence stopped early → the short version of the same area; 
 test("R3 / R4: rotation; the answer is kept only for a full session answered better or unchanged", () => {
   const r3 = suggest([session(1, "back", TODAY, 4, 4)], { [ID(1)]: "better" });
   assert.deepEqual({ rule: r3.rule, regionId: r3.regionId, short: r3.short, answer: r3.answer }, { rule: "R3", regionId: "neck-shoulders", short: false, answer: "better" });
-  assert.equal(answerLabel(r3.answer), "Dễ chịu hơn");
-  assert.equal(answerLabel("unchanged"), "Như cũ");
   for (const answer of ["uncertain", "skipped", undefined]) {
     const r4 = suggest([session(1, "back", TODAY, 4, 4)], answer ? { [ID(1)]: answer } : {});
     assert.equal(r4.rule, "R4", String(answer));
     assert.equal(r4.answer, null);
-    assert.equal(answerLabel(r4.answer), null);
   }
   assert.equal(suggest([{ regionId: "back", day: TODAY, watched: 4, total: 4 }]).rule, "R4", "a session from another device without an id has no answer");
   const rotated = suggest([session(1, "neck-shoulders", "2026-11-29", 4, 4), session(2, "back", "2026-11-30", 3, 3), session(3, "hips-legs", "2026-12-01", 3, 3), session(4, "whole-body", TODAY, 4, 4)]);

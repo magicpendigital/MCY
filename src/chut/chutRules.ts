@@ -82,10 +82,3 @@ export function chutSuggestion(input: ChutRuleInput): ChutSuggestion {
   const keepsPace = !stoppedEarly && (answer === "better" || answer === "unchanged");
   return { rule: keepsPace ? "R3" : "R4", regionId, short: false, last, answer: keepsPace ? answer : null };
 }
-
-/** The answer label the learner chose, for "Bạn ghi “{câu trả lời}”". Only the two answers R3 uses are ever shown. */
-export function answerLabel(answer: OutcomeCode | null): string | null {
-  if (answer === "better") return "Dễ chịu hơn";
-  if (answer === "unchanged") return "Như cũ";
-  return null;
-}
