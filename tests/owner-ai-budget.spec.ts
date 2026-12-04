@@ -72,6 +72,25 @@ test('a cap conflict keeps the typed amount and offers Tải lại', async ({pag
   expect(state.requests.filter(r => r.action === 'set_ai_budget_cap').at(-1)).toMatchObject({expectedRevision:8, dailyCapMicroUsd:2_500_000, capEnabled:true});
 });
 
+test('a cap of US$1000 or more round-trips; the ambiguous 1.000 is refused, not guessed', async ({page}) => {
+  const state = makeState();
+  await installFake(page, state);
+  await openAiTab(page);
+  const field = page.getByLabel('Trần (US$ / ngày)');
+  await field.fill('1.000');
+  await page.getByRole('button', {name:'Lưu trần'}).click();
+  await expect(page.getByRole('alert')).toContainText('dễ đọc nhầm');
+  expect(state.requests.some(r => r.action === 'set_ai_budget_cap')).toBe(false);
+  await field.fill('1500');
+  await page.getByRole('button', {name:'Lưu trần'}).click();
+  await expect(page.getByText('Đã lưu trần.', {exact:false})).toBeVisible();
+  await expect(field).toHaveValue('1500,00');
+  await expect(page.locator('.ai-kpis')).toContainText('US$1.500,00'); // display may group; the input never does
+  await page.getByRole('button', {name:'Lưu trần'}).click(); // saving the shown value again keeps US$1500
+  await expect(page.getByText('Bản ghi trần số 9', {exact:false})).toBeVisible();
+  expect(state.requests.filter(r => r.action === 'set_ai_budget_cap').map(r => r.dailyCapMicroUsd)).toEqual([1_500_000_000, 1_500_000_000]);
+});
+
 test('the limits form always saves through save_ai with a provider', async ({page}) => {
   const state = makeState();
   await installFake(page, state);

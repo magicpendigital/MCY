@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  parseUsdToMicro, formatMicroUsd, microToInput, withProviderFee, listedPerTokenToMicroPerMtok, priceChangeFactor,
+  parseUsdToMicro, parseUsdInput, usdInputError, formatMicroUsd, microToInput, withProviderFee, listedPerTokenToMicroPerMtok, priceChangeFactor,
   formatVnDateTime, formatVnShort, formatCalendarDate, vnToday, vnDatePlusDays, earlierIso, daysLeft, daysLeftLabel,
   expiryState, freeTierRow, freeTierExpiry, moveItem, moveModelWithinProvider, positionAnnouncement, completeProviderOrder,
   parsePriorityModels, priorityPayload, samePriority, filterModels, capUsedPercent, meterWidths, aiErrorMessage, isConflictCode,
@@ -33,6 +33,33 @@ test("formatMicroUsd / microToInput: Vietnamese decimal comma, two to six decima
   assert.equal(formatMicroUsd(null), "—");
   assert.equal(microToInput(250_000), "0,25");
   assert.equal(parseUsdToMicro(microToInput(123_456)), 123_456);
+});
+
+test("microToInput never groups thousands, so every amount parses back exactly", () => {
+  assert.equal(microToInput(1_000_000), "1,00");
+  assert.equal(microToInput(1_500_000_000), "1500,00");
+  assert.equal(microToInput(999_999_999_000_000), "999999999,00");
+  for (const micro of [0, 1, 1_000_000, 1_500_000_000, 1_234_567_891, 999_999_999_000_000, 999_999_999_999_999]) {
+    assert.equal(parseUsdToMicro(microToInput(micro)), micro, String(micro));
+  }
+});
+
+test("parseUsdInput refuses the ambiguous d.ddd form instead of guessing 1 or 1000", () => {
+  for (const ambiguous of ["1.000", "25.500", "999.999", " 1.500 "]) {
+    assert.deepEqual(parseUsdInput(ambiguous), { error: "ambiguous" }, ambiguous);
+    assert.equal(parseUsdToMicro(ambiguous), null, ambiguous);
+  }
+  // Not ambiguous: a comma, a leading zero, other decimal lengths, or a whole part too long to be one thousands group.
+  assert.deepEqual(parseUsdInput("1,000"), { micro: 1_000_000 });
+  assert.deepEqual(parseUsdInput("0.250"), { micro: 250_000 });
+  assert.deepEqual(parseUsdInput("1.5"), { micro: 1_500_000 });
+  assert.deepEqual(parseUsdInput("1.0000"), { micro: 1_000_000 });
+  assert.deepEqual(parseUsdInput("1000"), { micro: 1_000_000_000 });
+  assert.deepEqual(parseUsdInput("1234.567"), { micro: 1_234_567_000 });
+  assert.deepEqual(parseUsdInput("1.500,00"), { error: "invalid" });
+  assert.deepEqual(parseUsdInput("abc"), { error: "invalid" });
+  assert.match(usdInputError("ambiguous"), /1000/);
+  assert.notEqual(usdInputError("ambiguous"), usdInputError("invalid"));
 });
 
 test("fees and listed prices", () => {

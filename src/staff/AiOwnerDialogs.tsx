@@ -3,7 +3,7 @@ import { AiDialog } from "./AiDialog";
 import { FREE_TIER_CHECKS, geminiPaidText, privacyText, textVersionDate, type AckText } from "./aiAckTexts";
 import {
   PROVIDER_LABEL, aiErrorMessage, filterModels, formatCalendarDate, formatMicroUsd, formatVnClock,
-  isConflictCode, listedPerTokenToMicroPerMtok, microToInput, parseUsdToMicro, priceChangeFactor, vnDatePlusDays, vnToday,
+  isConflictCode, listedPerTokenToMicroPerMtok, microToInput, parseUsdInput, priceChangeFactor, usdInputError, vnDatePlusDays, vnToday,
   FREE_TIER_TEST_DAYS, type AckRow, type AiProviderId, type LiveModel,
 } from "./aiOwnerHelpers";
 import type { ControlPlaneResult } from "./useControlPlane";
@@ -183,9 +183,13 @@ function usePriceFlow(provider: AiProviderId, row: PriceRow | null, freeTier: bo
   const [busy, setBusy] = useState(false);
 
   const values = () => {
-    const inMicro = freeTier ? 0 : parseUsdToMicro(input);
-    const outMicro = freeTier ? 0 : parseUsdToMicro(output);
-    if (inMicro === null || outMicro === null || (!freeTier && (inMicro < 1 || outMicro < 1))) return { error: "Nhập giá lớn hơn 0, dạng 0,25 (US$ cho 1 triệu token)." };
+    const inParsed = freeTier ? { micro: 0 } : parseUsdInput(input);
+    const outParsed = freeTier ? { micro: 0 } : parseUsdInput(output);
+    if (!("micro" in inParsed) && inParsed.error === "ambiguous") return { error: usdInputError("ambiguous") };
+    if (!("micro" in outParsed) && outParsed.error === "ambiguous") return { error: usdInputError("ambiguous") };
+    const inMicro = "micro" in inParsed ? inParsed.micro : null;
+    const outMicro = "micro" in outParsed ? outParsed.micro : null;
+    if (inMicro === null || outMicro === null || (!freeTier && (inMicro < 1 || outMicro < 1))) return { error: "Nhập giá lớn hơn 0, dạng 0,25 (US$ cho 1 triệu token, không dùng dấu ngăn hàng nghìn)." };
     const link = url.trim();
     if (link.length < 12 || link.length > 500 || !/^https:\/\/[!-~]+$/.test(link)) return { error: "Link trang giá phải bắt đầu bằng https:// và không có dấu cách." };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(observed)) return { error: "Chọn ngày bạn xem giá." };

@@ -19,13 +19,31 @@ export const EXPIRY_SOON_DAYS = 7;
  * decimals, no thousands separators, no sign. String arithmetic only, so "0,29" is exactly 290000 (never 289999).
  */
 export function parseUsdToMicro(text: string): number | null {
+  const parsed = parseUsdInput(text);
+  return "micro" in parsed ? parsed.micro : null;
+}
+
+/**
+ * Like parseUsdToMicro, but says why a value was refused. "ambiguous": "1.000" or "25.500" (one to three digits, a dot and
+ * exactly three digits, no comma) reads as a Vietnamese thousands group (1000) and as an English decimal (1), so it is never
+ * guessed. A leading zero ("0.250") cannot be a thousands group and stays a decimal.
+ */
+export function parseUsdInput(text: string): { micro: number } | { error: "ambiguous" | "invalid" } {
   const value = text.trim();
+  if (/^[1-9]\d{0,2}\.\d{3}$/.test(value)) return { error: "ambiguous" };
   const match = /^(\d{1,9})(?:[.,](\d{1,6}))?$/.exec(value);
-  if (!match) return null;
+  if (!match) return { error: "invalid" };
   const whole = Number(match[1]);
   const fraction = Number((match[2] ?? "").padEnd(6, "0"));
   const micro = whole * MICRO + fraction;
-  return Number.isSafeInteger(micro) ? micro : null;
+  return Number.isSafeInteger(micro) ? { micro } : { error: "invalid" };
+}
+
+/** The message under a cap or price field for a refused amount. */
+export function usdInputError(error: "ambiguous" | "invalid"): string {
+  return error === "ambiguous"
+    ? "Số có dấu chấm và đúng 3 chữ số sau đó dễ đọc nhầm (1.000 là một nghìn hay một?). Không dùng dấu ngăn hàng nghìn: một nghìn đô viết 1000, một đô viết 1 hoặc 1,00."
+    : "Nhập số tiền dạng 1,00 (US$, tối đa 6 chữ số thập phân, không dùng dấu ngăn hàng nghìn).";
 }
 
 function groupThousands(digits: string): string {
@@ -39,7 +57,7 @@ function groupThousands(digits: string): string {
 }
 
 /** Integer micro-USD -> "1,00" (Vietnamese decimal comma, at least `minDecimals`, at most `maxDecimals`, trailing zeros trimmed). */
-export function microToAmount(micro: number, minDecimals = 2, maxDecimals = 6): string {
+export function microToAmount(micro: number, minDecimals = 2, maxDecimals = 6, group = true): string {
   if (!Number.isFinite(micro)) return "—";
   const negative = micro < 0;
   const abs = Math.round(Math.abs(micro));
@@ -52,7 +70,7 @@ export function microToAmount(micro: number, minDecimals = 2, maxDecimals = 6): 
   }
   let digits = String(fraction).padStart(6, "0").slice(0, maxDecimals);
   while (digits.length > minDecimals && digits.endsWith("0")) digits = digits.slice(0, -1);
-  return `${negative ? "-" : ""}${groupThousands(String(whole))}${digits ? `,${digits}` : ""}`;
+  return `${negative ? "-" : ""}${group ? groupThousands(String(whole)) : String(whole)}${digits ? `,${digits}` : ""}`;
 }
 
 /** "US$1,00". */
@@ -61,8 +79,8 @@ export function formatMicroUsd(micro: number | null | undefined, minDecimals = 2
   return `US$${microToAmount(micro, minDecimals, maxDecimals)}`;
 }
 
-/** The value the cap and price inputs start with: "1,00" (no currency sign). */
-export const microToInput = (micro: number) => microToAmount(micro, 2, 6);
+/** The value the cap and price inputs start with: "1500,00" (no currency sign, never grouped, so it parses back exactly). */
+export const microToInput = (micro: number) => microToAmount(micro, 2, 6, false);
 
 /** OpenRouter adds its 5.5 % credit fee (AI2 "tính cả phí 5,5%"); other providers bill the listed price. Integer result. */
 export function withProviderFee(micro: number, provider: AiProviderId): number {

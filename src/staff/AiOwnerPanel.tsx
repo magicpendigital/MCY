@@ -3,8 +3,8 @@ import { useControlPlane, type ControlPlaneResult } from "./useControlPlane";
 import {
   AI_PROVIDER_IDS, PROVIDER_LABEL, aiErrorMessage, capUsedPercent, completeProviderOrder, daysLeftLabel, formatCalendarDate,
   formatMicroUsd, formatVnClock, formatVnDateTime, formatVnShort, freeTierExpiry, freeTierRow, isConflictCode, isProviderId,
-  meterWidths, microToInput, moveItem, moveModelWithinProvider, modelsOf, parsePriorityModels, parseUsdToMicro, positionAnnouncement,
-  priorityPayload, samePriority, expiryState, type AiProviderId, type LiveModel, type ModelPair,
+  meterWidths, microToInput, moveItem, moveModelWithinProvider, modelsOf, parsePriorityModels, parseUsdInput, positionAnnouncement,
+  priorityPayload, samePriority, expiryState, usdInputError, type AiProviderId, type LiveModel, type ModelPair,
 } from "./aiOwnerHelpers";
 import type { AiConfig, Budget, ModelListState, ProviderStatus } from "./aiOwnerTypes";
 import {
@@ -225,8 +225,9 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   const capInput = capDraft ?? microToInput(budget.daily_cap_micro_usd);
   const saveCap = async () => {
     setCapError(""); setAlert(null); setNotice("");
-    const micro = parseUsdToMicro(capInput);
-    if (micro === null) { setCapError("Nhập số tiền dạng 1,00 (US$, tối đa 6 chữ số thập phân)."); return; }
+    const parsed = parseUsdInput(capInput);
+    if (!("micro" in parsed)) { setCapError(usdInputError(parsed.error)); return; }
+    const micro = parsed.micro;
     const result = await send({ action: "set_ai_budget_cap", expectedRevision: budget.cap_revision, dailyCapMicroUsd: micro, capEnabled: true, confirmNoCap: false });
     if (!result) return;
     if (result.data?.cap) { setCapDraft(null); setNotice("Đã lưu trần. Có hiệu lực ngay cho lượt mới."); void readBudget(false); return; }
