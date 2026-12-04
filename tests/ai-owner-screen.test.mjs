@@ -7,8 +7,21 @@ import {
   expiryState, freeTierRow, freeTierExpiry, moveItem, moveModelWithinProvider, positionAnnouncement, completeProviderOrder,
   parsePriorityModels, priorityPayload, samePriority, filterModels, capUsedPercent, meterWidths, aiErrorMessage, isConflictCode,
 } from "../src/staff/aiOwnerHelpers.ts";
+import { BUNDLED_ACK_TEXT_VERSIONS, BUNDLED_FREE_TIER_ACK_TEXT_VERSION, bundledAckVersion } from "../src/staff/aiAckTexts.ts";
+import { AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, ackTextVersionFor } from "../supabase/functions/_shared/aiProviderSelection.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
+
+test("the bundled acknowledgement words name the same text versions the server checks", () => {
+  // Changing the wording on either side without the other fails here: the Owner must never agree to words the screen does not show.
+  assert.deepEqual({ ...BUNDLED_ACK_TEXT_VERSIONS }, { ...AI_ACK_TEXT_VERSIONS });
+  assert.equal(BUNDLED_FREE_TIER_ACK_TEXT_VERSION, AI_FREE_TIER_ACK_TEXT_VERSION);
+  for (const provider of ["openrouter", "anthropic", "gemini"]) {
+    for (const kind of provider === "gemini" ? ["privacy", "paid_tier_no_logs", "free_tier_test"] : ["privacy"]) {
+      assert.equal(bundledAckVersion(provider, kind), ackTextVersionFor(provider, kind), `${provider} ${kind}`);
+    }
+  }
+});
 
 test("parseUsdToMicro: comma or dot, at most six decimals, exact integers (no float drift)", () => {
   assert.equal(parseUsdToMicro("1"), 1_000_000);

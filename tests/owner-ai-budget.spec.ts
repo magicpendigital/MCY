@@ -357,17 +357,38 @@ test('an unknown acknowledgement result is never resent and blocks acknowledgeme
   await expect(page.locator('#ai-provider-anthropic').getByRole('button', {name:'Đọc và xác nhận…'})).toBeEnabled();
 });
 
-test('ack_text_outdated keeps the dialog open with the reason and records nothing', async ({page}) => {
+test('the version captured when the dialog opened is sent; a server change meanwhile gives ack_text_outdated and records nothing', async ({page}) => {
   const state = makeState({providers:[provider('openrouter'), provider('anthropic',{privacy:false}), provider('gemini',{key:false})]});
-  state.override = body => body.action === 'set_ai_provider_ack' ? {status:409, body:{error:'ack_text_outdated'}} : undefined;
   await installFake(page, state);
   await openAiTab(page);
   await order(page).click();
   await page.locator('#ai-provider-anthropic').getByRole('button', {name:'Đọc và xác nhận…'}).click();
   const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Bản chữ anthropic-ack-plan-2026-12-05');
+  state.providers[1].ackTextVersion = 'anthropic-ack-plan-2027-01-09'; // the server's wording changes while the dialog is open
   await dialog.getByRole('checkbox').check();
   await dialog.getByRole('button', {name:'Ghi xác nhận'}).click();
   await expect(dialog.getByRole('alert')).toContainText('Bản chữ xác nhận vừa đổi ở máy chủ.');
+  const acks = state.requests.filter(r => r.action === 'set_ai_provider_ack');
+  expect(acks).toEqual([{action:'set_ai_provider_ack', provider:'anthropic', kind:'privacy', acknowledged:true, textVersion:'anthropic-ack-plan-2026-12-05'}]);
+  // Nothing new was recorded: the only Anthropic row is the seeded one with the old version.
+  expect(state.budget.acknowledgements.filter((a: {provider: string}) => a.provider === 'anthropic').map((a: {text_version: string}) => a.text_version)).toEqual(['anthropic-ack-plan-2026-12-05']);
+});
+
+test('a server text version this screen does not carry locks the dialog and sends nothing', async ({page}) => {
+  const state = makeState({providers:[provider('openrouter'), provider('anthropic',{privacy:false}), provider('gemini',{key:false})]});
+  state.providers[1].ackTextVersion = 'anthropic-ack-plan-2027-01-09';
+  await installFake(page, state);
+  await openAiTab(page);
+  await order(page).click();
+  await page.locator('#ai-provider-anthropic').getByRole('button', {name:'Đọc và xác nhận…'}).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('alert')).toContainText('Chữ xác nhận đã đổi, tải lại.');
+  await expect(dialog.getByRole('button', {name:'Tải lại trang'})).toBeVisible();
+  await dialog.getByRole('checkbox').check();
+  await expect(dialog.getByRole('button', {name:'Ghi xác nhận'})).toBeDisabled();
+  await page.waitForTimeout(300);
+  expect(state.requests.some(r => r.action === 'set_ai_provider_ack')).toBe(false);
 });
 
 test('the AI screen works at phone width without horizontal scrolling', async ({page}) => {

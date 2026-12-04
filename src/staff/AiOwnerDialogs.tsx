@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { AiDialog } from "./AiDialog";
-import { FREE_TIER_CHECKS, geminiPaidText, privacyText, textVersionDate, type AckText } from "./aiAckTexts";
+import {
+  BUNDLED_FREE_TIER_ACK_TEXT_VERSION, FREE_TIER_CHECKS, bundledAckVersion, geminiPaidText, privacyText, textVersionDate, type AckText,
+} from "./aiAckTexts";
 import {
   PROVIDER_LABEL, aiErrorMessage, filterModels, formatCalendarDate, formatMicroUsd, formatVnClock,
   isConflictCode, listedPerTokenToMicroPerMtok, microToInput, parseUsdInput, priceChangeFactor, usdInputError, vnDatePlusDays, vnToday,
@@ -12,12 +14,13 @@ import type { ModelListState, PriceRow, ProviderStatus } from "./aiOwnerTypes";
 // Dialogs of the Owner AI screen (board AI2 dialogs 2-9, AI5 rules). Every confirmation checkbox starts unticked; the
 // confirming button stays disabled until each is ticked; Escape and the first focus are always the safe choice.
 
+/** textVersion: the server's text version captured when the dialog opened (filled by the panel); it is what gets sent. */
 export type AiDialogState =
   | { kind: "noCap" }
-  | { kind: "ack"; provider: AiProviderId; ack: "privacy" | "paid_tier_no_logs" }
+  | { kind: "ack"; provider: AiProviderId; ack: "privacy" | "paid_tier_no_logs"; textVersion?: string | null }
   | { kind: "withdraw"; provider: AiProviderId; ack: "privacy" | "paid_tier_no_logs" }
-  | { kind: "freeTier" }
-  | { kind: "freeTierRenew" }
+  | { kind: "freeTier"; textVersion?: string | null }
+  | { kind: "freeTierRenew"; textVersion?: string | null }
   | { kind: "freeTierOff" }
   | { kind: "price"; provider: AiProviderId; modelId: string; reverify: boolean }
   | { kind: "add"; provider: AiProviderId; replace?: string };
@@ -62,22 +65,35 @@ function AckBody({ text }: { text: AckText }) {
   </div>;
 }
 
-export function AckDialog({ status, ack, busy, error, blocked, onCancel, onConfirm }: {
-  status: ProviderStatus; ack: "privacy" | "paid_tier_no_logs"; busy: boolean; error: string; blocked: boolean;
-  onCancel: () => void; onConfirm: () => void;
+/** True when the server's text version (captured at open) is the one whose words this bundle shows. */
+export const textVersionCurrent = (captured: string | null | undefined, bundled: string) => captured === bundled;
+
+/** The server names a text this bundle does not carry: nothing can be confirmed until the page loads the new words. */
+function OutdatedText({ onReloadPage }: { onReloadPage: () => void }) {
+  return <div className="owner-error" role="alert">
+    <p><b>Chữ xác nhận đã đổi, tải lại.</b> Máy chủ đang dùng một bản chữ khác bản hiện trong hộp này, nên chưa ghi được gì. Tải lại trang để đọc bản mới.</p>
+    <button type="button" onClick={onReloadPage}>Tải lại trang</button>
+  </div>;
+}
+
+export function AckDialog({ status, ack, textVersion, busy, error, blocked, onCancel, onConfirm, onReloadPage }: {
+  status: ProviderStatus; ack: "privacy" | "paid_tier_no_logs"; textVersion: string | null; busy: boolean; error: string; blocked: boolean;
+  onCancel: () => void; onConfirm: () => void; onReloadPage: () => void;
 }) {
   const fingerprint = status.keyFingerprint ?? "—";
   const text = ack === "privacy" ? privacyText(status.provider, fingerprint) : geminiPaidText(fingerprint);
   const [ticks, setTicks] = useState<boolean[]>(() => text.checks.map(() => false));
   const label = PROVIDER_LABEL[status.provider];
-  const date = textVersionDate(status.ackTextVersion);
+  const current = textVersionCurrent(textVersion, bundledAckVersion(status.provider, ack));
+  const date = textVersionDate(textVersion ?? "");
   return <AiDialog titleId="ai-dlg-ack" title={ack === "privacy" ? `Xác nhận quyền riêng tư · ${label}` : `Xác nhận gói trả phí · ${label}`} onCancel={onCancel} wide>
-    <p className="ai-dialog-meta">Bản chữ {status.ackTextVersion}{date ? ` · ${date}` : ""} · <b>bản nháp, Owner duyệt</b></p>
+    <p className="ai-dialog-meta">Bản chữ {textVersion ?? "—"}{date ? ` · ${date}` : ""} · <b>bản nháp, Owner duyệt</b></p>
+    {!current && <OutdatedText onReloadPage={onReloadPage} />}
     <AckBody text={text} />
     <p>Áp dụng cho khóa có dấu <code>{fingerprint}</code>. Đổi khóa hoặc đổi bản chữ thì phải xác nhận lại.</p>
     {text.checks.map((check, i) => <Check key={check} checked={ticks[i]} onChange={value => setTicks(t => t.map((v, j) => j === i ? value : v))}>{check}</Check>)}
     {error && <p className="owner-error" role="alert">{error}</p>}
-    <Actions onCancel={onCancel} cancel="Huỷ" confirm="Ghi xác nhận" disabled={blocked || !ticks.every(Boolean)} busy={busy} onConfirm={onConfirm} />
+    <Actions onCancel={onCancel} cancel="Huỷ" confirm="Ghi xác nhận" disabled={blocked || !current || !ticks.every(Boolean)} busy={busy} onConfirm={onConfirm} />
   </AiDialog>;
 }
 
@@ -108,33 +124,37 @@ function FreeTierFacts() {
   </>;
 }
 
-export function FreeTierDialog({ status, busy, error, blocked, onCancel, onConfirm }: {
-  status: ProviderStatus; busy: boolean; error: string; blocked: boolean; onCancel: () => void; onConfirm: () => void;
+export function FreeTierDialog({ status, textVersion, busy, error, blocked, onCancel, onConfirm, onReloadPage }: {
+  status: ProviderStatus; textVersion: string | null; busy: boolean; error: string; blocked: boolean; onCancel: () => void; onConfirm: () => void;
+  onReloadPage: () => void;
 }) {
   const [ticks, setTicks] = useState([false, false]);
-  const version = status.freeTierAckTextVersion ?? "—";
+  const current = textVersionCurrent(textVersion, BUNDLED_FREE_TIER_ACK_TEXT_VERSION);
   return <AiDialog titleId="ai-dlg-free" title="Dùng Gemini gói miễn phí cho nhóm thử?" onCancel={onCancel} tone="amber" wide>
-    <p className="ai-dialog-meta">Bản chữ {version} · <b>bản nháp, Owner duyệt</b> (toàn văn ở bảng AI4) · không phải ý kiến pháp lý</p>
+    <p className="ai-dialog-meta">Bản chữ {textVersion ?? "—"} · <b>bản nháp, Owner duyệt</b> (toàn văn ở bảng AI4) · không phải ý kiến pháp lý</p>
+    {!current && <OutdatedText onReloadPage={onReloadPage} />}
     <FreeTierFacts />
     <p>Áp dụng cho khóa có dấu <code>{status.keyFingerprint ?? "—"}</code>. Đổi khóa hoặc đổi bản chữ thì phải xác nhận lại.</p>
     {FREE_TIER_CHECKS.map((check, i) => <Check key={check} checked={ticks[i]} onChange={value => setTicks(t => t.map((v, j) => j === i ? value : v))}>{check}</Check>)}
     {error && <p className="owner-error" role="alert">{error}</p>}
-    <Actions onCancel={onCancel} cancel="Huỷ" confirm="Bật chế độ thử nghiệm" disabled={blocked || !ticks.every(Boolean)} busy={busy} onConfirm={onConfirm} />
+    <Actions onCancel={onCancel} cancel="Huỷ" confirm="Bật chế độ thử nghiệm" disabled={blocked || !current || !ticks.every(Boolean)} busy={busy} onConfirm={onConfirm} />
     <p className="ai-aud">Nhật ký ghi: Owner, giờ, dấu khóa, mã bản chữ, “gói trả phí → thử nghiệm miễn phí”. Tắt chế độ này có hộp xác nhận ngắn, nói rằng model giá 0 sẽ bị chặn tới khi nhập giá.</p>
   </AiDialog>;
 }
 
-export function FreeTierRenewDialog({ status, row, now, busy, error, blocked, onCancel, onConfirm }: {
-  status: ProviderStatus; row: AckRow | null; now: number; busy: boolean; error: string; blocked: boolean;
-  onCancel: () => void; onConfirm: () => void;
+export function FreeTierRenewDialog({ status, textVersion, row, now, busy, error, blocked, onCancel, onConfirm, onReloadPage }: {
+  status: ProviderStatus; textVersion: string | null; row: AckRow | null; now: number; busy: boolean; error: string; blocked: boolean;
+  onCancel: () => void; onConfirm: () => void; onReloadPage: () => void;
 }) {
   const [ticks, setTicks] = useState([false, false, false]);
+  const current = textVersionCurrent(textVersion, BUNDLED_FREE_TIER_ACK_TEXT_VERSION);
   const keyMatches = Boolean(row && status.keyFingerprint && row.key_fingerprint === status.keyFingerprint);
-  const textMatches = Boolean(row && row.text_version === status.freeTierAckTextVersion);
+  const textMatches = Boolean(current && row && row.text_version === textVersion);
   const checks = ["Tôi đã xem lại trang điều khoản gói miễn phí của Google hôm nay.", ...FREE_TIER_CHECKS];
   const Tag = ({ ok }: { ok: boolean }) => <span className={ok ? "ai-chip is-ok" : "ai-chip is-bad"}>{ok ? "khớp" : "không khớp"}</span>;
   return <AiDialog titleId="ai-dlg-renew" title="Dùng tiếp Gemini gói miễn phí thêm 30 ngày?" onCancel={onCancel} tone="amber" wide>
-    <p className="ai-dialog-meta">Bản chữ {status.freeTierAckTextVersion ?? "—"} · bản nháp, Owner duyệt · không phải ý kiến pháp lý</p>
+    <p className="ai-dialog-meta">Bản chữ {textVersion ?? "—"} · bản nháp, Owner duyệt · không phải ý kiến pháp lý</p>
+    {!current && <OutdatedText onReloadPage={onReloadPage} />}
     <div className="ai-card ai-recheck">
       <h4>Kiểm lại trước khi ghi</h4>
       <p><Tag ok={keyMatches} /> Dấu khóa hiện tại <code>{status.keyFingerprint ?? "—"}</code> giống dấu lần ghi trước.</p>

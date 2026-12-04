@@ -12,6 +12,7 @@ import {
   type AiDialogState, type PriceBody,
 } from "./AiOwnerDialogs";
 import { AiProvidersSection, GeminiExpired, listing, modelUsable, priceFor, providerReady } from "./AiProvidersSection";
+import { bundledAckVersion } from "./aiAckTexts";
 import "./owner-ai.css";
 
 // S6 Owner AI screen: gates and money (boards AI1-AI5). One read when the tab opens; nothing polls; "Tải lại" reads again and
@@ -288,8 +289,10 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   };
 
   // ----- acknowledgements (no automatic retry, ever) -----
-  const sendAck = async (provider: AiProviderId, kind: string, acknowledged: boolean, textVersion: string | null) => {
+  const sendAck = async (provider: AiProviderId, kind: "privacy" | "paid_tier_no_logs" | "free_tier_test", acknowledged: boolean, textVersion: string | null) => {
     setDialogError(""); setNotice("");
+    // The words on screen are the bundled version; agreeing is only sent for exactly that version (the dialog also locks).
+    if (acknowledged && textVersion !== bundledAckVersion(provider, kind)) return;
     const body: Record<string, unknown> = { action: "set_ai_provider_ack", provider, kind, acknowledged };
     if (acknowledged) body.textVersion = textVersion;
     const result = await send(body);
@@ -340,7 +343,14 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
     return next === "gemini" && gemini?.mode === "free_test" ? "Gemini, chế độ thử nghiệm" : PROVIDER_LABEL[next];
   };
 
-  const openDialog = (d: AiDialogState) => { setDialogError(""); setAlert(null); setDialog(d); };
+  /** Acknowledgement dialogs capture the server's text version now; that captured version is what a confirm sends. */
+  const openDialog = (d: AiDialogState) => {
+    setDialogError(""); setAlert(null);
+    if (d.kind === "ack") setDialog({ ...d, textVersion: statusOf(d.provider)?.ackTextVersion ?? null });
+    else if (d.kind === "freeTier" || d.kind === "freeTierRenew") setDialog({ ...d, textVersion: gemini?.freeTierAckTextVersion ?? null });
+    else setDialog(d);
+  };
+  const reloadPage = () => window.location.reload();
   const closeDialog = () => { setDialog(null); setDialogError(""); };
   const goGemini = () => {
     setSection("order");
@@ -487,14 +497,14 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
     </div>
 
     {dialog?.kind === "noCap" && <NoCapDialog capMicro={budget.daily_cap_micro_usd} globalLimit={config.global_daily_limit} busy={busy} error={dialogError} onCancel={closeDialog} onConfirm={() => { void removeCap(); }} />}
-    {dialog?.kind === "ack" && statusOf(dialog.provider) && <AckDialog status={statusOf(dialog.provider)!} ack={dialog.ack} busy={busy} error={dialogError} blocked={ackBlocked}
-      onCancel={closeDialog} onConfirm={() => { void sendAck(dialog.provider, dialog.ack, true, statusOf(dialog.provider)!.ackTextVersion); }} />}
+    {dialog?.kind === "ack" && statusOf(dialog.provider) && <AckDialog status={statusOf(dialog.provider)!} ack={dialog.ack} textVersion={dialog.textVersion ?? null} busy={busy} error={dialogError} blocked={ackBlocked}
+      onCancel={closeDialog} onReloadPage={reloadPage} onConfirm={() => { void sendAck(dialog.provider, dialog.ack, true, dialog.textVersion ?? null); }} />}
     {dialog?.kind === "withdraw" && <WithdrawDialog provider={dialog.provider} ack={dialog.ack} nextLabel={nextReadyLabel(dialog.provider)} busy={busy} error={dialogError} blocked={ackBlocked}
       onCancel={closeDialog} onConfirm={() => { void sendAck(dialog.provider, dialog.ack, false, null); }} />}
-    {dialog?.kind === "freeTier" && gemini && <FreeTierDialog status={gemini} busy={busy} error={dialogError} blocked={ackBlocked}
-      onCancel={closeDialog} onConfirm={() => { void sendAck("gemini", "free_tier_test", true, gemini.freeTierAckTextVersion); }} />}
-    {dialog?.kind === "freeTierRenew" && gemini && <FreeTierRenewDialog status={gemini} row={freeTierRow(budget.acknowledgements, gemini.keyFingerprint)} now={now} busy={busy} error={dialogError} blocked={ackBlocked}
-      onCancel={closeDialog} onConfirm={() => { void sendAck("gemini", "free_tier_test", true, gemini.freeTierAckTextVersion); }} />}
+    {dialog?.kind === "freeTier" && gemini && <FreeTierDialog status={gemini} textVersion={dialog.textVersion ?? null} busy={busy} error={dialogError} blocked={ackBlocked}
+      onCancel={closeDialog} onReloadPage={reloadPage} onConfirm={() => { void sendAck("gemini", "free_tier_test", true, dialog.textVersion ?? null); }} />}
+    {dialog?.kind === "freeTierRenew" && gemini && <FreeTierRenewDialog status={gemini} textVersion={dialog.textVersion ?? null} row={freeTierRow(budget.acknowledgements, gemini.keyFingerprint)} now={now} busy={busy} error={dialogError} blocked={ackBlocked}
+      onCancel={closeDialog} onReloadPage={reloadPage} onConfirm={() => { void sendAck("gemini", "free_tier_test", true, dialog.textVersion ?? null); }} />}
     {dialog?.kind === "freeTierOff" && <FreeTierOffDialog busy={busy} error={dialogError} blocked={ackBlocked}
       onCancel={closeDialog} onConfirm={() => { void sendAck("gemini", "free_tier_test", false, null); }} />}
     {dialog?.kind === "price" && <PriceDialog provider={dialog.provider} modelId={dialog.modelId} row={priceFor(budget.prices, dialog.provider, dialog.modelId)}

@@ -1,7 +1,21 @@
-// Owner acknowledgement texts, copied from board AI4 (draft, "bản nháp, Owner duyệt"; sources viewed 3/12/2026). The text
-// version the server checks is the provider's ackTextVersion / freeTierAckTextVersion from read_ai_budget, never a constant
-// here: when the Owner approves new wording, the server's version changes and every older acknowledgement stops counting.
+// Owner acknowledgement texts, copied from board AI4 (draft, "bản nháp, Owner duyệt"; sources viewed 3/12/2026). The words
+// below ARE one text version: the BUNDLED_* constants name it and must equal the server's AI_ACK_TEXT_VERSIONS /
+// AI_FREE_TIER_ACK_TEXT_VERSION (supabase/functions/_shared/aiProviderSelection.ts) for the same wording. The screen captures
+// the server's version when a dialog opens and sends that captured version; if it differs from the bundled one the Owner
+// would be agreeing to words this bundle does not show, so nothing is sent and the dialog asks for a page reload.
 import type { AiProviderId } from "./aiOwnerHelpers";
+
+export const BUNDLED_ACK_TEXT_VERSIONS: Readonly<Record<AiProviderId, string>> = {
+  openrouter: "openrouter-ack-plan-2026-12-05",
+  anthropic: "anthropic-ack-plan-2026-12-05",
+  gemini: "gemini-ack-plan-2026-12-05",
+};
+export const BUNDLED_FREE_TIER_ACK_TEXT_VERSION = "gemini-free-tier-test-plan-2026-12-05";
+
+/** The text version these words carry for an acknowledgement kind (paid_tier_no_logs uses the provider's version, like the server). */
+export function bundledAckVersion(provider: AiProviderId, kind: "privacy" | "paid_tier_no_logs" | "free_tier_test"): string {
+  return kind === "free_tier_test" ? BUNDLED_FREE_TIER_ACK_TEXT_VERSION : BUNDLED_ACK_TEXT_VERSIONS[provider];
+}
 
 export type AckLine = { text: string; strong?: boolean; sources?: string[] };
 export type AckText = { title: string; intro?: string; lines: AckLine[]; checks: string[] };
