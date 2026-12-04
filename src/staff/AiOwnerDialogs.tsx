@@ -33,7 +33,7 @@ function Actions({ onCancel, cancel, confirm, disabled, busy, onConfirm, danger 
   onCancel: () => void; cancel: string; confirm: string; disabled?: boolean; busy?: boolean; onConfirm: () => void; danger?: boolean;
 }) {
   return <div className="ai-dialog-actions">
-    <button type="button" data-safe onClick={onCancel}>{cancel}</button>
+    <button type="button" data-safe disabled={busy} onClick={onCancel}>{cancel}</button>
     <button type="button" className={danger ? "ai-danger" : "owner-primary"} disabled={disabled || busy} onClick={onConfirm}>{busy ? "Đang ghi…" : confirm}</button>
   </div>;
 }
@@ -43,7 +43,7 @@ export function NoCapDialog({ capMicro, globalLimit, busy, error, onCancel, onCo
 }) {
   const [ok, setOk] = useState(false);
   const cap = formatMicroUsd(capMicro);
-  return <AiDialog titleId="ai-dlg-nocap" title="Bỏ trần chi mỗi ngày?" onCancel={onCancel} tone="amber">
+  return <AiDialog titleId="ai-dlg-nocap" title="Bỏ trần chi mỗi ngày?" onCancel={onCancel} lock={busy} tone="amber">
     <p>Khi không đặt trần, MCY <b>không tự dừng</b> Trợ lý AI vì tiền trong ngày. Chi phí chỉ dừng khi:</p>
     <ul>
       <li>bạn tắt công tắc chính, hoặc đặt lại trần;</li>
@@ -86,7 +86,7 @@ export function AckDialog({ status, ack, textVersion, busy, error, blocked, onCa
   const label = PROVIDER_LABEL[status.provider];
   const current = textVersionCurrent(textVersion, bundledAckVersion(status.provider, ack));
   const date = textVersionDate(textVersion ?? "");
-  return <AiDialog titleId="ai-dlg-ack" title={ack === "privacy" ? `Xác nhận quyền riêng tư · ${label}` : `Xác nhận gói trả phí · ${label}`} onCancel={onCancel} wide>
+  return <AiDialog titleId="ai-dlg-ack" title={ack === "privacy" ? `Xác nhận quyền riêng tư · ${label}` : `Xác nhận gói trả phí · ${label}`} onCancel={onCancel} lock={busy} wide>
     <p className="ai-dialog-meta">Bản chữ {textVersion ?? "—"}{date ? ` · ${date}` : ""} · <b>bản nháp, Owner duyệt</b></p>
     {!current && <OutdatedText onReloadPage={onReloadPage} />}
     <AckBody text={text} />
@@ -102,7 +102,7 @@ export function WithdrawDialog({ provider, ack, nextLabel, busy, error, blocked,
   onCancel: () => void; onConfirm: () => void;
 }) {
   const label = PROVIDER_LABEL[provider];
-  return <AiDialog titleId="ai-dlg-withdraw" title={ack === "privacy" ? `Rút xác nhận của ${label}?` : `Rút xác nhận gói trả phí của ${label}?`} onCancel={onCancel}>
+  return <AiDialog titleId="ai-dlg-withdraw" title={ack === "privacy" ? `Rút xác nhận của ${label}?` : `Rút xác nhận gói trả phí của ${label}?`} onCancel={onCancel} lock={busy}>
     <p>{label} ngừng nhận lượt mới ngay. Lượt sẽ đi tới cổng kế tiếp còn sẵn sàng{nextLabel ? ` (hiện là ${nextLabel})` : " (hiện không còn cổng nào)"}; không còn cổng nào thì học viên nhận gợi ý cơ bản.</p>
     <p className="ai-small">Lượt đang chạy vẫn tính tiền.</p>
     {error && <p className="owner-error" role="alert">{error}</p>}
@@ -130,7 +130,7 @@ export function FreeTierDialog({ status, textVersion, busy, error, blocked, onCa
 }) {
   const [ticks, setTicks] = useState([false, false]);
   const current = textVersionCurrent(textVersion, BUNDLED_FREE_TIER_ACK_TEXT_VERSION);
-  return <AiDialog titleId="ai-dlg-free" title="Dùng Gemini gói miễn phí cho nhóm thử?" onCancel={onCancel} tone="amber" wide>
+  return <AiDialog titleId="ai-dlg-free" title="Dùng Gemini gói miễn phí cho nhóm thử?" onCancel={onCancel} lock={busy} tone="amber" wide>
     <p className="ai-dialog-meta">Bản chữ {textVersion ?? "—"} · <b>bản nháp, Owner duyệt</b> (toàn văn ở bảng AI4) · không phải ý kiến pháp lý</p>
     {!current && <OutdatedText onReloadPage={onReloadPage} />}
     <FreeTierFacts />
@@ -152,7 +152,7 @@ export function FreeTierRenewDialog({ status, textVersion, row, now, busy, error
   const textMatches = Boolean(current && row && row.text_version === textVersion);
   const checks = ["Tôi đã xem lại trang điều khoản gói miễn phí của Google hôm nay.", ...FREE_TIER_CHECKS];
   const Tag = ({ ok }: { ok: boolean }) => <span className={ok ? "ai-chip is-ok" : "ai-chip is-bad"}>{ok ? "khớp" : "không khớp"}</span>;
-  return <AiDialog titleId="ai-dlg-renew" title="Dùng tiếp Gemini gói miễn phí thêm 30 ngày?" onCancel={onCancel} tone="amber" wide>
+  return <AiDialog titleId="ai-dlg-renew" title="Dùng tiếp Gemini gói miễn phí thêm 30 ngày?" onCancel={onCancel} lock={busy} tone="amber" wide>
     <p className="ai-dialog-meta">Bản chữ {textVersion ?? "—"} · bản nháp, Owner duyệt · không phải ý kiến pháp lý</p>
     {!current && <OutdatedText onReloadPage={onReloadPage} />}
     <div className="ai-card ai-recheck">
@@ -174,7 +174,7 @@ export function FreeTierRenewDialog({ status, textVersion, row, now, busy, error
 export function FreeTierOffDialog({ busy, error, blocked, onCancel, onConfirm }: {
   busy: boolean; error: string; blocked: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
-  return <AiDialog titleId="ai-dlg-freeoff" title="Tắt chế độ thử nghiệm của Gemini?" onCancel={onCancel}>
+  return <AiDialog titleId="ai-dlg-freeoff" title="Tắt chế độ thử nghiệm của Gemini?" onCancel={onCancel} lock={busy}>
     <p>Model “Miễn phí (giá 0)” bị chặn tới khi nhập giá trả phí. Gemini bị bỏ qua tới khi bạn xác nhận một chế độ; các cổng khác vẫn chạy.</p>
     {error && <p className="owner-error" role="alert">{error}</p>}
     <Actions onCancel={onCancel} cancel="Giữ" confirm="Tắt chế độ thử nghiệm" disabled={blocked} busy={busy} onConfirm={onConfirm} danger />
@@ -259,11 +259,11 @@ function usePriceFlow(provider: AiProviderId, row: PriceRow | null, freeTier: bo
   const confirmDialog = (modelId: string) => {
     if (!confirm) return null;
     if (confirm.kind === "large") {
-      return <LargeChange modelId={modelId} confirm={confirm} busy={busy} onCancel={() => setConfirm(null)} onConfirm={() => { void send(modelId, true, false); }} />;
+      return <LargeChange key="large" modelId={modelId} confirm={confirm} busy={busy} onCancel={() => setConfirm(null)} onConfirm={() => { void send(modelId, true, false); }} />;
     }
     const v = values();
     const price = "error" in v ? "" : `${formatMicroUsd(v.inMicro)} / ${formatMicroUsd(v.outMicro)}`;
-    return <AiDialog titleId="ai-dlg-same" title="Giá không đổi: xác nhận đã xem lại?" onCancel={() => setConfirm(null)}>
+    return <AiDialog key="same" titleId="ai-dlg-same" title="Giá không đổi: xác nhận đã xem lại?" onCancel={() => setConfirm(null)} lock={busy}>
       <p>Bạn lưu cùng giá {price} với ngày xem mới <b>{formatCalendarDate(observed)}</b>. Model này sẽ hết bị chặn.</p>
       <p className="ai-small">Chỉ bấm khi bạn vừa mở trang giá và thấy giá vẫn như vậy.</p>
       <Actions onCancel={() => setConfirm(null)} cancel="Huỷ" confirm="Đã xem lại, lưu" busy={busy} onConfirm={() => { void send(modelId, false, true); }} />
@@ -278,7 +278,7 @@ function LargeChange({ modelId, confirm, busy, onCancel, onConfirm }: {
   modelId: string; confirm: { side: "vào" | "ra"; from: number; to: number; factor: number }; busy: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
   const [ok, setOk] = useState(false);
-  return <AiDialog titleId="ai-dlg-large" title="Giá mới khác hơn 5 lần" onCancel={onCancel} tone="amber">
+  return <AiDialog titleId="ai-dlg-large" title="Giá mới khác hơn 5 lần" onCancel={onCancel} lock={busy} tone="amber">
     <p>Giá {confirm.side} của <code>{modelId}</code>: {formatMicroUsd(confirm.from)} → <b>{formatMicroUsd(confirm.to)}</b> (gấp {String(confirm.factor).replace(".", ",")} lần).</p>
     <p className="ai-small">Hay gặp: nhầm đơn vị (1 nghìn và 1 triệu token) hoặc nhầm dấu phẩy. Mở lại link nguồn để đối chiếu.</p>
     <Check checked={ok} onChange={setOk}>Tôi đã đối chiếu với trang giá.</Check>
@@ -295,13 +295,13 @@ export function PriceDialog({ provider, modelId, row, freeTier, reverify, submit
   const flow = usePriceFlow(provider, row, freeTier, submit, onSaved, onReload);
   const confirmDialog = flow.confirmDialog(modelId);
   if (confirmDialog) return confirmDialog;
-  return <AiDialog titleId="ai-dlg-price" title={reverify ? `Xem lại giá · ${PROVIDER_LABEL[provider]}` : `Sửa giá · ${PROVIDER_LABEL[provider]}`} onCancel={onCancel}>
+  return <AiDialog key="price" titleId="ai-dlg-price" title={reverify ? `Xem lại giá · ${PROVIDER_LABEL[provider]}` : `Sửa giá · ${PROVIDER_LABEL[provider]}`} onCancel={onCancel} lock={flow.busy}>
     <p><code>{modelId}</code></p>
     {flow.fields}
     <div className="ai-dialog-actions">
-      <button type="button" className="ai-link-danger" onClick={onRemove}>Bỏ khỏi danh sách</button>
+      <button type="button" className="ai-link-danger" disabled={flow.busy} onClick={onRemove}>Bỏ khỏi danh sách</button>
       <span className="ai-spacer" />
-      <button type="button" data-safe onClick={onCancel}>Huỷ</button>
+      <button type="button" data-safe disabled={flow.busy} onClick={onCancel}>Huỷ</button>
       <button type="button" className="owner-primary" disabled={flow.busy} onClick={() => { void flow.send(modelId, false, false); }}>{flow.busy ? "Đang lưu…" : "Lưu giá"}</button>
     </div>
   </AiDialog>;
@@ -326,7 +326,7 @@ export function AddModelDialog({ provider, list, existing, prices, freeTier, rep
     const b = listedPerTokenToMicroPerMtok(m.outputCostPerToken);
     return a === null || b === null ? "" : `giá cổng báo: ${formatMicroUsd(a)} / ${formatMicroUsd(b)}`;
   };
-  return <AiDialog titleId="ai-dlg-add" title={replace ? `Chọn model khác cho ${label}` : `Thêm model cho ${label}`} onCancel={onCancel} wide>
+  return <AiDialog key="add" titleId="ai-dlg-add" title={replace ? `Chọn model khác cho ${label}` : `Thêm model cho ${label}`} onCancel={onCancel} lock={flow.busy} wide>
     {replace && <p className="ai-small">Thay cho <code>{replace}</code> (không còn trong danh sách của nhà cung cấp).</p>}
     <label className="owner-field">Tìm model<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
     {loaded && <p className="ai-small">Đã tải lúc {formatVnClock(loaded.loadedAt)} · {loaded.models.length} model · {total} khớp <button type="button" className="ai-link" onClick={onReloadList}>Tải lại danh sách</button></p>}
@@ -346,7 +346,7 @@ export function AddModelDialog({ provider, list, existing, prices, freeTier, rep
     {total > matches.length && <p className="ai-small">Đang hiện {matches.length} trên {total} model khớp; gõ thêm để lọc.</p>}
     {picked && flow.fields}
     <div className="ai-dialog-actions">
-      <button type="button" data-safe onClick={onCancel}>Huỷ</button>
+      <button type="button" data-safe disabled={flow.busy} onClick={onCancel}>Huỷ</button>
       <button type="button" className="owner-primary" disabled={!picked || flow.busy} onClick={() => { void flow.send(picked, false, false); }}>{flow.busy ? "Đang lưu…" : replace ? "Dùng model này" : "Thêm vào cuối danh sách"}</button>
     </div>
   </AiDialog>;

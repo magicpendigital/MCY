@@ -255,6 +255,59 @@ test('a large price change asks for confirmation before resending with the flag'
   expect(prices.map(p => p.confirmLargeChange)).toEqual([false, true]);
 });
 
+test('dialog keyboard: focus follows each stage, Tab stays inside after a click on text, Escape steps back and returns focus', async ({page}) => {
+  const state = makeState();
+  await installFake(page, state);
+  await openAiTab(page);
+  await order(page).click();
+  const opener = page.locator('#ai-provider-openrouter').getByRole('button', {name:'Sửa giá'});
+  await opener.click();
+  const priceDialog = page.getByRole('dialog', {name:'Sửa giá · OpenRouter'});
+  await expect(priceDialog.getByRole('button', {name:'Huỷ'})).toBeFocused();
+  await priceDialog.getByLabel('Giá ra (US$ / 1 triệu token)').fill('2,80');
+  await priceDialog.getByRole('button', {name:'Lưu giá'}).click();
+  // Stage swap to dialog 4: the first focus is its safe button, not the removed "Lưu giá".
+  const large = page.getByRole('dialog', {name:'Giá mới khác hơn 5 lần'});
+  await expect(large.getByRole('button', {name:'Sửa lại'})).toBeFocused();
+  const focusInDialog = () => page.evaluate(() => Boolean(document.activeElement && document.activeElement.closest('[role="dialog"]')));
+  for (let i = 0; i < 4; i += 1) { await page.keyboard.press('Tab'); expect(await focusInDialog()).toBe(true); }
+  await page.keyboard.press('Shift+Tab');
+  expect(await focusInDialog()).toBe(true);
+  // A click on plain dialog text: Tab and Escape still work.
+  await large.locator('p').first().click();
+  await page.keyboard.press('Tab');
+  expect(await focusInDialog()).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(large).toHaveCount(0);
+  await expect(priceDialog.getByRole('button', {name:'Huỷ'})).toBeFocused(); // back to the price stage, focus on its safe button
+  await priceDialog.locator('code').first().click();
+  await page.keyboard.press('Shift+Tab');
+  expect(await focusInDialog()).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  expect(state.requests.filter(r => r.action === 'set_ai_model_price')).toHaveLength(1);
+});
+
+test('a dialog cannot be cancelled while its request is in flight', async ({page}) => {
+  const state = makeState();
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  state.override = async body => { if (body.action === 'set_ai_budget_cap') await gate; return undefined; };
+  await installFake(page, state);
+  await openAiTab(page);
+  await page.getByRole('radio', {name:/Không đặt trần/}).click();
+  const dialog = page.getByRole('dialog', {name:'Bỏ trần chi mỗi ngày?'});
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button', {name:'Bỏ trần'}).click();
+  await expect(dialog.getByRole('button', {name:'Giữ trần'})).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('Đã bỏ trần chi mỗi ngày.')).toBeVisible();
+});
+
 test('a stale price is re-verified through dialog 5', async ({page}) => {
   const state = makeState();
   await installFake(page, state);
@@ -265,6 +318,7 @@ test('a stale price is re-verified through dialog 5', async ({page}) => {
   await card.getByRole('button', {name:'Xem lại giá'}).click();
   await page.getByRole('dialog').getByRole('button', {name:'Lưu giá'}).click();
   const confirm = page.getByRole('dialog', {name:'Giá không đổi: xác nhận đã xem lại?'});
+  await expect(confirm.getByRole('button', {name:'Huỷ'})).toBeFocused(); // same component type, new stage key: focus moved
   await expect(confirm).toContainText('US$3,00 / US$15,00');
   await confirm.getByRole('button', {name:'Đã xem lại, lưu'}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
