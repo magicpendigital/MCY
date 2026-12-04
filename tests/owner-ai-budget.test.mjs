@@ -340,7 +340,8 @@ test("Gemini test mode expires 30 days after it was recorded: read_ai_budget giv
   for (const [label, over, shown] of [
     ["database flag", { expired: true }, undefined],
     ["expiry passed", { acknowledged_at: iso(at31), expires_at: iso(at31 + 30 * DAY_MS) }, iso(at31 + 30 * DAY_MS)],
-    ["Edge 30-day rule (database expiry later)", { acknowledged_at: iso(at31), expires_at: iso(now + DAY_MS) }, iso(now + DAY_MS)],
+    // Never a future date next to freeTierExpired: the earlier of the two ends is shown.
+    ["Edge 30-day rule (database expiry later)", { acknowledged_at: iso(at31), expires_at: iso(now + DAY_MS) }, iso(at31 + 30 * DAY_MS)],
     ["expires_at missing", { expires_at: null }, "edge"],
     ["expires_at unreadable", { expires_at: "soon" }, "edge"],
     ["expired flag missing", { expired: undefined }, undefined],

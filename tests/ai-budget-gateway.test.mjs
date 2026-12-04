@@ -343,6 +343,12 @@ test("Gemini test mode expires 30 days after it was recorded (Owner 4/12): provi
     assert.equal(providerMode("gemini", [privacy, row("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, over)], FP, day1), "none", label);
     assert.equal(freeTierTestWindow([privacy, row("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, over)], FP, day1).expired, true, label);
   }
+  // The shown end is the earlier of the database's and Edge's: never a later date than the one enforced.
+  const later = row("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, { expires_at: new Date(T0 + 40 * DAY_MS).toISOString() });
+  assert.deepEqual(freeTierTestWindow([privacy, later], FP, T0 + 31 * DAY_MS), { expiresAt: "2027-01-03T10:00:00.000Z", expired: true });
+  const earlier = row("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, { expires_at: new Date(T0 + 20 * DAY_MS).toISOString() });
+  assert.deepEqual(freeTierTestWindow([privacy, earlier], FP, T0 + 21 * DAY_MS), { expiresAt: new Date(T0 + 20 * DAY_MS).toISOString(), expired: true });
+  assert.deepEqual(freeTierTestWindow([privacy, row("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, { expires_at: "x", acknowledged_at: "y" })], FP, T0), { expiresAt: null, expired: true });
   // No free-tier row for this key and text: nothing to expire.
   assert.deepEqual(freeTierTestWindow([privacy], FP, day1), { expiresAt: null, expired: false });
   assert.deepEqual(freeTierTestWindow([privacy, free], "0123456789ab", day1), { expiresAt: null, expired: false });

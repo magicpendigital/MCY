@@ -104,7 +104,8 @@ export function freeTierTestWindow(acknowledgements: readonly unknown[], fingerp
   const dbExpiry = parseTime(row.expires_at);
   const acknowledgedAt = parseTime(row.acknowledged_at);
   const edgeExpiry = acknowledgedAt === null ? null : acknowledgedAt + FREE_TIER_TEST_MS;
-  const shown = dbExpiry ?? edgeExpiry;
+  // The Owner screen never shows a later end than the one enforced: the earlier of the two when both parse.
+  const shown = dbExpiry !== null && edgeExpiry !== null ? Math.min(dbExpiry, edgeExpiry) : dbExpiry ?? edgeExpiry;
   const expired = row.expired !== false || dbExpiry === null || dbExpiry <= now || edgeExpiry === null || edgeExpiry <= now;
   return { expiresAt: shown === null ? null : new Date(shown).toISOString(), expired };
 }
