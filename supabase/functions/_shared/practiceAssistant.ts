@@ -5,7 +5,7 @@ import { isAiProviderError } from "./aiProviders/errors.ts";
 import { keyFingerprint } from "./aiProviders/fingerprint.ts";
 import type { AiCompletion, AiProvider, AiProviderId, AiUsage } from "./aiProviders/types.ts";
 import type { AiAssistantDependencies } from "./aiAssistant.ts";
-import { AI_ACK_TEXT_VERSIONS, anyProviderKey, parsePriorityOrder, providerKey, providerRoutes, settleTokens, usageTokens, utf8Bytes } from "./aiProviderSelection.ts";
+import { AI_ACK_TEXT_VERSIONS, anyProviderKey, freeTierAckVersionFor, parsePriorityOrder, providerKey, providerRoutes, settleTokens, usageTokens, utf8Bytes } from "./aiProviderSelection.ts";
 import { AiDeadlineError, failoverStep, turnLimits, withDeadline, type AiFailoverStep, type AiTurnLimits } from "./aiFailover.ts";
 
 const consentVersion = "ai-processing-review-1.0";
@@ -168,7 +168,9 @@ export function createPracticeAssistantHandler(d: Dependencies) {
         const attemptId = d.newRequestId();
         if (typeof attemptId !== "string" || !uuid.test(attemptId) || usedIds.has(attemptId.toLowerCase())) { failure = "ai_budget_unavailable"; return "stop"; }
         usedIds.add(attemptId.toLowerCase());
-        const reserveArgs = { p_actor_id: actor, p_request_id: attemptId, p_turn_request_id: requestId, p_provider: provider, p_model_id: candidate, p_prompt_bytes: promptBytes, p_key_fingerprint: fingerprint, p_ack_version: AI_ACK_TEXT_VERSIONS[provider] };
+        // For Gemini the free-tier test text version goes too: the database picks the mode (paid project first, else the
+        // Owner's free-tier test with a free 0/0 price row), so this code never decides that a turn may run for free.
+        const reserveArgs = { p_actor_id: actor, p_request_id: attemptId, p_turn_request_id: requestId, p_provider: provider, p_model_id: candidate, p_prompt_bytes: promptBytes, p_key_fingerprint: fingerprint, p_ack_version: AI_ACK_TEXT_VERSIONS[provider], p_free_tier_ack_version: freeTierAckVersionFor(provider) };
         let reservation: Awaited<ReturnType<typeof clients.server.rpc>>;
         try { reservation = await clients.server.rpc("mcy_ai_reserve_budget", reserveArgs); }
         catch { turn.lostAttemptId = attemptId; failure = "ai_budget_unavailable"; return "stop"; }

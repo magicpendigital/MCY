@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { createOwnerControlPlaneHandler } from "../supabase/functions/_shared/ownerControlPlane.ts";
-import { AI_ACK_TEXT_VERSIONS } from "../supabase/functions/_shared/aiProviderSelection.ts";
+import { AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION } from "../supabase/functions/_shared/aiProviderSelection.ts";
 import { readBoundedJson, RequestBodyTimeoutError, RequestBodyTooLargeError } from "../supabase/functions/_shared/boundedRequest.ts";
 
 const STAGING_URL = "https://mhumbczqrzutdnraafhs.supabase.co";
@@ -94,9 +94,9 @@ test("read_ai_budget returns the status and, per provider, key presence, fingerp
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.budget, status(acks));
   assert.deepEqual(r.body.providers, [
-    { provider: "openrouter", keyConfigured: true, keyFingerprint: fp(OPENROUTER_KEY), ackTextVersion: AI_ACK_TEXT_VERSIONS.openrouter, acknowledgements: [{ kind: "privacy", current: true }], acknowledgementsCurrent: true },
-    { provider: "anthropic", keyConfigured: false, keyFingerprint: null, ackTextVersion: AI_ACK_TEXT_VERSIONS.anthropic, acknowledgements: [{ kind: "privacy", current: false }], acknowledgementsCurrent: false },
-    { provider: "gemini", keyConfigured: true, keyFingerprint: fp(GEMINI_KEY), ackTextVersion: AI_ACK_TEXT_VERSIONS.gemini, acknowledgements: [{ kind: "privacy", current: true }, { kind: "paid_tier_no_logs", current: false }], acknowledgementsCurrent: false },
+    { provider: "openrouter", keyConfigured: true, keyFingerprint: fp(OPENROUTER_KEY), ackTextVersion: AI_ACK_TEXT_VERSIONS.openrouter, freeTierAckTextVersion: null, acknowledgements: [{ kind: "privacy", current: true }], mode: "paid", acknowledgementsCurrent: true },
+    { provider: "anthropic", keyConfigured: false, keyFingerprint: null, ackTextVersion: AI_ACK_TEXT_VERSIONS.anthropic, freeTierAckTextVersion: null, acknowledgements: [{ kind: "privacy", current: false }], mode: "none", acknowledgementsCurrent: false },
+    { provider: "gemini", keyConfigured: true, keyFingerprint: fp(GEMINI_KEY), ackTextVersion: AI_ACK_TEXT_VERSIONS.gemini, freeTierAckTextVersion: AI_FREE_TIER_ACK_TEXT_VERSION, acknowledgements: [{ kind: "privacy", current: true }, { kind: "paid_tier_no_logs", current: false }, { kind: "free_tier_test", current: false }], mode: "none", acknowledgementsCurrent: false },
   ]);
   assert.deepEqual(h.calls, [{ name: "mcy_ai_get_budget_status", args: { p_actor_id: OWNER_ID } }], "actor from the JWT only");
   assert.deepEqual(h.providerRequests, []);
@@ -201,7 +201,7 @@ test("set_ai_provider_ack binds the current text and the Edge-computed key finge
 const price = (overrides = {}) => ({
   action: "set_ai_model_price", provider: "anthropic", modelId: CLAUDE, inputMicroUsdPerMtok: 11, outputMicroUsdPerMtok: 13,
   sourceUrl: "https://example.invalid/pricing", observedOn: "2026-12-01", expectedRevision: 0,
-  confirmLargeChange: false, confirmUnchangedReverified: true, ...overrides,
+  confirmLargeChange: false, confirmUnchangedReverified: true, freeTier: false, ...overrides,
 });
 
 test("set_ai_model_price forwards both confirmations and turns the two unconfirmed cases into a confirmation step", async () => {
@@ -210,7 +210,7 @@ test("set_ai_model_price forwards both confirmations and turns the two unconfirm
   assert.deepEqual(h.calls, [{ name: "mcy_ai_set_model_price", args: {
     p_actor_id: OWNER_ID, p_provider: "anthropic", p_model_id: CLAUDE, p_input_micro_usd_per_mtok: 11, p_output_micro_usd_per_mtok: 13,
     p_source_url: "https://example.invalid/pricing", p_observed_on: "2026-12-01", p_expected_revision: 0,
-    p_confirm_large_change: false, p_confirm_unchanged_reverified: true,
+    p_confirm_large_change: false, p_confirm_unchanged_reverified: true, p_free_tier: false,
   } }]);
 
   for (const [message, publicError, confirmationRequired] of [
@@ -229,9 +229,83 @@ test("set_ai_model_price forwards both confirmations and turns the two unconfirm
     { observedOn: "2026-02-30" }, { observedOn: "01/12/2026" }, { expectedRevision: -1 }, { expectedRevision: "0" },
     { confirmLargeChange: undefined }, { confirmUnchangedReverified: "true" },
     { provider: "openrouter", modelId: "provider/model:free" }, { provider: "gemini", modelId: CLAUDE }, { provider: "other" },
+    // freeTier is an explicit boolean; a free row is Gemini only and exactly 0/0; a paid row is never 0.
+    { freeTier: undefined }, { freeTier: "false" }, { freeTier: null },
+    { freeTier: true, inputMicroUsdPerMtok: 0, outputMicroUsdPerMtok: 0 },
+    { freeTier: true, provider: "openrouter", modelId: "provider/model-a", inputMicroUsdPerMtok: 0, outputMicroUsdPerMtok: 0 },
+    { freeTier: true, provider: "gemini", modelId: GEMINI }, { freeTier: true, provider: "gemini", modelId: GEMINI, inputMicroUsdPerMtok: 0 },
+    { freeTier: true, provider: "gemini", modelId: GEMINI, inputMicroUsdPerMtok: 0, outputMicroUsdPerMtok: -1 },
+    { provider: "gemini", modelId: GEMINI, inputMicroUsdPerMtok: 0, outputMicroUsdPerMtok: 0 },
   ]) {
     const bad = harness();
     assert.deepEqual(await send(bad, price(overrides)), { status: 400, body: { error: "invalid_request" } }, JSON.stringify(overrides));
+    assert.deepEqual(bad.calls, []);
+  }
+});
+
+test("Gemini test mode: a free 0/0 Gemini price row is forwarded with p_free_tier true; the confirmation steps still apply", async () => {
+  const h = harness();
+  const free = price({ provider: "gemini", modelId: GEMINI, inputMicroUsdPerMtok: 0, outputMicroUsdPerMtok: 0, freeTier: true });
+  assert.equal((await send(h, free)).status, 200);
+  assert.deepEqual(h.calls, [{ name: "mcy_ai_set_model_price", args: {
+    p_actor_id: OWNER_ID, p_provider: "gemini", p_model_id: GEMINI, p_input_micro_usd_per_mtok: 0, p_output_micro_usd_per_mtok: 0,
+    p_source_url: "https://example.invalid/pricing", p_observed_on: "2026-12-01", p_expected_revision: 0,
+    p_confirm_large_change: false, p_confirm_unchanged_reverified: true, p_free_tier: true,
+  } }]);
+  // Flipping a row between paid and free is a large change the database asks the Owner to confirm (rehearsal); Edge maps it.
+  const unconfirmed = harness({ rpc: { mcy_ai_set_model_price: { data: null, error: { code: "PT409", message: "ai_price_change_unconfirmed" } } } });
+  assert.deepEqual(await send(unconfirmed, free), { status: 409, body: { error: "price_change_unconfirmed", confirmationRequired: "large_change" } });
+});
+
+const geminiStatus = acks => ({ mcy_ai_get_budget_status: { data: status(acks), error: null } });
+const gAck = (ack_kind, text_version, key_fingerprint = fp(GEMINI_KEY)) => ({ provider: "gemini", ack_kind, text_version, key_fingerprint });
+
+test("Gemini test mode: read_ai_budget gives each provider's mode ('paid' | 'free_test' | 'none') for the current key and texts", async () => {
+  const privacy = gAck("privacy", AI_ACK_TEXT_VERSIONS.gemini);
+  for (const [label, acks, mode, kinds] of [
+    ["paid project", [privacy, gAck("paid_project", AI_ACK_TEXT_VERSIONS.gemini)], "paid", [true, true, false]],
+    ["free-tier test", [privacy, gAck("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION)], "free_test", [true, false, true]],
+    ["privacy only", [privacy], "none", [true, false, false]],
+    ["free-tier test without privacy", [gAck("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION)], "none", [false, false, true]],
+    ["free-tier test for another key", [privacy, gAck("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, "0123456789ab")], "none", [true, false, false]],
+    ["free-tier test of the paid text", [privacy, gAck("free_tier_test", AI_ACK_TEXT_VERSIONS.gemini)], "none", [true, false, false]],
+  ]) {
+    const h = harness({ env: { GEMINI_API_KEY: GEMINI_KEY }, rpc: geminiStatus(acks) });
+    const r = await send(h, { action: "read_ai_budget" });
+    const gemini = r.body.providers.find(p => p.provider === "gemini");
+    assert.equal(gemini.mode, mode, label);
+    assert.equal(gemini.acknowledgementsCurrent, mode !== "none", label);
+    assert.deepEqual(gemini.acknowledgements.map(a => a.current), kinds, label);
+    assert.equal(gemini.freeTierAckTextVersion, AI_FREE_TIER_ACK_TEXT_VERSION);
+  }
+  // Without the Gemini key there is no mode, whatever was recorded.
+  const keyless = harness({ rpc: geminiStatus([gAck("privacy", AI_ACK_TEXT_VERSIONS.gemini), gAck("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION)]) });
+  assert.equal((await send(keyless, { action: "read_ai_budget" })).body.providers.find(p => p.provider === "gemini").mode, "none");
+});
+
+test("Gemini test mode: set_ai_provider_ack takes free_tier_test for Gemini only, with its own text; the database's mode switch is passed through", async () => {
+  const switched = { provider: "gemini", ack_kind: "free_tier_test", text_version: AI_FREE_TIER_ACK_TEXT_VERSION, key_fingerprint: fp(GEMINI_KEY), withdrawn_kind: "paid_project" };
+  const h = harness({ env: { GEMINI_API_KEY: GEMINI_KEY }, rpc: { mcy_ai_set_provider_ack: { data: switched, error: null } } });
+  const r = await send(h, { action: "set_ai_provider_ack", provider: "gemini", kind: "free_tier_test", acknowledged: true, textVersion: AI_FREE_TIER_ACK_TEXT_VERSION });
+  assert.deepEqual(r, { status: 200, body: { acknowledgement: switched } }, "withdrawn_kind tells the screen paid mode was withdrawn");
+  assert.deepEqual(h.calls[1], { name: "mcy_ai_set_provider_ack", args: {
+    p_actor_id: OWNER_ID, p_provider: "gemini", p_ack_kind: "free_tier_test", p_text_version: AI_FREE_TIER_ACK_TEXT_VERSION,
+    p_key_fingerprint: fp(GEMINI_KEY), p_acknowledged: true,
+  } });
+  // The paid texts never stand in for the free-tier text, and the reverse.
+  for (const [kind, textVersion] of [["free_tier_test", AI_ACK_TEXT_VERSIONS.gemini], ["paid_tier_no_logs", AI_FREE_TIER_ACK_TEXT_VERSION], ["privacy", AI_FREE_TIER_ACK_TEXT_VERSION]]) {
+    const outdated = harness({ env: { GEMINI_API_KEY: GEMINI_KEY } });
+    assert.deepEqual(await send(outdated, { action: "set_ai_provider_ack", provider: "gemini", kind, acknowledged: true, textVersion }), { status: 409, body: { error: "ack_text_outdated" } }, kind);
+    assert.deepEqual(outdated.calls.map(c => c.name), ["mcy_ai_get_owner_config"]);
+  }
+  // Withdrawing free-tier test mode needs no key.
+  const withdraw = harness();
+  assert.equal((await send(withdraw, { action: "set_ai_provider_ack", provider: "gemini", kind: "free_tier_test", acknowledged: false })).status, 200);
+  assert.deepEqual(withdraw.calls[1].args, { p_actor_id: OWNER_ID, p_provider: "gemini", p_ack_kind: "free_tier_test", p_text_version: null, p_key_fingerprint: null, p_acknowledged: false });
+  // Any other provider: 400 before any RPC.
+  for (const provider of ["anthropic", "openrouter"]) {
+    const bad = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY, OPENROUTER_API_KEY: OPENROUTER_KEY } });
+    assert.deepEqual(await send(bad, { action: "set_ai_provider_ack", provider, kind: "free_tier_test", acknowledged: true, textVersion: AI_FREE_TIER_ACK_TEXT_VERSION }), { status: 400, body: { error: "invalid_request" } }, provider);
     assert.deepEqual(bad.calls, []);
   }
 });
@@ -346,6 +420,7 @@ test("a signed-in non-Owner gets the same 403 whether or not a provider key is s
     { action: "set_ai_provider_ack", provider: "anthropic", kind: "privacy", acknowledged: true, textVersion: AI_ACK_TEXT_VERSIONS.anthropic },
     { action: "set_ai_provider_ack", provider: "gemini", kind: "paid_tier_no_logs", acknowledged: true, textVersion: "gemini-ack-older" },
     { action: "set_ai_provider_ack", provider: "anthropic", kind: "privacy", acknowledged: false },
+    { action: "set_ai_provider_ack", provider: "gemini", kind: "free_tier_test", acknowledged: true, textVersion: AI_FREE_TIER_ACK_TEXT_VERSION },
     save({ enabled: true, model_id: CLAUDE }),
     save({ provider: "gemini", enabled: true, model_id: GEMINI }),
     { action: "read_ai_priority" },

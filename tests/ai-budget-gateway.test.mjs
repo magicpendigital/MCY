@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { ACTOR, ATTEMPT, harness, request, REQUEST, SESSION } from "./fixtures/practice-harness.mjs";
-import { AI_ACK_TEXT_VERSIONS, ackKindForDb, ackKindFromDb, anyProviderKey, parsePriorityOrder, providerRoutes, requiredAckKinds } from "../supabase/functions/_shared/aiProviderSelection.ts";
+import {
+  AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, ackKindForDb, ackKindFromDb, ackTextVersionFor, anyProviderKey, freeTierAckVersionFor,
+  ownerAckKinds, parsePriorityOrder, providerMode, providerRoutes, requiredAckKinds,
+} from "../supabase/functions/_shared/aiProviderSelection.ts";
 import { AI_TURN_LIMITS, failoverStep, turnLimits, withDeadline, AiDeadlineError } from "../supabase/functions/_shared/aiFailover.ts";
 
 const OPENROUTER_KEY = "fictional-provider-key";
@@ -26,8 +29,8 @@ const capabilities = { structured_outputs: { supported: true }, thinking: { type
 /**
  * Fake provider network: Anthropic and Gemini catalogues and answers, OpenRouter answers. A behaviour is a string, or a
  * function of the requested model id (so two models of one provider can behave differently). Behaviours: ok, down (529 /
- * 503), truncated, spend (402 credit exhausted), refused (Anthropic refusal), blocked (Gemini block), badjson, list-down
- * (the model catalogue answers 401, as for a rejected key).
+ * 503; Gemini 429), truncated, spend (402 credit exhausted), forbidden (Gemini 403), refused (Anthropic refusal), blocked
+ * (Gemini block), badjson, list-down (the model catalogue answers 401, as for a rejected key).
  */
 function providerNet({ anthropic = "ok", gemini = "ok", openrouter = "ok", anthropicModels = [CLAUDE], geminiModels = [GEMINI] } = {}) {
   const mode = (behaviour, model) => typeof behaviour === "function" ? behaviour(model) : behaviour;
@@ -52,6 +55,7 @@ function providerNet({ anthropic = "ok", gemini = "ok", openrouter = "ok", anthr
       const m = mode(gemini, decodeURIComponent(url.split("/models/")[1]?.split(":")[0] ?? ""));
       if (m === "down") return Response.json({ error: { code: 429, status: "RESOURCE_EXHAUSTED" } }, { status: 429 });
       if (m === "spend") return Response.json({ error: { code: 402 } }, { status: 402 });
+      if (m === "forbidden") return Response.json({ error: { code: 403, status: "PERMISSION_DENIED" } }, { status: 403 });
       if (m === "blocked") return Response.json({ promptFeedback: { blockReason: "SAFETY" }, usageMetadata: { promptTokenCount: 60, candidatesTokenCount: 0, totalTokenCount: 60 } });
       return Response.json({ candidates: [{ content: { parts: [{ text: decision }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 60, candidatesTokenCount: 20, totalTokenCount: 80 } });
     }
@@ -79,7 +83,7 @@ test("S4 success: begin, order, reserve, call, settle with real usage, then fini
   const bytes = new TextEncoder().encode(sent.messages[0].content + sent.messages[1].content).length;
   // The attempt reserves under its own id, tied to the learner turn that begin_request admitted.
   assert.equal(callsOf(h, "mcy_ai_begin_request")[0].args.p_request_id, REQUEST);
-  assert.deepEqual(reserve, { p_actor_id: callsOf(h, "mcy_ai_begin_request")[0].args.p_actor_id, p_request_id: ATTEMPT(1), p_turn_request_id: REQUEST, p_provider: "openrouter", p_model_id: "provider/model", p_prompt_bytes: bytes, p_key_fingerprint: fp(OPENROUTER_KEY), p_ack_version: AI_ACK_TEXT_VERSIONS.openrouter });
+  assert.deepEqual(reserve, { p_actor_id: callsOf(h, "mcy_ai_begin_request")[0].args.p_actor_id, p_request_id: ATTEMPT(1), p_turn_request_id: REQUEST, p_provider: "openrouter", p_model_id: "provider/model", p_prompt_bytes: bytes, p_key_fingerprint: fp(OPENROUTER_KEY), p_ack_version: AI_ACK_TEXT_VERSIONS.openrouter, p_free_tier_ack_version: null });
   assert.ok(bytes > sent.messages[1].content.length - 1, "UTF-8 bytes, not characters");
   assert.equal(JSON.stringify(h.calls).includes(OPENROUTER_KEY), false, "the key never reaches an RPC");
   assert.deepEqual(callsOf(h, "mcy_ai_settle_budget")[0].args, { p_actor_id: reserve.p_actor_id, p_request_id: reserve.p_request_id, p_sent: true, p_input_tokens: 80, p_output_tokens: 20 });
@@ -220,6 +224,96 @@ test("S4 selection: the Owner's order is followed; a provider without a key is s
   assert.equal((await none.handler(request())).status, 503);
   assert.deepEqual(callsOf(none, "mcy_ai_reserve_budget").map(c => c.args.p_provider), ["gemini", "anthropic", "openrouter"]);
   assert.equal(none.providerCalls.length, 0); assert.equal(finishOf(none).p_error_code, "ai_provider_not_acknowledged");
+});
+
+// Gemini test mode (Owner 5/12): a hold as the draft reserve RPC answers it in free mode (0 micro-USD, free_tier true).
+// Whether a turn may run free is decided by the database alone (free_tier_test current for this key and text AND a free
+// 0/0 price row); Edge only offers the free-tier text version for Gemini.
+const freeHold = args => ({ data: { request_id: args.p_request_id, budget_day: "2026-10-10", provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: 320, reserved_micro_usd: 0, free_tier: true, status: "reserved", usage_missing: false, settled_micro_usd: null, input_tokens: null, output_tokens: null, repeat: false }, error: null });
+const geminiFirst = priority(["gemini", "anthropic"], [{ provider: "gemini", model_id: GEMINI }, { provider: "anthropic", model_id: CLAUDE }]);
+
+test("Gemini test mode: Gemini's reserve also offers the free-tier text version (other providers null); a free hold is called, settled and finished like any other", async () => {
+  const h = harness({ env: ALL_KEYS, fetchProvider: providerNet(), rpc: rpcs({ mcy_ai_get_priority_order: geminiFirst, mcy_ai_reserve_budget: args => args.p_provider === "gemini" ? freeHold(args) : null }) });
+  assert.equal((await h.handler(request())).status, 200);
+  const reserves = callsOf(h, "mcy_ai_reserve_budget").map(c => c.args);
+  assert.equal(reserves.length, 1);
+  assert.deepEqual([reserves[0].p_provider, reserves[0].p_key_fingerprint, reserves[0].p_ack_version, reserves[0].p_free_tier_ack_version],
+    ["gemini", fp(GEMINI_KEY), AI_ACK_TEXT_VERSIONS.gemini, AI_FREE_TIER_ACK_TEXT_VERSION]);
+  assert.deepEqual(h.providerCalls.map(c => new URL(c.url).hostname), ["generativelanguage.googleapis.com"]);
+  // Free requests are still settled with their usage (the ledger counts the request at 0) and finished.
+  assert.deepEqual(callsOf(h, "mcy_ai_settle_budget").map(c => c.args), [{ p_actor_id: ACTOR, p_request_id: reserves[0].p_request_id, p_sent: true, p_input_tokens: 60, p_output_tokens: 20 }]);
+  const finish = finishOf(h); assert.equal(finish.p_status, "succeeded"); assert.equal(finish.p_model_id, GEMINI);
+
+  const anthropic = harness({ env: ALL_KEYS, fetchProvider: providerNet(), rpc: rpcs({ mcy_ai_get_priority_order: priority(["anthropic"], [{ provider: "anthropic", model_id: CLAUDE }]) }) });
+  assert.equal((await anthropic.handler(request())).status, 200);
+  assert.equal(callsOf(anthropic, "mcy_ai_reserve_budget")[0].args.p_free_tier_ack_version, null, "only Gemini has a free-tier mode");
+
+  // The database refusing the mode (no current acknowledgement, or a price row of the other mode) calls nothing on Gemini.
+  for (const refusal of [pgError("PT412", "ai_provider_not_acknowledged"), pgError("PT412", "ai_price_stale")]) {
+    const refused = harness({ env: ALL_KEYS, fetchProvider: providerNet(), rpc: rpcs({ mcy_ai_get_priority_order: geminiFirst, mcy_ai_reserve_budget: args => args.p_provider === "gemini" ? refusal : null }) });
+    assert.equal((await refused.handler(request())).status, 200, refusal.error.message);
+    assert.deepEqual(refused.providerCalls.map(c => new URL(c.url).hostname), ["api.anthropic.com"], refusal.error.message);
+  }
+});
+
+test("Gemini test mode: a free-tier 429 or 403 from Google is an ordinary provider_unavailable; the attempt is settled as sent and the turn moves on in the Owner's order", async () => {
+  for (const behaviour of ["down", "forbidden"]) {
+    const h = harness({ env: ALL_KEYS, fetchProvider: providerNet({ gemini: behaviour }), rpc: rpcs({ mcy_ai_get_priority_order: geminiFirst, mcy_ai_reserve_budget: args => args.p_provider === "gemini" ? freeHold(args) : null }) });
+    assert.equal((await h.handler(request())).status, 200, behaviour);
+    assert.deepEqual(callsOf(h, "mcy_ai_reserve_budget").map(c => c.args.p_provider), ["gemini", "anthropic"], behaviour);
+    assert.deepEqual(callsOf(h, "mcy_ai_settle_budget").map(c => c.args.p_sent), [true, true], behaviour);
+    assert.deepEqual(h.providerCalls.map(c => new URL(c.url).hostname), ["generativelanguage.googleapis.com", "api.anthropic.com"], behaviour);
+    assert.equal(finishOf(h).p_model_id, CLAUDE, behaviour);
+  }
+  // Gemini alone: the turn ends with the rule-based answer and the failure code, never a retry of the same free call.
+  const alone = harness({ env: { GEMINI_API_KEY: GEMINI_KEY, OPENROUTER_API_KEY: "" }, fetchProvider: providerNet({ gemini: "down" }), rpc: rpcs({ mcy_ai_get_priority_order: priority(["gemini"], [{ provider: "gemini", model_id: GEMINI }]), mcy_ai_reserve_budget: freeHold, mcy_ai_begin_request: { data: { enabled: true, version_no: 1, provider: "gemini", model_id: GEMINI, temperature: .3, max_output_tokens: 320 }, error: null } }) });
+  assert.equal((await alone.handler(request())).status, 503);
+  assert.equal(alone.providerCalls.length, 1); assert.equal(finishOf(alone).p_error_code, "provider_unavailable");
+});
+
+test("Gemini test mode works only for the pilot group: an account outside MCY_AI_PILOT_ACTORS gets no admission, no reservation and no provider call", async () => {
+  const OTHER = "22222222-2222-4222-8222-222222222222";
+  const env = { GEMINI_API_KEY: GEMINI_KEY, OPENROUTER_API_KEY: "" };
+  const freeEverything = rpcs({ mcy_ai_get_priority_order: priority(["gemini"], [{ provider: "gemini", model_id: GEMINI }]), mcy_ai_reserve_budget: freeHold });
+  for (const [label, options] of [
+    ["another account in the pilot list", { env: { ...env, MCY_AI_PILOT_ACTORS: JSON.stringify([OTHER]) } }],
+    ["an empty pilot list", { env: { ...env, MCY_AI_PILOT_ACTORS: "[]" } }],
+    ["no pilot list", { env: { ...env, MCY_AI_PILOT_ACTORS: undefined } }],
+    ["a signed-in account that is not in the list", { env, user: { id: OTHER, email_confirmed_at: "2026-01-01T00:00:00Z" } }],
+  ]) {
+    const h = harness({ ...options, fetchProvider: providerNet(), rpc: freeEverything });
+    const r = await h.handler(request());
+    assert.equal(r.status, 404, label); assert.deepEqual(await r.json(), { error: "ai_temporarily_unavailable" }, label);
+    assert.deepEqual(h.calls, [], `${label}: no RPC at all`); assert.deepEqual(h.providerCalls, [], label); assert.deepEqual(h.modelCalls, [], label);
+    const capability = await harness({ ...options, fetchProvider: providerNet(), rpc: freeEverything }).handler(request({ action: "capability" }));
+    assert.equal((await capability.json()).available, false, label);
+  }
+  // Control: the same setup for a pilot account runs the free Gemini attempt.
+  const pilot = harness({ env, fetchProvider: providerNet(), rpc: freeEverything });
+  assert.equal((await pilot.handler(request())).status, 200);
+  assert.deepEqual(callsOf(pilot, "mcy_ai_reserve_budget").map(c => c.args.p_free_tier_ack_version), [AI_FREE_TIER_ACK_TEXT_VERSION]);
+});
+
+test("Gemini test mode: providerMode mirrors the reserve RPC (paid first, free only with its own text, bound to the key)", () => {
+  const FP = fp(GEMINI_KEY);
+  const ack = (provider, ack_kind, text_version, key_fingerprint = FP) => ({ provider, ack_kind, text_version, key_fingerprint });
+  const privacy = ack("gemini", "privacy", AI_ACK_TEXT_VERSIONS.gemini);
+  const paid = ack("gemini", "paid_project", AI_ACK_TEXT_VERSIONS.gemini);
+  const free = ack("gemini", "free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION);
+  assert.equal(providerMode("gemini", [privacy, paid], FP), "paid");
+  assert.equal(providerMode("gemini", [privacy, free], FP), "free_test");
+  assert.equal(providerMode("gemini", [privacy, paid, free], FP), "paid", "paid wins, as in reserve");
+  assert.equal(providerMode("gemini", [privacy], FP), "none");
+  assert.equal(providerMode("gemini", [free, paid], FP), "none", "privacy is always required");
+  assert.equal(providerMode("gemini", [privacy, free], null), "none", "no key, no mode");
+  assert.equal(providerMode("gemini", [privacy, ack("gemini", "free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, "0123456789ab")], FP), "none", "another key");
+  assert.equal(providerMode("gemini", [privacy, ack("gemini", "free_tier_test", AI_ACK_TEXT_VERSIONS.gemini)], FP), "none", "the paid text does not count for free mode");
+  assert.equal(providerMode("gemini", [privacy, ack("gemini", "paid_project", AI_FREE_TIER_ACK_TEXT_VERSION)], FP), "none", "the free text does not count for paid mode");
+  const AFP = fp(ANTHROPIC_KEY);
+  assert.equal(providerMode("anthropic", [ack("anthropic", "privacy", AI_ACK_TEXT_VERSIONS.anthropic, AFP)], AFP), "paid");
+  assert.equal(providerMode("anthropic", [ack("anthropic", "free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, AFP)], AFP), "none");
+  assert.equal(providerMode("anthropic", [ack("anthropic", "privacy", "anthropic-ack-older", AFP)], AFP), "none");
+  assert.equal(providerMode("openrouter", [null, "x", ack("gemini", "privacy", AI_ACK_TEXT_VERSIONS.openrouter)], FP), "none");
 });
 
 test("S4 selection: an ownerless or empty order uses the configured pair (OpenRouter as before); a configured provider outside the order comes last; a broken order fails closed", async () => {
@@ -476,9 +570,19 @@ test("S4 invalid model output is settled with its usage and finished as invalid_
 test("S4 selection helpers: acknowledgement kinds, required kinds, key presence and strict order parsing", () => {
   assert.equal(ackKindForDb("paid_tier_no_logs"), "paid_project"); assert.equal(ackKindForDb("privacy"), "privacy");
   assert.equal(ackKindFromDb("paid_project"), "paid_tier_no_logs"); assert.equal(ackKindFromDb("other"), null);
-  assert.deepEqual(requiredAckKinds("gemini"), ["privacy", "paid_project"], "Gemini needs both: the free tier stays blocked");
+  assert.deepEqual(requiredAckKinds("gemini"), ["privacy", "paid_project"], "a paid Gemini run needs both; the free tier is never part of the paid check");
   assert.deepEqual(requiredAckKinds("anthropic"), ["privacy"]); assert.deepEqual(requiredAckKinds("openrouter"), ["privacy"]);
   for (const version of Object.values(AI_ACK_TEXT_VERSIONS)) assert.match(version, /^[a-z0-9][a-z0-9.-]{2,80}$/);
+  // Gemini test mode (Owner 5/12): a separate Gemini-only kind with its own text version.
+  assert.equal(ackKindForDb("free_tier_test"), "free_tier_test"); assert.equal(ackKindFromDb("free_tier_test"), "free_tier_test");
+  assert.deepEqual(ownerAckKinds("gemini"), ["privacy", "paid_tier_no_logs", "free_tier_test"]);
+  assert.deepEqual(ownerAckKinds("anthropic"), ["privacy"]); assert.deepEqual(ownerAckKinds("openrouter"), ["privacy"]);
+  assert.match(AI_FREE_TIER_ACK_TEXT_VERSION, /^[a-z0-9][a-z0-9.-]{2,80}$/);
+  assert.equal(Object.values(AI_ACK_TEXT_VERSIONS).includes(AI_FREE_TIER_ACK_TEXT_VERSION), false, "never the same text as a paid acknowledgement");
+  assert.equal(ackTextVersionFor("gemini", "free_tier_test"), AI_FREE_TIER_ACK_TEXT_VERSION);
+  assert.equal(ackTextVersionFor("gemini", "paid_tier_no_logs"), AI_ACK_TEXT_VERSIONS.gemini); assert.equal(ackTextVersionFor("gemini", "privacy"), AI_ACK_TEXT_VERSIONS.gemini);
+  assert.equal(freeTierAckVersionFor("gemini"), AI_FREE_TIER_ACK_TEXT_VERSION);
+  assert.equal(freeTierAckVersionFor("anthropic"), null); assert.equal(freeTierAckVersionFor("openrouter"), null);
   assert.equal(anyProviderKey(k => ({ OPENROUTER_API_KEY: " ", ANTHROPIC_API_KEY: "" })[k]), undefined);
   assert.equal(anyProviderKey(k => ({ GEMINI_API_KEY: "g" })[k]), "g");
   assert.equal(parsePriorityOrder({ providers: ["openrouter", "openrouter"], models: [] }), null);

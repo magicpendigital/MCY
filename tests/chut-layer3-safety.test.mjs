@@ -368,14 +368,16 @@ test("withdrawal at every stage: no consent, switched off, consent withdrawn or 
 });
 
 // S4 adds exactly three reviewed RPCs (draft migration 20261203183103: priority order, budget reserve and settle); their
-// arguments are ids, provider/model, a byte count, a key fingerprint, an acknowledgement text version and a sent flag.
+// arguments are ids, provider/model, a byte count, a key fingerprint, acknowledgement text versions (Gemini also offers its
+// free-tier test version, Owner 5/12; null for every other provider) and a sent flag.
 const REVIEWED_PRACTICE_RPCS = ["mcy_ai_begin_request", "mcy_ai_finish_request", "mcy_ai_get_priority_order", "mcy_ai_read_admission_state", "mcy_ai_reserve_budget", "mcy_ai_settle_budget"];
 test("only the reviewed admission and budget RPCs run, and no argument carries anything but ids, model, counts, a fingerprint and a status", async () => {
   const h = harness(); assert.equal((await h.handler(request())).status, 200);
   assert.deepEqual([...new Set(h.calls.map(c => c.name))].sort(), REVIEWED_PRACTICE_RPCS);
-  for (const call of h.calls) for (const [key, value] of Object.entries(call.args)) assert.ok(["p_actor_id", "p_request_id", "p_turn_request_id", "p_model_id", "p_input_tokens", "p_output_tokens", "p_status", "p_error_code", "p_provider", "p_prompt_bytes", "p_key_fingerprint", "p_ack_version", "p_sent"].includes(key), `${call.name}.${key}`);
+  for (const call of h.calls) for (const [key, value] of Object.entries(call.args)) assert.ok(["p_actor_id", "p_request_id", "p_turn_request_id", "p_model_id", "p_input_tokens", "p_output_tokens", "p_status", "p_error_code", "p_provider", "p_prompt_bytes", "p_key_fingerprint", "p_ack_version", "p_free_tier_ack_version", "p_sent"].includes(key), `${call.name}.${key}`);
   const reserve = h.calls.find(c => c.name === "mcy_ai_reserve_budget").args;
   assert.match(reserve.p_key_fingerprint, /^[0-9a-f]{12}$/); assert.equal(Number.isInteger(reserve.p_prompt_bytes), true); assert.match(reserve.p_ack_version, /^[a-z0-9][a-z0-9.-]{2,80}$/);
+  assert.equal(reserve.p_provider, "openrouter"); assert.equal(reserve.p_free_tier_ack_version, null, "only Gemini offers a free-tier text version");
   const wire = JSON.stringify(h.calls);
   for (const text of ["mỏi vai", CONTEXT.intent, CONTEXT.floor, SESSION.title]) assert.equal(wire.includes(text), false, text);
 });

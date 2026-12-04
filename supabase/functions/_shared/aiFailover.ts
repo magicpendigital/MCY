@@ -21,14 +21,20 @@ export type AiFailoverStep = "stop" | "next_provider" | "next_model";
  *  - minCallMs 5 000: an attempt that could get less than this is not started (no reservation, no call): a call cut off
  *    after a few hundred milliseconds would be billed at the worst case and could not answer.
  */
-export const AI_TURN_LIMITS = Object.freeze({
+export type AiTurnLimits = {
+  readonly maxAttempts: number;
+  readonly turnDeadlineMs: number;
+  readonly attemptTimeoutMs: number;
+  readonly bodyMarginMs: number;
+  readonly minCallMs: number;
+};
+export const AI_TURN_LIMITS: AiTurnLimits = Object.freeze({
   maxAttempts: 4,
   turnDeadlineMs: 45_000,
   attemptTimeoutMs: 25_000,
   bodyMarginMs: 5_000,
   minCallMs: 5_000,
 });
-export type AiTurnLimits = typeof AI_TURN_LIMITS;
 
 /** Codes that move to the next model of the same provider (a model-level or transient failure). */
 const NEXT_MODEL = new Set([

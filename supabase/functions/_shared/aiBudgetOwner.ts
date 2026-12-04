@@ -9,9 +9,12 @@ import { isAnthropicModelId } from "./aiProviders/anthropic.ts";
 import { keyFingerprint } from "./aiProviders/fingerprint.ts";
 import { isGeminiModelId } from "./aiProviders/gemini.ts";
 import { isOpenRouterModelId } from "./aiProviders/openrouter.ts";
-import { AI_PROVIDER_DESCRIPTORS, AI_PROVIDER_IDS, createAiProvider, isAiProviderId } from "./aiProviders/registry.ts";
-import type { AiAcknowledgementKind, AiFetch, AiProviderId } from "./aiProviders/types.ts";
-import { AI_ACK_TEXT_VERSIONS, ackKindForDb, providerKey } from "./aiProviderSelection.ts";
+import { AI_PROVIDER_IDS, createAiProvider, isAiProviderId } from "./aiProviders/registry.ts";
+import type { AiFetch, AiProviderId } from "./aiProviders/types.ts";
+import {
+  AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, ackKindForDb, ackTextVersionFor, ownerAckKinds, providerKey, providerMode,
+  type AiOwnerAckKind,
+} from "./aiProviderSelection.ts";
 
 type RpcError = { code?: string; message?: string } | null;
 type Server = { rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: RpcError }> };
@@ -97,18 +100,23 @@ async function readBudget(actorId: string, server: Server, env: Env): Promise<Ai
   const keys = await providerKeys(env);
   const providers = AI_PROVIDER_IDS.map(id => {
     const { fingerprint } = keys[id];
-    const required = AI_PROVIDER_DESCRIPTORS[id].requiredAcknowledgements.map(kind => {
+    const kinds = ownerAckKinds(id).map(kind => {
       const current = Boolean(fingerprint) && acknowledgements.some(ack => ack.provider === id && ack.ack_kind === ackKindForDb(kind)
-        && ack.text_version === AI_ACK_TEXT_VERSIONS[id] && ack.key_fingerprint === fingerprint);
+        && ack.text_version === ackTextVersionFor(id, kind) && ack.key_fingerprint === fingerprint);
       return { kind, current };
     });
+    // mode: 'paid' | 'free_test' | 'none' (Owner 5/12). 'free_test' is Gemini's free tier for the pilot group only: the
+    // Owner screen shows a permanent banner while it is the mode.
+    const mode = providerMode(id, acknowledgements, fingerprint);
     return {
       provider: id,
       keyConfigured: Boolean(fingerprint),
       keyFingerprint: fingerprint,
       ackTextVersion: AI_ACK_TEXT_VERSIONS[id],
-      acknowledgements: required,
-      acknowledgementsCurrent: Boolean(fingerprint) && required.every(item => item.current),
+      freeTierAckTextVersion: id === "gemini" ? AI_FREE_TIER_ACK_TEXT_VERSION : null,
+      acknowledgements: kinds,
+      mode,
+      acknowledgementsCurrent: mode !== "none",
     };
   });
   return { status: 200, body: { budget: status, providers } };
@@ -129,24 +137,28 @@ async function setCap(payload: Record<string, unknown>, actorId: string, server:
 
 async function setAck(payload: Record<string, unknown>, actorId: string, server: Server, env: Env): Promise<AiBudgetOwnerResult> {
   const { provider, kind, acknowledged, textVersion } = payload;
+  // free_tier_test (Gemini's free tier, pilot group only) is accepted for Gemini only. Recording it withdraws paid_project
+  // and recording paid_project withdraws it, in the same database transaction (one mode at a time, audited; the response's
+  // withdrawn_kind says which one went).
   if (!isAiProviderId(provider) || typeof acknowledged !== "boolean" || (acknowledged && typeof textVersion !== "string")
-    || !AI_PROVIDER_DESCRIPTORS[provider].requiredAcknowledgements.includes(kind as AiAcknowledgementKind)) {
+    || !ownerAckKinds(provider).includes(kind as AiOwnerAckKind)) {
     return reject(400, "invalid_request");
   }
+  const ownerKind = kind as AiOwnerAckKind;
   // Owner first: the answers below say whether a key is set, which nobody else may learn.
   if (!await isOwner(actorId, server)) return reject(403, "owner_access_required");
   let fingerprint: string | null = null;
   let version: string | null = null;
   if (acknowledged) {
     // The Owner confirms the text the screen showed; an older text is never recorded as the current one.
-    if (textVersion !== AI_ACK_TEXT_VERSIONS[provider]) return reject(409, "ack_text_outdated");
+    if (textVersion !== ackTextVersionFor(provider, ownerKind)) return reject(409, "ack_text_outdated");
     const key = providerKey(env, provider);
     if (!key) return reject(409, "ai_key_missing");
     fingerprint = await keyFingerprint(key);
     version = textVersion;
   }
   const saved = await call(server, "mcy_ai_set_provider_ack", {
-    p_actor_id: actorId, p_provider: provider, p_ack_kind: ackKindForDb(kind as AiAcknowledgementKind),
+    p_actor_id: actorId, p_provider: provider, p_ack_kind: ackKindForDb(ownerKind),
     p_text_version: version, p_key_fingerprint: fingerprint, p_acknowledged: acknowledged,
   });
   return saved.failure ?? { status: 200, body: { acknowledgement: saved.data } };
@@ -154,8 +166,13 @@ async function setAck(payload: Record<string, unknown>, actorId: string, server:
 
 async function setPrice(payload: Record<string, unknown>, actorId: string, server: Server): Promise<AiBudgetOwnerResult> {
   const p = payload;
-  if (!isAiProviderId(p.provider) || !isModelIdFor(p.provider, p.modelId)
-    || !isMicroUsd(p.inputMicroUsdPerMtok, 1) || !isMicroUsd(p.outputMicroUsdPerMtok, 1)
+  // freeTier marks a Gemini free-tier row: exactly 0/0, usable only while free_tier_test is the provider's mode. Every other
+  // row is a paid price of at least 1 micro-USD per million tokens, usable only in paid mode (the database enforces both).
+  if (typeof p.freeTier !== "boolean") return reject(400, "invalid_request");
+  const minPrice = p.freeTier ? 0 : 1;
+  if (!isAiProviderId(p.provider) || !isModelIdFor(p.provider, p.modelId) || (p.freeTier && p.provider !== "gemini")
+    || !isMicroUsd(p.inputMicroUsdPerMtok, minPrice) || !isMicroUsd(p.outputMicroUsdPerMtok, minPrice)
+    || (p.freeTier && (p.inputMicroUsdPerMtok !== 0 || p.outputMicroUsdPerMtok !== 0))
     || typeof p.sourceUrl !== "string" || p.sourceUrl.length < 12 || p.sourceUrl.length > 500 || !/^https:\/\/[!-~]+$/.test(p.sourceUrl)
     || !isCalendarDate(p.observedOn) || !isRevision(p.expectedRevision)
     || typeof p.confirmLargeChange !== "boolean" || typeof p.confirmUnchangedReverified !== "boolean") {
@@ -166,6 +183,7 @@ async function setPrice(payload: Record<string, unknown>, actorId: string, serve
     p_input_micro_usd_per_mtok: p.inputMicroUsdPerMtok, p_output_micro_usd_per_mtok: p.outputMicroUsdPerMtok,
     p_source_url: p.sourceUrl, p_observed_on: p.observedOn, p_expected_revision: p.expectedRevision,
     p_confirm_large_change: p.confirmLargeChange, p_confirm_unchanged_reverified: p.confirmUnchangedReverified,
+    p_free_tier: p.freeTier,
   });
   return saved.failure ?? { status: 200, body: { price: saved.data } };
 }
