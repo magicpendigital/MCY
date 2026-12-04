@@ -22,6 +22,31 @@ type Section = "overview" | "order" | "failover" | "legacy";
 type Limits = { per_user_daily_limit: string; global_daily_limit: string; max_output_tokens: string; temperature: number };
 type Alert = { message: string; reload: boolean };
 type Order = { providers: AiProviderId[]; models: ModelPair[] };
+/** An unsaved value and the saved revision it started from. */
+type Drafted<T> = { value: T; base: number };
+
+const orderLabel = (o: Order) => o.providers.map(p => {
+  const ids = modelsOf(o.models, p).map(m => m.model_id);
+  return ids.length ? `${PROVIDER_LABEL[p]} (${ids.join(", ")})` : PROVIDER_LABEL[p];
+}).join(" → ");
+const limitsLabel = (l: Limits) =>
+  `${l.per_user_daily_limit} lượt mỗi người, ${l.global_daily_limit} lượt toàn hệ thống, ${l.max_output_tokens} token, mức sáng tạo ${l.temperature.toFixed(2).replace(".", ",")}`;
+
+/** A draft based on an older revision: shown read-only next to the new saved values, with an explicit choice. */
+function StaleDraft({ what, theirs, mine, onRebase, onDiscard }: { what: string; theirs: string; mine: string; onRebase: () => void; onDiscard: () => void }) {
+  return <div className="ai-warnbox is-amber ai-stale" role="alert">
+    <p><b>{what} vừa được đổi ở nơi khác.</b> Chỉnh sửa chưa lưu của bạn chưa được gửi.</p>
+    <dl className="ai-stale-values">
+      <div><dt>Giá trị mới đã lưu</dt><dd>{theirs}</dd></div>
+      <div><dt>Chỉnh sửa của bạn (chưa lưu)</dt><dd>{mine}</dd></div>
+    </dl>
+    <div className="ai-warn-actions">
+      <button type="button" onClick={onRebase}>Áp lại chỉnh sửa của tôi</button>
+      <button type="button" onClick={onDiscard}>Bỏ thay đổi của tôi</button>
+    </div>
+    <p className="ai-small">“Áp lại” chỉ đặt chỉnh sửa của bạn lên bản mới; vẫn phải bấm lưu.</p>
+  </div>;
+}
 
 const loadingLists = (): Record<AiProviderId, ModelListState> => ({ openrouter: { state: "loading" }, anthropic: { state: "loading" }, gemini: { state: "loading" } });
 
@@ -81,11 +106,13 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const [capDraft, setCapDraft] = useState<string | null>(null);
+  // Every unsaved draft remembers the revision it was based on. When a reload shows a newer revision (another window saved),
+  // the draft is shown read-only beside the new values and cannot be saved until the Owner re-bases it or drops it.
+  const [capDraft, setCapDraft] = useState<Drafted<string> | null>(null);
   const [capError, setCapError] = useState("");
-  const [limitsDraft, setLimitsDraft] = useState<Limits | null>(null);
+  const [limitsDraft, setLimitsDraft] = useState<Drafted<Limits> | null>(null);
   const [limitsError, setLimitsError] = useState("");
-  const [orderDraft, setOrderDraft] = useState<Order | null>(null);
+  const [orderDraft, setOrderDraft] = useState<Drafted<Order> | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const [ackBlocked, setAckBlocked] = useState(false);
   const [dialogError, setDialogError] = useState("");
@@ -184,8 +211,14 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   const { budget, providers } = status;
   const statusOf = (p: AiProviderId) => providers.find(s => s.provider === p);
   const savedOrder: Order = { providers: budget.priority.providers, models: budget.priority.models };
-  const order = orderDraft ?? savedOrder;
-  const orderDirty = orderDraft !== null && !samePriority(orderDraft, savedOrder);
+  const orderStale = orderDraft !== null && orderDraft.base !== budget.priority.revision;
+  // A stale draft is shown only in the read-only comparison box; the list shows what is saved now.
+  const order = orderDraft && !orderStale ? orderDraft.value : savedOrder;
+  const orderDirty = orderDraft !== null && (orderStale || !samePriority(orderDraft.value, savedOrder));
+  const editOrder = (value: Order) => {
+    if (orderStale) { setNotice("Thứ tự vừa đổi ở nơi khác: chọn “Áp lại chỉnh sửa của tôi” hoặc “Bỏ thay đổi của tôi” trước."); return; }
+    setOrderDraft({ value, base: orderDraft?.base ?? budget.priority.revision });
+  };
   const gemini = statusOf("gemini");
   const geminiEnd = gemini ? freeTierExpiry(gemini.freeTierExpiresAt, freeTierRow(budget.acknowledgements, gemini.keyFingerprint)) : null;
   const geminiState = gemini ? (gemini.mode === "free_test" || gemini.freeTierExpired ? expiryState(geminiEnd, gemini.freeTierExpired, now) : "none") : "none";
@@ -218,7 +251,14 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
     const result = await send(body);
     if (!result) return;
     const saved = result.data?.config;
-    if (saved && typeof saved === "object") { setConfig(saved as AiConfig); onDone(saved as AiConfig); return; }
+    if (saved && typeof saved === "object") {
+      const savedConfig = saved as AiConfig;
+      setConfig(savedConfig);
+      // Our own save moves the version on; an untouched limits draft based on the version we just saved follows it.
+      setLimitsDraft(d => d && d.base === next.version_no ? { ...d, base: savedConfig.version_no } : d);
+      onDone(savedConfig);
+      return;
+    }
     fail(result);
   };
 
@@ -234,9 +274,11 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   };
 
   // ----- cap -----
-  const capInput = capDraft ?? microToInput(budget.daily_cap_micro_usd);
+  const capStale = capDraft !== null && capDraft.base !== budget.cap_revision;
+  const capInput = capDraft && !capStale ? capDraft.value : microToInput(budget.daily_cap_micro_usd);
   const saveCap = async () => {
     setCapError(""); setAlert(null); setNotice("");
+    if (capStale) return;
     const parsed = parseUsdInput(capInput);
     if (!("micro" in parsed)) { setCapError(usdInputError(parsed.error)); return; }
     const micro = parsed.micro;
@@ -249,17 +291,19 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
     setDialogError("");
     const result = await send({ action: "set_ai_budget_cap", expectedRevision: budget.cap_revision, dailyCapMicroUsd: budget.daily_cap_micro_usd, capEnabled: false, confirmNoCap: true });
     if (!result) return;
-    if (result.data?.cap) { setDialog(null); setNotice("Đã bỏ trần chi mỗi ngày."); void readBudget(false); return; }
+    if (result.data?.cap) { setDialog(null); setCapDraft(null); setNotice("Đã bỏ trần chi mỗi ngày."); void readBudget(false); return; }
     if (isConflictCode(result.code)) { setDialog(null); fail(result); return; }
     setDialogError(aiErrorMessage(result.code));
   };
 
   // ----- limits form (save_ai, always with provider) -----
-  const limits = limitsDraft ?? limitsOf(config);
-  const setLimit = (patch: Partial<Limits>) => setLimitsDraft({ ...limits, ...patch });
+  const limitsStale = limitsDraft !== null && limitsDraft.base !== config.version_no;
+  const limits = limitsDraft && !limitsStale ? limitsDraft.value : limitsOf(config);
+  const setLimit = (patch: Partial<Limits>) => limitsStale ? undefined : setLimitsDraft({ value: { ...limits, ...patch }, base: limitsDraft?.base ?? config.version_no });
   const saveLimits = async (event: FormEvent) => {
     event.preventDefault();
     setLimitsError(""); setAlert(null); setNotice("");
+    if (limitsStale) return;
     const perUser = Number(limits.per_user_daily_limit);
     const global = Number(limits.global_daily_limit);
     const tokens = Number(limits.max_output_tokens);
@@ -275,7 +319,7 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   // ----- order -----
   const moveProvider = (index: number, delta: number) => {
     const providersNext = moveItem(order.providers, index, delta);
-    setOrderDraft({ ...order, providers: providersNext });
+    editOrder({ ...order, providers: providersNext });
     const p = order.providers[index];
     const to = providersNext.indexOf(p);
     setAnnounce(positionAnnouncement(PROVIDER_LABEL[p], to, providersNext.length));
@@ -283,12 +327,13 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   const moveModel = (provider: AiProviderId, index: number, delta: number) => {
     const group = modelsOf(order.models, provider);
     const next = moveModelWithinProvider(order.models, provider, index, delta);
-    setOrderDraft({ ...order, models: next });
+    editOrder({ ...order, models: next });
     const item = group[index];
     if (item) setAnnounce(positionAnnouncement(item.model_id, modelsOf(next, provider).indexOf(next.find(m => m.provider === provider && m.model_id === item.model_id)!), group.length));
   };
   const saveOrder = async () => {
     setAlert(null); setNotice("");
+    if (orderStale) return;
     const result = await send(priorityPayload(budget.priority.revision, order.providers, order.models));
     if (!result) return;
     if (result.data?.order) { setOrderDraft(null); setMissing([]); setNotice("Đã lưu thứ tự. Có hiệu lực cho lượt kế tiếp."); void readBudget(false); return; }
@@ -330,12 +375,12 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   const submitPrice = (body: PriceBody) => send(body);
   const priceSaved = (provider: AiProviderId, modelId: string, replace?: string) => {
     setDialog(null);
-    const base = orderDraft ?? savedOrder;
+    const base = order;
     let models = base.models;
     if (!models.some(m => m.provider === provider && m.model_id === modelId)) {
       if (replace) models = models.map(m => m.provider === provider && m.model_id === replace ? { provider, model_id: modelId } : m);
       else models = [...models, { provider, model_id: modelId }];
-      setOrderDraft({ ...base, models });
+      editOrder({ ...base, models });
       setNotice("Đã lưu giá. Bấm “Lưu thứ tự” để model vào danh sách chạy.");
     } else {
       setNotice("Đã lưu giá.");
@@ -344,8 +389,7 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   };
   const removeModel = (provider: AiProviderId, modelId: string) => {
     setDialog(null);
-    const base = orderDraft ?? savedOrder;
-    setOrderDraft({ ...base, models: base.models.filter(m => !(m.provider === provider && m.model_id === modelId)) });
+    editOrder({ ...order, models: order.models.filter(m => !(m.provider === provider && m.model_id === modelId)) });
   };
 
   const nextReadyLabel = (excluded: AiProviderId) => {
@@ -464,8 +508,9 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
               <span><b>Đặt trần</b><small>Mặc định giai đoạn thử: US$1,00 mỗi ngày. Đặt 0 là dừng mọi lượt AI.</small></span>
             </label>
             <div className="ai-cap-field">
-              <label className="owner-field">Trần (US$ / ngày)<input id="ai-cap-input" inputMode="decimal" value={capInput} onChange={e => setCapDraft(e.target.value)} /></label>
-              <button type="button" className="owner-primary" disabled={busy} onClick={() => { void saveCap(); }}>{budget.cap_enabled ? "Lưu trần" : "Đặt lại trần…"}</button>
+              <label className="owner-field">Trần (US$ / ngày)<input id="ai-cap-input" inputMode="decimal" value={capInput} readOnly={capStale}
+                onChange={e => setCapDraft({ value: e.target.value, base: capDraft?.base ?? budget.cap_revision })} /></label>
+              <button type="button" className="owner-primary" disabled={busy || capStale} onClick={() => { void saveCap(); }}>{budget.cap_enabled ? "Lưu trần" : "Đặt lại trần…"}</button>
             </div>
             {!budget.cap_enabled && <p className="ai-small">Đặt lại trần có hiệu lực ngay.</p>}
             <label className="ai-radio">
@@ -473,6 +518,9 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
               <span><b>Không đặt trần</b><small>MCY không tự dừng AI vì tiền trong ngày. Chọn là mở hộp xác nhận.</small></span>
             </label>
           </div>
+          {capStale && capDraft && <StaleDraft what="Trần chi mỗi ngày"
+            theirs={budget.cap_enabled ? `${formatMicroUsd(budget.daily_cap_micro_usd)} mỗi ngày` : "Không đặt trần"} mine={`US$ ${capDraft.value}`}
+            onRebase={() => setCapDraft({ value: capDraft.value, base: budget.cap_revision })} onDiscard={() => { setCapDraft(null); setCapError(""); }} />}
           {capError && <p className="owner-error" role="alert">{capError}</p>}
           <p className="ai-small">Đổi trần có hiệu lực ngay cho lượt mới; có nhật ký (ai, lúc nào, từ bao nhiêu thành bao nhiêu).</p>
         </section>
@@ -480,18 +528,22 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
         <form className="owner-panel ai-section owner-ai-form" aria-labelledby="ai-limits-title" onSubmit={event => { void saveLimits(event); }}>
           <h3 id="ai-limits-title">Giới hạn lượt và độ dài</h3>
           <div className="owner-config-grid">
-            <label className="owner-field">Lượt mỗi người / 24 giờ<input type="number" min="1" max="50" value={limits.per_user_daily_limit} onChange={e => setLimit({ per_user_daily_limit: e.target.value })} /><small>Tối đa 50.</small></label>
-            <label className="owner-field">Lượt toàn hệ thống / 24 giờ<input type="number" min="1" max="500" value={limits.global_daily_limit} onChange={e => setLimit({ global_daily_limit: e.target.value })} /><small>Tối đa 500.</small></label>
-            <label className="owner-field">Token đầu ra tối đa mỗi lần<input type="number" min="64" max="2048" value={limits.max_output_tokens} onChange={e => setLimit({ max_output_tokens: e.target.value })} /><small>64 tới 2048.</small></label>
-            <label className="owner-field">Mức sáng tạo <strong>{limits.temperature.toFixed(2).replace(".", ",")}</strong><input type="range" min="0" max="0.7" step="0.05" value={limits.temperature} onChange={e => setLimit({ temperature: Number(e.target.value) })} /><small>0 tới 0,70 · chỉ áp dụng cho OpenRouter.</small></label>
+            <label className="owner-field">Lượt mỗi người / 24 giờ<input type="number" min="1" max="50" value={limits.per_user_daily_limit} disabled={limitsStale} onChange={e => setLimit({ per_user_daily_limit: e.target.value })} /><small>Tối đa 50.</small></label>
+            <label className="owner-field">Lượt toàn hệ thống / 24 giờ<input type="number" min="1" max="500" value={limits.global_daily_limit} disabled={limitsStale} onChange={e => setLimit({ global_daily_limit: e.target.value })} /><small>Tối đa 500.</small></label>
+            <label className="owner-field">Token đầu ra tối đa mỗi lần<input type="number" min="64" max="2048" value={limits.max_output_tokens} disabled={limitsStale} onChange={e => setLimit({ max_output_tokens: e.target.value })} /><small>64 tới 2048.</small></label>
+            <label className="owner-field">Mức sáng tạo <strong>{limits.temperature.toFixed(2).replace(".", ",")}</strong><input type="range" min="0" max="0.7" step="0.05" value={limits.temperature} disabled={limitsStale} onChange={e => setLimit({ temperature: Number(e.target.value) })} /><small>0 tới 0,70 · chỉ áp dụng cho OpenRouter.</small></label>
           </div>
+          {limitsStale && limitsDraft && <StaleDraft what="Giới hạn lượt và độ dài" theirs={limitsLabel(limitsOf(config))} mine={limitsLabel(limitsDraft.value)}
+            onRebase={() => setLimitsDraft({ value: limitsDraft.value, base: config.version_no })} onDiscard={() => { setLimitsDraft(null); setLimitsError(""); }} />}
           {limitsError && <p className="owner-error" role="alert">{limitsError}</p>}
-          <div className="owner-form-footer"><span>Cấu hình AI · V{config.version_no}</span><button className="owner-primary" type="submit" disabled={busy}>{busy ? "Đang lưu…" : "Lưu cấu hình"}</button></div>
+          <div className="owner-form-footer"><span>Cấu hình AI · V{config.version_no}</span><button className="owner-primary" type="submit" disabled={busy || limitsStale}>{busy ? "Đang lưu…" : "Lưu cấu hình"}</button></div>
         </form>
       </>}
 
       {section === "order" && <AiProvidersSection
         budget={budget} statuses={providers} order={order.providers} models={order.models} dirty={orderDirty} lists={lists}
+        stale={orderStale && orderDraft ? <StaleDraft what="Thứ tự cổng và model" theirs={orderLabel(savedOrder)} mine={orderLabel(orderDraft.value)}
+          onRebase={() => setOrderDraft({ value: orderDraft.value, base: budget.priority.revision })} onDiscard={() => { setOrderDraft(null); setAnnounce(""); }} /> : null}
         missing={missing} now={now} busy={busy} ackBlocked={ackBlocked} geminiExpiry={{ end: geminiEnd, state: geminiState }}
         onMoveProvider={moveProvider} onMoveModel={moveModel} onSave={() => { void saveOrder(); }} onDiscard={() => { setOrderDraft(null); setAnnounce(""); }}
         onReloadLists={() => { for (const p of AI_PROVIDER_IDS) { if (statusOf(p)?.keyConfigured) void loadList(p); } }}

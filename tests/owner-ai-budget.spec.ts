@@ -64,12 +64,58 @@ test('a cap conflict keeps the typed amount and offers Tải lại', async ({pag
   await page.getByRole('button', {name:'Lưu trần'}).click();
   await expect(page.getByRole('alert')).toContainText('Cấu hình đã đổi ở nơi khác');
   await expect(page.getByLabel('Trần (US$ / ngày)')).toHaveValue('2,50');
+  state.budget.daily_cap_micro_usd = 3_000_000; // the other window's value
   await page.getByRole('alert').getByRole('button', {name:'Tải lại'}).click();
   await expect(page.getByText('Bản ghi trần số 8', {exact:false})).toBeVisible();
+  // The kept draft is shown read-only next to the new value; nothing can overwrite revision 8 without a choice.
+  const stale = page.locator('.ai-stale').filter({hasText:'Trần chi mỗi ngày vừa được đổi ở nơi khác'});
+  await expect(stale).toContainText('US$3,00 mỗi ngày');
+  await expect(stale).toContainText('US$ 2,50');
+  await expect(page.getByLabel('Trần (US$ / ngày)')).toHaveValue('3,00');
+  await expect(page.getByRole('button', {name:'Lưu trần'})).toBeDisabled();
+  const sends = state.requests.filter(r => r.action === 'set_ai_budget_cap').length;
+  await stale.getByRole('button', {name:'Áp lại chỉnh sửa của tôi'}).click();
+  await expect(stale).toHaveCount(0);
   await expect(page.getByLabel('Trần (US$ / ngày)')).toHaveValue('2,50');
+  expect(state.requests.filter(r => r.action === 'set_ai_budget_cap')).toHaveLength(sends); // re-basing sends nothing
   await page.getByRole('button', {name:'Lưu trần'}).click();
   await expect(page.getByText('Đã lưu trần.', {exact:false})).toBeVisible();
   expect(state.requests.filter(r => r.action === 'set_ai_budget_cap').at(-1)).toMatchObject({expectedRevision:8, dailyCapMicroUsd:2_500_000, capEnabled:true});
+});
+
+test('a stale cap draft can be dropped, keeping the other window\'s value', async ({page}) => {
+  const state = makeState();
+  await installFake(page, state);
+  await openAiTab(page);
+  state.budget.cap_revision = 8;
+  state.budget.daily_cap_micro_usd = 3_000_000;
+  await page.getByLabel('Trần (US$ / ngày)').fill('2,50');
+  await page.getByRole('button', {name:'Lưu trần'}).click();
+  await page.getByRole('alert').getByRole('button', {name:'Tải lại'}).click();
+  await page.getByRole('button', {name:'Bỏ thay đổi của tôi'}).click();
+  await expect(page.locator('.ai-stale')).toHaveCount(0);
+  await expect(page.getByLabel('Trần (US$ / ngày)')).toHaveValue('3,00');
+  expect(state.requests.filter(r => r.action === 'set_ai_budget_cap')).toHaveLength(1);
+});
+
+test('a limits draft made before another window saved is held until the Owner re-bases it', async ({page}) => {
+  const state = makeState();
+  await installFake(page, state);
+  await openAiTab(page);
+  await page.getByLabel('Lượt mỗi người / 24 giờ').fill('12');
+  state.config = {...state.config, global_daily_limit:200, version_no:3}; // another window saved V3
+  await page.getByRole('button', {name:'Lưu cấu hình'}).click();
+  await expect(page.getByRole('alert')).toContainText('Cấu hình đã đổi ở nơi khác');
+  await page.getByRole('alert').getByRole('button', {name:'Tải lại'}).click();
+  const stale = page.locator('.ai-stale').filter({hasText:'Giới hạn lượt và độ dài vừa được đổi'});
+  await expect(stale).toContainText('10 lượt mỗi người, 200 lượt toàn hệ thống');
+  await expect(stale).toContainText('12 lượt mỗi người, 100 lượt toàn hệ thống');
+  await expect(page.getByLabel('Lượt toàn hệ thống / 24 giờ')).toHaveValue('200');
+  await expect(page.getByRole('button', {name:'Lưu cấu hình'})).toBeDisabled();
+  await stale.getByRole('button', {name:'Áp lại chỉnh sửa của tôi'}).click();
+  await page.getByRole('button', {name:'Lưu cấu hình'}).click();
+  await expect(page.getByText('Đã lưu cấu hình AI · V4.')).toBeVisible();
+  expect(state.requests.filter(r => r.action === 'save_ai').at(-1)?.config).toMatchObject({version_no:3, per_user_daily_limit:12});
 });
 
 test('a cap of US$1000 or more round-trips; the ambiguous 1.000 is refused, not guessed', async ({page}) => {
@@ -181,9 +227,21 @@ test('a priority conflict keeps the unsaved order', async ({page}) => {
   await page.getByRole('button', {name:'Lưu thứ tự'}).click();
   await expect(page.getByRole('alert')).toContainText('Cấu hình đã đổi ở nơi khác');
   await expect(page.locator('.ai-provider h3').nth(1)).toHaveText('Gemini');
+  state.budget.priority.providers = ['anthropic','openrouter','gemini']; // the other window's order
   await page.getByRole('alert').getByRole('button', {name:'Tải lại'}).click();
+  // The list shows what is saved now; the kept draft is read-only beside it and saving waits for a choice.
+  await expect(page.locator('.ai-provider h3').first()).toHaveText('Anthropic');
+  const stale = page.locator('.ai-stale').filter({hasText:'Thứ tự cổng và model vừa được đổi ở nơi khác'});
+  await expect(stale).toContainText('Anthropic (claude-fictional-1) → OpenRouter (fictional/model-a) → Gemini');
+  await expect(stale).toContainText('OpenRouter (fictional/model-a) → Gemini → Anthropic (claude-fictional-1)');
+  await expect(page.getByRole('button', {name:'Lưu thứ tự'})).toBeDisabled();
+  await expect(page.getByRole('button', {name:'Đưa Anthropic xuống', exact:true})).toBeDisabled();
+  await stale.getByRole('button', {name:'Áp lại chỉnh sửa của tôi'}).click();
   await expect(page.locator('.ai-provider h3').nth(1)).toHaveText('Gemini');
   await expect(page.getByText('Thứ tự có thay đổi chưa lưu.', {exact:false})).toBeVisible();
+  await page.getByRole('button', {name:'Lưu thứ tự'}).click();
+  await expect(page.getByText('Đã lưu thứ tự.', {exact:false})).toBeVisible();
+  expect(state.requests.filter(r => r.action === 'set_ai_priority').at(-1)).toMatchObject({expectedRevision:5, providers:['openrouter','gemini','anthropic']});
 });
 
 test('model_not_listed on save marks the model and offers another one from the live list', async ({page}) => {

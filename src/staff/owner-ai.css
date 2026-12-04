@@ -38,6 +38,10 @@
 .ai-warnbox p:last-child { margin-bottom: 0; }
 .ai-banner { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .ai-banner p { flex: 1 1 300px; margin: 0; }
+.ai-stale-values { margin: 6px 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.ai-stale-values div { border: 1px solid var(--ai-amber-line); border-radius: 8px; padding: 6px 10px; background: var(--owner-paper); }
+.ai-stale-values dt { font-size: 12.5px; color: var(--owner-muted); }
+.ai-stale-values dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .ai-inline-note { border-radius: 8px; padding: 8px 10px; background: var(--ai-amber-bg); font-size: 14px; }
 .ai-aud { font-size: 12.5px; color: var(--owner-muted); border-top: 1px dashed var(--owner-border); padding-top: 8px; margin-top: 4px; }
 .ai-link { background: none; border: 0; padding: 0 2px; min-height: 0; color: var(--owner-leaf); text-decoration: underline; cursor: pointer; }

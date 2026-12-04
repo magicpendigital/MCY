@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   PROVIDER_LABEL, daysLeftLabel, formatCalendarDate, formatMicroUsd, formatVnClock, formatVnDateTime, formatVnShort,
   modelsOf, withProviderFee, type AckRow, type AiProviderId, type ExpiryState, type ModelPair,
@@ -52,6 +53,8 @@ type Props = {
   order: AiProviderId[];
   models: ModelPair[];
   dirty: boolean;
+  /** Set when the unsaved order was based on an older revision: the read-only comparison; saving waits for a choice. */
+  stale?: ReactNode;
   lists: Record<AiProviderId, ModelListState>;
   missing: string[];
   now: number;
@@ -87,10 +90,11 @@ export function AiProvidersSection(props: Props) {
       </div>
       <div className="ai-head-actions">
         <button type="button" onClick={props.onReloadLists}>Tải lại danh sách</button>
-        <button type="button" className="owner-primary" disabled={!dirty || props.busy} onClick={props.onSave}>Lưu thứ tự</button>
+        <button type="button" className="owner-primary" disabled={!dirty || props.busy || Boolean(props.stale)} onClick={props.onSave}>Lưu thứ tự</button>
       </div>
     </div>
-    {dirty && <p className="ai-inline-note" role="status">Thứ tự có thay đổi chưa lưu. <button type="button" className="ai-link" onClick={props.onDiscard}>Bỏ thay đổi</button></p>}
+    {props.stale}
+    {dirty && !props.stale && <p className="ai-inline-note" role="status">Thứ tự có thay đổi chưa lưu. <button type="button" className="ai-link" onClick={props.onDiscard}>Bỏ thay đổi</button></p>}
     <div className="ai-warnbox"><p><b>Khi lỗi, lời nhắc có thể được gửi tới cổng kế tiếp trong danh sách.</b> Chỉ cổng có khóa và xác nhận còn hiệu lực mới được thử. Xem mục “Khi lỗi thì sao?”.</p></div>
     <p className="ai-small">Khóa đặt ở Supabase (bí mật Edge), không nhập ở đây. Đổi khóa thì dấu khóa đổi và mọi xác nhận của cổng đó hết hiệu lực.</p>
     {!statuses.some(s => s.keyConfigured) && <div className="ai-card"><h3>Chưa có cổng sẵn sàng</h3><p>Chưa có khóa cho cổng nào. Khóa được đặt ở Supabase (bí mật Edge) bởi Owner; màn này không nhận khóa. Khi có khóa, cổng hiện dấu khóa 12 ký tự.</p></div>}
@@ -143,8 +147,8 @@ function ProviderCard(props: Props & { status: ProviderStatus; index: number; to
       </div>
       <span className={`ai-chip ${chip.tone}`}>{chip.text}</span>
       <div className="ai-arrows">
-        <button type="button" data-move={`p-${provider}-up`} disabled={index === 0} aria-label={index === 0 ? `Đưa ${label} lên (đang ở đầu)` : `Đưa ${label} lên`} onClick={() => move(-1)}>↑</button>
-        <button type="button" data-move={`p-${provider}-down`} disabled={index === total - 1} aria-label={index === total - 1 ? `Đưa ${label} xuống (đang ở cuối)` : `Đưa ${label} xuống`} onClick={() => move(1)}>↓</button>
+        <button type="button" data-move={`p-${provider}-up`} disabled={index === 0 || Boolean(props.stale)} aria-label={index === 0 ? `Đưa ${label} lên (đang ở đầu)` : `Đưa ${label} lên`} onClick={() => move(-1)}>↑</button>
+        <button type="button" data-move={`p-${provider}-down`} disabled={index === total - 1 || Boolean(props.stale)} aria-label={index === total - 1 ? `Đưa ${label} xuống (đang ở cuối)` : `Đưa ${label} xuống`} onClick={() => move(1)}>↓</button>
       </div>
     </div>
 
@@ -161,7 +165,7 @@ function ProviderCard(props: Props & { status: ProviderStatus; index: number; to
     <ListStatus list={list} onRetry={() => props.onRetryList(provider)} />
     <ModelTable {...props} status={status} ready={ready} />
     <p className="ai-add-row">
-      <button type="button" disabled={list.state !== "loaded" || props.busy} onClick={() => onOpen({ kind: "add", provider })}>+ Thêm model…</button>
+      <button type="button" disabled={list.state !== "loaded" || props.busy || Boolean(props.stale)} onClick={() => onOpen({ kind: "add", provider })}>+ Thêm model…</button>
       <small>{list.state === "loaded"
         ? "Model bị chặn hoặc không còn trong danh sách được bỏ qua, lượt đi tiếp model sau. Bỏ một model khỏi danh sách: nút trong “Sửa giá”."
         : list.state === "loading" ? "Nút “+ Thêm model” khoá tới khi tải xong." : "Mở khi đọc được danh sách."}</small>
@@ -242,8 +246,8 @@ function ModelTable(props: Props & { status: ProviderStatus; ready: boolean; mod
       return <tr key={m.model_id}>
         <td data-label="#">{i + 1}
           <span className="ai-arrows">
-            <button type="button" data-move={`m-${provider}-${safe}-up`} disabled={i === 0} aria-label={i === 0 ? `Đưa model ${i + 1} lên (đang ở đầu)` : `Đưa model ${i + 1} lên`} onClick={() => move(i, -1, m.model_id)}>↑</button>
-            <button type="button" data-move={`m-${provider}-${safe}-down`} disabled={i === models.length - 1} aria-label={i === models.length - 1 ? `Đưa model ${i + 1} xuống (đang ở cuối)` : `Đưa model ${i + 1} xuống`} onClick={() => move(i, 1, m.model_id)}>↓</button>
+            <button type="button" data-move={`m-${provider}-${safe}-up`} disabled={i === 0 || Boolean(props.stale)} aria-label={i === 0 ? `Đưa model ${i + 1} lên (đang ở đầu)` : `Đưa model ${i + 1} lên`} onClick={() => move(i, -1, m.model_id)}>↑</button>
+            <button type="button" data-move={`m-${provider}-${safe}-down`} disabled={i === models.length - 1 || Boolean(props.stale)} aria-label={i === models.length - 1 ? `Đưa model ${i + 1} xuống (đang ở cuối)` : `Đưa model ${i + 1} xuống`} onClick={() => move(i, 1, m.model_id)}>↓</button>
           </span>
         </td>
         <td data-label="Model"><code>{m.model_id}</code><small className={listed === "missing" ? "is-bad" : undefined}>{listed === "listed" ? "có trong danh sách của nhà cung cấp" : listed === "missing" ? "Model này không còn trong danh sách của nhà cung cấp — chọn model khác" : "chưa kiểm được với danh sách"}</small></td>
@@ -253,7 +257,7 @@ function ModelTable(props: Props & { status: ProviderStatus; ready: boolean; mod
         <td data-label="Nguồn">{row ? <><a href={row.source_url} target="_blank" rel="noopener noreferrer">{shortSource(row.source_url)}</a><small>xem {formatCalendarDate(row.observed_on)}</small></> : "—"}</td>
         <td data-label="Trạng thái"><span className={`ai-chip ${state.tone}`}>{state.text}</span></td>
         <td data-label="Thao tác">{listed === "missing"
-          ? <button type="button" className="ai-link" disabled={lists[provider].state !== "loaded"} onClick={() => onOpen({ kind: "add", provider, replace: m.model_id })}>Chọn model khác…</button>
+          ? <button type="button" className="ai-link" disabled={lists[provider].state !== "loaded" || Boolean(props.stale)} onClick={() => onOpen({ kind: "add", provider, replace: m.model_id })}>Chọn model khác…</button>
           : row?.stale
             ? <button type="button" className="ai-link" onClick={() => onOpen({ kind: "price", provider, modelId: m.model_id, reverify: true })}>Xem lại giá</button>
             : <button type="button" className="ai-link" onClick={() => onOpen({ kind: "price", provider, modelId: m.model_id, reverify: false })}>Sửa giá</button>}</td>
