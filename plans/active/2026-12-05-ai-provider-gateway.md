@@ -180,6 +180,8 @@ Owner đồng ý toàn bộ đề xuất: (1) một chế độ tại một th�
 4. **Không nêu rõ danh sách dữ liệu gửi cho mô hình AI** và **không sửa** chữ đồng ý hiện tại (`ai-processing-review-1.0`) về "tình trạng cơ thể". Chữ AI6 viết theo kiểu "mô hình AI phân tích dữ liệu bạn đã cung cấp để đưa ra đề xuất", giọng hấp dẫn, hợp đối tượng mục tiêu. Điều giữ lại để chữ trung thực: gói miễn phí của Google có thể dùng nội dung để cải thiện sản phẩm và có người xem (Owner không yêu cầu bỏ); không có khiếu nại điều trị. Rủi ro còn lại (ghi nhận, chưa quyết lại): chữ đồng ý hiện tại không nêu "tình trạng cơ thể" trong khi mã có gửi trường này; cần xem lại trước khi mở rộng và trước Play Data safety.
 5. **Không** thêm trần riêng cho lượt miễn phí. "Để hết hạn" chỉ ẩn lời nhắc (không đổi hành vi: chế độ vẫn hết hạn đúng hạn); nếu Owner muốn hành vi khác thì nói lại.
 
+6. **Owner chọn Bản A** cho chữ đồng ý AI6 (chat 5/12, canvas phiên bản `1796379102-295f`: tiêu đề "Để Chút gợi ý riêng cho bạn", nút "Đồng ý, gợi ý riêng cho tôi" / "Để sau"). Đây là lựa chọn bản nháp, **chưa phải bản duyệt chữ cuối**: Owner tự ghi duyệt; mã học viên và phần server chỉ bắt đầu sau khi Owner xác nhận duyệt chữ.
+
 Việc tiếp theo theo các câu trả lời: (a) vẽ lại AI6 theo câu 4 và chờ Owner duyệt chữ; (b) mã S6 trong `src/staff/` theo bảng AI1–AI5 (không phụ thuộc AI6); (c) sau khi Owner duyệt chữ AI6: backend mục đích đồng ý `ai_free_tier_test` (phiên bản, ghi ở biên server, cổng thử nghiệm bị bỏ qua khi thiếu đồng ý) và màn đồng ý của học viên (vùng nóng `Prototype.tsx`/`ConsentScreen`, một người viết).
 
 ### Quy tắc tự chuyển (S4-failover, theo trả lời Owner 5/12)
