@@ -1,7 +1,9 @@
 import { useCallback, useRef } from "react";
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
 
-export type ControlPlaneResult = { data: Record<string, unknown> | null; code: string };
+// body: the refusal's JSON body when the function sent one (for example confirmationRequired, provider, modelId); never a
+// success payload. Callers that only read `code` are unchanged.
+export type ControlPlaneResult = { data: Record<string, unknown> | null; code: string; body?: Record<string, unknown> | null };
 
 // Calls the owner-control-plane Edge function as the signed-in account. A reply that arrives after the account changed is "stale"
 // and must be ignored; a refusal carries the stable error code the function returned, "network" when nothing came back.
@@ -15,9 +17,19 @@ export function useControlPlane(userId: string) {
       if (account.current !== actor) return { data: null, code: "stale" };
       if (failure) {
         let code = "";
+        let errorBody: Record<string, unknown> | null = null;
         const response = (failure as { context?: unknown }).context;
-        if (response instanceof Response) { try { code = (await response.clone().json()).error ?? ""; } catch { /* unknown */ } }
-        return { data: null, code };
+        if (response instanceof Response) {
+          try {
+            const parsed: unknown = await response.clone().json();
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              errorBody = parsed as Record<string, unknown>;
+              code = typeof errorBody.error === "string" ? errorBody.error : "";
+            }
+          } catch { /* unknown */ }
+        }
+        if (account.current !== actor) return { data: null, code: "stale" };
+        return { data: null, code, body: errorBody };
       }
       return { data: data && typeof data === "object" ? data as Record<string, unknown> : null, code: "" };
     } catch { return { data: null, code: "network" }; }
