@@ -158,6 +158,20 @@ Câu hỏi cho Owner (trả lời "theo đề xuất" là nhận mặc định):
 9. Đồng ý: Owner tự đặt giới hạn trong bảng điều khiển từng nhà cung cấp trước khi bật AI thật; kế hoạch không đề xuất số tiền.
 10. Đồng ý: chỉ nhóm thử ≤ 20 tài khoản trên staging.
 
+### Owner trả lời tiếp (5/12, chat, sau S0–S5)
+- **S6:** giao vẽ màn Owner AI trên bảng vẽ (chưa viết mã tới khi Owner duyệt).
+- **Trần ngân sách:** Owner cấu hình trong workspace Owner. Giai đoạn test mặc định US$1/ngày; giai đoạn production Owner quyết định **có đặt trần hay không** và mức bao nhiêu, bằng cấu hình trong workspace. → S3 thêm chế độ "không đặt trần" (cờ bật/tắt trần rõ ràng, tắt phải có xác nhận, có nhật ký; vẫn ghi sổ chi tiêu khi không có trần); không có mức tối đa cứng trong mã (thay câu hỏi mức tối đa).
+- **Câu 8 (đổi so với mặc định):** khi lỗi **tự chuyển** theo thứ tự Owner cấu hình: model của một cổng lỗi → model ưu tiên kế tiếp **của cùng cổng**; hết model hoặc cổng lỗi ngay từ đầu → cổng ưu tiên kế tiếp (và model đầu của cổng đó). Thay quy tắc cũ "không tự chuyển". → S4 làm lại phần chọn/gọi: mỗi lần thử đều giữ chỗ và quyết toán riêng; chỉ chuyển với lỗi hạ tầng của nhà cung cấp (xem quy tắc an toàn trong khối S4-failover dưới); từ chối/chặn an toàn của model KHÔNG được đem hỏi model khác; hết ngân sách dừng hẳn; hết danh sách thì dùng lớp 1.
+- **Lượt lỗi do nhà cung cấp** vẫn quyết toán `sent=true` ở mức xấu nhất (giữ như hiện tại, Owner đồng ý).
+
+### Quy tắc tự chuyển (S4-failover, theo trả lời Owner 5/12)
+- **Thứ tự thử:** duyệt cổng theo `providers` của Owner; cổng nào thiếu khóa hoặc thiếu xác nhận còn hiệu lực (Gemini cần cả `privacy` và `paid_project`) thì bỏ qua trước khi gọi; trong cổng, thử từng model theo thứ tự `models` của Owner (cổng không có model nào trong danh sách thì bỏ qua cổng). Hết danh sách → lớp 1.
+- **Chuyển sang model kế tiếp của cùng cổng** khi: `provider_unavailable` (5xx, 529, 429 tốc độ, mất kết nối, hết giờ), `provider_truncated`, `invalid_model_output`, model không còn trong danh sách sống, thiếu giá/giá cũ (PT412, chưa gọi). **Nhảy thẳng sang cổng kế tiếp** (bỏ các model còn lại của cổng) khi: `provider_spend_limit` hoặc lỗi cổng ngay từ đầu (không đọc được danh sách model, khóa bị từ chối).
+- **KHÔNG chuyển** (dừng, dùng lớp 1): `provider_refused`, `provider_blocked` và câu trả lời bị bộ lọc an toàn chặn (không đem câu hỏi đi hỏi model khác cho tới khi có câu trả lời "qua"); PT429 `ai_budget_exhausted` (hết ngân sách, dừng cho cả ngày); PT409; đồng ý/trạng thái đã đổi (`ai_context_changed`).
+- **Mỗi lần thử là một khoản giữ chỗ và một lần quyết toán riêng** (mã yêu cầu của từng lần thử khác nhau; chỗ giữ của lần thử trước phải quyết toán xong trước khi giữ chỗ lần sau; lần đã rời máy → `sent=true`, thiếu usage = mức xấu nhất). Một lượt học viên chỉ có **một** dòng `begin/finish_request` (hạn mức lượt/người không đếm nhiều lần theo số lần thử).
+- **Giới hạn kỹ thuật bắt buộc trong mã:** số lần thử tối đa và tổng thời gian chờ của một lượt (có hằng số, ghi vào báo cáo; không quá giới hạn thời gian của Edge); học viên chờ không quá hạn đó rồi nhận lớp 1.
+- **Riêng tư:** mỗi cổng có thể được thử là một bên xử lý dữ liệu riêng, nên chỉ cổng đã có xác nhận hiệu lực mới được thử (đã thực thi ở bước bỏ qua); màn Owner phải nói rõ "khi lỗi, lời nhắc có thể được gửi tới cổng kế tiếp trong danh sách".
+
 Trạng thái migration staging đọc lại 5/12: chuỗi từ `20260925160352` đến `20261203141401` (có `20261007174155`), không có phiên bản chỉ-có-trên-remote; kiểm trôi của S3 vẫn bắt buộc khi áp.
 
 Thao tác ra ngoài, mỗi cái cần Owner yêu cầu trong task đó: đọc trạng thái migration/cấu hình staging; áp migration S3 lên `mcy-staging`; deploy Edge `mcy-ai-assistant` và `owner-control-plane`; Owner tự đặt secret; bật `ai_configurations.enabled`; thử thật có trần; push `origin/main`. Owner duyệt bảng vẽ màn AI (S6), chữ đồng ý 3b và từ dừng (S8/S9), danh mục bài cho AI (S7).
