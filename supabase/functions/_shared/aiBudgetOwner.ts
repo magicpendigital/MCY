@@ -13,8 +13,8 @@ import { isOpenRouterModelId } from "./aiProviders/openrouter.ts";
 import { AI_PROVIDER_IDS, createAiProvider, isAiProviderId } from "./aiProviders/registry.ts";
 import type { AiFetch, AiModelInfo, AiProviderId } from "./aiProviders/types.ts";
 import {
-  AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, ackKindForDb, ackTextVersionFor, ownerAckKinds, parsePriorityOrder, providerKey,
-  providerMode, type AiOwnerAckKind,
+  AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, ackCurrent, ackKindForDb, ackTextVersionFor, freeTierTestWindow, ownerAckKinds,
+  parsePriorityOrder, providerKey, providerMode, type AiOwnerAckKind,
 } from "./aiProviderSelection.ts";
 
 type RpcError = { code?: string; message?: string } | null;
@@ -173,14 +173,14 @@ async function readBudget(actorId: string, server: Server, env: Env): Promise<Ai
   const keys = await providerKeys(env);
   const providers = AI_PROVIDER_IDS.map(id => {
     const { fingerprint } = keys[id];
-    const kinds = ownerAckKinds(id).map(kind => {
-      const current = Boolean(fingerprint) && acknowledgements.some(ack => ack.provider === id && ack.ack_kind === ackKindForDb(kind)
-        && ack.text_version === ackTextVersionFor(id, kind) && ack.key_fingerprint === fingerprint);
-      return { kind, current };
-    });
+    const now = Date.now();
+    const kinds = ownerAckKinds(id).map(kind => ({ kind, current: ackCurrent(id, kind, acknowledgements, fingerprint, now) }));
     // mode: 'paid' | 'free_test' | 'none' (Owner 5/12). 'free_test' is Gemini's free tier for the pilot group only: the
-    // Owner screen shows a permanent banner while it is the mode.
-    const mode = providerMode(id, acknowledgements, fingerprint);
+    // Owner screen shows a permanent banner while it is the mode. It ends by itself 30 days after the Owner recorded it
+    // (Owner 4/12): freeTierExpiresAt says when (ISO, null without a current-key free-tier row, and always null outside
+    // Gemini), freeTierExpired whether it has (then mode is 'none' unless paid is current; recording it again restarts it).
+    const mode = providerMode(id, acknowledgements, fingerprint, now);
+    const freeWindow = id === "gemini" ? freeTierTestWindow(acknowledgements, fingerprint, now) : { expiresAt: null, expired: false };
     return {
       provider: id,
       keyConfigured: Boolean(fingerprint),
@@ -190,6 +190,8 @@ async function readBudget(actorId: string, server: Server, env: Env): Promise<Ai
       acknowledgements: kinds,
       mode,
       acknowledgementsCurrent: mode !== "none",
+      freeTierExpiresAt: freeWindow.expiresAt,
+      freeTierExpired: freeWindow.expired,
     };
   });
   return { status: 200, body: { budget: status, providers } };
@@ -234,7 +236,17 @@ async function setAck(payload: Record<string, unknown>, actorId: string, server:
     p_actor_id: actorId, p_provider: provider, p_ack_kind: ackKindForDb(ownerKind),
     p_text_version: version, p_key_fingerprint: fingerprint, p_acknowledged: acknowledged,
   });
-  return saved.failure ?? { status: 200, body: { acknowledgement: saved.data } };
+  if (saved.failure) return saved.failure;
+  // free_tier_test runs 30 days from this recording; recording it again (even the same text and key) restarts the 30 days
+  // and the database audits it as a renewal (acknowledgement.renewed). freeTierExpiresAt is the new end (ISO), null for any
+  // other kind or a withdrawal; a recorded free-tier test whose expiry cannot be read is answered as a service failure.
+  let freeTierExpiresAt: string | null = null;
+  if (ownerKind === "free_tier_test" && acknowledged) {
+    const end = typeof saved.data.expires_at === "string" ? Date.parse(saved.data.expires_at) : Number.NaN;
+    if (!Number.isFinite(end)) return reject(503, "owner_service_unavailable");
+    freeTierExpiresAt = new Date(end).toISOString();
+  }
+  return { status: 200, body: { acknowledgement: saved.data, freeTierExpiresAt } };
 }
 
 async function setPrice(payload: Record<string, unknown>, actorId: string, server: Server): Promise<AiBudgetOwnerResult> {

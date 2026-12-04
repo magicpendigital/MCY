@@ -13,6 +13,13 @@
 --    the pilot use Gemini's free tier, where Google may use prompts to improve its products and people may review them. Gemini is
 --    usable when 'privacy' is current AND exactly one mode is current: 'paid_project' (paid mode) or 'free_tier_test' (free test
 --    mode). One mode at a time: recording one withdraws the other in the same transaction, both audited; a unique index enforces it.
+--    Free test mode expires on its own (Owner, "Đồng ý đề xuất"): a free_tier_test row is current only while acknowledged_at + 30
+--    days (a constant here, private.mcy_ai_free_tier_test_expires_at, never Owner configuration) is later than the clock the RPC
+--    reads (reserve: clock_timestamp() after the global lock). Expired, Gemini has no mode: reserve refuses with PT412
+--    ai_provider_not_acknowledged before any price check, so Edge moves on to the next provider. The expired row stays (it still
+--    holds the one-mode slot, shown as expired in the status) until the Owner records a mode again. The only way to continue is to
+--    record free_tier_test again (same text version and key fingerprint rules): that replaces the row and restarts the 30 days,
+--    audited as a renewal. paid_project never expires.
 --  * private.ai_model_prices: provider list price per model in micro-USD per 1M tokens, source URL, observed date, who recorded it.
 --    Only the Owner records a price. Missing, or observed more than 30 days before today (Vietnam time), blocks with ai_price_stale.
 --    A Gemini row may be flagged free_tier (price 0/0, the only rows where 0 is allowed). A free_tier row is usable only while the
@@ -146,6 +153,13 @@ $$;
 create function private.mcy_ai_budget_day(p_at timestamptz) returns date
 language sql stable set search_path = '' as $$
   select (p_at at time zone 'Asia/Ho_Chi_Minh')::date
+$$;
+-- Gemini free-tier test mode lifetime (Owner, "Đồng ý đề xuất", point 5): 30 days from the recorded acknowledgement. A constant
+-- in code, never Owner configuration. Written as 720 hours so the result never depends on the session time zone. Edge mirrors it
+-- (AI_FREE_TIER_TEST_DAYS in supabase/functions/_shared/aiProviderSelection.ts) only as a pre-filter; this function decides.
+create function private.mcy_ai_free_tier_test_expires_at(p_acknowledged_at timestamptz) returns timestamptz
+language sql stable set search_path = '' as $$
+  select p_acknowledged_at + interval '720 hours'
 $$;
 
 -- 2. Configuration: provider column, per-provider model check, wider output bound.
@@ -560,14 +574,17 @@ begin
     raise exception using errcode = 'PT412', message = 'ai_provider_not_acknowledged';
   end if;
   -- Gemini also needs its current mode for this key: paid project (same text version as privacy) or the free-tier test
-  -- (its own text version). At most one mode row is current (unique index), so the mode is unambiguous.
+  -- (its own text version). At most one mode row is current (unique index), so the mode is unambiguous. The free-tier test
+  -- also expires 30 days after it was recorded, measured on v_now (the clock read after the global lock): an expired one is no
+  -- mode at all, so the attempt is refused here, before the price check, whatever price row exists.
   if p_provider = 'gemini' then
     if exists (select 1 from private.ai_provider_acknowledgements a where a.provider = 'gemini' and a.ack_kind = 'paid_project'
         and a.revoked_at is null and a.text_version = p_ack_version and a.key_fingerprint = p_key_fingerprint) then
       v_free_test := false;
     elsif p_free_tier_ack_version is not null and exists (select 1 from private.ai_provider_acknowledgements a
         where a.provider = 'gemini' and a.ack_kind = 'free_tier_test' and a.revoked_at is null
-          and a.text_version = p_free_tier_ack_version and a.key_fingerprint = p_key_fingerprint) then
+          and a.text_version = p_free_tier_ack_version and a.key_fingerprint = p_key_fingerprint
+          and private.mcy_ai_free_tier_test_expires_at(a.acknowledged_at) > v_now) then
       v_free_test := true;
     else
       raise exception using errcode = 'PT412', message = 'ai_provider_not_acknowledged';
@@ -736,9 +753,15 @@ begin
         'fee_factor', private.mcy_ai_fee_factor(p.provider), 'source_url', p.source_url, 'observed_on', p.observed_on,
         'stale', p.observed_on < v_day - 30, 'revision', p.revision, 'recorded_at', p.recorded_at)
         order by p.provider, p.model_id) from private.ai_model_prices p), '[]'::jsonb),
+    -- Not withdrawn acknowledgements. A free_tier_test row carries its expiry (acknowledged_at + 30 days) and whether it has
+    -- passed on this call's clock; an expired one is listed (it still holds the one-mode slot) but gives no mode. Other kinds
+    -- never expire (expires_at null, expired false).
     'acknowledgements', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('provider', a.provider,
         'ack_kind', a.ack_kind, 'text_version', a.text_version, 'key_fingerprint', a.key_fingerprint,
-        'acknowledged_at', a.acknowledged_at) order by a.provider, a.ack_kind)
+        'acknowledged_at', a.acknowledged_at,
+        'expires_at', case when a.ack_kind = 'free_tier_test' then private.mcy_ai_free_tier_test_expires_at(a.acknowledged_at) end,
+        'expired', a.ack_kind = 'free_tier_test' and private.mcy_ai_free_tier_test_expires_at(a.acknowledged_at) <= v_now)
+        order by a.provider, a.ack_kind)
         from private.ai_provider_acknowledgements a where a.revoked_at is null), '[]'::jsonb),
     'priority', private.mcy_ai_priority_json());
 end
@@ -794,6 +817,9 @@ $$;
 --     Kinds: 'privacy' (every provider); Gemini modes 'paid_project' and 'free_tier_test' (Owner 5/12 test mode). One mode at a
 --     time: recording one mode withdraws the other mode's current row in the same transaction (audited ai_provider.ack_revoked
 --     with reason mode_switched). One lock per provider serialises every kind of that provider.
+--     free_tier_test expires 30 days after acknowledged_at (private.mcy_ai_free_tier_test_expires_at). Recording it again, even
+--     identical, replaces the row and restarts the 30 days (audited with renewed true); there is no other way to extend it.
+--     The reply carries expires_at (free_tier_test only, else null) and renewed.
 create function public.mcy_ai_set_provider_ack(
   p_actor_id uuid,
   p_provider text,
@@ -811,6 +837,8 @@ declare
   v_current private.ai_provider_acknowledgements%rowtype;
   v_row private.ai_provider_acknowledgements%rowtype;
   v_other private.ai_provider_acknowledgements%rowtype;
+  v_expires timestamptz;
+  v_renewed boolean;
 begin
   perform private.mcy_ai_require_owner(p_actor_id);
   if p_provider is null or p_provider not in ('openrouter', 'anthropic', 'gemini')
@@ -835,9 +863,13 @@ begin
     return pg_catalog.jsonb_build_object('provider', p_provider, 'ack_kind', p_ack_kind, 'acknowledged', false, 'changed', true);
   end if;
 
-  if v_current.id is not null and v_current.text_version = p_text_version and v_current.key_fingerprint = p_key_fingerprint then
+  -- An identical acknowledgement changes nothing, except free_tier_test: recording it again is the Owner's re-verification and
+  -- the only way to continue test mode, so it always replaces the row and restarts the 30 days (audited as a renewal).
+  if v_current.id is not null and v_current.text_version = p_text_version and v_current.key_fingerprint = p_key_fingerprint
+     and p_ack_kind <> 'free_tier_test' then
     return pg_catalog.jsonb_build_object('provider', p_provider, 'ack_kind', p_ack_kind, 'acknowledged', true, 'changed', false,
-      'text_version', v_current.text_version, 'key_fingerprint', v_current.key_fingerprint, 'acknowledged_at', v_current.acknowledged_at);
+      'text_version', v_current.text_version, 'key_fingerprint', v_current.key_fingerprint, 'acknowledged_at', v_current.acknowledged_at,
+      'expires_at', null, 'renewed', false);
   end if;
   if v_current.id is not null then
     update private.ai_provider_acknowledgements a set revoked_at = pg_catalog.now(), revoked_by = p_actor_id where a.id = v_current.id;
@@ -852,19 +884,31 @@ begin
       perform private.mcy_ai_audit(p_actor_id, 'ai_provider.ack_revoked', 'ai_provider_acknowledgements',
         'Owner switched the provider mode; the other mode was withdrawn', pg_catalog.jsonb_build_object('provider', p_provider,
           'ack_kind', v_other.ack_kind, 'text_version', v_other.text_version, 'key_fingerprint', v_other.key_fingerprint,
-          'withdrawn_because', 'mode_switched', 'replaced_by_kind', p_ack_kind));
+          'withdrawn_because', 'mode_switched', 'replaced_by_kind', p_ack_kind,
+          -- When the withdrawn row was recorded and whether it had already expired (only a free_tier_test can).
+          'acknowledged_at', v_other.acknowledged_at,
+          'expired', v_other.ack_kind = 'free_tier_test'
+            and private.mcy_ai_free_tier_test_expires_at(v_other.acknowledged_at) <= pg_catalog.clock_timestamp()));
     end if;
   end if;
-  insert into private.ai_provider_acknowledgements (provider, ack_kind, text_version, key_fingerprint, acknowledged_by)
-  values (p_provider, p_ack_kind, p_text_version, p_key_fingerprint, p_actor_id) returning * into v_row;
+  -- acknowledged_at is the clock read now (after the provider lock), the start of a free-tier test's 30 days.
+  insert into private.ai_provider_acknowledgements (provider, ack_kind, text_version, key_fingerprint, acknowledged_by, acknowledged_at)
+  values (p_provider, p_ack_kind, p_text_version, p_key_fingerprint, p_actor_id, pg_catalog.clock_timestamp()) returning * into v_row;
+  v_expires := case when p_ack_kind = 'free_tier_test' then private.mcy_ai_free_tier_test_expires_at(v_row.acknowledged_at) end;
+  v_renewed := p_ack_kind = 'free_tier_test' and v_current.id is not null;
   perform private.mcy_ai_audit(p_actor_id, 'ai_provider.acknowledged', 'ai_provider_acknowledgements',
-    'Owner acknowledged a provider statement', pg_catalog.jsonb_build_object('provider', p_provider, 'ack_kind', p_ack_kind,
+    case when v_renewed then 'Owner recorded the Gemini free-tier test again (30 days restart)'
+      else 'Owner acknowledged a provider statement' end,
+    pg_catalog.jsonb_build_object('provider', p_provider, 'ack_kind', p_ack_kind,
       'text_version', p_text_version, 'key_fingerprint', p_key_fingerprint,
       'replaced_key_fingerprint', v_current.key_fingerprint, 'replaced_text_version', v_current.text_version,
-      'withdrawn_kind', v_other.ack_kind));
+      'withdrawn_kind', v_other.ack_kind, 'expires_at', v_expires, 'renewed', v_renewed,
+      'replaced_acknowledged_at', case when v_renewed then v_current.acknowledged_at end,
+      'replaced_expired', case when v_renewed
+        then private.mcy_ai_free_tier_test_expires_at(v_current.acknowledged_at) <= v_row.acknowledged_at end));
   return pg_catalog.jsonb_build_object('provider', p_provider, 'ack_kind', p_ack_kind, 'acknowledged', true, 'changed', true,
     'text_version', v_row.text_version, 'key_fingerprint', v_row.key_fingerprint, 'acknowledged_at', v_row.acknowledged_at,
-    'withdrawn_kind', v_other.ack_kind);
+    'withdrawn_kind', v_other.ack_kind, 'expires_at', v_expires, 'renewed', v_renewed);
 end
 $$;
 
@@ -1019,6 +1063,7 @@ $$;
 revoke all on function private.mcy_ai_model_id_ok(text, text) from public, anon, authenticated, service_role;
 revoke all on function private.mcy_ai_fee_factor(text) from public, anon, authenticated, service_role;
 revoke all on function private.mcy_ai_budget_day(timestamptz) from public, anon, authenticated, service_role;
+revoke all on function private.mcy_ai_free_tier_test_expires_at(timestamptz) from public, anon, authenticated, service_role;
 revoke all on function private.mcy_ai_ledger_guard() from public, anon, authenticated, service_role;
 revoke all on function private.mcy_ai_require_actor(uuid) from public, anon, authenticated, service_role;
 revoke all on function private.mcy_ai_require_owner(uuid) from public, anon, authenticated, service_role;
