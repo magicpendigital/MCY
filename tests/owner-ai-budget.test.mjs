@@ -327,14 +327,22 @@ test("read_ai_priority checks the Owner before reading an order any account may 
   ]);
 });
 
+const BOTH_KEYS = { ANTHROPIC_API_KEY: ANTHROPIC_KEY, GEMINI_API_KEY: GEMINI_KEY };
+
 test("set_ai_priority sends a strictly checked order with database field names", async () => {
-  const h = harness();
+  const h = harness({ env: BOTH_KEYS });
   const body = { action: "set_ai_priority", expectedRevision: 4, providers: ["gemini", "anthropic"], models: [{ provider: "gemini", modelId: GEMINI }, { provider: "anthropic", modelId: CLAUDE }] };
   assert.equal((await send(h, body)).status, 200);
-  assert.deepEqual(h.calls, [{ name: "mcy_ai_set_priority_order", args: {
-    p_actor_id: OWNER_ID, p_expected_revision: 4, p_providers: ["gemini", "anthropic"],
-    p_models: [{ provider: "gemini", model_id: GEMINI }, { provider: "anthropic", model_id: CLAUDE }],
-  } }]);
+  assert.deepEqual(h.calls, [
+    { name: "mcy_ai_get_owner_config", args: { p_actor_id: OWNER_ID } },
+    { name: "mcy_ai_get_priority_order", args: { p_actor_id: OWNER_ID } },
+    { name: "mcy_ai_set_priority_order", args: {
+      p_actor_id: OWNER_ID, p_expected_revision: 4, p_providers: ["gemini", "anthropic"],
+      p_models: [{ provider: "gemini", model_id: GEMINI }, { provider: "anthropic", model_id: CLAUDE }],
+    } },
+  ]);
+  assert.equal(h.providerRequests.length, 2, "each new model is checked against its provider's live list");
+  assert.ok(h.providerRequests.every(r => r.hasBody === false), "list reads only; nothing is generated");
 
   for (const overrides of [
     { providers: [] }, { providers: ["gemini", "gemini"] }, { providers: ["gemini", "anthropic", "openrouter", "other"] }, { providers: "gemini" },
@@ -350,8 +358,149 @@ test("set_ai_priority sends a strictly checked order with database field names",
     assert.deepEqual(await send(bad, { ...body, ...overrides }), { status: 400, body: { error: "invalid_request" } }, JSON.stringify(overrides));
     assert.deepEqual(bad.calls, []);
   }
-  const stale = harness({ rpc: { mcy_ai_set_priority_order: { data: null, error: { code: "PT409", message: "stale_revision" } } } });
+  const stale = harness({ env: BOTH_KEYS, rpc: { mcy_ai_set_priority_order: { data: null, error: { code: "PT409", message: "stale_revision" } } } });
   assert.deepEqual(await send(stale, body), { status: 409, body: { error: "revision_conflict" } });
+});
+
+const priority = models => ({ action: "set_ai_priority", expectedRevision: 4, providers: ["gemini", "anthropic", "openrouter"], models });
+const storedOrder = models => ({ mcy_ai_get_priority_order: { data: { providers: ["gemini", "anthropic", "openrouter"], models, revision: 4, updated_at: null }, error: null } });
+
+test("Model list (Owner 5/12): set_ai_priority refuses a new model id that is not in its provider's live list, so a typo is never saved", async () => {
+  const typo = harness({ env: BOTH_KEYS });
+  assert.deepEqual(await send(typo, priority([{ provider: "gemini", modelId: "gemini-fixture-flahs" }])),
+    { status: 400, body: { error: "model_not_listed", provider: "gemini", modelId: "gemini-fixture-flahs" } });
+  assert.equal(typo.calls.some(c => c.name === "mcy_ai_set_priority_order"), false);
+
+  // A second provider's typo is found after the first provider passes.
+  const second = harness({ env: BOTH_KEYS });
+  assert.deepEqual(await send(second, priority([{ provider: "gemini", modelId: GEMINI }, { provider: "anthropic", modelId: "claude-fixture-typo" }])),
+    { status: 400, body: { error: "model_not_listed", provider: "anthropic", modelId: "claude-fixture-typo" } });
+  assert.equal(second.calls.some(c => c.name === "mcy_ai_set_priority_order"), false);
+
+  // No key for that provider: no new model at all (never free text), and the provider is not called.
+  const keyless = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY } });
+  assert.deepEqual(await send(keyless, priority([{ provider: "gemini", modelId: GEMINI }])), { status: 409, body: { error: "ai_key_missing", provider: "gemini" } });
+  assert.deepEqual(keyless.providerRequests, []);
+  assert.equal(keyless.calls.some(c => c.name === "mcy_ai_set_priority_order"), false);
+  const openrouterKeyless = harness({ env: BOTH_KEYS });
+  assert.deepEqual(await send(openrouterKeyless, priority([{ provider: "openrouter", modelId: "provider/model-a" }])), { status: 409, body: { error: "ai_key_missing", provider: "openrouter" } });
+  assert.deepEqual(openrouterKeyless.modelsCalls, []);
+
+  // The list cannot be read: nothing is saved.
+  const down = harness({ env: BOTH_KEYS, providerError: true });
+  assert.deepEqual(await send(down, priority([{ provider: "anthropic", modelId: CLAUDE }])), { status: 503, body: { error: "models_unavailable", provider: "anthropic" } });
+  assert.equal(down.calls.some(c => c.name === "mcy_ai_set_priority_order"), false);
+  const openrouterDown = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, modelError: true });
+  assert.deepEqual(await send(openrouterDown, priority([{ provider: "openrouter", modelId: "provider/model-a" }])), { status: 503, body: { error: "models_unavailable", provider: "openrouter" } });
+
+  // OpenRouter: listed through readModels with its own key.
+  const openrouter = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY } });
+  assert.equal((await send(openrouter, priority([{ provider: "openrouter", modelId: "provider/model-a" }]))).status, 200);
+  assert.deepEqual(openrouter.modelsCalls, [OPENROUTER_KEY]);
+
+  // The stored order cannot be read: stable code, nothing saved, no provider call.
+  const unread = harness({ env: BOTH_KEYS, rpc: { mcy_ai_get_priority_order: { data: null, error: { code: "XX000", message: "private detail" } } } });
+  assert.deepEqual(await send(unread, priority([{ provider: "gemini", modelId: GEMINI }])), { status: 503, body: { error: "owner_service_unavailable" } });
+  assert.deepEqual(unread.providerRequests, []);
+});
+
+test("Model list (Owner 5/12): entries already in the stored order are kept untouched; only newly added models are checked", async () => {
+  // The provider no longer lists the stored Gemini model and its key is gone: re-saving the order (here: a new provider
+  // order) still works, and nothing is called for it.
+  const kept = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY }, geminiModels: [], rpc: storedOrder([{ provider: "gemini", model_id: GEMINI }]) });
+  const reordered = { ...priority([{ provider: "gemini", modelId: GEMINI }]), providers: ["anthropic", "gemini", "openrouter"] };
+  assert.equal((await send(kept, reordered)).status, 200);
+  assert.deepEqual(kept.providerRequests, []);
+  assert.deepEqual(kept.calls[kept.calls.length - 1].args.p_models, [{ provider: "gemini", model_id: GEMINI }]);
+
+  // Adding a new Anthropic model next to the stored Gemini one checks Anthropic only.
+  const added = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY }, rpc: storedOrder([{ provider: "gemini", model_id: GEMINI }]) });
+  assert.equal((await send(added, priority([{ provider: "gemini", modelId: GEMINI }, { provider: "anthropic", modelId: CLAUDE }]))).status, 200);
+  assert.equal(added.providerRequests.length, 1);
+  assert.match(added.providerRequests[0].url, /^https:\/\/api\.anthropic\.com\/v1\/models\?/);
+
+  // Removing a model needs no list either.
+  const removed = harness({ rpc: storedOrder([{ provider: "gemini", model_id: GEMINI }]) });
+  assert.equal((await send(removed, priority([]))).status, 200);
+  assert.deepEqual(removed.providerRequests, []);
+});
+
+test("Model list (Owner 5/12): read_ai_models returns the live ids and names only (plus a price only where the provider lists one)", async () => {
+  const anthropic = harness({ env: BOTH_KEYS, anthropicModels: [CLAUDE, "claude-fixture-second"] });
+  assert.deepEqual(await send(anthropic, { action: "read_ai_models", provider: "anthropic" }), { status: 200, body: { provider: "anthropic", models: [
+    { id: CLAUDE, name: CLAUDE }, { id: "claude-fixture-second", name: "claude-fixture-second" },
+  ] } });
+  assert.deepEqual(anthropic.calls.map(c => c.name), ["mcy_ai_get_owner_config"], "Owner first; no other RPC");
+  assert.equal(anthropic.providerRequests.length, 1);
+  assert.equal(anthropic.providerRequests[0].hasBody, false);
+
+  const gemini = harness({ env: BOTH_KEYS });
+  assert.deepEqual(await send(gemini, { action: "read_ai_models", provider: "gemini" }), { status: 200, body: { provider: "gemini", models: [{ id: GEMINI, name: GEMINI }] } });
+
+  // OpenRouter lists its own per-token price; an id the database cannot store (':' variant) and a malformed price are left out.
+  const openrouter = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, models: [
+    { id: "provider/model-a", name: "Model A", inputCostPerToken: "0.0000001", outputCostPerToken: "0.0000004" },
+    { id: "provider/model-b", name: "Model B", inputCostPerToken: "-1", outputCostPerToken: "0.1" },
+    { id: "provider/model-c:free", name: "Model C free" },
+  ] });
+  assert.deepEqual(await send(openrouter, { action: "read_ai_models", provider: "openrouter" }), { status: 200, body: { provider: "openrouter", models: [
+    { id: "provider/model-a", name: "Model A", inputCostPerToken: "0.0000001", outputCostPerToken: "0.0000004" },
+    { id: "provider/model-b", name: "Model B" },
+  ] } });
+  assert.deepEqual(openrouter.modelsCalls, [OPENROUTER_KEY]);
+
+  // Strict request.
+  for (const body of [
+    { action: "read_ai_models" }, { action: "read_ai_models", provider: "other" }, { action: "read_ai_models", provider: "gemini", extra: 1 },
+    { action: "read_ai_models", provider: ["gemini"] }, { action: "read_ai_models", provider: "Gemini" },
+  ]) {
+    const bad = harness({ env: BOTH_KEYS });
+    assert.deepEqual(await send(bad, body), { status: 400, body: { error: "invalid_request" } }, JSON.stringify(body));
+    assert.deepEqual(bad.calls, []); assert.deepEqual(bad.providerRequests, []);
+  }
+
+  // No key: stable code, no provider call. List down: stable code, provider text never echoed.
+  const keyless = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY } });
+  assert.deepEqual(await send(keyless, { action: "read_ai_models", provider: "gemini" }), { status: 409, body: { error: "ai_key_missing" } });
+  assert.deepEqual(keyless.providerRequests, []);
+  const down = harness({ env: BOTH_KEYS, providerError: true });
+  assert.deepEqual(await send(down, { action: "read_ai_models", provider: "anthropic" }), { status: 503, body: { error: "models_unavailable" } });
+  const openrouterDown = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, modelError: true });
+  assert.deepEqual(await send(openrouterDown, { action: "read_ai_models", provider: "openrouter" }), { status: 503, body: { error: "models_unavailable" } });
+});
+
+test("Model list (Owner 5/12): a switched-off save naming a new model needs it in the live list; an empty or unchanged model needs nothing", async () => {
+  // Unchanged stored model (stored provider missing before the migration = OpenRouter): no key, no list call.
+  const unchanged = harness({ rpc: { mcy_ai_get_owner_config: { data: { ...CONFIG, model_id: "provider/model-a" }, error: null } } });
+  assert.equal((await send(unchanged, save({ provider: "openrouter", model_id: "provider/model-a" }))).status, 200);
+  assert.deepEqual(unchanged.modelsCalls, []); assert.deepEqual(unchanged.providerRequests, []);
+  const unchangedClaude = harness({ rpc: { mcy_ai_get_owner_config: { data: { ...CONFIG, provider: "anthropic", model_id: CLAUDE }, error: null } } });
+  assert.equal((await send(unchangedClaude, save({ model_id: CLAUDE }))).status, 200);
+  assert.deepEqual(unchangedClaude.providerRequests, []);
+
+  // A new model: no key -> ai_key_missing; typo -> model_not_listed; listed -> saved; list down -> catalogue code.
+  const keyless = harness();
+  assert.deepEqual(await send(keyless, save({ model_id: CLAUDE })), { status: 409, body: { error: "ai_key_missing" } });
+  assert.equal(keyless.calls.some(c => c.name === "mcy_ai_save_owner_config_v2"), false);
+  const typo = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY } });
+  assert.deepEqual(await send(typo, save({ model_id: "claude-fixture-modle" })), { status: 400, body: { error: "model_not_listed" } });
+  assert.equal(typo.calls.some(c => c.name === "mcy_ai_save_owner_config_v2"), false);
+  const listed = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY } });
+  assert.equal((await send(listed, save({ model_id: CLAUDE }))).status, 200);
+  assert.deepEqual(listed.calls.map(c => c.name), ["mcy_ai_get_owner_config", "mcy_ai_save_owner_config_v2"]);
+  const down = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY }, providerError: true });
+  assert.deepEqual(await send(down, save({ model_id: CLAUDE })), { status: 503, body: { error: "model_catalog_unavailable" } });
+  // Same id under another provider counts as a new model.
+  const moved = harness({ env: { GEMINI_API_KEY: GEMINI_KEY }, rpc: { mcy_ai_get_owner_config: { data: { ...CONFIG, provider: "anthropic", model_id: GEMINI }, error: null } } });
+  assert.equal((await send(moved, save({ provider: "gemini", model_id: GEMINI }))).status, 200);
+  assert.equal(moved.providerRequests.length, 1);
+  // Wrong shape for the provider: refused before any key or list question.
+  const shape = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY } });
+  assert.deepEqual(await send(shape, save({ model_id: "provider/model-a" })), { status: 400, body: { error: "unsupported_model" } });
+  assert.deepEqual(shape.providerRequests, []);
+  // A non-Owner learns nothing about keys.
+  const notOwner = harness({ rpc: { mcy_ai_get_owner_config: { data: null, error: { code: "42501", message: "owner_required" } } } });
+  assert.deepEqual(await send(notOwner, save({ model_id: CLAUDE })), { status: 403, body: { error: "owner_access_required" } });
 });
 
 const save = (overrides = {}) => ({ action: "save_ai", config: { ...CONFIG, provider: "anthropic", ...overrides } });
@@ -399,7 +548,7 @@ test("enabling a provider needs that provider's key behind the staging gate, the
   assert.deepEqual(openrouter.modelsCalls, [OPENROUTER_KEY]);
 
   const notListed = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY, ...OPEN_GATE }, anthropicModels: ["claude-fixture-other"] });
-  assert.deepEqual(await send(notListed, save({ enabled: true, model_id: CLAUDE })), { status: 400, body: { error: "unsupported_model" } });
+  assert.deepEqual(await send(notListed, save({ enabled: true, model_id: CLAUDE })), { status: 400, body: { error: "model_not_listed" } });
   assert.equal(notListed.calls.some(c => c.name === "mcy_ai_save_owner_config_v2"), false);
 
   const wrongShape = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY, ...OPEN_GATE }, models: [{ id: "provider/model:free" }] });
@@ -424,6 +573,10 @@ test("a signed-in non-Owner gets the same 403 whether or not a provider key is s
     save({ enabled: true, model_id: CLAUDE }),
     save({ provider: "gemini", enabled: true, model_id: GEMINI }),
     { action: "read_ai_priority" },
+    { action: "read_ai_models", provider: "gemini" },
+    { action: "read_ai_models", provider: "anthropic" },
+    { action: "set_ai_priority", expectedRevision: 4, providers: ["gemini"], models: [{ provider: "gemini", modelId: GEMINI }] },
+    save({ provider: "gemini", model_id: GEMINI }),
   ];
   for (const body of requests) {
     const answers = [];
