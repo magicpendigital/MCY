@@ -30,6 +30,9 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
 // Applied on staging but not part of the shared PGlite chain; the candidate must apply with them too.
 const stagingExtras = ['20261003031137_limit_my_consent_events.sql', '20261009181735_ai_read_admission_state.sql'];
 const candidate = '20261203183103_ai_providers_and_budget.sql';
+// LOCAL DRAFT (Owner 5/12, AI6): the learner's 'ai_free_tier_test' consent purpose; the fixture applies it after the candidate.
+const consentMigration = '20261205090000_ai_free_tier_test_consent.sql';
+const FREE_CONSENT = 'ai-free-tier-test-review-1.0';
 
 const id = n => `a1000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // Owner, teacher, learners L/M, confirmed account without role, Owner roles ended / revoked / not started, unconfirmed, banned and
@@ -42,14 +45,15 @@ const IN = 100000, OUT = 500000, SRC = 'https://prices.example.test/fixture';
 const FP = 'a1b2c3d4e5f6', FP2 = '0123456789ab', ACKV = 'fixture-privacy-1.0';
 const PROMPT = 'Fictional fixture system prompt for the AI budget rehearsal only.';
 const newPublic = ['mcy_ai_save_owner_config_v2', 'mcy_ai_reserve_budget', 'mcy_ai_settle_budget', 'mcy_ai_get_budget_status', 'mcy_ai_set_budget_cap',
-  'mcy_ai_set_provider_ack', 'mcy_ai_set_model_price', 'mcy_ai_get_priority_order', 'mcy_ai_set_priority_order'];
+  'mcy_ai_set_provider_ack', 'mcy_ai_set_model_price', 'mcy_ai_get_priority_order', 'mcy_ai_set_priority_order', 'mcy_ai_read_free_tier_test_state'];
 const services = ['public.mcy_ai_save_owner_config_v2(uuid,integer,boolean,text,text,text,numeric,integer,integer,integer)',
   'public.mcy_ai_reserve_budget(uuid,uuid,uuid,text,text,integer,text,text,text)', 'public.mcy_ai_settle_budget(uuid,uuid,boolean,integer,integer)',
   'public.mcy_ai_get_budget_status(uuid)', 'public.mcy_ai_set_budget_cap(uuid,integer,bigint,boolean,boolean)',
   'public.mcy_ai_set_provider_ack(uuid,text,text,text,text,boolean)', 'public.mcy_ai_set_model_price(uuid,text,text,bigint,bigint,text,date,integer,boolean,boolean,boolean)',
-  'public.mcy_ai_get_priority_order(uuid)', 'public.mcy_ai_set_priority_order(uuid,integer,text[],jsonb)'];
+  'public.mcy_ai_get_priority_order(uuid)', 'public.mcy_ai_set_priority_order(uuid,integer,text[],jsonb)',
+  'public.mcy_ai_read_free_tier_test_state(uuid,text,text)'];
 const newPrivate = ['mcy_ai_model_id_ok', 'mcy_ai_fee_factor', 'mcy_ai_budget_day', 'mcy_ai_free_tier_test_expires_at', 'mcy_ai_ledger_guard', 'mcy_ai_require_actor', 'mcy_ai_require_owner',
-  'mcy_ai_audit', 'mcy_ai_day_totals', 'mcy_ai_ledger_json', 'mcy_ai_priority_json'];
+  'mcy_ai_audit', 'mcy_ai_day_totals', 'mcy_ai_ledger_json', 'mcy_ai_priority_json', 'mcy_ai_free_tier_consent_current'];
 const newTables = ['ai_provider_acknowledgements', 'ai_model_prices', 'ai_budget_settings', 'ai_priority_order', 'ai_budget_ledger'];
 const kept = ['public.mcy_ai_save_owner_config(uuid,integer,boolean,text,text,numeric,integer,integer,integer)', 'public.mcy_ai_begin_request(uuid,uuid)',
   'public.mcy_ai_finish_request(uuid,uuid,text,integer,integer,text,text)', 'public.mcy_ai_get_owner_config(uuid)'];
@@ -127,13 +131,15 @@ const notApplied = async db => {
     and (select pg_get_constraintdef(oid) from pg_constraint where conname = 'ai_configurations_max_output_tokens_check') not like '%2048%' as v`);
   assert.equal(r.v, true, 'nothing of the candidate was created');
 };
+// Staging has 20261003031137 (record_my_consent) and 20261009181735, which the consent migration builds on.
 async function fixture() {
-  const db = await chainDb();
+  const db = await chainDb({ extras: true });
   const before = await aclSnapshot(db);
   const defsBefore = await defs(db);
   await db.exec(read(candidate));
   const after = await aclSnapshot(db);
   const defsAfter = await defs(db);
+  await db.exec(read(consentMigration));
   const confirmed = [[O, 'owner'], [T, 'teacher'], [L, 'learner.l'], [M, 'learner.m'], [X, 'other'], [E, 'ended'], [R, 'revoked'], [F, 'future'], [K, 'learner.k']];
   for (const [u, n] of confirmed) await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())`, [u, `${n}.fictional@example.test`]);
   await db.query(`insert into auth.users(id,email) values($1,'unconfirmed.fictional@example.test')`, [N]);
@@ -149,9 +155,19 @@ async function fixture() {
       await db.query(`insert into private.consent_events(user_id,purpose,action,policy_version,source,occurred_at) values($1,$2,'granted',$3,'settings',clock_timestamp())`, [u, purpose, version]);
     }
   }
+  // Learner L agreed to the Gemini free-tier test (AI6); M and the others did not.
+  await freeConsent(db, L, 'granted');
   await db.exec('set role service_role;');
   return { db, before, after, defsBefore, defsAfter };
 }
+// One learner consent event for the free-tier test, written as admin (the learner write boundary is rehearsed in
+// tests/ai-free-tier-consent-rehearsal.cjs). Callable from the service role: switches to admin and back.
+const freeConsent = async (db, u, action, version = FREE_CONSENT) => {
+  const admin = (await one(db, 'select current_user::text as v')).v !== 'service_role';
+  const write = () => db.query(`insert into private.consent_events(user_id,purpose,action,policy_version,source,occurred_at)
+    values($1,'ai_free_tier_test',$2,$3,'settings',clock_timestamp())`, [u, action, version]);
+  return admin ? write() : asAdmin(db, write);
+};
 // Owner turns AI on with the fictional Haiku-like model, acknowledges the provider for key FP and records today's price.
 async function ready(db, o = {}) {
   const version = (await config(db)).version_no;
@@ -263,6 +279,7 @@ test('drift guard: a changed old save, admission lock (text, count or position),
     ['role ends_at renamed', 'alter table private.role_assignments rename column ends_at to finished_at;', /prerequisite columns are missing: role_assignments\.ends_at/],
     ['role scope_type renamed', 'alter table private.role_assignments rename column scope_type to scope_kind;', /prerequisite columns are missing: role_assignments\.scope_type/],
     ['audit metadata renamed', 'alter table private.audit_events rename column metadata to details;', /prerequisite columns are missing: audit_events\.metadata/],
+    ['consent policy_version renamed', 'alter table private.consent_events rename column policy_version to text_version;', /prerequisite columns are missing: consent_events\.policy_version/],
     ['output bound', `alter table private.ai_configurations drop constraint ai_configurations_max_output_tokens_check;
       alter table private.ai_configurations add constraint ai_configurations_max_output_tokens_check check (max_output_tokens between 64 and 1024);`, /drift in ai_configurations_max_output_tokens_check/],
     ['auth.users without deleted_at', 'alter table auth.users drop column deleted_at;', /auth\.users lacks/],
@@ -1214,5 +1231,111 @@ test('time is clock_timestamp() read after the lock, not the transaction start: 
     const settled = await asAdmin(db, () => one(db, `select settled_at > now() + interval '250 milliseconds' as late from private.ai_budget_ledger where request_id = $1`, [r1]));
     await db.exec('commit');
     assert.equal(settled.late, true);
+  } finally { await db.close(); }
+});
+
+test('learner free-tier test consent (Owner 5/12, AI6): free test mode reserves only for a learner whose latest event is a grant of the current text; withdrawn, declined, stale or missing consent is PT412 ai_free_tier_consent_required with nothing held; paid mode needs none; other providers unaffected', async () => {
+  const { db } = await fixture();
+  const FREEV = 'fixture-free-tier-test-1.0';
+  const gem = (a, req, o = {}) => reserve(db, a, req, { provider: 'gemini', model: GEM, freeAck: FREEV, ...o });
+  const rows = req => asAdmin(db, () => one(db, 'select count(*)::int as v from private.ai_budget_ledger where turn_request_id = $1', [req])).then(r => r.v);
+  try {
+    await ready(db);
+    const v = (await config(db)).version_no;
+    await saveV2(db, O, v, { provider: 'gemini', model: GEM });
+    await setOrder(db, O, 1, ['gemini', 'anthropic'], [{ provider: 'anthropic', model_id: HAIKU }]);
+    await setAck(db, O, 'gemini', 'privacy', ACKV, FP);
+    await setPrice(db, O, 'gemini', GEM, 0, 0, await day(db), 0, SRC, { free: true });
+    await setAck(db, O, 'gemini', 'free_tier_test', FREEV, FP);
+
+    // L agreed (fixture): reserved at 0.
+    const l1 = await admit(db, L);
+    assert.equal((await gem(L, l1)).free_tier, true);
+    await settle(db, L, l1, true, 100, 10);
+    // M never answered: refused, nothing ledgered, and the turn may still try another provider.
+    const m1 = await admit(db, M);
+    await refused(() => gem(M, m1), 'PT412', 'ai_free_tier_consent_required');
+    assert.equal(await rows(m1), 0, 'a refused reserve writes no row');
+    const other = await reserve(db, M, randomUUID(), { turn: m1 });
+    assert.equal(other.provider, 'anthropic', 'the next provider still reserves for the same turn');
+    await settle(db, M, other.request_id, false);
+    // Declined (first decision is a revoke), an older text, then a current grant, then withdrawn.
+    await freeConsent(db, M, 'revoked');
+    await refused(() => gem(M, m1), 'PT412', 'ai_free_tier_consent_required');
+    await freeConsent(db, M, 'granted', 'ai-free-tier-test-review-0.9');
+    await refused(() => gem(M, m1), 'PT412', 'ai_free_tier_consent_required');
+    await freeConsent(db, M, 'granted');
+    const m2 = randomUUID();
+    assert.equal((await reserve(db, M, m2, { turn: m1, provider: 'gemini', model: GEM, freeAck: FREEV })).free_tier, true);
+    await settle(db, M, m2, false);
+    await freeConsent(db, M, 'revoked');
+    const m3 = await admit(db, M);
+    await refused(() => gem(M, m3), 'PT412', 'ai_free_tier_consent_required');
+    // The Owner's acknowledgement is checked first: without a current mode the code stays ai_provider_not_acknowledged.
+    await refused(() => gem(M, m3, { freeAck: null }), 'PT412', 'ai_provider_not_acknowledged');
+    // Paid mode: no learner free-tier consent is needed (M has withdrawn).
+    await setAck(db, O, 'gemini', 'paid_project', ACKV, FP);
+    await setPrice(db, O, 'gemini', GEM, IN, OUT, await day(db), 1, SRC, { large: true });
+    const paid = await reserve(db, M, randomUUID(), { turn: m3, provider: 'gemini', model: GEM });
+    assert.deepEqual([paid.free_tier, paid.reserved_micro_usd > 0], [false, true]);
+  } finally { await db.close(); }
+});
+
+test('mcy_ai_read_free_tier_test_state: mode on / ended / none from the Owner acknowledgement (key and text bound), the learner consent state and time; validated; service only', async () => {
+  const { db } = await fixture();
+  const FREEV = 'fixture-free-tier-test-1.0';
+  const read = (a, fp = FP, ver = FREEV) => q(db, 'select public.mcy_ai_read_free_tier_test_state($1::uuid,$2,$3) as v', [a, fp, ver]);
+  try {
+    await ready(db);
+    let r = await read(M);
+    assert.deepEqual([r.mode, r.ends_at, r.ended_at, r.policy_version, r.consent.state, r.consent.at], ['none', null, null, FREE_CONSENT, 'none', null]);
+    assert.equal((await read(L)).consent.state, 'granted');
+    await setAck(db, O, 'gemini', 'privacy', ACKV, FP);
+    await setAck(db, O, 'gemini', 'free_tier_test', FREEV, FP);
+    r = await read(L);
+    assert.equal(r.mode, 'on');
+    const ends = await asAdmin(db, () => one(db, `select private.mcy_ai_free_tier_test_expires_at(acknowledged_at) as v from private.ai_provider_acknowledgements
+      where ack_kind = 'free_tier_test' and revoked_at is null`));
+    assert.equal(new Date(r.ends_at).getTime(), new Date(ends.v).getTime(), 'ends_at = acknowledged_at + 720 h');
+    // Another key or text version: Edge is not using this test mode, so the learner is not asked (fail closed).
+    assert.equal((await read(L, FP2)).mode, 'none');
+    assert.equal((await read(L, FP, 'fixture-free-tier-test-2.0')).mode, 'none');
+    assert.equal((await read(L, null, null)).mode, 'none');
+    // Consent states: declined (revoke first), stale (older text), granted, withdrawn.
+    await freeConsent(db, M, 'revoked');
+    assert.equal((await read(M)).consent.state, 'declined');
+    await freeConsent(db, M, 'granted', 'ai-free-tier-test-review-0.9');
+    assert.equal((await read(M)).consent.state, 'stale');
+    await freeConsent(db, M, 'granted');
+    r = await read(M);
+    assert.equal(r.consent.state, 'granted');
+    assert.equal(typeof r.consent.at, 'string');
+    await freeConsent(db, M, 'revoked');
+    assert.equal((await read(M)).consent.state, 'withdrawn');
+    // Ended: expired after 30 days, or withdrawn by the Owner (paid mode replaces it).
+    await asAdmin(db, () => db.query(`update private.ai_provider_acknowledgements set acknowledged_at = clock_timestamp() - interval '31 days'
+      where ack_kind = 'free_tier_test' and revoked_at is null`));
+    r = await read(L);
+    assert.deepEqual([r.mode, r.ends_at, typeof r.ended_at], ['ended', null, 'string']);
+    await setAck(db, O, 'gemini', 'free_tier_test', FREEV, FP);
+    assert.equal((await read(L)).mode, 'on', 'renewal: on again, consent kept (no re-ask)');
+    assert.equal((await read(L)).consent.state, 'granted');
+    await setAck(db, O, 'gemini', 'paid_project', ACKV, FP);
+    r = await read(L);
+    assert.equal(r.mode, 'ended');
+    const revokedAt = await asAdmin(db, () => one(db, `select revoked_at as v from private.ai_provider_acknowledgements
+      where ack_kind = 'free_tier_test' order by acknowledged_at desc limit 1`));
+    assert.equal(new Date(r.ended_at).getTime(), new Date(revokedAt.v).getTime());
+    // Validation and accounts.
+    await refused(() => read(null), '22023', 'invalid_request');
+    await refused(() => read(L, 'NOPE'), '22023', 'invalid_request');
+    await refused(() => read(L, FP, 'Bad Version'), '22023', 'invalid_request');
+    for (const u of [Z, N, B, D]) await refused(() => read(u), '42501');
+    // Browser roles cannot call it.
+    await db.exec('set role authenticated;');
+    await refused(() => read(L), '42501');
+    await db.exec('set role anon;');
+    await refused(() => read(L), '42501');
+    await db.exec('set role service_role;');
   } finally { await db.close(); }
 });

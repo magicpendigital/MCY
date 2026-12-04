@@ -20,6 +20,13 @@
 --    holds the one-mode slot, shown as expired in the status) until the Owner records a mode again. The only way to continue is to
 --    record free_tier_test again (same text version and key fingerprint rules): that replaces the row and restarts the 30 days,
 --    audited as a renewal. paid_project never expires.
+--    The learner's own consent (Owner 5/12, board AI6; plans/active/2026-12-05-ai-free-tier-consent.md): a free test mode attempt
+--    is reserved only when the actor's latest 'ai_free_tier_test' consent event is a grant of 'ai-free-tier-test-review-1.0'
+--    (private.mcy_ai_free_tier_consent_current; the purpose is added by 20261205090000_ai_free_tier_test_consent.sql). Otherwise
+--    PT412 'ai_free_tier_consent_required', nothing held: Edge skips Gemini for that learner only and moves on to the next
+--    provider or the rule-based answer. Paid mode needs no such consent. Without that migration no such event can exist, so free
+--    test mode is refused for everyone (fail closed). public.mcy_ai_read_free_tier_test_state (service only) tells Edge whether
+--    the free test is on, has ended, and the learner's consent state, for the learner screens.
 --  * private.ai_model_prices: provider list price per model in micro-USD per 1M tokens, source URL, observed date, who recorded it.
 --    Only the Owner records a price. Missing, or observed more than 30 days before today (Vietnam time), blocks with ai_price_stale.
 --    A Gemini row may be flagged free_tier (price 0/0, the only rows where 0 is allowed). A free_tier row is usable only while the
@@ -48,7 +55,7 @@
 --  * private.ai_priority_order: the Owner-ordered list of providers and of (provider, model) pairs (Owner 5/12 answer 1), revision,
 --    Owner-only, audited. Default: OpenRouter only, no model entry (the configured provider/model pair is always allowed).
 -- Codes: business conflicts PT409 (never 40001/40P01, INC-002); budget exhausted PT429 'ai_budget_exhausted'; missing/stale price
--- or missing provider acknowledgement PT412; actor/role 42501; malformed input 22023; AI off or request not admitted 55000.
+-- or missing provider acknowledgement or missing learner free-tier test consent PT412; actor/role 42501; malformed input 22023; AI off or request not admitted 55000.
 -- Owner actions write private.audit_events: ai_config.updated, ai_budget.cap_updated, ai_budget.price_set,
 -- ai_provider.acknowledged, ai_provider.ack_revoked, ai_priority.updated (no prompt, no learner data, no key).
 -- Tables: RLS on, every privilege revoked from public, anon, authenticated, service_role. RPCs: security definer, empty search_path,
@@ -67,7 +74,8 @@ declare
   v_insert_at integer;
 begin
   if to_regclass('private.ai_configurations') is null or to_regclass('private.ai_usage_events') is null
-    or to_regclass('private.audit_events') is null or to_regclass('private.role_assignments') is null then
+    or to_regclass('private.audit_events') is null or to_regclass('private.role_assignments') is null
+    or to_regclass('private.consent_events') is null then
     raise exception 'ai budget: prerequisite tables are missing' using errcode = '55000';
   end if;
   -- Every existing column the new code reads or writes.
@@ -82,7 +90,9 @@ begin
     ('role_assignments', 'user_id'), ('role_assignments', 'role'), ('role_assignments', 'scope_type'),
     ('role_assignments', 'status'), ('role_assignments', 'starts_at'), ('role_assignments', 'ends_at'),
     ('audit_events', 'actor_id'), ('audit_events', 'actor_type'), ('audit_events', 'action'), ('audit_events', 'object_schema'),
-    ('audit_events', 'object_table'), ('audit_events', 'outcome'), ('audit_events', 'reason'), ('audit_events', 'metadata')
+    ('audit_events', 'object_table'), ('audit_events', 'outcome'), ('audit_events', 'reason'), ('audit_events', 'metadata'),
+    ('consent_events', 'id'), ('consent_events', 'user_id'), ('consent_events', 'purpose'), ('consent_events', 'action'),
+    ('consent_events', 'policy_version'), ('consent_events', 'occurred_at'), ('consent_events', 'created_at')
   ) v(t, c)
   where not exists (select 1 from pg_catalog.pg_attribute a
     where a.attrelid = pg_catalog.to_regclass('private.' || v.t) and a.attname = v.c and a.attnum > 0 and not a.attisdropped);
@@ -102,7 +112,7 @@ begin
     or exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.proname in ('mcy_ai_save_owner_config_v2', 'mcy_ai_reserve_budget', 'mcy_ai_settle_budget',
         'mcy_ai_get_budget_status', 'mcy_ai_set_budget_cap', 'mcy_ai_set_provider_ack', 'mcy_ai_set_model_price',
-        'mcy_ai_get_priority_order', 'mcy_ai_set_priority_order')) then
+        'mcy_ai_get_priority_order', 'mcy_ai_set_priority_order', 'mcy_ai_read_free_tier_test_state')) then
     raise exception 'ai budget: already applied' using errcode = '55000';
   end if;
   -- The old Owner save stays in service; it must be the 20261007174155 definition (PT409 substituted), byte for byte.
@@ -391,6 +401,14 @@ language sql stable set search_path = '' as $$
     'status', p_row.status, 'usage_missing', p_row.usage_missing, 'settled_micro_usd', p_row.settled_micro_usd,
     'input_tokens', p_row.input_tokens, 'output_tokens', p_row.output_tokens, 'repeat', p_repeat)
 $$;
+-- The learner's Gemini free-tier test consent (Owner 5/12, AI6): current only when the latest 'ai_free_tier_test' event is a grant
+-- of the current reviewed text. A withdrawal, a decline or an older text version is not consent.
+create function private.mcy_ai_free_tier_consent_current(p_actor uuid) returns boolean
+language sql stable set search_path = '' as $$
+  select coalesce((select e.action = 'granted' and e.policy_version = 'ai-free-tier-test-review-1.0'
+    from private.consent_events e where e.user_id = p_actor and e.purpose = 'ai_free_tier_test'
+    order by e.occurred_at desc, e.created_at desc, e.id desc limit 1), false)
+$$;
 create function private.mcy_ai_priority_json() returns jsonb
 language sql stable set search_path = '' as $$
   select pg_catalog.jsonb_build_object('providers', pg_catalog.to_jsonb(o.providers), 'models', o.models, 'revision', o.revision,
@@ -477,7 +495,8 @@ $$;
 -- 6. Reserve the worst case before a provider call. Order inside: input check, actor, global AI lock (shared with
 --    mcy_ai_begin_request), clock read, repeat of an open hold (a closed or expired request is PT409 request_closed),
 --    admitted turn, one open attempt per turn (PT409 attempt_open), at most 4 attempts per turn (PT409 attempt_limit), switch,
---    selected model, acknowledgement and mode, price (matching the mode), cap.
+--    selected model, acknowledgement and mode, the learner's free-tier test consent (free test mode only), price (matching the
+--    mode), cap.
 --    p_request_id is this attempt (one per provider call, Owner 5/12 failover rules); p_turn_request_id is the learner turn that
 --    mcy_ai_begin_request admitted. A refused reserve writes no row and so is not an attempt.
 --    p_ack_version is the provider's acknowledgement text (privacy, and Gemini's paid project); p_free_tier_ack_version is the
@@ -589,6 +608,11 @@ begin
     else
       raise exception using errcode = 'PT412', message = 'ai_provider_not_acknowledged';
     end if;
+  end if;
+  -- Free test mode also needs the learner's own current consent (AI6). Without it this learner's Gemini attempt is refused before
+  -- any price check or hold; Edge moves on to the next provider (the turn does not fail on this alone).
+  if v_free_test and not private.mcy_ai_free_tier_consent_current(p_actor_id) then
+    raise exception using errcode = 'PT412', message = 'ai_free_tier_consent_required';
   end if;
 
   -- The price row must match the mode: a free_tier (0/0) row only in free test mode, a priced row only otherwise. A mismatch is
@@ -1059,6 +1083,72 @@ begin
 end
 $$;
 
+-- 12b. Learner-facing state of the Gemini free-tier test (Owner 5/12, AI6). Edge calls it for a pilot actor's capability read, with
+--     the fingerprint of its Gemini key and its free-tier text version (both null when it has no Gemini key: mode 'none').
+--     mode: 'on' = the latest free_tier_test acknowledgement is current, unexpired and matches the key and text version (ends_at =
+--     its expiry); 'ended' = the latest one was withdrawn or has expired (ended_at = when); 'none' = never recorded, or current but
+--     for another key or text (Edge is not using it, fail closed). consent.state: 'granted' (latest event a grant of the current
+--     text), 'stale' (a grant of an older text: ask again), 'withdrawn' (latest a revoke after an earlier grant), 'declined' (latest
+--     a revoke, never granted), 'none'; consent.at = the latest event time. Reads only; no learner text, no key.
+create function public.mcy_ai_read_free_tier_test_state(p_actor_id uuid, p_key_fingerprint text, p_free_tier_ack_version text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_ack private.ai_provider_acknowledgements%rowtype;
+  v_expires timestamptz;
+  v_mode text := 'none';
+  v_ends timestamptz;
+  v_ended timestamptz;
+  v_action text;
+  v_version text;
+  v_at timestamptz;
+  v_state text := 'none';
+begin
+  if p_actor_id is null
+     or (p_key_fingerprint is not null and p_key_fingerprint !~ '^[0-9a-f]{12}$')
+     or (p_free_tier_ack_version is not null and p_free_tier_ack_version !~ '^[a-z0-9][a-z0-9.-]{2,80}$') then
+    raise exception using errcode = '22023', message = 'invalid_request';
+  end if;
+  perform private.mcy_ai_require_actor(p_actor_id);
+
+  select a.* into v_ack from private.ai_provider_acknowledgements a
+  where a.provider = 'gemini' and a.ack_kind = 'free_tier_test'
+  order by a.acknowledged_at desc, a.id desc limit 1;
+  if found then
+    v_expires := private.mcy_ai_free_tier_test_expires_at(v_ack.acknowledged_at);
+    if v_ack.revoked_at is null and v_expires > v_now then
+      if p_key_fingerprint is not null and p_free_tier_ack_version is not null
+         and v_ack.key_fingerprint = p_key_fingerprint and v_ack.text_version = p_free_tier_ack_version then
+        v_mode := 'on';
+        v_ends := v_expires;
+      end if;
+    else
+      v_mode := 'ended';
+      v_ended := least(coalesce(v_ack.revoked_at, v_expires), v_expires);
+    end if;
+  end if;
+
+  select e.action, e.policy_version, e.occurred_at into v_action, v_version, v_at
+  from private.consent_events e where e.user_id = p_actor_id and e.purpose = 'ai_free_tier_test'
+  order by e.occurred_at desc, e.created_at desc, e.id desc limit 1;
+  if v_action = 'granted' then
+    v_state := case when private.mcy_ai_free_tier_consent_current(p_actor_id) then 'granted' else 'stale' end;
+  elsif v_action = 'revoked' then
+    v_state := case when exists (select 1 from private.consent_events e where e.user_id = p_actor_id
+      and e.purpose = 'ai_free_tier_test' and e.action = 'granted') then 'withdrawn' else 'declined' end;
+  end if;
+
+  return pg_catalog.jsonb_build_object('mode', v_mode, 'ends_at', v_ends, 'ended_at', v_ended,
+    'policy_version', 'ai-free-tier-test-review-1.0',
+    'consent', pg_catalog.jsonb_build_object('state', v_state, 'at', v_at));
+end
+$$;
+
 -- 13. Privileges: service_role executes the public RPCs; nobody executes the private helpers directly.
 revoke all on function private.mcy_ai_model_id_ok(text, text) from public, anon, authenticated, service_role;
 revoke all on function private.mcy_ai_fee_factor(text) from public, anon, authenticated, service_role;
@@ -1071,6 +1161,7 @@ revoke all on function private.mcy_ai_audit(uuid, text, text, text, jsonb) from 
 revoke all on function private.mcy_ai_day_totals(date, timestamptz) from public, anon, authenticated, service_role;
 revoke all on function private.mcy_ai_ledger_json(private.ai_budget_ledger, boolean) from public, anon, authenticated, service_role;
 revoke all on function private.mcy_ai_priority_json() from public, anon, authenticated, service_role;
+revoke all on function private.mcy_ai_free_tier_consent_current(uuid) from public, anon, authenticated, service_role;
 
 revoke all on function public.mcy_ai_save_owner_config_v2(uuid, integer, boolean, text, text, text, numeric, integer, integer, integer) from public, anon, authenticated;
 revoke all on function public.mcy_ai_reserve_budget(uuid, uuid, uuid, text, text, integer, text, text, text) from public, anon, authenticated;
@@ -1081,6 +1172,7 @@ revoke all on function public.mcy_ai_set_provider_ack(uuid, text, text, text, te
 revoke all on function public.mcy_ai_set_model_price(uuid, text, text, bigint, bigint, text, date, integer, boolean, boolean, boolean) from public, anon, authenticated;
 revoke all on function public.mcy_ai_get_priority_order(uuid) from public, anon, authenticated;
 revoke all on function public.mcy_ai_set_priority_order(uuid, integer, text[], jsonb) from public, anon, authenticated;
+revoke all on function public.mcy_ai_read_free_tier_test_state(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.mcy_ai_save_owner_config_v2(uuid, integer, boolean, text, text, text, numeric, integer, integer, integer) to service_role;
 grant execute on function public.mcy_ai_reserve_budget(uuid, uuid, uuid, text, text, integer, text, text, text) to service_role;
 grant execute on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integer, integer) to service_role;
@@ -1090,6 +1182,7 @@ grant execute on function public.mcy_ai_set_provider_ack(uuid, text, text, text,
 grant execute on function public.mcy_ai_set_model_price(uuid, text, text, bigint, bigint, text, date, integer, boolean, boolean, boolean) to service_role;
 grant execute on function public.mcy_ai_get_priority_order(uuid) to service_role;
 grant execute on function public.mcy_ai_set_priority_order(uuid, integer, text[], jsonb) to service_role;
+grant execute on function public.mcy_ai_read_free_tier_test_state(uuid, text, text) to service_role;
 
 comment on table private.ai_provider_acknowledgements is 'Owner privacy acknowledgements per provider and the Gemini mode (paid project or free-tier test, one at a time), bound to a key fingerprint; never the key.';
 comment on table private.ai_model_prices is 'Owner-recorded provider list prices (micro-USD per 1M tokens) with source URL and observed date; older than 30 days blocks AI. free_tier (Gemini only, 0/0) rows are usable only in free test mode.';
@@ -1097,6 +1190,6 @@ comment on table private.ai_budget_settings is 'Daily AI budget cap in micro-USD
 comment on table private.ai_priority_order is 'Owner-ordered AI providers and (provider, model) pairs: the order in which a learner turn tries gateways (and models inside each) under the Owner 5/12 automatic failover rules.';
 comment on table private.ai_budget_ledger is 'Append-only AI money ledger, one row per provider attempt tied to its learner turn: worst-case reservation, then real-usage settlement; no prompt, output or learner content.';
 comment on function public.mcy_ai_reserve_budget(uuid, uuid, uuid, text, text, integer, text, text, text) is
-  'Service-only: reserves the worst-case cost of one provider attempt of an admitted learner turn under the mcy-ai-global lock; PT429 ai_budget_exhausted, PT412 ai_price_stale (also a price row that does not match the Gemini mode) / ai_provider_not_acknowledged, PT409 request_closed for a settled, released or expired attempt, attempt_open while an earlier attempt of the turn still holds money, attempt_limit after 4 attempts.';
+  'Service-only: reserves the worst-case cost of one provider attempt of an admitted learner turn under the mcy-ai-global lock; PT429 ai_budget_exhausted, PT412 ai_price_stale (also a price row that does not match the Gemini mode) / ai_provider_not_acknowledged / ai_free_tier_consent_required (free test mode without the learner''s current consent), PT409 request_closed for a settled, released or expired attempt, attempt_open while an earlier attempt of the turn still holds money, attempt_limit after 4 attempts.';
 comment on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integer, integer) is
   'Service-only: settles a reservation with real usage (missing usage keeps the worst case) or releases a call that never left the server; idempotent; refused after 5 minutes.';
