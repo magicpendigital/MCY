@@ -42,7 +42,7 @@ const PROMPT = 'Fictional fixture system prompt for the AI budget rehearsal only
 const newPublic = ['mcy_ai_save_owner_config_v2', 'mcy_ai_reserve_budget', 'mcy_ai_settle_budget', 'mcy_ai_get_budget_status', 'mcy_ai_set_budget_cap',
   'mcy_ai_set_provider_ack', 'mcy_ai_set_model_price', 'mcy_ai_get_priority_order', 'mcy_ai_set_priority_order'];
 const services = ['public.mcy_ai_save_owner_config_v2(uuid,integer,boolean,text,text,text,numeric,integer,integer,integer)',
-  'public.mcy_ai_reserve_budget(uuid,uuid,text,text,integer,text,text)', 'public.mcy_ai_settle_budget(uuid,uuid,boolean,integer,integer)',
+  'public.mcy_ai_reserve_budget(uuid,uuid,uuid,text,text,integer,text,text)', 'public.mcy_ai_settle_budget(uuid,uuid,boolean,integer,integer)',
   'public.mcy_ai_get_budget_status(uuid)', 'public.mcy_ai_set_budget_cap(uuid,integer,bigint,boolean,boolean)',
   'public.mcy_ai_set_provider_ack(uuid,text,text,text,text,boolean)', 'public.mcy_ai_set_model_price(uuid,text,text,bigint,bigint,text,date,integer,boolean,boolean)',
   'public.mcy_ai_get_priority_order(uuid)', 'public.mcy_ai_set_priority_order(uuid,integer,text[],jsonb)'];
@@ -63,8 +63,9 @@ const saveV2 = (db, a, version, o = {}) => q(db, 'select public.mcy_ai_save_owne
 const saveOld = (db, a, version, o = {}) => q(db, 'select public.mcy_ai_save_owner_config($1::uuid,$2::int,$3::boolean,$4,$5,$6::numeric,$7::int,$8::int,$9::int) as v',
   [a, version, o.enabled ?? true, o.model ?? ORM, o.prompt ?? PROMPT, o.temperature ?? 0.3, o.max ?? 320, o.perUser ?? 10, o.global ?? 100]);
 const config = db => asAdmin(db, () => one(db, 'select * from private.ai_configurations'));
-const reserve = (db, a, req, o = {}) => q(db, 'select public.mcy_ai_reserve_budget($1::uuid,$2::uuid,$3,$4,$5::int,$6,$7) as v',
-  [a, req, o.provider ?? 'anthropic', o.model ?? HAIKU, o.bytes ?? 3000, o.fp ?? FP, o.ack ?? ACKV]);
+// req is the attempt id; o.turn the admitted learner turn (defaults to req: a turn whose single attempt reuses the turn id).
+const reserve = (db, a, req, o = {}) => q(db, 'select public.mcy_ai_reserve_budget($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::int,$7,$8) as v',
+  [a, req, 'turn' in o ? o.turn : req, o.provider ?? 'anthropic', o.model ?? HAIKU, o.bytes ?? 3000, o.fp ?? FP, o.ack ?? ACKV]);
 const settle = (db, a, req, sent, input = null, output = null) => q(db, 'select public.mcy_ai_settle_budget($1::uuid,$2::uuid,$3::boolean,$4::int,$5::int) as v',
   [a, req, sent, input, output]);
 const status = (db, a) => q(db, 'select public.mcy_ai_get_budget_status($1::uuid) as v', [a]);
@@ -115,7 +116,7 @@ async function chainDb({ extras = false } = {}) {
 }
 const notApplied = async db => {
   const r = await one(db, `select to_regclass('private.ai_budget_ledger') is null and to_regclass('private.ai_model_prices') is null
-    and to_regprocedure('public.mcy_ai_reserve_budget(uuid,uuid,text,text,integer,text,text)') is null
+    and to_regprocedure('public.mcy_ai_reserve_budget(uuid,uuid,uuid,text,text,integer,text,text)') is null
     and to_regprocedure('private.mcy_ai_model_id_ok(text,text)') is null
     and not exists (select 1 from information_schema.columns where table_schema = 'private' and table_name = 'ai_configurations' and column_name = 'provider')
     and (select pg_get_constraintdef(oid) from pg_constraint where conname = 'ai_configurations_max_output_tokens_check') not like '%2048%' as v`);
@@ -548,6 +549,59 @@ test('settlement: missing usage keeps the worst case; a call that never left is 
   } finally { await db.close(); }
 });
 
+test('failover attempts (Owner 5/12 rules): each attempt is its own ledger row tied to the admitted turn; one open hold per turn; at most 4 attempts; admission is checked on the turn', async () => {
+  const { db } = await fixture();
+  try {
+    await ready(db);
+    // A second gateway the turn may fail over to: OpenRouter model B in the Owner's order, acknowledged and priced.
+    await setOrder(db, O, 1, ['anthropic', 'openrouter'], [{ provider: 'openrouter', model_id: ORM2 }]);
+    await setAck(db, O, 'openrouter', 'privacy', ACKV, FP);
+    await setPrice(db, O, 'openrouter', ORM2, IN, OUT, await day(db), 0);
+    const t = await admit(db, L);
+    const [a1, a2, a3, a4, a5] = [1, 2, 3, 4, 5].map(() => randomUUID());
+    await refused(() => reserve(db, L, a1, { turn: null }), '22023', 'invalid_request');
+    // Admission is the turn's: an attempt id is never admitted on its own; another learner's or a finished turn is refused.
+    await refused(() => reserve(db, L, a1, { turn: randomUUID() }), '55000', 'request_not_admitted');
+    const forM = await admit(db, M);
+    await refused(() => reserve(db, L, a1, { turn: forM }), '55000', 'request_not_admitted');
+    const h1 = await reserve(db, L, a1, { turn: t });
+    assert.deepEqual([h1.request_id, h1.turn_request_id, h1.status, h1.repeat, h1.reserved_micro_usd], [a1, t, 'reserved', false, 908]);
+    // Sequential: while attempt 1 holds money, attempt 2 of the same turn is refused (nothing written).
+    await refused(() => reserve(db, L, a2, { turn: t, provider: 'openrouter', model: ORM2 }), 'PT409', 'attempt_open');
+    // A repeat of attempt 1 is the stored hold; the same attempt id under another turn is a conflict.
+    assert.equal((await reserve(db, L, a1, { turn: t })).repeat, true);
+    const otherTurn = await admit(db, L);
+    await refused(() => reserve(db, L, a1, { turn: otherTurn }), 'PT409', 'request_conflict');
+    // Attempt 1 failed after the call left (no usage): settled at the worst case. Attempt 2 (another gateway) may now hold.
+    assert.equal((await settle(db, L, a1, true)).settled_micro_usd, 908);
+    const h2 = await reserve(db, L, a2, { turn: t, provider: 'openrouter', model: ORM2 });
+    assert.deepEqual([h2.turn_request_id, h2.provider, h2.status], [t, 'openrouter', 'reserved']);
+    // Attempt 2 never left (model not listed): released. Attempts 3 and 4 settle with real usage.
+    assert.equal((await settle(db, L, a2, false)).status, 'released');
+    await reserve(db, L, a3, { turn: t, provider: 'openrouter', model: ORM2 });
+    assert.equal((await settle(db, L, a3, true, 600, 150)).status, 'settled');
+    await reserve(db, L, a4, { turn: t });
+    assert.equal((await settle(db, L, a4, true, 600, 150)).settled_micro_usd, 135);
+    // A fifth attempt is refused even though nothing is open (released attempts count too): the code bound has a database backstop.
+    await refused(() => reserve(db, L, a5, { turn: t }), 'PT409', 'attempt_limit');
+    const rows = await asAdmin(db, () => db.query(`select request_id, status from private.ai_budget_ledger where turn_request_id = $1 order by reserved_at`, [t]).then(r => r.rows));
+    assert.deepEqual(rows.map(r => [r.request_id, r.status]), [[a1, 'settled'], [a2, 'released'], [a3, 'settled'], [a4, 'settled']], 'one row per attempt, none for refusals');
+    // One usage row for the whole turn: the ledger never writes ai_usage_events.
+    assert.equal((await asAdmin(db, () => one(db, `select count(*)::int as v from private.ai_usage_events where request_id = $1`, [t]))).v, 1);
+    // Money: each attempt counts on its own (worst case, nothing, real usage).
+    const s = await status(db, O);
+    const settledSum = (await asAdmin(db, () => one(db, `select sum(settled_micro_usd)::int as v from private.ai_budget_ledger where turn_request_id = $1`, [t]))).v;
+    assert.equal(s.spent_micro_usd, settledSum, 'spent = the sum of the turn\'s settled attempts');
+    assert.equal(s.held_micro_usd, 0);
+    // An expired hold that was never settled also blocks the next attempt: it already counts as spent and the turn stops.
+    const t2 = await admit(db, L);
+    const b1 = randomUUID();
+    await reserve(db, L, b1, { turn: t2 });
+    await ledgerAdmin(db, `update private.ai_budget_ledger set reserved_at = now() - interval '6 minutes' where request_id = $1`, [b1]);
+    await refused(() => reserve(db, L, randomUUID(), { turn: t2 }), 'PT409', 'attempt_open');
+  } finally { await db.close(); }
+});
+
 test('gates before money: admitted request, AI switch, selected model, provider acknowledgement for this key and text, fresh price', async () => {
   const { db } = await fixture();
   try {
@@ -714,6 +768,8 @@ test('the ledger is append-only for direct SQL while its trigger is on: no delet
       await assert.rejects(db.query('truncate private.ai_budget_ledger'), append);
       await assert.rejects(db.query('update private.ai_budget_ledger set reserved_micro_usd = 1 where request_id = $1', [r1]), append);
       await assert.rejects(db.query('update private.ai_budget_ledger set budget_day = budget_day - 1 where request_id = $1', [r1]), append);
+      // Moving an attempt to another turn (which would free its turn's attempt count) is a rewrite too.
+      await assert.rejects(db.query('update private.ai_budget_ledger set turn_request_id = $2 where request_id = $1', [r1, r2]), append);
       await assert.rejects(db.query(`update private.ai_budget_ledger set settled_micro_usd = 0 where request_id = $1`, [r2]), append);
       await assert.rejects(db.query(`update private.ai_budget_ledger set actor_id = $2 where request_id = $1`, [r2, L]), append);
       // A held reservation is closed only by mcy_ai_settle_budget: releasing it for free, settling it, or changing its usage

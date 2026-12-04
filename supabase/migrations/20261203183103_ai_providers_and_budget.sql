@@ -18,7 +18,10 @@
 --  * private.ai_budget_settings: one row, daily cap in micro-USD, default 1,000,000 (US$1.00, Owner 5/12, all providers together),
 --    no coded maximum, and cap_enabled (default true). The Owner may switch the cap off ("no cap", explicit confirmation, audited);
 --    then only the cap comparison is skipped: price, acknowledgement and staleness checks, holds and settlement are unchanged.
---  * private.ai_budget_ledger: one row per AI request. Reservation = worst case [(prompt bytes + 2,000) x input price + max output
+--  * private.ai_budget_ledger: one row per provider attempt (its own request_id), tied to the learner turn by turn_request_id
+--    (= the ai_usage_events request admitted by mcy_ai_begin_request; Owner 5/12 automatic failover rules). A turn may hold at most
+--    one open reservation at a time (the previous attempt must be settled or released first) and at most 4 attempts in all (the
+--    same bound as AI_TURN_LIMITS.maxAttempts in supabase/functions/_shared/aiFailover.ts). Reservation = worst case [(prompt bytes + 2,000) x input price + max output
 --    tokens x output price] x fee x 1.2, taken under the same advisory lock as mcy_ai_begin_request ('mcy-ai-global'). Settlement =
 --    real tokens x the price locked at reservation; missing usage keeps the worst case; a reservation not settled within 5 minutes
 --    counts as spent and can no longer be settled, released or repeated. Day = (t at time zone 'Asia/Ho_Chi_Minh')::date, where t is
@@ -215,7 +218,9 @@ insert into private.ai_priority_order (singleton) values (true);
 create index ai_priority_order_updated_by_idx on private.ai_priority_order (updated_by);
 
 create table private.ai_budget_ledger (
+  -- One provider attempt. turn_request_id is the learner turn (ai_usage_events.request_id); a turn's attempts share it.
   request_id uuid primary key,
+  turn_request_id uuid not null,
   budget_day date not null,
   -- Kept for the settle actor check only; set null when the account is deleted, the money row stays.
   actor_id uuid references auth.users(id) on delete set null,
@@ -244,6 +249,7 @@ create table private.ai_budget_ledger (
 );
 create index ai_budget_ledger_day_idx on private.ai_budget_ledger (budget_day, status);
 create index ai_budget_ledger_actor_idx on private.ai_budget_ledger (actor_id);
+create index ai_budget_ledger_turn_idx on private.ai_budget_ledger (turn_request_id, status);
 
 alter table private.ai_provider_acknowledgements enable row level security;
 alter table private.ai_model_prices enable row level security;
@@ -258,7 +264,7 @@ revoke all on table private.ai_budget_ledger from public, anon, authenticated, s
 
 -- What the trigger guarantees while it is enabled (for any role, the table owner included):
 --  * no DELETE, no TRUNCATE;
---  * request, day, provider, model, locked price, fee, prompt size, max tokens, reserved amount and reserved_at never change;
+--  * request, turn, day, provider, model, locked price, fee, prompt size, max tokens, reserved amount and reserved_at never change;
 --  * actor_id only ever becomes null (account deletion), never another id;
 --  * every other change is the one-way close of a 'reserved' row to 'settled' or 'released', and only inside an update that
 --    mcy_ai_settle_budget marked with the transaction-local setting mcy.ai_ledger_settle = that request_id; a closed row never
@@ -343,7 +349,7 @@ language sql stable set search_path = '' as $$
 $$;
 create function private.mcy_ai_ledger_json(p_row private.ai_budget_ledger, p_repeat boolean) returns jsonb
 language sql stable set search_path = '' as $$
-  select pg_catalog.jsonb_build_object('request_id', p_row.request_id, 'budget_day', p_row.budget_day, 'provider', p_row.provider,
+  select pg_catalog.jsonb_build_object('request_id', p_row.request_id, 'turn_request_id', p_row.turn_request_id, 'budget_day', p_row.budget_day, 'provider', p_row.provider,
     'model_id', p_row.model_id, 'max_output_tokens', p_row.max_output_tokens, 'reserved_micro_usd', p_row.reserved_micro_usd,
     'status', p_row.status, 'usage_missing', p_row.usage_missing, 'settled_micro_usd', p_row.settled_micro_usd,
     'input_tokens', p_row.input_tokens, 'output_tokens', p_row.output_tokens, 'repeat', p_repeat)
@@ -433,10 +439,14 @@ $$;
 
 -- 6. Reserve the worst case before a provider call. Order inside: input check, actor, global AI lock (shared with
 --    mcy_ai_begin_request), clock read, repeat of an open hold (a closed or expired request is PT409 request_closed),
---    admitted request, switch, selected model, acknowledgement, price, cap.
+--    admitted turn, one open attempt per turn (PT409 attempt_open), at most 4 attempts per turn (PT409 attempt_limit), switch,
+--    selected model, acknowledgement, price, cap.
+--    p_request_id is this attempt (one per provider call, Owner 5/12 failover rules); p_turn_request_id is the learner turn that
+--    mcy_ai_begin_request admitted. A refused reserve writes no row and so is not an attempt.
 create function public.mcy_ai_reserve_budget(
   p_actor_id uuid,
   p_request_id uuid,
+  p_turn_request_id uuid,
   p_provider text,
   p_model_id text,
   p_prompt_bytes integer,
@@ -462,7 +472,8 @@ declare
   v_fee numeric := private.mcy_ai_fee_factor(p_provider);
   v_worst numeric;
 begin
-  if p_actor_id is null or p_request_id is null or p_provider is null or p_provider not in ('openrouter', 'anthropic', 'gemini')
+  if p_actor_id is null or p_request_id is null or p_turn_request_id is null
+     or p_provider is null or p_provider not in ('openrouter', 'anthropic', 'gemini')
      or p_model_id is null or not private.mcy_ai_model_id_ok(p_provider, p_model_id)
      or p_prompt_bytes is null or p_prompt_bytes not between 1 and 1000000
      or p_key_fingerprint is null or p_key_fingerprint !~ '^[0-9a-f]{12}$'
@@ -480,7 +491,8 @@ begin
   -- expired request is closed: repeating it would let a call go out with nothing held, so it is a conflict.
   select l.* into v_existing from private.ai_budget_ledger l where l.request_id = p_request_id;
   if found then
-    if v_existing.actor_id is distinct from p_actor_id or v_existing.provider <> p_provider or v_existing.model_id <> p_model_id then
+    if v_existing.actor_id is distinct from p_actor_id or v_existing.turn_request_id <> p_turn_request_id
+       or v_existing.provider <> p_provider or v_existing.model_id <> p_model_id then
       raise exception using errcode = 'PT409', message = 'request_conflict';
     end if;
     if v_existing.status <> 'reserved' or v_existing.reserved_at <= v_now - interval '5 minutes' then
@@ -490,8 +502,16 @@ begin
   end if;
 
   if not exists (select 1 from private.ai_usage_events u
-      where u.request_id = p_request_id and u.user_id = p_actor_id and u.status = 'started') then
+      where u.request_id = p_turn_request_id and u.user_id = p_actor_id and u.status = 'started') then
     raise exception using errcode = '55000', message = 'request_not_admitted';
+  end if;
+  -- Failover is sequential: the previous attempt of this turn must be settled or released before the next one may hold money
+  -- (an expired, never-settled hold also blocks: it already counts as spent and the turn stops). Bounded attempts per turn.
+  if exists (select 1 from private.ai_budget_ledger l where l.turn_request_id = p_turn_request_id and l.status = 'reserved') then
+    raise exception using errcode = 'PT409', message = 'attempt_open';
+  end if;
+  if (select pg_catalog.count(*) from private.ai_budget_ledger l where l.turn_request_id = p_turn_request_id) >= 4 then
+    raise exception using errcode = 'PT409', message = 'attempt_limit';
   end if;
 
   select c.* into strict v_config from private.ai_configurations c where c.singleton = true;
@@ -532,9 +552,9 @@ begin
     end if;
   end if;
 
-  insert into private.ai_budget_ledger (request_id, budget_day, actor_id, provider, model_id, input_micro_usd_per_mtok,
+  insert into private.ai_budget_ledger (request_id, turn_request_id, budget_day, actor_id, provider, model_id, input_micro_usd_per_mtok,
     output_micro_usd_per_mtok, fee_factor, price_observed_on, prompt_bytes, max_output_tokens, reserved_micro_usd, reserved_at)
-  values (p_request_id, v_day, p_actor_id, p_provider, p_model_id, v_price.input_micro_usd_per_mtok,
+  values (p_request_id, p_turn_request_id, v_day, p_actor_id, p_provider, p_model_id, v_price.input_micro_usd_per_mtok,
     v_price.output_micro_usd_per_mtok, v_fee, v_price.observed_on, p_prompt_bytes, v_config.max_output_tokens, v_worst::bigint, v_now)
   returning * into v_row;
   return private.mcy_ai_ledger_json(v_row, false);
@@ -927,7 +947,7 @@ revoke all on function private.mcy_ai_ledger_json(private.ai_budget_ledger, bool
 revoke all on function private.mcy_ai_priority_json() from public, anon, authenticated, service_role;
 
 revoke all on function public.mcy_ai_save_owner_config_v2(uuid, integer, boolean, text, text, text, numeric, integer, integer, integer) from public, anon, authenticated;
-revoke all on function public.mcy_ai_reserve_budget(uuid, uuid, text, text, integer, text, text) from public, anon, authenticated;
+revoke all on function public.mcy_ai_reserve_budget(uuid, uuid, uuid, text, text, integer, text, text) from public, anon, authenticated;
 revoke all on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integer, integer) from public, anon, authenticated;
 revoke all on function public.mcy_ai_get_budget_status(uuid) from public, anon, authenticated;
 revoke all on function public.mcy_ai_set_budget_cap(uuid, integer, bigint, boolean, boolean) from public, anon, authenticated;
@@ -936,7 +956,7 @@ revoke all on function public.mcy_ai_set_model_price(uuid, text, text, bigint, b
 revoke all on function public.mcy_ai_get_priority_order(uuid) from public, anon, authenticated;
 revoke all on function public.mcy_ai_set_priority_order(uuid, integer, text[], jsonb) from public, anon, authenticated;
 grant execute on function public.mcy_ai_save_owner_config_v2(uuid, integer, boolean, text, text, text, numeric, integer, integer, integer) to service_role;
-grant execute on function public.mcy_ai_reserve_budget(uuid, uuid, text, text, integer, text, text) to service_role;
+grant execute on function public.mcy_ai_reserve_budget(uuid, uuid, uuid, text, text, integer, text, text) to service_role;
 grant execute on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integer, integer) to service_role;
 grant execute on function public.mcy_ai_get_budget_status(uuid) to service_role;
 grant execute on function public.mcy_ai_set_budget_cap(uuid, integer, bigint, boolean, boolean) to service_role;
@@ -948,9 +968,9 @@ grant execute on function public.mcy_ai_set_priority_order(uuid, integer, text[]
 comment on table private.ai_provider_acknowledgements is 'Owner privacy (and Gemini paid-project) acknowledgements per provider, bound to a key fingerprint; never the key.';
 comment on table private.ai_model_prices is 'Owner-recorded provider list prices (micro-USD per 1M tokens) with source URL and observed date; older than 30 days blocks AI.';
 comment on table private.ai_budget_settings is 'Daily AI budget cap in micro-USD for all providers together, Vietnam day, and whether it applies (cap_enabled; off only with the Owner''s confirmation); Owner-only.';
-comment on table private.ai_priority_order is 'Owner-ordered AI providers and (provider, model) pairs; decides which gateway is chosen, never an automatic failover.';
-comment on table private.ai_budget_ledger is 'Append-only AI money ledger: worst-case reservation, then real-usage settlement; no prompt, output or learner content.';
-comment on function public.mcy_ai_reserve_budget(uuid, uuid, text, text, integer, text, text) is
-  'Service-only: reserves the worst-case cost of one admitted AI request under the mcy-ai-global lock; PT429 ai_budget_exhausted, PT412 ai_price_stale / ai_provider_not_acknowledged, PT409 request_closed for a settled, released or expired request.';
+comment on table private.ai_priority_order is 'Owner-ordered AI providers and (provider, model) pairs: the order in which a learner turn tries gateways (and models inside each) under the Owner 5/12 automatic failover rules.';
+comment on table private.ai_budget_ledger is 'Append-only AI money ledger, one row per provider attempt tied to its learner turn: worst-case reservation, then real-usage settlement; no prompt, output or learner content.';
+comment on function public.mcy_ai_reserve_budget(uuid, uuid, uuid, text, text, integer, text, text) is
+  'Service-only: reserves the worst-case cost of one provider attempt of an admitted learner turn under the mcy-ai-global lock; PT429 ai_budget_exhausted, PT412 ai_price_stale / ai_provider_not_acknowledged, PT409 request_closed for a settled, released or expired attempt, attempt_open while an earlier attempt of the turn still holds money, attempt_limit after 4 attempts.';
 comment on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integer, integer) is
   'Service-only: settles a reservation with real usage (missing usage keeps the worst case) or releases a call that never left the server; idempotent; refused after 5 minutes.';
