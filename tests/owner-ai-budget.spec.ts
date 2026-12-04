@@ -352,9 +352,27 @@ test('an unknown acknowledgement result is never resent and blocks acknowledgeme
   await expect(page.locator('#ai-provider-anthropic').getByRole('button', {name:'Đọc và xác nhận…'})).toBeDisabled();
   await page.waitForTimeout(800);
   expect(state.requests.filter(r => r.action === 'set_ai_provider_ack')).toHaveLength(1);
+  // A reload whose budget read fails keeps the block (the record may still exist) and keeps the screen.
+  state.override = body => body.action === 'read_ai_budget' ? {status:503, body:{error:'owner_service_unavailable'}} : undefined;
+  await page.getByRole('alert').getByRole('button', {name:'Tải lại'}).click();
+  await expect(page.getByRole('alert')).toContainText('Chưa đọc lại được số mới.');
+  await expect(page.locator('#ai-provider-anthropic').getByRole('button', {name:'Đọc và xác nhận…'})).toBeDisabled();
   state.override = undefined;
   await page.getByRole('alert').getByRole('button', {name:'Tải lại'}).click();
   await expect(page.locator('#ai-provider-anthropic').getByRole('button', {name:'Đọc và xác nhận…'})).toBeEnabled();
+});
+
+test('a failed re-read after a successful save keeps the screen and the success notice', async ({page}) => {
+  const state = makeState();
+  await installFake(page, state);
+  await openAiTab(page);
+  state.override = body => body.action === 'read_ai_budget' ? {status:503, body:{error:'owner_service_unavailable'}} : undefined;
+  await page.getByLabel('Trần (US$ / ngày)').fill('2');
+  await page.getByRole('button', {name:'Lưu trần'}).click();
+  await expect(page.getByText('Đã lưu trần.', {exact:false})).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Chưa đọc lại được số mới.');
+  await expect(page.locator('.ai-kpis')).toBeVisible();
+  await expect(page.getByRole('switch')).toBeVisible();
 });
 
 test('the version captured when the dialog opened is sent; a server change meanwhile gives ack_text_outdated and records nothing', async ({page}) => {

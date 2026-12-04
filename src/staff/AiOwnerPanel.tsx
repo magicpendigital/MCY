@@ -109,11 +109,19 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
     }
   }, [invoke]);
 
+  const shownAt = useRef(0);
   const readBudget = useCallback(async (withLists: boolean) => {
     const result = await invoke({ action: "read_ai_budget" });
     if (!alive.current || result.code === "stale") return null;
     const parsed = parseStatus(result.data);
-    if (!parsed) { setStatus(null); setLoadState("error"); return null; }
+    if (!parsed) {
+      // First read: show nothing rather than guessed numbers. Later reads (after a save or "Tải lại") keep the screen and
+      // the success notice, and say the numbers are from the earlier read.
+      if (shownAt.current) setAlert({ message: `Chưa đọc lại được số mới. Số trên màn là lần đọc lúc ${formatVnClock(shownAt.current)}. Bấm “Tải lại” để thử lại.`, reload: true });
+      else setLoadState("error");
+      return null;
+    }
+    shownAt.current = Date.now();
     setStatus(parsed);
     setLoadState("ready");
     setReadAt(Date.now());
@@ -135,12 +143,15 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
 
   useEffect(() => { void readBudget(true); }, [readBudget]);
 
-  /** "Tải lại": read everything again; unsaved cap, order and limits stay as typed. */
+  /**
+   * "Tải lại": read everything again; unsaved cap, order and limits stay as typed. The acknowledgement block set after an
+   * unknown result lifts only once read_ai_budget has succeeded and its status is on screen; a failed reload keeps it.
+   */
   const reloadAll = () => {
-    setAlert(null); setNotice(""); setAckBlocked(false); setDialogError("");
+    setAlert(null); setNotice(""); setDialogError("");
     setLoadState(s => s === "error" ? "loading" : s);
-    void readBudget(true);
     void readConfig();
+    void readBudget(true).then(parsed => { if (parsed && alive.current) setAckBlocked(false); });
   };
 
   /** One action at a time; the reply is ignored after unmount or an account change. */
