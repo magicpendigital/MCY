@@ -40,7 +40,6 @@ export const AI_TURN_LIMITS: AiTurnLimits = Object.freeze({
 const NEXT_MODEL = new Set([
   "provider_unavailable", // 5xx, 529 overload, 429 rate limit, connection lost (and a rejected key during the call)
   "provider_timeout",
-  "provider_response_too_large",
   "provider_truncated",
   "invalid_model_output", // unreadable or off-schema answer, or a sessionId outside the supplied candidates
   "ai_model_unavailable", // the model is not in the provider's live list (checked before any call)
@@ -57,8 +56,10 @@ const NEXT_PROVIDER = new Set([
 
 /**
  * Where to go after a failed attempt. Everything not listed above stops the turn: provider_refused, provider_blocked,
- * ai_budget_exhausted (PT429), ai_budget_conflict (PT409), ai_budget_unavailable, admission_changed (consent or switch
- * changed), usage_unavailable, ai_attempt_limit, ai_turn_deadline and any unknown code (fail closed).
+ * provider_response_too_large (an oversized answer was already paid at the worst case; asking another model only adds spend,
+ * R3 review), request_aborted (the learner left), ai_budget_exhausted (PT429), ai_budget_conflict (PT409),
+ * ai_budget_unavailable, admission_changed (consent or switch changed), usage_unavailable, ai_attempt_limit, ai_turn_deadline
+ * and any unknown code (fail closed).
  */
 export function failoverStep(code: string): AiFailoverStep {
   if (NEXT_MODEL.has(code)) return "next_model";
