@@ -6,6 +6,8 @@
 // real tokens at the locked price, Vietnam day, Owner-ordered providers and models, audit, drift guard. After the R3 review (S3):
 // a closed request cannot be reserved again, price plausibility confirmations (no coded money ceiling), clock_timestamp() after the
 // lock, the ledger trigger's settle marker, column and lock-position drift checks, and object-level revokes proven with USAGE given.
+// Owner 5/12 follow-ups: the "no cap" switch, per-attempt ledger rows tied to one learner turn (automatic failover: one open hold,
+// at most 4 attempts), and Gemini test mode (free_tier_test acknowledgement, one mode at a time, free rows only in free mode).
 // LIMIT: this is ONE PGlite connection. It proves the arithmetic, the gates, the codes and the privileges, NOT concurrent behaviour:
 // two Edge requests racing for the last cents of the cap must be tried on staging (two parallel requests, with the Owner's leave).
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH); not in run-suite for that reason.
@@ -42,9 +44,9 @@ const PROMPT = 'Fictional fixture system prompt for the AI budget rehearsal only
 const newPublic = ['mcy_ai_save_owner_config_v2', 'mcy_ai_reserve_budget', 'mcy_ai_settle_budget', 'mcy_ai_get_budget_status', 'mcy_ai_set_budget_cap',
   'mcy_ai_set_provider_ack', 'mcy_ai_set_model_price', 'mcy_ai_get_priority_order', 'mcy_ai_set_priority_order'];
 const services = ['public.mcy_ai_save_owner_config_v2(uuid,integer,boolean,text,text,text,numeric,integer,integer,integer)',
-  'public.mcy_ai_reserve_budget(uuid,uuid,text,text,integer,text,text)', 'public.mcy_ai_settle_budget(uuid,uuid,boolean,integer,integer)',
-  'public.mcy_ai_get_budget_status(uuid)', 'public.mcy_ai_set_budget_cap(uuid,integer,bigint)',
-  'public.mcy_ai_set_provider_ack(uuid,text,text,text,text,boolean)', 'public.mcy_ai_set_model_price(uuid,text,text,bigint,bigint,text,date,integer,boolean,boolean)',
+  'public.mcy_ai_reserve_budget(uuid,uuid,uuid,text,text,integer,text,text,text)', 'public.mcy_ai_settle_budget(uuid,uuid,boolean,integer,integer)',
+  'public.mcy_ai_get_budget_status(uuid)', 'public.mcy_ai_set_budget_cap(uuid,integer,bigint,boolean,boolean)',
+  'public.mcy_ai_set_provider_ack(uuid,text,text,text,text,boolean)', 'public.mcy_ai_set_model_price(uuid,text,text,bigint,bigint,text,date,integer,boolean,boolean,boolean)',
   'public.mcy_ai_get_priority_order(uuid)', 'public.mcy_ai_set_priority_order(uuid,integer,text[],jsonb)'];
 const newPrivate = ['mcy_ai_model_id_ok', 'mcy_ai_fee_factor', 'mcy_ai_budget_day', 'mcy_ai_ledger_guard', 'mcy_ai_require_actor', 'mcy_ai_require_owner',
   'mcy_ai_audit', 'mcy_ai_day_totals', 'mcy_ai_ledger_json', 'mcy_ai_priority_json'];
@@ -63,18 +65,24 @@ const saveV2 = (db, a, version, o = {}) => q(db, 'select public.mcy_ai_save_owne
 const saveOld = (db, a, version, o = {}) => q(db, 'select public.mcy_ai_save_owner_config($1::uuid,$2::int,$3::boolean,$4,$5,$6::numeric,$7::int,$8::int,$9::int) as v',
   [a, version, o.enabled ?? true, o.model ?? ORM, o.prompt ?? PROMPT, o.temperature ?? 0.3, o.max ?? 320, o.perUser ?? 10, o.global ?? 100]);
 const config = db => asAdmin(db, () => one(db, 'select * from private.ai_configurations'));
-const reserve = (db, a, req, o = {}) => q(db, 'select public.mcy_ai_reserve_budget($1::uuid,$2::uuid,$3,$4,$5::int,$6,$7) as v',
-  [a, req, o.provider ?? 'anthropic', o.model ?? HAIKU, o.bytes ?? 3000, o.fp ?? FP, o.ack ?? ACKV]);
+// req is the attempt id; o.turn the admitted learner turn (defaults to req: a turn whose single attempt reuses the turn id).
+// o.freeAck: the Gemini free-tier test text version Edge sends (null unless a test says so).
+const reserve = (db, a, req, o = {}) => q(db, 'select public.mcy_ai_reserve_budget($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::int,$7,$8,$9) as v',
+  [a, req, 'turn' in o ? o.turn : req, o.provider ?? 'anthropic', o.model ?? HAIKU, o.bytes ?? 3000, o.fp ?? FP, o.ack ?? ACKV, o.freeAck ?? null]);
 const settle = (db, a, req, sent, input = null, output = null) => q(db, 'select public.mcy_ai_settle_budget($1::uuid,$2::uuid,$3::boolean,$4::int,$5::int) as v',
   [a, req, sent, input, output]);
 const status = (db, a) => q(db, 'select public.mcy_ai_get_budget_status($1::uuid) as v', [a]);
-const setCap = (db, a, rev, cap) => q(db, 'select public.mcy_ai_set_budget_cap($1::uuid,$2::int,$3::bigint) as v', [a, rev, cap]);
+// o.enabled / o.confirm: the cap switch and the Owner's explicit "no cap" confirmation (cap on, not confirmed unless a test says so).
+const setCap = (db, a, rev, cap, o = {}) => q(db, 'select public.mcy_ai_set_budget_cap($1::uuid,$2::int,$3::bigint,$4::boolean,$5::boolean) as v',
+  [a, rev, cap, 'enabled' in o ? o.enabled : true, 'confirm' in o ? o.confirm : false]);
 const setAck = (db, a, provider, kind, version, fp, acknowledged = true) => q(db, 'select public.mcy_ai_set_provider_ack($1::uuid,$2,$3,$4,$5,$6::boolean) as v',
   [a, provider, kind, version, fp, acknowledged]);
 // o.large / o.reverified: the Owner's explicit confirmations (false unless a test says otherwise; null only to test the refusal).
+// o.free: the Gemini free-tier flag (false unless a test says otherwise).
 const setPrice = (db, a, provider, model, input, output, observed, rev, url = SRC, o = {}) => q(db,
-  'select public.mcy_ai_set_model_price($1::uuid,$2,$3,$4::bigint,$5::bigint,$6,$7::date,$8::int,$9::boolean,$10::boolean) as v',
-  [a, provider, model, input, output, url, observed, rev, 'large' in o ? o.large : false, 'reverified' in o ? o.reverified : false]);
+  'select public.mcy_ai_set_model_price($1::uuid,$2,$3,$4::bigint,$5::bigint,$6,$7::date,$8::int,$9::boolean,$10::boolean,$11::boolean) as v',
+  [a, provider, model, input, output, url, observed, rev, 'large' in o ? o.large : false, 'reverified' in o ? o.reverified : false,
+    'free' in o ? o.free : false]);
 const getOrder = (db, a) => q(db, 'select public.mcy_ai_get_priority_order($1::uuid) as v', [a]);
 const setOrder = (db, a, rev, providers, models) => q(db, 'select public.mcy_ai_set_priority_order($1::uuid,$2::int,$3::text[],$4::jsonb) as v',
   [a, rev, providers, JSON.stringify(models)]);
@@ -113,7 +121,7 @@ async function chainDb({ extras = false } = {}) {
 }
 const notApplied = async db => {
   const r = await one(db, `select to_regclass('private.ai_budget_ledger') is null and to_regclass('private.ai_model_prices') is null
-    and to_regprocedure('public.mcy_ai_reserve_budget(uuid,uuid,text,text,integer,text,text)') is null
+    and to_regprocedure('public.mcy_ai_reserve_budget(uuid,uuid,uuid,text,text,integer,text,text,text)') is null
     and to_regprocedure('private.mcy_ai_model_id_ok(text,text)') is null
     and not exists (select 1 from information_schema.columns where table_schema = 'private' and table_name = 'ai_configurations' and column_name = 'provider')
     and (select pg_get_constraintdef(oid) from pg_constraint where conname = 'ai_configurations_max_output_tokens_check') not like '%2048%' as v`);
@@ -199,8 +207,8 @@ test('the draft adds five locked tables and nine service-only definer RPCs, chan
     // Defaults: OpenRouter, 320 tokens kept, US$1.00 cap, OpenRouter-only order, nothing acknowledged or priced.
     const c = await one(db, 'select provider, max_output_tokens as m, enabled from private.ai_configurations');
     assert.deepEqual([c.provider, c.m, c.enabled], ['openrouter', 320, false]);
-    const s = await one(db, 'select daily_cap_micro_usd::text as cap, revision from private.ai_budget_settings');
-    assert.deepEqual([s.cap, s.revision], ['1000000', 1], 'Owner default 5/12: US$1.00 per Vietnam day');
+    const s = await one(db, 'select daily_cap_micro_usd::text as cap, cap_enabled, revision from private.ai_budget_settings');
+    assert.deepEqual([s.cap, s.cap_enabled, s.revision], ['1000000', true, 1], 'Owner default 5/12: US$1.00 per Vietnam day, cap on');
     const o = await one(db, 'select providers, models, revision from private.ai_priority_order');
     assert.deepEqual([o.providers, o.models, o.revision], [['openrouter'], [], 1]);
     for (const t of ['ai_provider_acknowledgements', 'ai_model_prices', 'ai_budget_ledger']) assert.equal((await one(db, `select count(*)::int as v from private.${t}`)).v, 0, t);
@@ -409,6 +417,91 @@ test('reserve and settle: the plan example reserves 908; exactly at the cap is a
   } finally { await db.close(); }
 });
 
+test('no cap (Owner 5/12 follow-up): off needs an explicit confirmation, is audited, keeps the amount; reservations still ledger, price and acknowledgement still gate; re-enabling restores the cap; no coded maximum', async () => {
+  const { db } = await fixture();
+  try {
+    await ready(db);
+    assert.deepEqual(await setCap(db, O, 1, 908).then(c => [c.daily_cap_micro_usd, c.cap_enabled, c.revision]), [908, true, 2]);
+    const r1 = await admit(db, L);
+    await reserve(db, L, r1);
+    const r2 = await admit(db, M);
+    await refused(() => reserve(db, M, r2), 'PT429', 'ai_budget_exhausted');
+    // Off without the confirmation: PT409 with a stable message, nothing changes, nothing is audited.
+    const auditsBefore = (await audits(db)).length;
+    await refused(() => setCap(db, O, 2, 908, { enabled: false }), 'PT409', 'ai_no_cap_unconfirmed');
+    await refused(() => setCap(db, O, 2, 908, { enabled: false, confirm: null }), '22023', 'invalid_request');
+    await refused(() => setCap(db, O, 2, 908, { enabled: null, confirm: true }), '22023', 'invalid_request');
+    let s = await status(db, O);
+    assert.deepEqual([s.cap_enabled, s.cap_revision, s.daily_cap_micro_usd], [true, 2, 908]);
+    assert.equal((await audits(db)).length, auditsBefore, 'a refused switch writes nothing');
+    // Off with the confirmation; the amount is kept.
+    const off = await setCap(db, O, 2, 908, { enabled: false, confirm: true });
+    assert.deepEqual([off.daily_cap_micro_usd, off.cap_enabled, off.revision], [908, false, 3]);
+    // The cap comparison is skipped, nothing else: the hold is a ledger row at the worst case, and it settles normally.
+    const held = await reserve(db, M, r2);
+    assert.deepEqual([held.reserved_micro_usd, held.status, held.repeat], [908, 'reserved', false]);
+    assert.deepEqual([(await ledger(db, r2)).status, (await ledger(db, r2)).reserved], ['reserved', 908]);
+    s = await status(db, O);
+    assert.deepEqual([s.cap_enabled, s.daily_cap_micro_usd, s.spent_micro_usd, s.held_micro_usd, s.held_count, s.remaining_micro_usd, s.warning],
+      [false, 908, 0, 1816, 2, null, false], 'no cap: spent and held reported, nothing remaining, no 80% line');
+    assert.equal((await settle(db, M, r2, true, 600, 150)).settled_micro_usd, 135);
+    assert.equal((await settle(db, L, r1, true, null, null)).settled_micro_usd, 908, 'missing usage still costs the worst case');
+    // Acknowledgement and price staleness still refuse with no cap.
+    const r3 = await admit(db, L);
+    await refused(() => reserve(db, L, r3, { fp: FP2 }), 'PT412', 'ai_provider_not_acknowledged');
+    await setPrice(db, O, 'anthropic', HAIKU, IN, OUT, await day(db, 31), 1);
+    await refused(() => reserve(db, L, r3), 'PT412', 'ai_price_stale');
+    await setPrice(db, O, 'anthropic', HAIKU, IN, OUT, await day(db), 2, SRC, { reverified: true });
+    assert.equal(await ledger(db, r3), undefined, 'a refused reservation leaves no row');
+    // Changing the stored amount while the cap stays off needs no confirmation (nothing is being switched off).
+    assert.deepEqual(await setCap(db, O, 3, 500, { enabled: false }).then(c => [c.daily_cap_micro_usd, c.cap_enabled, c.revision]), [500, false, 4]);
+    // Re-enabling: the stored amount applies again at once, to what was spent while there was no cap.
+    assert.deepEqual(await setCap(db, O, 4, 500).then(c => [c.daily_cap_micro_usd, c.cap_enabled]), [500, true]);
+    await refused(() => reserve(db, L, r3), 'PT429', 'ai_budget_exhausted');
+    s = await status(db, O);
+    assert.deepEqual([s.cap_enabled, s.spent_micro_usd, s.remaining_micro_usd, s.warning], [true, 1043, 0, true]);
+    // No coded maximum: the largest bigint is accepted (the amount is the Owner's).
+    assert.equal((await setCap(db, O, 5, '9223372036854775807')).daily_cap_micro_usd, 9223372036854775807);
+    assert.equal((await reserve(db, L, r3)).reserved_micro_usd, 908);
+    const caps = (await audits(db)).filter(r => r.action === 'ai_budget.cap_updated');
+    assert.deepEqual(caps.map(r => [r.metadata.revision, r.metadata.old_cap_enabled, r.metadata.cap_enabled, r.metadata.confirmed_no_cap,
+      r.metadata.old_daily_cap_micro_usd, r.metadata.daily_cap_micro_usd]),
+      [[2, true, true, false, 1000000, 908], [3, true, false, true, 908, 908], [4, false, false, false, 908, 500], [5, false, true, false, 500, 500],
+        [6, true, true, false, 500, 9223372036854775807]]);
+    assert.ok(caps.every(r => r.actor_id === O && r.outcome === 'success'));
+  } finally { await db.close(); }
+});
+
+test('an absurd price never overflows (R3 review): the worst case is clamped to the largest bigint; the cap refuses it, no cap holds it, status still reads', async () => {
+  const { db } = await fixture();
+  const MAX = '9223372036854775807';
+  // The largest prompt the RPC accepts: at the largest price, (1 002 000 + 512) tokens x price x 1.2 / 1e6 is above the bigint range.
+  const BIG = { bytes: 1000000 };
+  const reservedText = req => asAdmin(db, () => one(db, 'select reserved_micro_usd::text as v from private.ai_budget_ledger where request_id = $1', [req]));
+  try {
+    await ready(db);
+    await setPrice(db, O, 'anthropic', HAIKU, MAX, MAX, await day(db), 1, SRC, { large: true });
+    const r1 = await admit(db, L), r2 = await admit(db, M);
+    // Cap on (default US$1): refused as exhausted, not a 22003 numeric overflow.
+    await refused(() => reserve(db, L, r1, BIG), 'PT429', 'ai_budget_exhausted');
+    // No cap: held at the clamped worst case, twice; the day totals and the status read stay in range.
+    await setCap(db, O, 1, 1000000, { enabled: false, confirm: true });
+    await reserve(db, L, r1, BIG);
+    await reserve(db, M, r2, BIG);
+    assert.equal((await reservedText(r1)).v, MAX);
+    assert.equal((await reservedText(r2)).v, MAX);
+    let s = await status(db, O);
+    assert.deepEqual([s.held_count, s.held_micro_usd, s.spent_micro_usd, s.remaining_micro_usd], [2, 9223372036854775807, 0, null]);
+    assert.equal((await settle(db, L, r1, true, null, null)).settled_micro_usd, 9223372036854775807);
+    s = await status(db, O);
+    assert.deepEqual([s.spent_micro_usd, s.held_micro_usd], [9223372036854775807, 9223372036854775807]);
+    // Cap back on: everything is refused for the rest of the day.
+    await setCap(db, O, 2, 1000000);
+    const r3 = await admit(db, L);
+    await refused(() => reserve(db, L, r3, BIG), 'PT429', 'ai_budget_exhausted');
+  } finally { await db.close(); }
+});
+
 test('the budget day starts at 00:00 Vietnam time: yesterday\'s spending does not count today', async () => {
   const { db } = await fixture();
   try {
@@ -491,6 +584,59 @@ test('settlement: missing usage keeps the worst case; a call that never left is 
   } finally { await db.close(); }
 });
 
+test('failover attempts (Owner 5/12 rules): each attempt is its own ledger row tied to the admitted turn; one open hold per turn; at most 4 attempts; admission is checked on the turn', async () => {
+  const { db } = await fixture();
+  try {
+    await ready(db);
+    // A second gateway the turn may fail over to: OpenRouter model B in the Owner's order, acknowledged and priced.
+    await setOrder(db, O, 1, ['anthropic', 'openrouter'], [{ provider: 'openrouter', model_id: ORM2 }]);
+    await setAck(db, O, 'openrouter', 'privacy', ACKV, FP);
+    await setPrice(db, O, 'openrouter', ORM2, IN, OUT, await day(db), 0);
+    const t = await admit(db, L);
+    const [a1, a2, a3, a4, a5] = [1, 2, 3, 4, 5].map(() => randomUUID());
+    await refused(() => reserve(db, L, a1, { turn: null }), '22023', 'invalid_request');
+    // Admission is the turn's: an attempt id is never admitted on its own; another learner's or a finished turn is refused.
+    await refused(() => reserve(db, L, a1, { turn: randomUUID() }), '55000', 'request_not_admitted');
+    const forM = await admit(db, M);
+    await refused(() => reserve(db, L, a1, { turn: forM }), '55000', 'request_not_admitted');
+    const h1 = await reserve(db, L, a1, { turn: t });
+    assert.deepEqual([h1.request_id, h1.turn_request_id, h1.status, h1.repeat, h1.reserved_micro_usd], [a1, t, 'reserved', false, 908]);
+    // Sequential: while attempt 1 holds money, attempt 2 of the same turn is refused (nothing written).
+    await refused(() => reserve(db, L, a2, { turn: t, provider: 'openrouter', model: ORM2 }), 'PT409', 'attempt_open');
+    // A repeat of attempt 1 is the stored hold; the same attempt id under another turn is a conflict.
+    assert.equal((await reserve(db, L, a1, { turn: t })).repeat, true);
+    const otherTurn = await admit(db, L);
+    await refused(() => reserve(db, L, a1, { turn: otherTurn }), 'PT409', 'request_conflict');
+    // Attempt 1 failed after the call left (no usage): settled at the worst case. Attempt 2 (another gateway) may now hold.
+    assert.equal((await settle(db, L, a1, true)).settled_micro_usd, 908);
+    const h2 = await reserve(db, L, a2, { turn: t, provider: 'openrouter', model: ORM2 });
+    assert.deepEqual([h2.turn_request_id, h2.provider, h2.status], [t, 'openrouter', 'reserved']);
+    // Attempt 2 never left (model not listed): released. Attempts 3 and 4 settle with real usage.
+    assert.equal((await settle(db, L, a2, false)).status, 'released');
+    await reserve(db, L, a3, { turn: t, provider: 'openrouter', model: ORM2 });
+    assert.equal((await settle(db, L, a3, true, 600, 150)).status, 'settled');
+    await reserve(db, L, a4, { turn: t });
+    assert.equal((await settle(db, L, a4, true, 600, 150)).settled_micro_usd, 135);
+    // A fifth attempt is refused even though nothing is open (released attempts count too): the code bound has a database backstop.
+    await refused(() => reserve(db, L, a5, { turn: t }), 'PT409', 'attempt_limit');
+    const rows = await asAdmin(db, () => db.query(`select request_id, status from private.ai_budget_ledger where turn_request_id = $1 order by reserved_at`, [t]).then(r => r.rows));
+    assert.deepEqual(rows.map(r => [r.request_id, r.status]), [[a1, 'settled'], [a2, 'released'], [a3, 'settled'], [a4, 'settled']], 'one row per attempt, none for refusals');
+    // One usage row for the whole turn: the ledger never writes ai_usage_events.
+    assert.equal((await asAdmin(db, () => one(db, `select count(*)::int as v from private.ai_usage_events where request_id = $1`, [t]))).v, 1);
+    // Money: each attempt counts on its own (worst case, nothing, real usage).
+    const s = await status(db, O);
+    const settledSum = (await asAdmin(db, () => one(db, `select sum(settled_micro_usd)::int as v from private.ai_budget_ledger where turn_request_id = $1`, [t]))).v;
+    assert.equal(s.spent_micro_usd, settledSum, 'spent = the sum of the turn\'s settled attempts');
+    assert.equal(s.held_micro_usd, 0);
+    // An expired hold that was never settled also blocks the next attempt: it already counts as spent and the turn stops.
+    const t2 = await admit(db, L);
+    const b1 = randomUUID();
+    await reserve(db, L, b1, { turn: t2 });
+    await ledgerAdmin(db, `update private.ai_budget_ledger set reserved_at = now() - interval '6 minutes' where request_id = $1`, [b1]);
+    await refused(() => reserve(db, L, randomUUID(), { turn: t2 }), 'PT409', 'attempt_open');
+  } finally { await db.close(); }
+});
+
 test('gates before money: admitted request, AI switch, selected model, provider acknowledgement for this key and text, fresh price', async () => {
   const { db } = await fixture();
   try {
@@ -566,6 +712,143 @@ test('gates before money: admitted request, AI switch, selected model, provider 
   } finally { await db.close(); }
 });
 
+test('Gemini test mode (Owner 5/12): free_tier_test is a separate Gemini-only acknowledgement with its own text; one mode at a time; free rows (0/0) only in free mode, priced rows only in paid mode; free attempts ledgered at 0', async () => {
+  const { db } = await fixture();
+  const FREEV = 'fixture-free-tier-test-1.0';
+  const gem = (req, o = {}) => reserve(db, L, req, { provider: 'gemini', model: GEM, freeAck: FREEV, ...o });
+  const current = () => asAdmin(db, () => db.query(`select provider, ack_kind, text_version from private.ai_provider_acknowledgements
+    where revoked_at is null order by provider, ack_kind`).then(r => r.rows.map(x => `${x.provider}:${x.ack_kind}:${x.text_version}`)));
+  try {
+    await ready(db);
+    const v = (await config(db)).version_no;
+    await saveV2(db, O, v, { provider: 'gemini', model: GEM });
+    await setAck(db, O, 'gemini', 'privacy', ACKV, FP);
+    // free_tier_test exists for Gemini only, with the same text and fingerprint rules as the other kinds.
+    for (const p of ['anthropic', 'openrouter']) await refused(() => setAck(db, O, p, 'free_tier_test', FREEV, FP), '22023', 'invalid_request');
+    await refused(() => setAck(db, O, 'gemini', 'free_tier_test', 'Bad Version', FP), '22023', 'invalid_request');
+    await refused(() => setAck(db, O, 'gemini', 'free_tier_test', FREEV, 'nope'), '22023', 'invalid_request');
+    await refused(() => setAck(db, T, 'gemini', 'free_tier_test', FREEV, FP), '42501', 'owner_required');
+    // Price rules: 0/0 only on a Gemini free_tier row; a free_tier row must be 0/0; no other provider has free rows.
+    const today = await day(db);
+    await refused(() => setPrice(db, O, 'gemini', GEM, 0, 0, today, 0), '22023', 'invalid_request');
+    await refused(() => setPrice(db, O, 'gemini', GEM, 0, OUT, today, 0, SRC, { free: true }), '22023', 'invalid_request');
+    await refused(() => setPrice(db, O, 'anthropic', HAIKU, 0, 0, today, 1, SRC, { free: true }), '22023', 'invalid_request');
+    await refused(() => setPrice(db, O, 'gemini', GEM, 0, 0, today, 0, SRC, { free: null }), '22023', 'invalid_request');
+    await asAdmin(db, async () => {
+      await assert.rejects(db.query(`insert into private.ai_model_prices(provider,model_id,input_micro_usd_per_mtok,output_micro_usd_per_mtok,free_tier,source_url,observed_on)
+        values('anthropic','claude-fixture-x',0,0,true,$1,current_date)`, [SRC]), e => e.code === '23514', 'table check: free rows are Gemini only');
+      await assert.rejects(db.query(`insert into private.ai_model_prices(provider,model_id,input_micro_usd_per_mtok,output_micro_usd_per_mtok,free_tier,source_url,observed_on)
+        values('gemini','gemini-fixture-x',0,0,false,$1,current_date)`, [SRC]), e => e.code === '23514', 'table check: a priced row cannot be 0');
+    });
+    const free = await setPrice(db, O, 'gemini', GEM, 0, 0, today, 0, SRC, { free: true });
+    assert.deepEqual([free.free_tier, free.input_micro_usd_per_mtok, free.output_micro_usd_per_mtok, free.revision], [true, 0, 0, 1]);
+
+    // Privacy alone is not enough: Gemini needs a mode.
+    const g1 = await admit(db, L);
+    await refused(() => gem(g1), 'PT412', 'ai_provider_not_acknowledged');
+    // Free test mode: the free row is usable, at 0, with the free-tier text version Edge sends and this key only.
+    const f = await setAck(db, O, 'gemini', 'free_tier_test', FREEV, FP);
+    assert.deepEqual([f.changed, f.withdrawn_kind], [true, null]);
+    await refused(() => gem(g1, { freeAck: null }), 'PT412', 'ai_provider_not_acknowledged');
+    await refused(() => gem(g1, { freeAck: 'fixture-free-tier-test-2.0' }), 'PT412', 'ai_provider_not_acknowledged');
+    await refused(() => gem(g1, { fp: FP2 }), 'PT412', 'ai_provider_not_acknowledged');
+    await refused(() => reserve(db, L, g1, { freeAck: FREEV }), '22023', 'invalid_request');
+    const held = await gem(g1);
+    assert.deepEqual([held.free_tier, held.reserved_micro_usd, held.status], [true, 0, 'reserved']);
+    const settled = await settle(db, L, g1, true, 4000, 900);
+    assert.deepEqual([settled.status, settled.settled_micro_usd, settled.input_tokens], ['settled', 0, 4000]);
+    let s = await status(db, O);
+    assert.deepEqual([s.spent_micro_usd, s.held_micro_usd, s.settled_count, s.free_tier_attempt_count], [0, 0, 1, 1]);
+    assert.equal(s.prices.find(p => p.provider === 'gemini').free_tier, true);
+    // Free attempts still count toward the turn limits (sequential, at most 4).
+    const g2 = await admit(db, L);
+    const a1 = randomUUID();
+    await gem(a1, { turn: g2 });
+    await refused(() => gem(randomUUID(), { turn: g2 }), 'PT409', 'attempt_open');
+    await settle(db, L, a1, false);
+    // Budget exhausted stops the whole day, free attempts included (R3 review; Owner rule "hết ngân sách → lớp 1, dừng cả
+    // ngày"): a cap of 0 stops every attempt, and once spent + held has reached the cap a free attempt is refused like a paid one.
+    await setCap(db, O, 1, 0);
+    await refused(() => gem(randomUUID(), { turn: g2 }), 'PT429', 'ai_budget_exhausted');
+    await setCap(db, O, 2, 908);
+    await setOrder(db, O, 1, ['gemini', 'anthropic'], [{ provider: 'anthropic', model_id: HAIKU }]);
+    const p1 = await admit(db, M), p2 = await admit(db, M);
+    assert.equal((await reserve(db, M, p1, { provider: 'anthropic', model: HAIKU })).reserved_micro_usd, 908, 'paid money exactly at the cap');
+    await refused(() => reserve(db, M, p2, { provider: 'anthropic', model: HAIKU }), 'PT429', 'ai_budget_exhausted');
+    await refused(() => gem(randomUUID(), { turn: g2 }), 'PT429', 'ai_budget_exhausted'); // held == cap: a free attempt stops too
+    // No-cap mode (the Owner's explicit, audited choice) keeps free attempts allowed: only the comparison is skipped.
+    await setCap(db, O, 3, 908, { enabled: false, confirm: true });
+    const nocap = randomUUID();
+    assert.equal((await gem(nocap, { turn: g2 })).reserved_micro_usd, 0, 'no cap: a free attempt is held at 0');
+    await settle(db, L, nocap, false);
+    await setCap(db, O, 4, 908);
+    // spent == cap (the held paid attempt settled at its worst case): free stops.
+    await settle(db, M, p1, true, null, null);
+    assert.equal((await status(db, O)).spent_micro_usd, 908);
+    await refused(() => gem(randomUUID(), { turn: g2 }), 'PT429', 'ai_budget_exhausted'); // spent == cap: a free attempt stops too
+    // Below the cap a free attempt adds 0 and passes even when no paid attempt would fit (cap raised to 1 000: 908 + 908 > 1 000).
+    await setCap(db, O, 5, 1000);
+    await refused(() => reserve(db, M, p2, { provider: 'anthropic', model: HAIKU }), 'PT429', 'ai_budget_exhausted');
+    assert.equal((await gem(randomUUID(), { turn: g2 })).reserved_micro_usd, 0, 'below the cap a free attempt adds nothing');
+
+    // One mode at a time: paid_project withdraws free_tier_test (same transaction, audited), and the other way round.
+    const p = await setAck(db, O, 'gemini', 'paid_project', ACKV, FP);
+    assert.deepEqual([p.changed, p.withdrawn_kind], [true, 'free_tier_test']);
+    assert.deepEqual(await current(db), ['anthropic:privacy:' + ACKV, 'gemini:paid_project:' + ACKV, 'gemini:privacy:' + ACKV]);
+    // Paid mode cannot run on the free (0/0) row: a paid key never runs on a recorded price of 0.
+    const g3 = await admit(db, L);
+    await refused(() => gem(g3), 'PT412', 'ai_price_stale');
+    // Switching the row from free to priced is a "more than 5x" change: it needs the Owner's confirmation.
+    await refused(() => setPrice(db, O, 'gemini', GEM, IN, OUT, today, 1), 'PT409', 'ai_price_change_unconfirmed');
+    await setPrice(db, O, 'gemini', GEM, IN, OUT, today, 1, SRC, { large: true });
+    await setCap(db, O, 6, 1000000);
+    const paid = await gem(g3);
+    assert.deepEqual([paid.free_tier, paid.reserved_micro_usd], [false, 908], 'priced row in paid mode');
+    await settle(db, L, g3, false);
+    // Back to free test mode: paid_project is withdrawn, and the priced row is now refused (a free key never holds paid money).
+    const back = await setAck(db, O, 'gemini', 'free_tier_test', FREEV, FP);
+    assert.deepEqual([back.changed, back.withdrawn_kind], [true, 'paid_project']);
+    assert.deepEqual(await current(db), ['anthropic:privacy:' + ACKV, 'gemini:free_tier_test:' + FREEV, 'gemini:privacy:' + ACKV]);
+    const g4 = await admit(db, L), g5 = await admit(db, L), g6 = await admit(db, L);
+    await refused(() => gem(g4), 'PT412', 'ai_price_stale');
+    await refused(() => setPrice(db, O, 'gemini', GEM, 0, 0, today, 2, SRC, { free: true }), 'PT409', 'ai_price_change_unconfirmed');
+    await setPrice(db, O, 'gemini', GEM, 0, 0, today, 2, SRC, { free: true, large: true });
+    // Re-saving 0/0 with a newer date resets staleness, so it needs the re-verified confirmation like any other price.
+    await setPrice(db, O, 'gemini', GEM, 0, 0, await day(db, 3), 3, SRC, { free: true });
+    await refused(() => setPrice(db, O, 'gemini', GEM, 0, 0, today, 4, SRC, { free: true }), 'PT409', 'ai_price_reverify_unconfirmed');
+    // A free row older than 30 days is stale like any other.
+    await setPrice(db, O, 'gemini', GEM, 0, 0, await day(db, 31), 4, SRC, { free: true });
+    await refused(() => gem(g5), 'PT412', 'ai_price_stale');
+    // Withdrawing free_tier_test leaves Gemini with no mode.
+    await setAck(db, O, 'gemini', 'free_tier_test', null, null, false);
+    await setPrice(db, O, 'gemini', GEM, 0, 0, today, 5, SRC, { free: true, reverified: true });
+    await refused(() => gem(g6), 'PT412', 'ai_provider_not_acknowledged');
+    // Two current modes cannot exist even through direct SQL.
+    await setAck(db, O, 'gemini', 'paid_project', ACKV, FP);
+    await asAdmin(db, () => assert.rejects(db.query(`insert into private.ai_provider_acknowledgements(provider,ack_kind,text_version,key_fingerprint)
+      values('gemini','free_tier_test',$1,$2)`, [FREEV, FP]), e => e.code === '23505', 'unique index: one current mode'));
+    await asAdmin(db, () => assert.rejects(db.query(`insert into private.ai_provider_acknowledgements(provider,ack_kind,text_version,key_fingerprint)
+      values('anthropic','free_tier_test',$1,$2)`, [FREEV, FP]), e => e.code === '23514', 'table check: modes are Gemini only'));
+    // Audit: every mode switch writes the withdrawal (mode_switched) and the new acknowledgement. Both rows of one call share
+    // the transaction time, so the withdrawal (written first) is ordered first explicitly.
+    const rows = await asAdmin(db, () => db.query(`select action, metadata from private.audit_events
+      where action like 'ai\\_provider.%' and metadata ->> 'provider' = 'gemini'
+      order by occurred_at, (action = 'ai_provider.acknowledged')`).then(r => r.rows));
+    assert.deepEqual(rows.map(r => [r.action, r.metadata.ack_kind, r.metadata.withdrawn_because ?? null]), [
+      ['ai_provider.acknowledged', 'privacy', null],
+      ['ai_provider.acknowledged', 'free_tier_test', null],
+      ['ai_provider.ack_revoked', 'free_tier_test', 'mode_switched'], ['ai_provider.acknowledged', 'paid_project', null],
+      ['ai_provider.ack_revoked', 'paid_project', 'mode_switched'], ['ai_provider.acknowledged', 'free_tier_test', null],
+      ['ai_provider.ack_revoked', 'free_tier_test', null],
+      ['ai_provider.acknowledged', 'paid_project', null]]);
+    const prices = (await audits(db)).filter(r => r.action === 'ai_budget.price_set' && r.metadata.provider === 'gemini');
+    assert.deepEqual(prices.map(r => [r.metadata.free_tier, r.metadata.old_free_tier ?? null, r.metadata.confirmed_large_change]),
+      [[true, null, false], [false, true, true], [true, false, true], [true, true, false], [true, true, false], [true, true, false]]);
+    s = await status(db, O);
+    assert.equal(s.free_tier_attempt_count, 4, 'four free attempts today (one settled, two released, one held); refused ones are not attempts');
+  } finally { await db.close(); }
+});
+
 test('priority order: Owner-only, validated, revisioned (PT409 on a stale revision) and audited', async () => {
   const { db } = await fixture();
   try {
@@ -626,6 +909,10 @@ test('Owner status: spent, held, remaining, 80% warning, blocked turns from the 
     assert.equal((await status(db, O)).blocked_count, 0, 'yesterday (Vietnam) is not counted');
     await asAdmin(db, () => db.query(`update private.ai_usage_events set created_at = ${midnight} where request_id = $1`, [r2]));
     assert.equal((await status(db, O)).blocked_count, 1, 'Vietnam midnight starts today');
+    // Failover limits and gateway conditions also end a turn as "blocked" (R3 review); provider errors still do not.
+    for (const code of ['ai_attempt_limit', 'ai_turn_deadline', 'ai_models_list_unavailable', 'ai_model_unavailable', 'admission_changed',
+      'provider_unavailable', 'provider_response_too_large', 'request_aborted']) await finish(db, M, await admit(db, M), code);
+    assert.equal((await status(db, O)).blocked_count, 6);
     s = await status(db, O);
     const text = JSON.stringify(s);
     for (const leak of [L, M, O, '@example.test', PROMPT]) assert.ok(!text.includes(leak), `status leaks ${leak}`);
@@ -657,6 +944,8 @@ test('the ledger is append-only for direct SQL while its trigger is on: no delet
       await assert.rejects(db.query('truncate private.ai_budget_ledger'), append);
       await assert.rejects(db.query('update private.ai_budget_ledger set reserved_micro_usd = 1 where request_id = $1', [r1]), append);
       await assert.rejects(db.query('update private.ai_budget_ledger set budget_day = budget_day - 1 where request_id = $1', [r1]), append);
+      // Moving an attempt to another turn (which would free its turn's attempt count) is a rewrite too.
+      await assert.rejects(db.query('update private.ai_budget_ledger set turn_request_id = $2 where request_id = $1', [r1, r2]), append);
       await assert.rejects(db.query(`update private.ai_budget_ledger set settled_micro_usd = 0 where request_id = $1`, [r2]), append);
       await assert.rejects(db.query(`update private.ai_budget_ledger set actor_id = $2 where request_id = $1`, [r2, L]), append);
       // A held reservation is closed only by mcy_ai_settle_budget: releasing it for free, settling it, or changing its usage

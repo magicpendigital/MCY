@@ -155,8 +155,9 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
         });
       }
 
-      // S4 AI budget (draft migration 20261203183103, not applied): budget, acknowledgements, prices and provider order.
-      const budget = await handleAiBudgetOwner(payload, identity.user.id, server, dependencies.env);
+      // S4 AI budget (draft migration 20261203183103, not applied): budget, acknowledgements, prices, provider order and the
+      // providers' live model lists (read with the Edge secret; the key never leaves).
+      const budget = await handleAiBudgetOwner(payload, identity.user.id, server, dependencies);
       if (budget) return json(budget.status, budget.body);
 
       if (payload.action === "save_ai" && payload.config && typeof payload.config === "object" && !Array.isArray(payload.config)
