@@ -69,7 +69,7 @@ Xét: giao diện/ngôn ngữ/trợ năng (nhãn, nút lên/xuống có aria-lab
 - Gộp vào `main` và push: chưa làm, cần Owner/điều phối viên yêu cầu.
 
 ## Progress
-- [ ] 1 Helper + test Node
-- [ ] 2 Màn mới
-- [ ] 3 Spec Playwright
-- [ ] 4 Cổng kiểm
+- [x] 1 Helper + test Node (60f58f1)
+- [x] 2 Màn mới (5b644c8, 6d21df6)
+- [x] 3 Spec Playwright (0795e61 spec mới 21 test; c549f7c chuyển spec cũ sang màn mới)
+- [x] 4 Cổng kiểm (4/12 trên nhánh claude/ai-s6-owner-screen): npm test, check:ios15, check:runtime, check:plan, build, test:sites, Playwright staff — PASS. iPhone thật iOS 15, TalkBack, control plane thật: CHƯA CHẠY. Chưa gộp main, chưa push.
