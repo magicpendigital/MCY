@@ -884,7 +884,11 @@ begin
       perform private.mcy_ai_audit(p_actor_id, 'ai_provider.ack_revoked', 'ai_provider_acknowledgements',
         'Owner switched the provider mode; the other mode was withdrawn', pg_catalog.jsonb_build_object('provider', p_provider,
           'ack_kind', v_other.ack_kind, 'text_version', v_other.text_version, 'key_fingerprint', v_other.key_fingerprint,
-          'withdrawn_because', 'mode_switched', 'replaced_by_kind', p_ack_kind));
+          'withdrawn_because', 'mode_switched', 'replaced_by_kind', p_ack_kind,
+          -- When the withdrawn row was recorded and whether it had already expired (only a free_tier_test can).
+          'acknowledged_at', v_other.acknowledged_at,
+          'expired', v_other.ack_kind = 'free_tier_test'
+            and private.mcy_ai_free_tier_test_expires_at(v_other.acknowledged_at) <= pg_catalog.clock_timestamp()));
     end if;
   end if;
   -- acknowledged_at is the clock read now (after the provider lock), the start of a free-tier test's 30 days.

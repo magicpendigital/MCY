@@ -950,6 +950,69 @@ test('Gemini test mode expires 30 days after the Owner recorded it (Owner 4/12):
     const back = await setAck(db, O, 'gemini', 'free_tier_test', FREEV, FP);
     assert.deepEqual([back.withdrawn_kind, back.renewed], ['paid_project', false]);
     assert.equal(await thirtyDays(back.acknowledged_at, back.expires_at), true);
+    // Audit of each mode-switch withdrawal: when the withdrawn row was recorded and whether it had already expired.
+    const switched = (await audits(db)).filter(r => r.action === 'ai_provider.ack_revoked' && r.metadata.withdrawn_because === 'mode_switched'
+      && r.metadata.provider === 'gemini');
+    assert.deepEqual(switched.map(r => [r.metadata.ack_kind, r.metadata.expired, typeof r.metadata.acknowledged_at]),
+      [['free_tier_test', true, 'string'], ['paid_project', false, 'string']], 'expired 31-day test, then a never-expiring paid mode');
+  } finally { await db.close(); }
+});
+
+test('Gemini test-mode expiry is measured on the clock read after the global lock (v_now), not the transaction start; exact boundary as far as one connection allows', async () => {
+  // LIMIT (stated honestly): PGlite is ONE connection, so another session cannot hold 'mcy-ai-global' while this one waits.
+  // The wait is emulated inside one transaction: the lock is taken first (re-entrant for the same transaction, as a waiting
+  // caller would finally get it), then 3 s pass, then reserve runs. now() stays at the transaction start, so a now()-based
+  // expiry check would still allow the attempt; the draft must refuse it. The lock-before-clock order is checked on the
+  // function text. A real two-session wait belongs to the staging concurrency check (CHƯA CHẠY).
+  const { db } = await fixture();
+  const FREEV = 'fixture-free-tier-test-1.0';
+  const gem = (req, o = {}) => reserve(db, L, req, { provider: 'gemini', model: GEM, freeAck: FREEV, ...o });
+  const age = sql => asAdmin(db, () => db.query(`update private.ai_provider_acknowledgements set acknowledged_at = ${sql}
+    where provider = 'gemini' and ack_kind = 'free_tier_test' and revoked_at is null`));
+  try {
+    await ready(db);
+    const v = (await config(db)).version_no;
+    await saveV2(db, O, v, { provider: 'gemini', model: GEM });
+    await setAck(db, O, 'gemini', 'privacy', ACKV, FP);
+    await setPrice(db, O, 'gemini', GEM, 0, 0, await day(db), 0, SRC, { free: true });
+    await setAck(db, O, 'gemini', 'free_tier_test', FREEV, FP);
+
+    // 720 h minus 2 s before the clock: 2 s of the test left when the transaction starts; 3 s of waiting for the lock later it is over.
+    const r1 = await admit(db, L);
+    await db.exec('begin');
+    await age(`clock_timestamp() - interval '720 hours' + interval '2 seconds'`);
+    await asAdmin(db, () => db.query(`select pg_advisory_xact_lock(hashtextextended('mcy-ai-global', 0))`));
+    await db.query('select pg_sleep(3)');
+    const nowBased = await asAdmin(db, () => one(db, `select private.mcy_ai_free_tier_test_expires_at(acknowledged_at) > now() as v
+      from private.ai_provider_acknowledgements where provider = 'gemini' and ack_kind = 'free_tier_test' and revoked_at is null`));
+    assert.equal(nowBased.v, true, 'a now()-based check would still see the test as current');
+    await refused(() => gem(r1), 'PT412', 'ai_provider_not_acknowledged');
+    await db.exec('rollback');
+    // Control: the same setup with no wait is still current (2 s left), so the refusal above came from the clock.
+    const r2 = await admit(db, L);
+    await db.exec('begin');
+    await age(`clock_timestamp() - interval '720 hours' + interval '2 seconds'`);
+    assert.equal((await gem(r2)).free_tier, true, 'no wait: still inside the 30 days');
+    await db.exec('rollback');
+
+    // Boundary: expiry equal to the clock is expired (strict "> v_now" in reserve, "<= v_now" in status). One connection cannot
+    // make the RPC's own clock read land on a chosen instant, so equality is checked on the helper and the function text, and
+    // the nearest observable points around it (2 s inside without wait above; exactly 720 h at the transaction start below).
+    assert.equal(await asAdmin(db, () => q(db, `select private.mcy_ai_free_tier_test_expires_at('2026-12-04T10:00:00Z')
+      = '2027-01-03T10:00:00Z'::timestamptz as v`)), true, '30 days = 720 hours, no calendar or time-zone shift');
+    const r3 = await admit(db, L);
+    await db.exec('begin');
+    await age(`now() - interval '720 hours'`);
+    assert.equal((await status(db, O)).acknowledgements.find(a => a.ack_kind === 'free_tier_test').expired, true);
+    await refused(() => gem(r3), 'PT412', 'ai_provider_not_acknowledged'); // the refusal aborts the transaction: last statement before rollback
+    await db.exec('rollback');
+    const defs = await asAdmin(db, () => one(db, `select pg_get_functiondef('public.mcy_ai_reserve_budget(uuid,uuid,uuid,text,text,integer,text,text,text)'::regprocedure) as r,
+      pg_get_functiondef('public.mcy_ai_get_budget_status(uuid)'::regprocedure) as s`));
+    const lock = defs.r.indexOf(`pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-ai-global', 0))`);
+    const clock = defs.r.indexOf('v_now := pg_catalog.clock_timestamp();');
+    const check = defs.r.indexOf('private.mcy_ai_free_tier_test_expires_at(a.acknowledged_at) > v_now');
+    assert.ok(lock > 0 && clock > lock && check > clock, 'lock, then clock, then the expiry check');
+    assert.ok(defs.s.includes('private.mcy_ai_free_tier_test_expires_at(a.acknowledged_at) <= v_now'), 'status: equal is expired');
   } finally { await db.close(); }
 });
 
