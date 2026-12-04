@@ -472,6 +472,36 @@ test('no cap (Owner 5/12 follow-up): off needs an explicit confirmation, is audi
   } finally { await db.close(); }
 });
 
+test('an absurd price never overflows (R3 review): the worst case is clamped to the largest bigint; the cap refuses it, no cap holds it, status still reads', async () => {
+  const { db } = await fixture();
+  const MAX = '9223372036854775807';
+  // The largest prompt the RPC accepts: at the largest price, (1 002 000 + 512) tokens x price x 1.2 / 1e6 is above the bigint range.
+  const BIG = { bytes: 1000000 };
+  const reservedText = req => asAdmin(db, () => one(db, 'select reserved_micro_usd::text as v from private.ai_budget_ledger where request_id = $1', [req]));
+  try {
+    await ready(db);
+    await setPrice(db, O, 'anthropic', HAIKU, MAX, MAX, await day(db), 1, SRC, { large: true });
+    const r1 = await admit(db, L), r2 = await admit(db, M);
+    // Cap on (default US$1): refused as exhausted, not a 22003 numeric overflow.
+    await refused(() => reserve(db, L, r1, BIG), 'PT429', 'ai_budget_exhausted');
+    // No cap: held at the clamped worst case, twice; the day totals and the status read stay in range.
+    await setCap(db, O, 1, 1000000, { enabled: false, confirm: true });
+    await reserve(db, L, r1, BIG);
+    await reserve(db, M, r2, BIG);
+    assert.equal((await reservedText(r1)).v, MAX);
+    assert.equal((await reservedText(r2)).v, MAX);
+    let s = await status(db, O);
+    assert.deepEqual([s.held_count, s.held_micro_usd, s.spent_micro_usd, s.remaining_micro_usd], [2, 9223372036854775807, 0, null]);
+    assert.equal((await settle(db, L, r1, true, null, null)).settled_micro_usd, 9223372036854775807);
+    s = await status(db, O);
+    assert.deepEqual([s.spent_micro_usd, s.held_micro_usd], [9223372036854775807, 9223372036854775807]);
+    // Cap back on: everything is refused for the rest of the day.
+    await setCap(db, O, 2, 1000000);
+    const r3 = await admit(db, L);
+    await refused(() => reserve(db, L, r3, BIG), 'PT429', 'ai_budget_exhausted');
+  } finally { await db.close(); }
+});
+
 test('the budget day starts at 00:00 Vietnam time: yesterday\'s spending does not count today', async () => {
   const { db } = await fixture();
   try {
@@ -736,7 +766,8 @@ test('Gemini test mode (Owner 5/12): free_tier_test is a separate Gemini-only ac
     await gem(a1, { turn: g2 });
     await refused(() => gem(randomUUID(), { turn: g2 }), 'PT409', 'attempt_open');
     await settle(db, L, a1, false);
-    // A cap of 0 still stops every attempt; otherwise a free attempt adds 0 and passes while paid money is at the cap.
+    // Budget exhausted stops the whole day, free attempts included (R3 review; Owner rule "hết ngân sách → lớp 1, dừng cả
+    // ngày"): a cap of 0 stops every attempt, and once spent + held has reached the cap a free attempt is refused like a paid one.
     await setCap(db, O, 1, 0);
     await refused(() => gem(randomUUID(), { turn: g2 }), 'PT429', 'ai_budget_exhausted');
     await setCap(db, O, 2, 908);
@@ -744,7 +775,21 @@ test('Gemini test mode (Owner 5/12): free_tier_test is a separate Gemini-only ac
     const p1 = await admit(db, M), p2 = await admit(db, M);
     assert.equal((await reserve(db, M, p1, { provider: 'anthropic', model: HAIKU })).reserved_micro_usd, 908, 'paid money exactly at the cap');
     await refused(() => reserve(db, M, p2, { provider: 'anthropic', model: HAIKU }), 'PT429', 'ai_budget_exhausted');
-    assert.equal((await gem(randomUUID(), { turn: g2 })).reserved_micro_usd, 0, 'a free attempt adds nothing');
+    await refused(() => gem(randomUUID(), { turn: g2 }), 'PT429', 'ai_budget_exhausted'); // held == cap: a free attempt stops too
+    // No-cap mode (the Owner's explicit, audited choice) keeps free attempts allowed: only the comparison is skipped.
+    await setCap(db, O, 3, 908, { enabled: false, confirm: true });
+    const nocap = randomUUID();
+    assert.equal((await gem(nocap, { turn: g2 })).reserved_micro_usd, 0, 'no cap: a free attempt is held at 0');
+    await settle(db, L, nocap, false);
+    await setCap(db, O, 4, 908);
+    // spent == cap (the held paid attempt settled at its worst case): free stops.
+    await settle(db, M, p1, true, null, null);
+    assert.equal((await status(db, O)).spent_micro_usd, 908);
+    await refused(() => gem(randomUUID(), { turn: g2 }), 'PT429', 'ai_budget_exhausted'); // spent == cap: a free attempt stops too
+    // Below the cap a free attempt adds 0 and passes even when no paid attempt would fit (cap raised to 1 000: 908 + 908 > 1 000).
+    await setCap(db, O, 5, 1000);
+    await refused(() => reserve(db, M, p2, { provider: 'anthropic', model: HAIKU }), 'PT429', 'ai_budget_exhausted');
+    assert.equal((await gem(randomUUID(), { turn: g2 })).reserved_micro_usd, 0, 'below the cap a free attempt adds nothing');
 
     // One mode at a time: paid_project withdraws free_tier_test (same transaction, audited), and the other way round.
     const p = await setAck(db, O, 'gemini', 'paid_project', ACKV, FP);
@@ -756,7 +801,7 @@ test('Gemini test mode (Owner 5/12): free_tier_test is a separate Gemini-only ac
     // Switching the row from free to priced is a "more than 5x" change: it needs the Owner's confirmation.
     await refused(() => setPrice(db, O, 'gemini', GEM, IN, OUT, today, 1), 'PT409', 'ai_price_change_unconfirmed');
     await setPrice(db, O, 'gemini', GEM, IN, OUT, today, 1, SRC, { large: true });
-    await setCap(db, O, 3, 1000000);
+    await setCap(db, O, 6, 1000000);
     const paid = await gem(g3);
     assert.deepEqual([paid.free_tier, paid.reserved_micro_usd], [false, 908], 'priced row in paid mode');
     await settle(db, L, g3, false);
@@ -800,7 +845,7 @@ test('Gemini test mode (Owner 5/12): free_tier_test is a separate Gemini-only ac
     assert.deepEqual(prices.map(r => [r.metadata.free_tier, r.metadata.old_free_tier ?? null, r.metadata.confirmed_large_change]),
       [[true, null, false], [false, true, true], [true, false, true], [true, true, false], [true, true, false], [true, true, false]]);
     s = await status(db, O);
-    assert.equal(s.free_tier_attempt_count, 3, 'three free attempts today (one settled, one released, one held)');
+    assert.equal(s.free_tier_attempt_count, 4, 'four free attempts today (one settled, two released, one held); refused ones are not attempts');
   } finally { await db.close(); }
 });
 
@@ -864,6 +909,10 @@ test('Owner status: spent, held, remaining, 80% warning, blocked turns from the 
     assert.equal((await status(db, O)).blocked_count, 0, 'yesterday (Vietnam) is not counted');
     await asAdmin(db, () => db.query(`update private.ai_usage_events set created_at = ${midnight} where request_id = $1`, [r2]));
     assert.equal((await status(db, O)).blocked_count, 1, 'Vietnam midnight starts today');
+    // Failover limits and gateway conditions also end a turn as "blocked" (R3 review); provider errors still do not.
+    for (const code of ['ai_attempt_limit', 'ai_turn_deadline', 'ai_models_list_unavailable', 'ai_model_unavailable', 'admission_changed',
+      'provider_unavailable', 'provider_response_too_large', 'request_aborted']) await finish(db, M, await admit(db, M), code);
+    assert.equal((await status(db, O)).blocked_count, 6);
     s = await status(db, O);
     const text = JSON.stringify(s);
     for (const leak of [L, M, O, '@example.test', PROMPT]) assert.ok(!text.includes(leak), `status leaks ${leak}`);

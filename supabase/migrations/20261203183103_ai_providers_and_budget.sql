@@ -357,11 +357,13 @@ $$;
 create function private.mcy_ai_day_totals(p_day date, p_now timestamptz,
   out spent_micro_usd bigint, out held_micro_usd bigint, out settled_count integer, out held_count integer, out expired_count integer)
 language sql stable set search_path = '' as $$
+  -- Sums are clamped to the largest bigint (several clamped holds with the cap off must not overflow the status read).
   select
-    coalesce(pg_catalog.sum(case when l.status = 'settled' then l.settled_micro_usd
-      when l.status = 'reserved' and l.reserved_at <= p_now - interval '5 minutes' then l.reserved_micro_usd else 0 end), 0)::bigint,
-    coalesce(pg_catalog.sum(case when l.status = 'reserved' and l.reserved_at > p_now - interval '5 minutes'
-      then l.reserved_micro_usd else 0 end), 0)::bigint,
+    least(coalesce(pg_catalog.sum(case when l.status = 'settled' then l.settled_micro_usd
+      when l.status = 'reserved' and l.reserved_at <= p_now - interval '5 minutes' then l.reserved_micro_usd else 0 end), 0),
+      9223372036854775807::numeric)::bigint,
+    least(coalesce(pg_catalog.sum(case when l.status = 'reserved' and l.reserved_at > p_now - interval '5 minutes'
+      then l.reserved_micro_usd else 0 end), 0), 9223372036854775807::numeric)::bigint,
     (pg_catalog.count(*) filter (where l.status = 'settled'))::integer,
     (pg_catalog.count(*) filter (where l.status = 'reserved' and l.reserved_at > p_now - interval '5 minutes'))::integer,
     (pg_catalog.count(*) filter (where l.status = 'reserved' and l.reserved_at <= p_now - interval '5 minutes'))::integer
@@ -581,14 +583,19 @@ begin
 
   v_worst := pg_catalog.ceil(((p_prompt_bytes + 2000)::numeric * v_price.input_micro_usd_per_mtok
     + v_config.max_output_tokens::numeric * v_price.output_micro_usd_per_mtok) * v_fee * 1.2 / 1000000);
+  -- Prices have no coded ceiling, so an absurd price is clamped to the largest bigint here (never a 22003 overflow on the cast
+  -- below); with the cap on such a hold is refused by the comparison, with the cap off it is held and ledgered like any other.
+  v_worst := least(v_worst, 9223372036854775807::numeric);
   if v_free_test then v_worst := 0; elsif v_worst < 1 then v_worst := 1; end if;
 
   -- With the cap switched off (Owner's explicit, audited choice) only this comparison is skipped; the hold below is still written.
-  -- A free-test attempt adds 0, so it passes unless the day is already over the cap; a cap of 0 still stops every attempt.
+  -- Budget exhausted stops the whole day, free attempts included (R3 review): a free-test attempt adds 0 but is refused once
+  -- spent + held has reached the cap (>=, so spent == cap and a cap of 0 both stop it), exactly like a paid one.
   select s.daily_cap_micro_usd, s.cap_enabled into strict v_cap, v_cap_enabled from private.ai_budget_settings s where s.singleton = true;
   if v_cap_enabled then
     select * into strict v_totals from private.mcy_ai_day_totals(v_day, v_now);
-    if v_cap = 0 or v_totals.spent_micro_usd::numeric + v_totals.held_micro_usd + v_worst > v_cap then
+    if v_cap = 0 or v_totals.spent_micro_usd::numeric + v_totals.held_micro_usd + v_worst > v_cap
+       or (v_free_test and v_totals.spent_micro_usd::numeric + v_totals.held_micro_usd >= v_cap) then
       raise exception using errcode = 'PT429', message = 'ai_budget_exhausted';
     end if;
   end if;
@@ -692,10 +699,13 @@ begin
   select s.* into strict v_settings from private.ai_budget_settings s where s.singleton = true;
   select c.* into strict v_config from private.ai_configurations c where c.singleton = true;
   select * into strict v_totals from private.mcy_ai_day_totals(v_day, v_now);
-  v_committed := v_totals.spent_micro_usd + v_totals.held_micro_usd;
-  -- Range on created_at (Vietnam midnight to midnight) so the existing created_at index can serve it.
+  v_committed := least(v_totals.spent_micro_usd::numeric + v_totals.held_micro_usd, 9223372036854775807::numeric)::bigint;
+  -- Range on created_at (Vietnam midnight to midnight) so the existing created_at index can serve it. Blocked = the turn ended
+  -- on a budget/price/acknowledgement refusal or on a failover limit or gateway condition (attempt limit, turn deadline, model
+  -- list unreadable, model no longer listed, consent/switch changed mid-turn); provider errors are not "blocked".
   select pg_catalog.count(*)::integer into v_blocked from private.ai_usage_events u
-  where u.error_code in ('ai_budget_exhausted', 'ai_price_stale', 'ai_provider_not_acknowledged')
+  where u.error_code in ('ai_budget_exhausted', 'ai_price_stale', 'ai_provider_not_acknowledged',
+      'ai_attempt_limit', 'ai_turn_deadline', 'ai_models_list_unavailable', 'ai_model_unavailable', 'admission_changed')
     and u.created_at >= (v_day::timestamp at time zone 'Asia/Ho_Chi_Minh')
     and u.created_at < ((v_day + 1)::timestamp at time zone 'Asia/Ho_Chi_Minh');
   return pg_catalog.jsonb_build_object(
