@@ -94,6 +94,24 @@ test('the master switch turns on with the first ready provider and a fresh price
   expect(state.requests.find(r => r.action === 'save_ai')?.config).toMatchObject({provider:'openrouter', model_id:'fictional/model-a', enabled:true});
 });
 
+test('the master switch stays current after leaving the AI tab and coming back', async ({page}) => {
+  const state = makeState();
+  await installFake(page, state);
+  await openAiTab(page);
+  await page.getByRole('switch').click();
+  await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', {name:'Hiển thị', exact:true}).click();
+  await expect(page.getByRole('heading', {name:'Trợ lý AI — Cổng và ngân sách'})).toHaveCount(0);
+  await page.getByRole('button', {name:'Cấu hình AI', exact:true}).click();
+  await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.ai-header .ai-chip')).toHaveText('Đang bật');
+  await page.getByRole('switch').click();
+  await expect(page.getByText('Đã tắt Trợ lý AI.', {exact:false})).toBeVisible();
+  await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  const saves = state.requests.filter(r => r.action === 'save_ai');
+  expect(saves.map(s => [s.config.enabled, s.config.version_no])).toEqual([[true, 2], [false, 3]]);
+});
+
 test('the master switch stays locked and says what is missing without a ready provider', async ({page}) => {
   const state = makeState({providers:[provider('openrouter',{key:false}), provider('anthropic',{key:false}), provider('gemini',{key:false})]});
   await installFake(page, state);

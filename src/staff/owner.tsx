@@ -201,7 +201,7 @@ export function OwnerWorkspace() {
         : tab === "content" ? <Suspense fallback={<p role="status">Đang mở nội dung…</p>}><ContentHubPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "review" ? <Suspense fallback={<p role="status">Đang mở phiếu duyệt…</p>}><ContentReviewPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
-        <Suspense fallback={<p role="status">Đang mở cổng và ngân sách AI…</p>}><AiOwnerPanel key={sessionUserId} userId={sessionUserId!} initialConfig={config} environment={environment} /></Suspense>
+        <Suspense fallback={<p role="status">Đang mở cổng và ngân sách AI…</p>}><AiOwnerPanel key={sessionUserId} userId={sessionUserId!} initialConfig={config} environment={environment} onConfigChange={setConfig} /></Suspense>
         </>}
       </>}
     </main>}

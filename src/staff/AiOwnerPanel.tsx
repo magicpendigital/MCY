@@ -58,12 +58,19 @@ const NAV: { id: Section; title: string; sub: (n: number) => string }[] = [
   { id: "legacy", title: "Cấu hình cũ (chỉ đọc)", sub: () => "Prompt hội thoại trước đây" },
 ];
 
-export default function AiOwnerPanel({ userId, initialConfig, environment }: { userId: string; initialConfig: AiConfig; environment?: string }) {
+export default function AiOwnerPanel({ userId, initialConfig, environment, onConfigChange }: {
+  userId: string; initialConfig: AiConfig; environment?: string;
+  /** Lifts every saved or re-read config to the workspace, so leaving the tab and coming back shows the current switch. */
+  onConfigChange?: (config: AiConfig) => void;
+}) {
   const { invoke } = useControlPlane(userId);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  const [config, setConfig] = useState(initialConfig);
+  const [config, setConfigState] = useState(initialConfig);
+  const lift = useRef(onConfigChange);
+  lift.current = onConfigChange;
+  const setConfig = useCallback((next: AiConfig) => { setConfigState(next); lift.current?.(next); }, []);
   const [status, setStatus] = useState<{ budget: Budget; providers: ProviderStatus[] } | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "error" | "ready">("loading");
   const [readAt, setReadAt] = useState(0);
@@ -123,7 +130,7 @@ export default function AiOwnerPanel({ userId, initialConfig, environment }: { u
     if (!alive.current || result.code === "stale") return;
     const next = result.data?.config;
     if (next && typeof next === "object") setConfig(next as AiConfig);
-  }, [invoke]);
+  }, [invoke, setConfig]);
 
   useEffect(() => { void readBudget(true); }, [readBudget]);
 
