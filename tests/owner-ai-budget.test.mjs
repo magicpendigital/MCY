@@ -95,9 +95,9 @@ test("read_ai_budget returns the status and, per provider, key presence, fingerp
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.budget, status(acks));
   assert.deepEqual(r.body.providers, [
-    { provider: "openrouter", keyConfigured: true, keyFingerprint: fp(OPENROUTER_KEY), ackTextVersion: AI_ACK_TEXT_VERSIONS.openrouter, freeTierAckTextVersion: null, acknowledgements: [{ kind: "privacy", current: true }], mode: "paid", acknowledgementsCurrent: true },
-    { provider: "anthropic", keyConfigured: false, keyFingerprint: null, ackTextVersion: AI_ACK_TEXT_VERSIONS.anthropic, freeTierAckTextVersion: null, acknowledgements: [{ kind: "privacy", current: false }], mode: "none", acknowledgementsCurrent: false },
-    { provider: "gemini", keyConfigured: true, keyFingerprint: fp(GEMINI_KEY), ackTextVersion: AI_ACK_TEXT_VERSIONS.gemini, freeTierAckTextVersion: AI_FREE_TIER_ACK_TEXT_VERSION, acknowledgements: [{ kind: "privacy", current: true }, { kind: "paid_tier_no_logs", current: false }, { kind: "free_tier_test", current: false }], mode: "none", acknowledgementsCurrent: false },
+    { provider: "openrouter", keyConfigured: true, keyFingerprint: fp(OPENROUTER_KEY), ackTextVersion: AI_ACK_TEXT_VERSIONS.openrouter, freeTierAckTextVersion: null, acknowledgements: [{ kind: "privacy", current: true }], mode: "paid", acknowledgementsCurrent: true, freeTierExpiresAt: null, freeTierExpired: false },
+    { provider: "anthropic", keyConfigured: false, keyFingerprint: null, ackTextVersion: AI_ACK_TEXT_VERSIONS.anthropic, freeTierAckTextVersion: null, acknowledgements: [{ kind: "privacy", current: false }], mode: "none", acknowledgementsCurrent: false, freeTierExpiresAt: null, freeTierExpired: false },
+    { provider: "gemini", keyConfigured: true, keyFingerprint: fp(GEMINI_KEY), ackTextVersion: AI_ACK_TEXT_VERSIONS.gemini, freeTierAckTextVersion: AI_FREE_TIER_ACK_TEXT_VERSION, acknowledgements: [{ kind: "privacy", current: true }, { kind: "paid_tier_no_logs", current: false }, { kind: "free_tier_test", current: false }], mode: "none", acknowledgementsCurrent: false, freeTierExpiresAt: null, freeTierExpired: false },
   ]);
   assert.deepEqual(h.calls, [{ name: "mcy_ai_get_budget_status", args: { p_actor_id: OWNER_ID } }], "actor from the JWT only");
   assert.deepEqual(h.providerRequests, []);
@@ -259,7 +259,16 @@ test("Gemini test mode: a free 0/0 Gemini price row is forwarded with p_free_tie
 });
 
 const geminiStatus = acks => ({ mcy_ai_get_budget_status: { data: status(acks), error: null } });
-const gAck = (ack_kind, text_version, key_fingerprint = fp(GEMINI_KEY)) => ({ provider: "gemini", ack_kind, text_version, key_fingerprint });
+const DAY_MS = 24 * 60 * 60 * 1000;
+const iso = ms => new Date(ms).toISOString();
+// Status rows as the database returns them: a free_tier_test row carries expires_at (acknowledged_at + 30 days) and expired;
+// by default it was recorded one day ago (current). Other kinds never expire.
+const gAck = (ack_kind, text_version, key_fingerprint = fp(GEMINI_KEY), over = {}) => {
+  const at = Date.now() - DAY_MS;
+  const free = ack_kind === "free_tier_test";
+  return { provider: "gemini", ack_kind, text_version, key_fingerprint, acknowledged_at: iso(at),
+    expires_at: free ? iso(at + 30 * DAY_MS) : null, expired: false, ...over };
+};
 
 test("Gemini test mode: read_ai_budget gives each provider's mode ('paid' | 'free_test' | 'none') for the current key and texts", async () => {
   const privacy = gAck("privacy", AI_ACK_TEXT_VERSIONS.gemini);
@@ -285,10 +294,12 @@ test("Gemini test mode: read_ai_budget gives each provider's mode ('paid' | 'fre
 });
 
 test("Gemini test mode: set_ai_provider_ack takes free_tier_test for Gemini only, with its own text; the database's mode switch is passed through", async () => {
-  const switched = { provider: "gemini", ack_kind: "free_tier_test", text_version: AI_FREE_TIER_ACK_TEXT_VERSION, key_fingerprint: fp(GEMINI_KEY), withdrawn_kind: "paid_project" };
+  const switched = { provider: "gemini", ack_kind: "free_tier_test", text_version: AI_FREE_TIER_ACK_TEXT_VERSION, key_fingerprint: fp(GEMINI_KEY), withdrawn_kind: "paid_project",
+    acknowledged_at: "2026-12-04T10:00:00.123456+00:00", expires_at: "2027-01-03T10:00:00.123456+00:00", renewed: false };
   const h = harness({ env: { GEMINI_API_KEY: GEMINI_KEY }, rpc: { mcy_ai_set_provider_ack: { data: switched, error: null } } });
   const r = await send(h, { action: "set_ai_provider_ack", provider: "gemini", kind: "free_tier_test", acknowledged: true, textVersion: AI_FREE_TIER_ACK_TEXT_VERSION });
-  assert.deepEqual(r, { status: 200, body: { acknowledgement: switched } }, "withdrawn_kind tells the screen paid mode was withdrawn");
+  assert.deepEqual(r, { status: 200, body: { acknowledgement: switched, freeTierExpiresAt: "2027-01-03T10:00:00.123Z" } },
+    "withdrawn_kind tells the screen paid mode was withdrawn; freeTierExpiresAt is the new end of the 30 days");
   assert.deepEqual(h.calls[1], { name: "mcy_ai_set_provider_ack", args: {
     p_actor_id: OWNER_ID, p_provider: "gemini", p_ack_kind: "free_tier_test", p_text_version: AI_FREE_TIER_ACK_TEXT_VERSION,
     p_key_fingerprint: fp(GEMINI_KEY), p_acknowledged: true,
@@ -309,6 +320,74 @@ test("Gemini test mode: set_ai_provider_ack takes free_tier_test for Gemini only
     assert.deepEqual(await send(bad, { action: "set_ai_provider_ack", provider, kind: "free_tier_test", acknowledged: true, textVersion: AI_FREE_TIER_ACK_TEXT_VERSION }), { status: 400, body: { error: "invalid_request" } }, provider);
     assert.deepEqual(bad.calls, []);
   }
+});
+
+test("Gemini test mode expires 30 days after it was recorded: read_ai_budget gives freeTierExpiresAt and freeTierExpired, and an expired test is mode 'none'", async () => {
+  const privacy = gAck("privacy", AI_ACK_TEXT_VERSIONS.gemini);
+  const now = Date.now();
+  const read = async acks => (await send(harness({ env: { GEMINI_API_KEY: GEMINI_KEY }, rpc: geminiStatus(acks) }), { action: "read_ai_budget" }))
+    .body.providers.find(p => p.provider === "gemini");
+  // Current (day 1 and day 29): free_test, with the database's expiry passed on as ISO.
+  for (const age of [1, 29]) {
+    const at = now - age * DAY_MS;
+    const g = await read([privacy, gAck("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, undefined, { acknowledged_at: iso(at), expires_at: iso(at + 30 * DAY_MS) })]);
+    assert.deepEqual([g.mode, g.freeTierExpiresAt, g.freeTierExpired, g.acknowledgements.map(a => a.current)],
+      ["free_test", iso(at + 30 * DAY_MS), false, [true, false, true]], `day ${age}`);
+  }
+  // Expired: the database says so, or its expiry has passed, or Edge's own 30-day rule says so, or the expiry is missing
+  // or unreadable (fail closed). Each gives mode 'none', the free-tier kind not current, freeTierExpired true.
+  const at31 = now - 31 * DAY_MS;
+  for (const [label, over, shown] of [
+    ["database flag", { expired: true }, undefined],
+    ["expiry passed", { acknowledged_at: iso(at31), expires_at: iso(at31 + 30 * DAY_MS) }, iso(at31 + 30 * DAY_MS)],
+    ["Edge 30-day rule (database expiry later)", { acknowledged_at: iso(at31), expires_at: iso(now + DAY_MS) }, iso(now + DAY_MS)],
+    ["expires_at missing", { expires_at: null }, "edge"],
+    ["expires_at unreadable", { expires_at: "soon" }, "edge"],
+    ["expired flag missing", { expired: undefined }, undefined],
+    ["acknowledged_at missing", { acknowledged_at: undefined }, undefined],
+  ]) {
+    const row = gAck("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, undefined, over);
+    const g = await read([privacy, row]);
+    assert.deepEqual([g.mode, g.freeTierExpired, g.acknowledgementsCurrent, g.acknowledgements.map(a => a.current)],
+      ["none", true, false, [true, false, false]], label);
+    const expected = shown === undefined ? row.expires_at : shown === "edge" ? iso(Date.parse(row.acknowledged_at) + 30 * DAY_MS) : shown;
+    assert.equal(g.freeTierExpiresAt, expected, label);
+  }
+  // Paid mode never expires: an old paid_project stays paid, and a leftover expired free row beside it does not matter.
+  const oldPaid = gAck("paid_project", AI_ACK_TEXT_VERSIONS.gemini, undefined, { acknowledged_at: iso(now - 90 * DAY_MS) });
+  const paid = await read([privacy, oldPaid]);
+  assert.deepEqual([paid.mode, paid.freeTierExpiresAt, paid.freeTierExpired], ["paid", null, false]);
+  // A free row for another key or another text is not this key's test: nothing to expire.
+  const other = await read([privacy, gAck("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, "0123456789ab", { expired: true })]);
+  assert.deepEqual([other.mode, other.freeTierExpiresAt, other.freeTierExpired], ["none", null, false]);
+  // Other providers never carry a free-tier window.
+  const h = harness({ env: { GEMINI_API_KEY: GEMINI_KEY, ANTHROPIC_API_KEY: ANTHROPIC_KEY }, rpc: geminiStatus([privacy]) });
+  for (const p of (await send(h, { action: "read_ai_budget" })).body.providers.filter(p => p.provider !== "gemini")) {
+    assert.deepEqual([p.freeTierExpiresAt, p.freeTierExpired], [null, false], p.provider);
+  }
+});
+
+test("Gemini test mode: recording free_tier_test again restarts the 30 days (the database's renewal is passed through); other kinds and withdrawals carry no expiry; an unreadable expiry fails closed", async () => {
+  const renewed = { provider: "gemini", ack_kind: "free_tier_test", acknowledged: true, changed: true, renewed: true, withdrawn_kind: null,
+    text_version: AI_FREE_TIER_ACK_TEXT_VERSION, key_fingerprint: fp(GEMINI_KEY), acknowledged_at: "2026-12-04T10:00:00+00:00", expires_at: "2027-01-03T10:00:00+00:00" };
+  const body = { action: "set_ai_provider_ack", provider: "gemini", kind: "free_tier_test", acknowledged: true, textVersion: AI_FREE_TIER_ACK_TEXT_VERSION };
+  const h = harness({ env: { GEMINI_API_KEY: GEMINI_KEY }, rpc: { mcy_ai_set_provider_ack: { data: renewed, error: null } } });
+  assert.deepEqual(await send(h, body), { status: 200, body: { acknowledgement: renewed, freeTierExpiresAt: "2027-01-03T10:00:00.000Z" } });
+  // There is no "extend" input: a renewal is the same recording, with the same text, key and Owner checks.
+  assert.deepEqual(h.calls[1].args, { p_actor_id: OWNER_ID, p_provider: "gemini", p_ack_kind: "free_tier_test", p_text_version: AI_FREE_TIER_ACK_TEXT_VERSION,
+    p_key_fingerprint: fp(GEMINI_KEY), p_acknowledged: true });
+  for (const expires_at of [undefined, null, "soon"]) {
+    const broken = harness({ env: { GEMINI_API_KEY: GEMINI_KEY }, rpc: { mcy_ai_set_provider_ack: { data: { ...renewed, expires_at }, error: null } } });
+    assert.deepEqual(await send(broken, body), { status: 503, body: { error: "owner_service_unavailable" } }, String(expires_at));
+  }
+  const paidAck = { provider: "gemini", ack_kind: "paid_project", changed: true, expires_at: null, renewed: false };
+  const paid = harness({ env: { GEMINI_API_KEY: GEMINI_KEY }, rpc: { mcy_ai_set_provider_ack: { data: paidAck, error: null } } });
+  assert.deepEqual(await send(paid, { action: "set_ai_provider_ack", provider: "gemini", kind: "paid_tier_no_logs", acknowledged: true, textVersion: AI_ACK_TEXT_VERSIONS.gemini }),
+    { status: 200, body: { acknowledgement: paidAck, freeTierExpiresAt: null } });
+  const withdrawn = { provider: "gemini", ack_kind: "free_tier_test", acknowledged: false, changed: true };
+  const withdraw = harness({ rpc: { mcy_ai_set_provider_ack: { data: withdrawn, error: null } } });
+  assert.deepEqual(await send(withdraw, { action: "set_ai_provider_ack", provider: "gemini", kind: "free_tier_test", acknowledged: false }),
+    { status: 200, body: { acknowledgement: withdrawn, freeTierExpiresAt: null } });
 });
 
 test("read_ai_priority checks the Owner before reading an order any account may read", async () => {

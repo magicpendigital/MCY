@@ -60,22 +60,73 @@ export function freeTierAckVersionFor(provider: AiProviderId): string | null {
   return provider === "gemini" ? AI_FREE_TIER_ACK_TEXT_VERSION : null;
 }
 
+/**
+ * Gemini test mode lasts 30 days from the Owner's acknowledgement (Owner 4/12). The database owns the rule (a constant in
+ * migration 20261203183103, private.mcy_ai_free_tier_test_expires_at, checked by the reserve RPC before any provider call);
+ * this copy only pre-filters what the Owner screen shows. Keep both at 30. Recording the acknowledgement again restarts it.
+ */
+export const AI_FREE_TIER_TEST_DAYS = 30;
+const FREE_TIER_TEST_MS = AI_FREE_TIER_TEST_DAYS * 24 * 60 * 60 * 1000;
+
 /** How a provider may run for its current key: paid, Gemini free-tier test, or not at all. Mirrors the reserve RPC. */
 export type AiProviderMode = "paid" | "free_test" | "none";
 
+type AckRow = Record<string, unknown>;
+const asRow = (ack: unknown): AckRow | null => ack && typeof ack === "object" && !Array.isArray(ack) ? ack as AckRow : null;
+const parseTime = (value: unknown): number | null => {
+  if (typeof value !== "string") return null;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? time : null;
+};
+
+/** The status row of this kind for this key and this kind's current text (expiry not checked here), or null. */
+function matchingAck(provider: AiProviderId, kind: AiOwnerAckKind, acknowledgements: readonly unknown[], fingerprint: string | null): AckRow | null {
+  if (!fingerprint) return null;
+  for (const ack of acknowledgements) {
+    const row = asRow(ack);
+    if (row && row.provider === provider && row.ack_kind === ackKindForDb(kind) && row.text_version === ackTextVersionFor(provider, kind)
+      && row.key_fingerprint === fingerprint) return row;
+  }
+  return null;
+}
+
+/** Gemini's free-tier test window for the current key: when it ends (ISO) and whether it has ended. */
+export type AiFreeTierWindow = { expiresAt: string | null; expired: boolean };
+
+/**
+ * The free-tier test window from the status row. No current-key row: { expiresAt: null, expired: false } (nothing to
+ * expire). With a row it has ended unless ALL hold (fail closed): the database says expired false, its expires_at is later
+ * than now, and acknowledged_at + 30 days is later than now (Edge's own rule, only as a pre-filter; the reserve RPC decides).
+ */
+export function freeTierTestWindow(acknowledgements: readonly unknown[], fingerprint: string | null, now: number = Date.now()): AiFreeTierWindow {
+  const row = matchingAck("gemini", "free_tier_test", acknowledgements, fingerprint);
+  if (!row) return { expiresAt: null, expired: false };
+  const dbExpiry = parseTime(row.expires_at);
+  const acknowledgedAt = parseTime(row.acknowledged_at);
+  const edgeExpiry = acknowledgedAt === null ? null : acknowledgedAt + FREE_TIER_TEST_MS;
+  const shown = dbExpiry ?? edgeExpiry;
+  const expired = row.expired !== false || dbExpiry === null || dbExpiry <= now || edgeExpiry === null || edgeExpiry <= now;
+  return { expiresAt: shown === null ? null : new Date(shown).toISOString(), expired };
+}
+
+/**
+ * Whether one kind is in force for this key: this kind's current text and, for free_tier_test, its 30 days not over.
+ */
+export function ackCurrent(provider: AiProviderId, kind: AiOwnerAckKind, acknowledgements: readonly unknown[], fingerprint: string | null,
+  now: number = Date.now()): boolean {
+  if (!matchingAck(provider, kind, acknowledgements, fingerprint)) return false;
+  return kind !== "free_tier_test" || !freeTierTestWindow(acknowledgements, fingerprint, now).expired;
+}
+
 /**
  * The provider's mode from the status acknowledgements and the key fingerprint Edge computed. An acknowledgement is current
- * only for this key and this kind's current text. Paid wins if both were ever present (the database keeps one mode at a time
- * and reserve checks paid first).
+ * only for this key and this kind's current text; Gemini's free-tier test also only for 30 days (expired: none). Paid wins if
+ * both were ever present (the database keeps one mode at a time and reserve checks paid first).
  */
-export function providerMode(provider: AiProviderId, acknowledgements: readonly unknown[], fingerprint: string | null): AiProviderMode {
+export function providerMode(provider: AiProviderId, acknowledgements: readonly unknown[], fingerprint: string | null,
+  now: number = Date.now()): AiProviderMode {
   if (!fingerprint) return "none";
-  const current = (kind: AiOwnerAckKind) => acknowledgements.some(ack => {
-    if (!ack || typeof ack !== "object") return false;
-    const row = ack as Record<string, unknown>;
-    return row.provider === provider && row.ack_kind === ackKindForDb(kind) && row.text_version === ackTextVersionFor(provider, kind)
-      && row.key_fingerprint === fingerprint;
-  });
+  const current = (kind: AiOwnerAckKind) => ackCurrent(provider, kind, acknowledgements, fingerprint, now);
   if (!current("privacy")) return "none";
   if (AI_PROVIDER_DESCRIPTORS[provider].requiredAcknowledgements.every(current)) return "paid";
   return provider === "gemini" && current("free_tier_test") ? "free_test" : "none";

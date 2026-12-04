@@ -6,9 +6,10 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import { ACTOR, ATTEMPT, harness, request, REQUEST, SESSION } from "./fixtures/practice-harness.mjs";
 import {
-  AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, ackKindForDb, ackKindFromDb, ackTextVersionFor, anyProviderKey, freeTierAckVersionFor,
-  ownerAckKinds, parsePriorityOrder, providerMode, providerRoutes, requiredAckKinds,
+  AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, AI_FREE_TIER_TEST_DAYS, ackCurrent, ackKindForDb, ackKindFromDb, ackTextVersionFor, anyProviderKey,
+  freeTierAckVersionFor, freeTierTestWindow, ownerAckKinds, parsePriorityOrder, providerMode, providerRoutes, requiredAckKinds,
 } from "../supabase/functions/_shared/aiProviderSelection.ts";
+const DAY_MS = 24 * 60 * 60 * 1000;
 import { AI_TURN_LIMITS, failoverStep, turnLimits, withDeadline, AiDeadlineError } from "../supabase/functions/_shared/aiFailover.ts";
 
 const OPENROUTER_KEY = "fictional-provider-key";
@@ -296,7 +297,10 @@ test("Gemini test mode works only for the pilot group: an account outside MCY_AI
 
 test("Gemini test mode: providerMode mirrors the reserve RPC (paid first, free only with its own text, bound to the key)", () => {
   const FP = fp(GEMINI_KEY);
-  const ack = (provider, ack_kind, text_version, key_fingerprint = FP) => ({ provider, ack_kind, text_version, key_fingerprint });
+  // Status rows as the database returns them; a free_tier_test row recorded one day ago is current (30 days, see below).
+  const at = Date.now() - DAY_MS;
+  const ack = (provider, ack_kind, text_version, key_fingerprint = FP) => ({ provider, ack_kind, text_version, key_fingerprint,
+    acknowledged_at: new Date(at).toISOString(), expires_at: ack_kind === "free_tier_test" ? new Date(at + 30 * DAY_MS).toISOString() : null, expired: false });
   const privacy = ack("gemini", "privacy", AI_ACK_TEXT_VERSIONS.gemini);
   const paid = ack("gemini", "paid_project", AI_ACK_TEXT_VERSIONS.gemini);
   const free = ack("gemini", "free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION);
@@ -314,6 +318,70 @@ test("Gemini test mode: providerMode mirrors the reserve RPC (paid first, free o
   assert.equal(providerMode("anthropic", [ack("anthropic", "free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, AFP)], AFP), "none");
   assert.equal(providerMode("anthropic", [ack("anthropic", "privacy", "anthropic-ack-older", AFP)], AFP), "none");
   assert.equal(providerMode("openrouter", [null, "x", ack("gemini", "privacy", AI_ACK_TEXT_VERSIONS.openrouter)], FP), "none");
+});
+
+test("Gemini test mode expires 30 days after it was recorded (Owner 4/12): providerMode is 'none' once expired, the window fails closed, paid mode never expires", () => {
+  assert.equal(AI_FREE_TIER_TEST_DAYS, 30);
+  const FP = fp(GEMINI_KEY);
+  const T0 = Date.parse("2026-12-04T10:00:00Z");
+  const row = (ack_kind, text_version, over = {}) => ({ provider: "gemini", ack_kind, text_version, key_fingerprint: FP, acknowledged_at: new Date(T0).toISOString(),
+    expires_at: ack_kind === "free_tier_test" ? new Date(T0 + 30 * DAY_MS).toISOString() : null, expired: false, ...over });
+  const privacy = row("privacy", AI_ACK_TEXT_VERSIONS.gemini);
+  const free = row("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION);
+  // Day 29 and the last millisecond: current. Day 30 exactly and later: expired (the database uses the same "> now" rule).
+  for (const [label, now, mode] of [["day 0", T0, "free_test"], ["day 29", T0 + 29 * DAY_MS, "free_test"], ["last ms", T0 + 30 * DAY_MS - 1, "free_test"],
+    ["day 30", T0 + 30 * DAY_MS, "none"], ["day 45", T0 + 45 * DAY_MS, "none"]]) {
+    assert.equal(providerMode("gemini", [privacy, free], FP, now), mode, label);
+    assert.deepEqual(freeTierTestWindow([privacy, free], FP, now), { expiresAt: "2027-01-03T10:00:00.000Z", expired: mode === "none" }, label);
+    assert.equal(ackCurrent("gemini", "free_tier_test", [privacy, free], FP, now), mode !== "none", label);
+  }
+  const day1 = T0 + DAY_MS;
+  // The database flag wins even when the clocks disagree; a missing or unreadable field is expired (fail closed).
+  for (const [label, over] of [["database says expired", { expired: true }], ["expired missing", { expired: undefined }], ["expired not boolean", { expired: "false" }],
+    ["expires_at missing", { expires_at: undefined }], ["expires_at unreadable", { expires_at: "next month" }], ["database expiry passed", { expires_at: new Date(day1 - 1).toISOString() }],
+    ["acknowledged_at missing", { acknowledged_at: null }], ["Edge rule: recorded 31 days before", { acknowledged_at: new Date(day1 - 31 * DAY_MS).toISOString() }]]) {
+    assert.equal(providerMode("gemini", [privacy, row("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, over)], FP, day1), "none", label);
+    assert.equal(freeTierTestWindow([privacy, row("free_tier_test", AI_FREE_TIER_ACK_TEXT_VERSION, over)], FP, day1).expired, true, label);
+  }
+  // No free-tier row for this key and text: nothing to expire.
+  assert.deepEqual(freeTierTestWindow([privacy], FP, day1), { expiresAt: null, expired: false });
+  assert.deepEqual(freeTierTestWindow([privacy, free], "0123456789ab", day1), { expiresAt: null, expired: false });
+  assert.deepEqual(freeTierTestWindow([privacy, row("free_tier_test", AI_ACK_TEXT_VERSIONS.gemini)], FP, day1), { expiresAt: null, expired: false });
+  // Paid mode and privacy never expire, however old.
+  const years = T0 + 3 * 365 * DAY_MS;
+  assert.equal(providerMode("gemini", [privacy, row("paid_project", AI_ACK_TEXT_VERSIONS.gemini)], FP, years), "paid");
+  assert.equal(providerMode("anthropic", [{ ...privacy, provider: "anthropic", text_version: AI_ACK_TEXT_VERSIONS.anthropic, key_fingerprint: fp(ANTHROPIC_KEY) }], fp(ANTHROPIC_KEY), years), "paid");
+});
+
+test("Gemini test mode length: the migration's constant and Edge's pre-filter are the same 30 days", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const sql = await readFile(new URL("../supabase/migrations/20261203183103_ai_providers_and_budget.sql", import.meta.url), "utf8");
+  const body = /create function private\.mcy_ai_free_tier_test_expires_at\(p_acknowledged_at timestamptz\)[\s\S]*?\$\$([\s\S]*?)\$\$;/.exec(sql);
+  assert.ok(body, "the expiry helper exists");
+  assert.equal(body[1].trim(), "select p_acknowledged_at + interval '720 hours'");
+  assert.equal(AI_FREE_TIER_TEST_DAYS * 24, 720);
+});
+
+test("Gemini test mode expired: the reserve RPC refuses with ai_provider_not_acknowledged, so the turn skips every Gemini model and goes to the next provider; Gemini is never called", async () => {
+  const GEMINI2 = "gemini-fixture-model-two";
+  const order = priority(["gemini", "anthropic"], [{ provider: "gemini", model_id: GEMINI }, { provider: "gemini", model_id: GEMINI2 }, { provider: "anthropic", model_id: CLAUDE }]);
+  // As the draft database answers after day 30: free-tier text offered, no current mode, refused before the price check.
+  const h = harness({ env: ALL_KEYS, fetchProvider: providerNet({ geminiModels: [GEMINI, GEMINI2] }),
+    rpc: rpcs({ mcy_ai_get_priority_order: order, mcy_ai_reserve_budget: args => args.p_provider === "gemini" ? pgError("PT412", "ai_provider_not_acknowledged") : null }) });
+  assert.equal((await h.handler(request())).status, 200);
+  const reserves = callsOf(h, "mcy_ai_reserve_budget").map(c => c.args);
+  assert.deepEqual(reserves.map(a => [a.p_provider, a.p_model_id]), [["gemini", GEMINI], ["anthropic", CLAUDE]], "the second Gemini model is skipped too");
+  assert.equal(reserves[0].p_free_tier_ack_version, AI_FREE_TIER_ACK_TEXT_VERSION);
+  assert.equal(h.providerCalls.some(c => c.url.includes("googleapis")), false, "Gemini is never called");
+  assert.deepEqual(h.providerCalls.map(c => new URL(c.url).hostname), ["api.anthropic.com"]);
+  assert.equal(callsOf(h, "mcy_ai_settle_budget").length, 1, "only the Anthropic hold is settled; the refusal held nothing");
+  const finish = finishOf(h); assert.equal(finish.p_status, "succeeded"); assert.equal(finish.p_error_code, null);
+  // Gemini alone and expired: nothing is called, the learner gets the rule-based answer path (503), the turn is blocked.
+  const alone = harness({ env: ALL_KEYS, fetchProvider: providerNet(), rpc: rpcs({ mcy_ai_get_priority_order: priority(["gemini"], [{ provider: "gemini", model_id: GEMINI }]),
+    mcy_ai_reserve_budget: pgError("PT412", "ai_provider_not_acknowledged") }) });
+  assert.equal((await alone.handler(request())).status, 503);
+  assert.equal(alone.providerCalls.length, 0);
+  assert.equal(finishOf(alone).p_error_code, "ai_provider_not_acknowledged");
 });
 
 test("S4 selection: an ownerless or empty order uses the configured pair (OpenRouter as before); a configured provider outside the order comes last; a broken order fails closed", async () => {
