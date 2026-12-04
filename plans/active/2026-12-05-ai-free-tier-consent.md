@@ -1,0 +1,85 @@
+<!-- plan-template v1 -->
+# Kế hoạch — Đồng ý riêng cho chế độ thử miễn phí Gemini (AI6 Bản A)
+
+Trạng thái: đang làm theo quyết định Owner ghi trong [kế hoạch cổng AI](2026-12-05-ai-provider-gateway.md) (trả lời 1–7 ngày 5/12, chữ AI6 Bản A); áp/deploy vẫn chờ Owner. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-05-ai-free-tier-consent.md`. Khi xong, agent chính cập nhật `PLAN.md`.
+
+## 1. Mục tiêu
+Khi Owner bật chế độ thử miễn phí của Gemini (Google có thể dùng và người của Google có thể đọc nội dung gửi đi), học viên trong nhóm thử phải đồng ý riêng trước khi lượt gợi ý của họ đi qua Gemini. Quyết định của Owner (5/12): mục đích mới `ai_free_tier_test`, tách khỏi `ai-processing-review-1.0` (chữ đồng ý cũ giữ nguyên); phiên bản chữ `ai-free-tier-test-review-1.0`; không hỏi lại mỗi đợt 30 ngày, đồng ý còn hiệu lực khi phiên bản còn hiện hành và chỉ được dùng khi Gemini đang ở chế độ thử; từ chối hoặc chưa đồng ý chỉ bỏ qua cổng Gemini thử, nhà cung cấp khác và lớp 1 vẫn chạy; rút lại ở Cá nhân › Quyền riêng tư; lớp 3 (chữ tự do) không bao giờ dùng chế độ này; chỉ hỏi nhóm thử (≤20 tài khoản, `MCY_AI_PILOT_ACTORS`).
+
+## 2. Tiêu chí xong
+- Máy chủ: ghi/rút/đọc đồng ý `ai_free_tier_test` theo phiên bản; gọi không đăng nhập, phiên bản cũ, đã rút đều không ghi được và không mở được cổng Gemini thử.
+- Edge: khi Gemini ở chế độ thử mà học viên chưa có đồng ý hiện hành thì bỏ qua Gemini (không gọi, không giữ tiền) và chuyển sang nhà cung cấp kế tiếp hoặc lớp 1; chế độ trả phí không cần đồng ý này.
+- Màn hình học viên đúng bảng AI6 Bản A (lời mời, dòng kết quả, thẻ trong Quyền riêng tư, rút đồng ý, ghi chú hết giai đoạn thử), chỉ hiện cho nhóm thử khi máy chủ báo đang thử.
+- `npm test`, `npm run check:ios15`, `npm run check:runtime`, `npm run check:plan`, diễn tập PGlite, spec Playwright mới, `npm run build` xanh.
+
+## 3. Phạm vi sửa
+- Backend: migration MỚI `supabase/migrations/20261205090000_ai_free_tier_test_consent.sql` (vùng đã áp: ràng buộc mục đích, `record_my_consent`, hai hàm đọc; KHÔNG áp); sửa tại chỗ bản nháp chưa áp `20261203183103_ai_providers_and_budget.sql` (kiểm đồng ý trong reserve, RPC đọc trạng thái thử).
+- Edge: `supabase/functions/_shared/aiFailover.ts`, `practiceAssistant.ts` (không deploy).
+- Client: `src/backend/learnerData.ts`, `src/app/model.ts`, `src/app/state.tsx`, `src/app/PracticeCapabilityObserver.tsx`, `src/screens/account/` (thẻ mới + helper), `src/screens/practice/` (lời mời), `src/practice/PracticeFlowScreen.tsx` nếu cần dòng kết quả; `src/Prototype.tsx` chỉ thêm một dòng route nếu bắt buộc.
+- Tests: rehearsal PGlite mới, sửa `tests/ai-budget-rehearsal.cjs`, test Node Edge, unit client, spec Playwright mới; `scripts/run-suite.mjs`, `package.json` scripts.
+- Mức rủi ro cao nhất: R3 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì đổi ranh giới ghi đồng ý trên máy chủ và luồng dữ liệu tới bên thứ ba.
+- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): bảng AI6 trên canvas https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg, tệp `project/AI6-Dong-y-hoc-vien-thu-nghiem.dc.html`, bản `1796379102-295f`, Owner duyệt chữ Bản A ngày 5/12 (commit a1fa26d).
+- Hiện trạng: commit a1fa26d, tệp đang dở của người khác: không; hành vi đang chạy phải giữ: đồng ý AI cũ, onboarding đồng ý, lớp 1, mọi mục đích đồng ý khác.
+
+## 4. Cố ý không đụng
+- Chữ đồng ý AI hiện có và `ai-processing-review-1.0` (Owner: không đổi).
+- `ConsentPurpose` / `emptyConsentState` phía client: không thêm mục đích mới vào đây, vì luồng lưu đồng ý onboarding duyệt mọi khóa và sẽ ghi đè/thu hồi đồng ý mới; staging chưa áp cũng sẽ làm `read()` báo lỗi.
+- Runtime bảo vệ (`src/App.tsx`, `src/styles.css`, `src/mobile/` …), `PLAN.md` (agent chính giữ).
+- Migration đã áp không sửa; tệp `20261003031137_limit_my_consent_events.sql` giữ nguyên (có test tĩnh).
+
+## 5. Ảnh hưởng
+| Lối vào / phụ thuộc | Thứ thay đổi | Ai dùng / hành vi kề cần giữ | Bằng chứng hoặc lý do loại trừ |
+|---|---|---|---|
+| `record_my_consent` | thêm mục đích, chặn phiên bản cũ (PT409), cho ghi "không đồng ý" lần đầu với mục đích mới | mọi màn đồng ý | rehearsal: mục đích khác giữ nguyên hành vi |
+| `get_my_consent_state`, `get_my_consent_policy_versions` | thêm khóa `ai_free_tier_test` | `consentPersistence.read()` chỉ đọc khóa đã biết | rehearsal + unit hiện có |
+| reserve trong bản nháp | Gemini thử cần đồng ý hiện hành, nếu không PT412 `ai_free_tier_consent_required` | cổng AI (chưa áp) | `ai-budget-rehearsal` |
+| Edge capability / tryModel | thêm trường `freeTierTest`, bỏ qua Gemini khi thiếu đồng ý | observer phía client | test Node |
+| Quyền riêng tư, buổi học hôm nay | thẻ mới, lời mời | chỉ nhóm thử | Playwright |
+| iOS 15 | CSS/TSX mới | INC-001 | `check:ios15` |
+
+Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ liệu/API/schema, danh tính/vai trò/đồng ý, nội dung/media/AI, web/native/runtime bảo vệ, build/cấu hình, iOS 15 (INC-001), quy trình.
+
+## 6. Bảo mật
+- Hàm private mới: security definer, `search_path` rỗng, EXECUTE chỉ `service_role`; kiểm quyền hiệu lực (gồm PUBLIC) trong rehearsal.
+- Ghi đồng ý chỉ qua `record_my_consent` (đăng nhập; danh tính lấy từ `auth.uid()`), xung đột nghiệp vụ dùng PT409 (INC-002).
+- Không gửi tên/email; không bí mật trong mã; không gọi nhà cung cấp thật; Playwright cô lập staging.
+
+## 7. Hoàn tác
+- Chưa áp gì lên staging. Khi đã áp: chế độ thử tự hết sau 30 ngày hoặc Owner thu hồi xác nhận; Edge bỏ qua Gemini thử khi không có đồng ý (đóng an toàn). Quay về bằng migration đảo (bỏ khóa khỏi danh sách) do agent viết khi Owner yêu cầu.
+
+## 8. Các bước
+| Bước | Nội dung | Ai làm (agent/mca) | Cỡ |
+|---|---|---|---|
+| 1 | Phiếu này + `check:plan` | agent | S |
+| 2 | Migration mới + sửa bản nháp + rehearsal PGlite | agent | M |
+| 3 | Edge: bỏ qua Gemini thử, capability, test Node | agent | M |
+| 4 | Client: lời mời, thẻ Quyền riêng tư, unit + Playwright | agent | L |
+| 5 | Cổng kiểm R3, cập nhật Progress | agent | S |
+
+## 9. Cách thử
+1. Chạy app ở máy (dev) với dữ liệu giả của spec Playwright: tài khoản nhóm thử, đã đồng ý AI, máy chủ báo Gemini đang thử → mở Buổi học hôm nay thấy lời mời "Để Chút gợi ý riêng cho bạn".
+2. Bấm "Để sau" → dòng "Không sao…"; vào Cá nhân › Quyền riêng tư thấy thẻ "Gợi ý riêng trong giai đoạn thử", bấm "Xem lời mời và đồng ý" để đồng ý, rồi "Rút đồng ý".
+3. Tài khoản ngoài nhóm thử hoặc khách: không thấy lời mời và thẻ.
+
+## 10. Lệnh kiểm
+- `npm run check:quick`
+- `npm test`, `npm run check:ios15`, `npm run check:runtime`, `npm run check:plan`, `npm run build`
+- `npm run test:ai-free-tier-consent-rehearsal`, `npm run test:ai-budget-rehearsal` (PGlite, `MCY_PGLITE_MODULE_PATH`)
+- `npx playwright test tests/ai-free-tier-consent.spec.ts` (Windows: `MCY_PLAYWRIGHT_CHANNEL=msedge`, `--timeout=90000`)
+
+## 11. Rủi ro còn lại
+- Chưa áp staging, chưa deploy Edge, chưa gọi Gemini thật: hành vi thật CHƯA CHẠY.
+- iPhone iOS 15 thật và TalkBack CHƯA CHẠY.
+- Chữ đồng ý là chữ để duyệt, không phải ý kiến pháp lý.
+
+## 12. Cần duyệt
+- Áp migration mới (và bản nháp cổng AI) lên staging: cần Owner yêu cầu riêng.
+- Deploy Edge `mcy-ai-assistant`: cần Owner yêu cầu riêng.
+- Merge vào `main` / push: agent chính quyết theo cổng R3 và yêu cầu Owner.
+
+## Progress
+- [x] 1 Phiếu tiếp nhận (2026-12-05)
+- [ ] 2 Máy chủ
+- [ ] 3 Edge
+- [ ] 4 Client
+- [ ] 5 Cổng kiểm
