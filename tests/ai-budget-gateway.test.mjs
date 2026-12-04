@@ -490,6 +490,31 @@ test("Failover money: an unconfirmed settle stops the failover (no second hold o
   assert.equal(finishOf(dup).p_error_code, "ai_budget_unavailable");
 });
 
+test("Failover (R3): a request the learner aborted stops the turn; no further reservation and no further provider call", async () => {
+  const abortable = () => { const controller = new AbortController(); return { controller, req: new Request(request(), { signal: controller.signal }) }; };
+  // Aborted while the order is read: nothing is reserved, nothing is called.
+  const early = abortable();
+  const before = harness({ env: ALL_KEYS, fetchProvider: providerNet(), rpc: rpcs({ mcy_ai_get_priority_order: () => { early.controller.abort(); return TWO_CLAUDES; } }) });
+  assert.equal((await before.handler(early.req)).status, 503);
+  assert.equal(callsOf(before, "mcy_ai_reserve_budget").length, 0); assert.equal(before.providerCalls.length, 0);
+  assert.equal(finishOf(before).p_error_code, "request_aborted");
+  // Aborted while the first attempt reserves: its hold is released unsent and the provider's generate endpoint is never called.
+  const mid = abortable();
+  const during = harness({ env: ALL_KEYS, fetchProvider: providerNet(), rpc: rpcs({ mcy_ai_get_priority_order: TWO_CLAUDES, mcy_ai_reserve_budget: () => { mid.controller.abort(); return null; } }) });
+  assert.equal((await during.handler(mid.req)).status, 503);
+  assert.deepEqual(money(during), [["reserve", ATTEMPT(1), "anthropic", CLAUDE], ["settle", ATTEMPT(1), false]]);
+  assert.deepEqual(providerUrls(during), [], "no generate call after the abort");
+  assert.equal(finishOf(during).p_error_code, "request_aborted");
+  // Aborted while the first provider answers with an error: that attempt is settled as sent, no second hold, no failover.
+  const late = abortable();
+  const net = providerNet({ anthropic: "down" });
+  const after = harness({ env: ALL_KEYS, fetchProvider: async (url, init) => { if (init?.method === "POST") late.controller.abort(); return net(url, init); }, rpc: rpcs({ mcy_ai_get_priority_order: ANTHROPIC_FIRST }) });
+  assert.equal((await after.handler(late.req)).status, 503);
+  assert.deepEqual(money(after), [["reserve", ATTEMPT(1), "anthropic", CLAUDE], ["settle", ATTEMPT(1), true]]);
+  assert.deepEqual(providerUrls(after), [`anthropic:${CLAUDE}`], "OpenRouter is not tried for a learner who left");
+  assert.equal(finishOf(after).p_error_code, "request_aborted");
+});
+
 test("Failover: a provider without a key or a current acknowledgement is never called, even when it comes first", async () => {
   const order = priority(["gemini", "anthropic", "openrouter"], [{ provider: "gemini", model_id: GEMINI }, { provider: "anthropic", model_id: CLAUDE }]);
   // Gemini unacknowledged; Anthropic down: the turn reaches OpenRouter without ever touching Gemini's generate endpoint.
@@ -504,9 +529,11 @@ test("Failover: a provider without a key or a current acknowledgement is never c
 });
 
 test("Failover rule table (aiFailover.ts) and its bounded wait", async () => {
-  for (const code of ["provider_unavailable", "provider_timeout", "provider_response_too_large", "provider_truncated", "invalid_model_output", "ai_model_unavailable", "ai_price_stale", "models_unavailable"]) assert.equal(failoverStep(code), "next_model", code);
+  for (const code of ["provider_unavailable", "provider_timeout", "provider_truncated", "invalid_model_output", "ai_model_unavailable", "ai_price_stale", "models_unavailable"]) assert.equal(failoverStep(code), "next_model", code);
   for (const code of ["provider_spend_limit", "ai_models_list_unavailable", "ai_provider_not_acknowledged"]) assert.equal(failoverStep(code), "next_provider", code);
-  for (const code of ["provider_refused", "provider_blocked", "ai_budget_exhausted", "ai_budget_conflict", "ai_budget_unavailable", "admission_changed", "usage_unavailable", "ai_attempt_limit", "ai_turn_deadline", "request_failed", "unknown_code", ""]) assert.equal(failoverStep(code), "stop", code);
+  // R3 review: an oversized answer stops (it was already paid at the worst case; another model would only add spend), and a
+  // learner who left (request aborted) is never answered by another provider.
+  for (const code of ["provider_response_too_large", "request_aborted", "provider_refused", "provider_blocked", "ai_budget_exhausted", "ai_budget_conflict", "ai_budget_unavailable", "admission_changed", "usage_unavailable", "ai_attempt_limit", "ai_turn_deadline", "request_failed", "unknown_code", ""]) assert.equal(failoverStep(code), "stop", code);
   assert.deepEqual(turnLimits({ maxAttempts: -1, turnDeadlineMs: 1.5, minCallMs: "1" }), AI_TURN_LIMITS, "invalid overrides keep the fixed limits");
   assert.equal(turnLimits({ maxAttempts: 2 }).maxAttempts, 2);
   assert.equal(await withDeadline(Promise.resolve(7), 50), 7);

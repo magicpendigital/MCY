@@ -160,7 +160,11 @@ export function createPracticeAssistantHandler(d: Dependencies) {
       // limits.maxAttempts attempts and limits.turnDeadlineMs for the whole turn, then the learner gets the rule-based answer.
       const usedIds = new Set([requestId.toLowerCase()]);
       let attempts = 0, skippedUnacknowledged = false, contextChanged = false;
+      // The learner closed the request (Deno aborts request.signal when the client goes away): no further reservation and no
+      // further provider call; the turn stops (R3 review).
+      const aborted = () => request.signal?.aborted === true;
       const tryModel = async (provider: AiProviderId, ai: AiProvider, fingerprint: string, candidate: string, live: { ids: Set<string> | null }): Promise<AiFailoverStep | "answered"> => {
+        if (aborted()) { failure = "request_aborted"; return "stop"; }
         // Known from this turn's earlier read of the live list: not offered, so not reserved and not called.
         if (live.ids && !live.ids.has(candidate)) { failure = "ai_model_unavailable"; return failoverStep(failure); }
         if (attempts >= limits.maxAttempts) { failure = "ai_attempt_limit"; return "stop"; }
@@ -205,6 +209,8 @@ export function createPracticeAssistantHandler(d: Dependencies) {
         if (!fresh?.enabled || !fresh.consent_current || fresh.version_no !== config.version_no || !gate()) { failure = "admission_changed"; contextChanged = true; await settleAttempt(false, null); return "stop"; }
         const callMs = Math.min(limits.attemptTimeoutMs, remaining() - limits.bodyMarginMs);
         if (callMs < limits.minCallMs) { failure = "ai_turn_deadline"; await settleAttempt(false, null); return "stop"; }
+        // Last check before anything leaves: a request aborted while this attempt reserved and read its list releases the hold.
+        if (aborted()) { failure = "request_aborted"; await settleAttempt(false, null); return "stop"; }
         let completion: AiCompletion;
         try {
           // The adapter bounds the call (timeoutMs) and the body (5 s); the outer bound is a safety net for both.
