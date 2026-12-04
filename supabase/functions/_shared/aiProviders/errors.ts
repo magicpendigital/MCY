@@ -1,6 +1,9 @@
 import type { AiReportedTokens, AiUsage } from "./types.ts";
 
-/** Stable codes (plan section 6). Every one of them sends the learner to the rule-based answer; none is retried. */
+/**
+ * Stable codes (plan section 6). The adapter never retries. What happens next is decided by the caller's failover rules
+ * (aiFailover.ts, Owner 5/12): try the next model, the next provider, or stop and give the learner the rule-based answer.
+ */
 export type AiProviderErrorCode =
   | "models_unavailable"
   | "provider_unavailable"

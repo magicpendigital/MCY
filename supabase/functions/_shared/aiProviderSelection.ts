@@ -1,7 +1,7 @@
 // S4 (plans/active/2026-12-05-ai-provider-gateway.md): which provider and model a learner request may use, and the facts
 // the budget RPCs need about it. Pure helpers: no network, no database, no key ever returned (only a fingerprint).
-// The Owner's priority order decides which gateway is CHOSEN; there is no automatic switch to the next provider after a
-// provider error (Owner question 8 unanswered, default kept: error -> rule-based answer).
+// The Owner's priority order is the order a learner turn tries gateways in, and inside each gateway the Owner's models in
+// order (Owner 5/12 follow-up, automatic failover). Where to go after a failed attempt is decided by aiFailover.ts.
 import { AI_PROVIDER_DESCRIPTORS, AI_PROVIDER_IDS, isAiProviderId } from "./aiProviders/registry.ts";
 import type { AiAcknowledgementKind, AiProviderId } from "./aiProviders/types.ts";
 
@@ -78,32 +78,34 @@ export function parsePriorityOrder(data: unknown): AiPriorityOrder | null {
   return { providers: providers as AiProviderId[], models: parsed };
 }
 
-export type AiCandidate = { provider: AiProviderId; model: string };
+export type AiRoute = { provider: AiProviderId; models: string[] };
 
 /**
- * One candidate per provider, in the Owner's order: providers whose key secret is set, each with its first model whose
- * id is valid for that provider (the Owner's listed models first, then the configured model if it belongs to that
- * provider). The configured pair is always allowed by the reserve RPC, so when its provider is not in the order it is
- * added last. Acknowledgements are checked by the caller through the reserve RPC (no learner-side RPC reads them).
+ * The gateways a learner turn may try, in the Owner's order: providers whose key secret is set, each with every model
+ * whose id is valid for that provider, in order (the Owner's listed models first, then the configured model if it belongs
+ * to that provider and is not listed already). A provider with no usable model is left out (it cannot be called). The
+ * configured pair is always allowed by the reserve RPC, so when its provider is not in the order it is added last.
+ * Acknowledgements are checked by the caller through the reserve RPC (no learner-side RPC reads them).
  */
-export function providerCandidates(input: {
+export function providerRoutes(input: {
   order: AiPriorityOrder;
   configProvider: AiProviderId;
   configModel: string;
   hasKey(provider: AiProviderId): boolean;
   isModelId(provider: AiProviderId, value: unknown): boolean;
-}): AiCandidate[] {
+}): AiRoute[] {
   const providers = [...input.order.providers];
   if (!providers.includes(input.configProvider)) providers.push(input.configProvider);
-  const candidates: AiCandidate[] = [];
+  const routes: AiRoute[] = [];
   for (const provider of providers) {
     if (!input.hasKey(provider)) continue;
-    const models = input.order.models.filter(m => m.provider === provider).map(m => m.model_id);
-    if (provider === input.configProvider && !models.includes(input.configModel)) models.push(input.configModel);
-    const model = models.find(m => input.isModelId(provider, m));
-    if (model) candidates.push({ provider, model });
+    const listed = input.order.models.filter(m => m.provider === provider).map(m => m.model_id);
+    if (provider === input.configProvider) listed.push(input.configModel);
+    const models: string[] = [];
+    for (const model of listed) if (!models.includes(model) && input.isModelId(provider, model)) models.push(model);
+    if (models.length) routes.push({ provider, models });
   }
-  return candidates;
+  return routes;
 }
 
 /** UTF-8 byte length (the reserve RPC's upper bound for tokens). */

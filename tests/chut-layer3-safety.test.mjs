@@ -373,7 +373,7 @@ const REVIEWED_PRACTICE_RPCS = ["mcy_ai_begin_request", "mcy_ai_finish_request",
 test("only the reviewed admission and budget RPCs run, and no argument carries anything but ids, model, counts, a fingerprint and a status", async () => {
   const h = harness(); assert.equal((await h.handler(request())).status, 200);
   assert.deepEqual([...new Set(h.calls.map(c => c.name))].sort(), REVIEWED_PRACTICE_RPCS);
-  for (const call of h.calls) for (const [key, value] of Object.entries(call.args)) assert.ok(["p_actor_id", "p_request_id", "p_model_id", "p_input_tokens", "p_output_tokens", "p_status", "p_error_code", "p_provider", "p_prompt_bytes", "p_key_fingerprint", "p_ack_version", "p_sent"].includes(key), `${call.name}.${key}`);
+  for (const call of h.calls) for (const [key, value] of Object.entries(call.args)) assert.ok(["p_actor_id", "p_request_id", "p_turn_request_id", "p_model_id", "p_input_tokens", "p_output_tokens", "p_status", "p_error_code", "p_provider", "p_prompt_bytes", "p_key_fingerprint", "p_ack_version", "p_sent"].includes(key), `${call.name}.${key}`);
   const reserve = h.calls.find(c => c.name === "mcy_ai_reserve_budget").args;
   assert.match(reserve.p_key_fingerprint, /^[0-9a-f]{12}$/); assert.equal(Number.isInteger(reserve.p_prompt_bytes), true); assert.match(reserve.p_ack_version, /^[a-z0-9][a-z0-9.-]{2,80}$/);
   const wire = JSON.stringify(h.calls);
@@ -381,7 +381,7 @@ test("only the reviewed admission and budget RPCs run, and no argument carries a
 });
 
 test("static: the AI route and its helpers never log and never write a table, and the RPC list is exactly the reviewed one", () => {
-  const files = ["supabase/functions/_shared/practiceAssistant.ts", "supabase/functions/_shared/aiProviderSelection.ts", "supabase/functions/_shared/aiAssistant.ts", "supabase/functions/_shared/learnerPractice.ts", "supabase/functions/_shared/aiPrivacy.ts", "supabase/functions/_shared/aiSafety.ts", "supabase/functions/mcy-ai-assistant/index.ts", "supabase/functions/learner-practice/index.ts"];
+  const files = ["supabase/functions/_shared/practiceAssistant.ts", "supabase/functions/_shared/aiProviderSelection.ts", "supabase/functions/_shared/aiFailover.ts", "supabase/functions/_shared/aiAssistant.ts", "supabase/functions/_shared/learnerPractice.ts", "supabase/functions/_shared/aiPrivacy.ts", "supabase/functions/_shared/aiSafety.ts", "supabase/functions/mcy-ai-assistant/index.ts", "supabase/functions/learner-practice/index.ts"];
   for (const extra of ["src/chut/intentParser.ts", "supabase/functions/_shared/chutIntentOutput.ts", "supabase/functions/_shared/chutIntentAssistant.ts"]) if (existsSync(resolve(ROOT, extra))) files.push(extra);
   for (const file of files) {
     const source = readFileSync(resolve(ROOT, file), "utf8");
@@ -392,6 +392,9 @@ test("static: the AI route and its helpers never log and never write a table, an
   const rpcs = file => [...readFileSync(resolve(ROOT, file), "utf8").matchAll(/rpc\(\s*["'`]([a-z_]+)["'`]/g)].map(m => m[1]);
   assert.deepEqual([...new Set(rpcs("supabase/functions/_shared/practiceAssistant.ts"))].sort(), REVIEWED_PRACTICE_RPCS);
   assert.deepEqual(rpcs("supabase/functions/_shared/aiProviderSelection.ts"), [], "the selection helpers call no RPC");
+  const failover = readFileSync(resolve(ROOT, "supabase/functions/_shared/aiFailover.ts"), "utf8");
+  assert.deepEqual(rpcs("supabase/functions/_shared/aiFailover.ts"), [], "the failover rules call no RPC");
+  assert.equal(/\bfetch\s*\(|\bimport\b/.test(failover), false, "the failover rules are pure: no network, no imports");
   assert.deepEqual([...new Set(rpcs("supabase/functions/_shared/aiAssistant.ts"))].sort(), ["mcy_ai_begin_request", "mcy_ai_finish_request"]);
 });
 
