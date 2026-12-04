@@ -7,6 +7,7 @@ import test from "node:test";
 import { createOwnerControlPlaneHandler } from "../supabase/functions/_shared/ownerControlPlane.ts";
 import { AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION } from "../supabase/functions/_shared/aiProviderSelection.ts";
 import { readBoundedJson, RequestBodyTimeoutError, RequestBodyTooLargeError } from "../supabase/functions/_shared/boundedRequest.ts";
+import { AI_MODEL_LIST_MAX } from "../supabase/functions/_shared/aiBudgetOwner.ts";
 
 const STAGING_URL = "https://mhumbczqrzutdnraafhs.supabase.co";
 const OWNER_ID = "11111111-1111-4111-8111-111111111111";
@@ -429,13 +430,13 @@ test("Model list (Owner 5/12): read_ai_models returns the live ids and names onl
   const anthropic = harness({ env: BOTH_KEYS, anthropicModels: [CLAUDE, "claude-fixture-second"] });
   assert.deepEqual(await send(anthropic, { action: "read_ai_models", provider: "anthropic" }), { status: 200, body: { provider: "anthropic", models: [
     { id: CLAUDE, name: CLAUDE }, { id: "claude-fixture-second", name: "claude-fixture-second" },
-  ] } });
+  ], truncated: false } });
   assert.deepEqual(anthropic.calls.map(c => c.name), ["mcy_ai_get_owner_config"], "Owner first; no other RPC");
   assert.equal(anthropic.providerRequests.length, 1);
   assert.equal(anthropic.providerRequests[0].hasBody, false);
 
   const gemini = harness({ env: BOTH_KEYS });
-  assert.deepEqual(await send(gemini, { action: "read_ai_models", provider: "gemini" }), { status: 200, body: { provider: "gemini", models: [{ id: GEMINI, name: GEMINI }] } });
+  assert.deepEqual(await send(gemini, { action: "read_ai_models", provider: "gemini" }), { status: 200, body: { provider: "gemini", models: [{ id: GEMINI, name: GEMINI }], truncated: false } });
 
   // OpenRouter lists its own per-token price; an id the database cannot store (':' variant) and a malformed price are left out.
   const openrouter = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, models: [
@@ -446,7 +447,7 @@ test("Model list (Owner 5/12): read_ai_models returns the live ids and names onl
   assert.deepEqual(await send(openrouter, { action: "read_ai_models", provider: "openrouter" }), { status: 200, body: { provider: "openrouter", models: [
     { id: "provider/model-a", name: "Model A", inputCostPerToken: "0.0000001", outputCostPerToken: "0.0000004" },
     { id: "provider/model-b", name: "Model B" },
-  ] } });
+  ], truncated: false } });
   assert.deepEqual(openrouter.modelsCalls, [OPENROUTER_KEY]);
 
   // Strict request.
@@ -467,6 +468,29 @@ test("Model list (Owner 5/12): read_ai_models returns the live ids and names onl
   assert.deepEqual(await send(down, { action: "read_ai_models", provider: "anthropic" }), { status: 503, body: { error: "models_unavailable" } });
   const openrouterDown = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, modelError: true });
   assert.deepEqual(await send(openrouterDown, { action: "read_ai_models", provider: "openrouter" }), { status: 503, body: { error: "models_unavailable" } });
+});
+
+test("Model list (R3): read_ai_models returns at most AI_MODEL_LIST_MAX (500) models with truncated set; names lose control and bidi characters", async () => {
+  assert.equal(AI_MODEL_LIST_MAX, 500);
+  const many = Array.from({ length: AI_MODEL_LIST_MAX + 1 }, (_, i) => ({ id: `provider/model-${String(i).padStart(3, "0")}`, name: `Model ${i}` }));
+  many[0].name = "Mo\u0000del\u001b[31m Zero\u0007";
+  many[1].name = "‮evil‬ ​name⁦⁩";
+  many[2].name = "\u0000​‮";  // nothing printable left: the id stands in
+  many[3].name = "  \n\t ";
+  const h = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, models: many });
+  const r = await send(h, { action: "read_ai_models", provider: "openrouter" });
+  assert.equal(r.status, 200); assert.equal(r.body.truncated, true);
+  assert.equal(r.body.models.length, AI_MODEL_LIST_MAX);
+  assert.deepEqual(r.body.models.slice(0, 4).map(m => m.name), ["Model[31m Zero", "evil name", "provider/model-002", "provider/model-003"]);
+  assert.equal(r.body.models[r.body.models.length - 1].id, `provider/model-${AI_MODEL_LIST_MAX - 1}`, "the provider's order is kept up to the cut");
+  for (const m of r.body.models) assert.equal(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/.test(m.name), false, m.id);
+  // The cut is for the screen only: a model past it is still in the live list, so its exact id can be saved.
+  const past = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, models: many });
+  assert.equal((await send(past, priority([{ provider: "openrouter", modelId: `provider/model-${AI_MODEL_LIST_MAX}` }]))).status, 200);
+  // Exactly the cap: not truncated.
+  const exact = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, models: many.slice(0, AI_MODEL_LIST_MAX) });
+  const e = await send(exact, { action: "read_ai_models", provider: "openrouter" });
+  assert.equal(e.body.models.length, AI_MODEL_LIST_MAX); assert.equal(e.body.truncated, false);
 });
 
 test("Model list (Owner 5/12): a switched-off save naming a new model needs it in the live list; an empty or unchanged model needs nothing", async () => {

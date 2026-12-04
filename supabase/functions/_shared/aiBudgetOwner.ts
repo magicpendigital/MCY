@@ -117,6 +117,13 @@ async function requireListed(
   return null;
 }
 
+/** Most models one read_ai_models answer returns (R3 review): OpenRouter lists a few hundred; the Owner screen stays bounded. */
+export const AI_MODEL_LIST_MAX = 500;
+// Control, zero-width and bidirectional-override characters are removed from provider display names before they reach
+// the Owner screen (a name could otherwise reorder or hide text around it). Built from a string: Node's type stripping
+// rewrites \u escapes in a regex literal into raw characters, and a raw U+2028 ends the literal.
+const NAME_CONTROL = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]", "g");
+
 // A provider's price string as listed (OpenRouter: USD per token as a decimal string); anything else is left out.
 const PRICE_TEXT = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,20})?(?:[eE]-?\d{1,3})?$/;
 
@@ -131,8 +138,11 @@ async function readModelList(payload: Record<string, unknown>, actorId: string, 
   const listed = await liveModels(provider, key, deps);
   if (!listed) return reject(503, "models_unavailable");
   // Ids and display names only, plus the provider's own price when it lists one (OpenRouter). Nothing else is passed on.
-  const models = listed.map(model => {
-    const name = typeof model.name === "string" && model.name.trim() ? model.name.slice(0, 200) : model.id;
+  // At most AI_MODEL_LIST_MAX entries in the provider's order (truncated says so); the save check above still reads the
+  // full list, so a model past the cut can still be saved by its exact id.
+  const models = listed.slice(0, AI_MODEL_LIST_MAX).map(model => {
+    const clean = typeof model.name === "string" ? model.name.replace(NAME_CONTROL, "").trim() : "";
+    const name = clean ? clean.slice(0, 200) : model.id;
     const entry: Record<string, string> = { id: model.id, name };
     if (typeof model.inputCostPerToken === "string" && PRICE_TEXT.test(model.inputCostPerToken)
       && typeof model.outputCostPerToken === "string" && PRICE_TEXT.test(model.outputCostPerToken)) {
@@ -141,7 +151,7 @@ async function readModelList(payload: Record<string, unknown>, actorId: string, 
     }
     return entry;
   });
-  return { status: 200, body: { provider, models } };
+  return { status: 200, body: { provider, models, truncated: listed.length > AI_MODEL_LIST_MAX } };
 }
 
 async function providerKeys(env: Env) {
