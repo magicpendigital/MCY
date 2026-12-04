@@ -9,8 +9,15 @@
 --    refuses > 512 and leaves provider alone); mcy_ai_save_owner_config_v2 adds p_provider.
 --  * private.ai_provider_acknowledgements: the Owner's privacy acknowledgement per provider (and, for Gemini, the paid-project
 --    acknowledgement), bound to a 12-hex key fingerprint computed by Edge. A new key or a new text version needs a new acknowledgement.
+--    Gemini test mode (Owner 5/12): a separate, explicit 'free_tier_test' acknowledgement (Gemini only, its own text version) lets
+--    the pilot use Gemini's free tier, where Google may use prompts to improve its products and people may review them. Gemini is
+--    usable when 'privacy' is current AND exactly one mode is current: 'paid_project' (paid mode) or 'free_tier_test' (free test
+--    mode). One mode at a time: recording one withdraws the other in the same transaction, both audited; a unique index enforces it.
 --  * private.ai_model_prices: provider list price per model in micro-USD per 1M tokens, source URL, observed date, who recorded it.
 --    Only the Owner records a price. Missing, or observed more than 30 days before today (Vietnam time), blocks with ai_price_stale.
+--    A Gemini row may be flagged free_tier (price 0/0, the only rows where 0 is allowed). A free_tier row is usable only while the
+--    current Gemini mode is free test, a priced row only while it is paid (otherwise ai_price_stale), so a paid key never runs on
+--    a recorded price of 0. Free-tier attempts are still reserved and settled (amount 0) so counts and the turn limits hold.
 --    OpenRouter rows are multiplied by its 5.5% credit fee (factor 1.055) when money is computed (plan section 7).
 --    No money ceiling is coded (amounts are the Owner's): a change of more than 5x either way from the stored price needs
 --    p_confirm_large_change, and re-saving the same price with a newer observed date needs p_confirm_unchanged_reverified, so the
@@ -156,7 +163,7 @@ comment on column private.ai_configurations.provider is
 create table private.ai_provider_acknowledgements (
   id uuid primary key default gen_random_uuid(),
   provider text not null check (provider in ('openrouter', 'anthropic', 'gemini')),
-  ack_kind text not null check (ack_kind in ('privacy', 'paid_project')),
+  ack_kind text not null check (ack_kind in ('privacy', 'paid_project', 'free_tier_test')),
   text_version text not null check (text_version ~ '^[a-z0-9][a-z0-9.-]{2,80}$'),
   -- First 12 hex characters of SHA-256 of the provider key, computed by Edge; never the key itself.
   key_fingerprint text not null check (key_fingerprint ~ '^[0-9a-f]{12}$'),
@@ -164,9 +171,13 @@ create table private.ai_provider_acknowledgements (
   acknowledged_at timestamptz not null default now(),
   revoked_by uuid references auth.users(id) on delete set null,
   revoked_at timestamptz,
-  constraint ai_provider_ack_paid_project_gemini check (ack_kind <> 'paid_project' or provider = 'gemini')
+  -- The mode kinds (paid project, free-tier test) exist for Gemini only.
+  constraint ai_provider_ack_mode_gemini check (ack_kind = 'privacy' or provider = 'gemini')
 );
 create unique index ai_provider_ack_current_idx on private.ai_provider_acknowledgements (provider, ack_kind) where revoked_at is null;
+-- One mode at a time per provider: at most one current paid_project or free_tier_test row.
+create unique index ai_provider_ack_one_mode_idx on private.ai_provider_acknowledgements (provider)
+  where revoked_at is null and ack_kind in ('paid_project', 'free_tier_test');
 create index ai_provider_ack_acknowledged_by_idx on private.ai_provider_acknowledgements (acknowledged_by);
 create index ai_provider_ack_revoked_by_idx on private.ai_provider_acknowledgements (revoked_by);
 
@@ -174,15 +185,20 @@ create table private.ai_model_prices (
   provider text not null check (provider in ('openrouter', 'anthropic', 'gemini')),
   model_id text not null,
   -- Provider list price, micro-USD per 1,000,000 tokens (no fee added here).
-  input_micro_usd_per_mtok bigint not null check (input_micro_usd_per_mtok > 0),
-  output_micro_usd_per_mtok bigint not null check (output_micro_usd_per_mtok > 0),
+  input_micro_usd_per_mtok bigint not null check (input_micro_usd_per_mtok >= 0),
+  output_micro_usd_per_mtok bigint not null check (output_micro_usd_per_mtok >= 0),
+  -- Gemini free-tier test (Owner 5/12): 0/0 only here, and only for Gemini. Usable only in free test mode (see reserve).
+  free_tier boolean not null default false,
   source_url text not null check (pg_catalog.char_length(source_url) between 12 and 500 and source_url ~ '^https://[!-~]+$'),
   observed_on date not null,
   recorded_by uuid references auth.users(id) on delete set null,
   recorded_at timestamptz not null default now(),
   revision integer not null default 1 check (revision >= 1),
   primary key (provider, model_id),
-  constraint ai_model_prices_model_check check (private.mcy_ai_model_id_ok(provider, model_id))
+  constraint ai_model_prices_model_check check (private.mcy_ai_model_id_ok(provider, model_id)),
+  constraint ai_model_prices_free_tier_check check (
+    (free_tier and provider = 'gemini' and input_micro_usd_per_mtok = 0 and output_micro_usd_per_mtok = 0)
+    or (not free_tier and input_micro_usd_per_mtok > 0 and output_micro_usd_per_mtok > 0))
 );
 create index ai_model_prices_recorded_by_idx on private.ai_model_prices (recorded_by);
 
@@ -227,13 +243,15 @@ create table private.ai_budget_ledger (
   provider text not null check (provider in ('openrouter', 'anthropic', 'gemini')),
   model_id text not null check (pg_catalog.char_length(model_id) between 2 and 201),
   -- Price locked at reservation.
-  input_micro_usd_per_mtok bigint not null check (input_micro_usd_per_mtok > 0),
-  output_micro_usd_per_mtok bigint not null check (output_micro_usd_per_mtok > 0),
+  input_micro_usd_per_mtok bigint not null check (input_micro_usd_per_mtok >= 0),
+  output_micro_usd_per_mtok bigint not null check (output_micro_usd_per_mtok >= 0),
+  -- Gemini free-tier test attempt (price 0/0, amount 0); every other attempt is priced and holds at least 1 micro-USD.
+  free_tier boolean not null default false,
   fee_factor numeric(6,4) not null check (fee_factor >= 1),
   price_observed_on date not null,
   prompt_bytes integer not null check (prompt_bytes between 1 and 1000000),
   max_output_tokens integer not null check (max_output_tokens between 64 and 2048),
-  reserved_micro_usd bigint not null check (reserved_micro_usd >= 1),
+  reserved_micro_usd bigint not null check (reserved_micro_usd >= 0),
   status text not null default 'reserved' check (status in ('reserved', 'settled', 'released')),
   input_tokens integer check (input_tokens is null or input_tokens between 0 and 1000000),
   output_tokens integer check (output_tokens is null or output_tokens between 0 and 1000000),
@@ -242,6 +260,9 @@ create table private.ai_budget_ledger (
   reserved_at timestamptz not null default now(),
   settled_at timestamptz,
   constraint ai_budget_ledger_settled_at check ((status = 'reserved') = (settled_at is null)),
+  constraint ai_budget_ledger_free_tier check (
+    (free_tier and provider = 'gemini' and input_micro_usd_per_mtok = 0 and output_micro_usd_per_mtok = 0 and reserved_micro_usd = 0)
+    or (not free_tier and input_micro_usd_per_mtok > 0 and output_micro_usd_per_mtok > 0 and reserved_micro_usd >= 1)),
   constraint ai_budget_ledger_amounts check (
     (status = 'reserved' and settled_micro_usd is null)
     or (status = 'settled' and settled_micro_usd is not null)
@@ -350,7 +371,7 @@ $$;
 create function private.mcy_ai_ledger_json(p_row private.ai_budget_ledger, p_repeat boolean) returns jsonb
 language sql stable set search_path = '' as $$
   select pg_catalog.jsonb_build_object('request_id', p_row.request_id, 'turn_request_id', p_row.turn_request_id, 'budget_day', p_row.budget_day, 'provider', p_row.provider,
-    'model_id', p_row.model_id, 'max_output_tokens', p_row.max_output_tokens, 'reserved_micro_usd', p_row.reserved_micro_usd,
+    'model_id', p_row.model_id, 'free_tier', p_row.free_tier, 'max_output_tokens', p_row.max_output_tokens, 'reserved_micro_usd', p_row.reserved_micro_usd,
     'status', p_row.status, 'usage_missing', p_row.usage_missing, 'settled_micro_usd', p_row.settled_micro_usd,
     'input_tokens', p_row.input_tokens, 'output_tokens', p_row.output_tokens, 'repeat', p_repeat)
 $$;
@@ -440,9 +461,11 @@ $$;
 -- 6. Reserve the worst case before a provider call. Order inside: input check, actor, global AI lock (shared with
 --    mcy_ai_begin_request), clock read, repeat of an open hold (a closed or expired request is PT409 request_closed),
 --    admitted turn, one open attempt per turn (PT409 attempt_open), at most 4 attempts per turn (PT409 attempt_limit), switch,
---    selected model, acknowledgement, price, cap.
+--    selected model, acknowledgement and mode, price (matching the mode), cap.
 --    p_request_id is this attempt (one per provider call, Owner 5/12 failover rules); p_turn_request_id is the learner turn that
 --    mcy_ai_begin_request admitted. A refused reserve writes no row and so is not an attempt.
+--    p_ack_version is the provider's acknowledgement text (privacy, and Gemini's paid project); p_free_tier_ack_version is the
+--    separate Gemini free-tier test text (null for other providers, or when Edge has none).
 create function public.mcy_ai_reserve_budget(
   p_actor_id uuid,
   p_request_id uuid,
@@ -451,7 +474,8 @@ create function public.mcy_ai_reserve_budget(
   p_model_id text,
   p_prompt_bytes integer,
   p_key_fingerprint text,
-  p_ack_version text
+  p_ack_version text,
+  p_free_tier_ack_version text
 )
 returns jsonb
 language plpgsql
@@ -471,13 +495,16 @@ declare
   v_totals record;
   v_fee numeric := private.mcy_ai_fee_factor(p_provider);
   v_worst numeric;
+  v_free_test boolean := false;
 begin
   if p_actor_id is null or p_request_id is null or p_turn_request_id is null
      or p_provider is null or p_provider not in ('openrouter', 'anthropic', 'gemini')
      or p_model_id is null or not private.mcy_ai_model_id_ok(p_provider, p_model_id)
      or p_prompt_bytes is null or p_prompt_bytes not between 1 and 1000000
      or p_key_fingerprint is null or p_key_fingerprint !~ '^[0-9a-f]{12}$'
-     or p_ack_version is null or p_ack_version !~ '^[a-z0-9][a-z0-9.-]{2,80}$' then
+     or p_ack_version is null or p_ack_version !~ '^[a-z0-9][a-z0-9.-]{2,80}$'
+     or (p_free_tier_ack_version is not null
+         and (p_provider <> 'gemini' or p_free_tier_ack_version !~ '^[a-z0-9][a-z0-9.-]{2,80}$')) then
     raise exception using errcode = '22023', message = 'invalid_request';
   end if;
   perform private.mcy_ai_require_actor(p_actor_id);
@@ -525,37 +552,51 @@ begin
     raise exception using errcode = 'PT409', message = 'ai_model_not_selected';
   end if;
 
-  -- Privacy acknowledgement for this provider, this text version and this key; Gemini also needs the paid-project one.
+  -- Privacy acknowledgement for this provider, this text version and this key.
   if not exists (select 1 from private.ai_provider_acknowledgements a where a.provider = p_provider and a.ack_kind = 'privacy'
-        and a.revoked_at is null and a.text_version = p_ack_version and a.key_fingerprint = p_key_fingerprint)
-     or (p_provider = 'gemini' and not exists (select 1 from private.ai_provider_acknowledgements a where a.provider = 'gemini'
-        and a.ack_kind = 'paid_project' and a.revoked_at is null and a.text_version = p_ack_version
-        and a.key_fingerprint = p_key_fingerprint)) then
+        and a.revoked_at is null and a.text_version = p_ack_version and a.key_fingerprint = p_key_fingerprint) then
     raise exception using errcode = 'PT412', message = 'ai_provider_not_acknowledged';
   end if;
+  -- Gemini also needs its current mode for this key: paid project (same text version as privacy) or the free-tier test
+  -- (its own text version). At most one mode row is current (unique index), so the mode is unambiguous.
+  if p_provider = 'gemini' then
+    if exists (select 1 from private.ai_provider_acknowledgements a where a.provider = 'gemini' and a.ack_kind = 'paid_project'
+        and a.revoked_at is null and a.text_version = p_ack_version and a.key_fingerprint = p_key_fingerprint) then
+      v_free_test := false;
+    elsif p_free_tier_ack_version is not null and exists (select 1 from private.ai_provider_acknowledgements a
+        where a.provider = 'gemini' and a.ack_kind = 'free_tier_test' and a.revoked_at is null
+          and a.text_version = p_free_tier_ack_version and a.key_fingerprint = p_key_fingerprint) then
+      v_free_test := true;
+    else
+      raise exception using errcode = 'PT412', message = 'ai_provider_not_acknowledged';
+    end if;
+  end if;
 
+  -- The price row must match the mode: a free_tier (0/0) row only in free test mode, a priced row only otherwise. A mismatch is
+  -- treated as a missing price, so a paid key never runs on a recorded price of 0 and a free-test key never holds paid money.
   select p.* into v_price from private.ai_model_prices p where p.provider = p_provider and p.model_id = p_model_id;
-  if not found or v_price.observed_on < v_day - 30 then
+  if not found or v_price.observed_on < v_day - 30 or v_price.free_tier is distinct from v_free_test then
     raise exception using errcode = 'PT412', message = 'ai_price_stale';
   end if;
 
   v_worst := pg_catalog.ceil(((p_prompt_bytes + 2000)::numeric * v_price.input_micro_usd_per_mtok
     + v_config.max_output_tokens::numeric * v_price.output_micro_usd_per_mtok) * v_fee * 1.2 / 1000000);
-  if v_worst < 1 then v_worst := 1; end if;
+  if v_free_test then v_worst := 0; elsif v_worst < 1 then v_worst := 1; end if;
 
   -- With the cap switched off (Owner's explicit, audited choice) only this comparison is skipped; the hold below is still written.
+  -- A free-test attempt adds 0, so it passes unless the day is already over the cap; a cap of 0 still stops every attempt.
   select s.daily_cap_micro_usd, s.cap_enabled into strict v_cap, v_cap_enabled from private.ai_budget_settings s where s.singleton = true;
   if v_cap_enabled then
     select * into strict v_totals from private.mcy_ai_day_totals(v_day, v_now);
-    if v_totals.spent_micro_usd::numeric + v_totals.held_micro_usd + v_worst > v_cap then
+    if v_cap = 0 or v_totals.spent_micro_usd::numeric + v_totals.held_micro_usd + v_worst > v_cap then
       raise exception using errcode = 'PT429', message = 'ai_budget_exhausted';
     end if;
   end if;
 
   insert into private.ai_budget_ledger (request_id, turn_request_id, budget_day, actor_id, provider, model_id, input_micro_usd_per_mtok,
-    output_micro_usd_per_mtok, fee_factor, price_observed_on, prompt_bytes, max_output_tokens, reserved_micro_usd, reserved_at)
+    output_micro_usd_per_mtok, free_tier, fee_factor, price_observed_on, prompt_bytes, max_output_tokens, reserved_micro_usd, reserved_at)
   values (p_request_id, p_turn_request_id, v_day, p_actor_id, p_provider, p_model_id, v_price.input_micro_usd_per_mtok,
-    v_price.output_micro_usd_per_mtok, v_fee, v_price.observed_on, p_prompt_bytes, v_config.max_output_tokens, v_worst::bigint, v_now)
+    v_price.output_micro_usd_per_mtok, v_free_test, v_fee, v_price.observed_on, p_prompt_bytes, v_config.max_output_tokens, v_worst::bigint, v_now)
   returning * into v_row;
   return private.mcy_ai_ledger_json(v_row, false);
 end
@@ -674,9 +715,13 @@ begin
     'held_count', v_totals.held_count,
     'expired_hold_count', v_totals.expired_count,
     'blocked_count', v_blocked,
+    -- Gemini free-tier test attempts today (amount 0; also inside settled/held counts).
+    'free_tier_attempt_count', (select pg_catalog.count(*)::integer from private.ai_budget_ledger l
+      where l.budget_day = v_day and l.free_tier),
     'provider', v_config.provider,
     'model_id', v_config.model_id,
     'prices', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('provider', p.provider, 'model_id', p.model_id,
+        'free_tier', p.free_tier,
         'input_micro_usd_per_mtok', p.input_micro_usd_per_mtok, 'output_micro_usd_per_mtok', p.output_micro_usd_per_mtok,
         'fee_factor', private.mcy_ai_fee_factor(p.provider), 'source_url', p.source_url, 'observed_on', p.observed_on,
         'stale', p.observed_on < v_day - 30, 'revision', p.revision, 'recorded_at', p.recorded_at)
@@ -736,6 +781,9 @@ $$;
 
 -- 10. Owner: acknowledge (p_acknowledged true) or withdraw (false) a provider statement for one key fingerprint.
 --     A new acknowledgement replaces the current one of the same provider and kind; an identical one changes nothing.
+--     Kinds: 'privacy' (every provider); Gemini modes 'paid_project' and 'free_tier_test' (Owner 5/12 test mode). One mode at a
+--     time: recording one mode withdraws the other mode's current row in the same transaction (audited ai_provider.ack_revoked
+--     with reason mode_switched). One lock per provider serialises every kind of that provider.
 create function public.mcy_ai_set_provider_ack(
   p_actor_id uuid,
   p_provider text,
@@ -752,16 +800,17 @@ as $$
 declare
   v_current private.ai_provider_acknowledgements%rowtype;
   v_row private.ai_provider_acknowledgements%rowtype;
+  v_other private.ai_provider_acknowledgements%rowtype;
 begin
   perform private.mcy_ai_require_owner(p_actor_id);
   if p_provider is null or p_provider not in ('openrouter', 'anthropic', 'gemini')
-     or p_ack_kind is null or p_ack_kind not in ('privacy', 'paid_project')
-     or (p_ack_kind = 'paid_project' and p_provider <> 'gemini') or p_acknowledged is null
+     or p_ack_kind is null or p_ack_kind not in ('privacy', 'paid_project', 'free_tier_test')
+     or (p_ack_kind <> 'privacy' and p_provider <> 'gemini') or p_acknowledged is null
      or (p_acknowledged and (p_text_version is null or p_text_version !~ '^[a-z0-9][a-z0-9.-]{2,80}$'
          or p_key_fingerprint is null or p_key_fingerprint !~ '^[0-9a-f]{12}$')) then
     raise exception using errcode = '22023', message = 'invalid_request';
   end if;
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-ai-ack:' || p_provider || ':' || p_ack_kind, 0));
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-ai-ack:' || p_provider, 0));
   select a.* into v_current from private.ai_provider_acknowledgements a
   where a.provider = p_provider and a.ack_kind = p_ack_kind and a.revoked_at is null for update;
 
@@ -783,14 +832,29 @@ begin
   if v_current.id is not null then
     update private.ai_provider_acknowledgements a set revoked_at = pg_catalog.now(), revoked_by = p_actor_id where a.id = v_current.id;
   end if;
+  -- One mode at a time: the other mode's current row is withdrawn first (the unique index would refuse two).
+  if p_ack_kind in ('paid_project', 'free_tier_test') then
+    select a.* into v_other from private.ai_provider_acknowledgements a
+    where a.provider = p_provider and a.ack_kind in ('paid_project', 'free_tier_test') and a.ack_kind <> p_ack_kind
+      and a.revoked_at is null for update;
+    if v_other.id is not null then
+      update private.ai_provider_acknowledgements a set revoked_at = pg_catalog.now(), revoked_by = p_actor_id where a.id = v_other.id;
+      perform private.mcy_ai_audit(p_actor_id, 'ai_provider.ack_revoked', 'ai_provider_acknowledgements',
+        'Owner switched the provider mode; the other mode was withdrawn', pg_catalog.jsonb_build_object('provider', p_provider,
+          'ack_kind', v_other.ack_kind, 'text_version', v_other.text_version, 'key_fingerprint', v_other.key_fingerprint,
+          'withdrawn_because', 'mode_switched', 'replaced_by_kind', p_ack_kind));
+    end if;
+  end if;
   insert into private.ai_provider_acknowledgements (provider, ack_kind, text_version, key_fingerprint, acknowledged_by)
   values (p_provider, p_ack_kind, p_text_version, p_key_fingerprint, p_actor_id) returning * into v_row;
   perform private.mcy_ai_audit(p_actor_id, 'ai_provider.acknowledged', 'ai_provider_acknowledgements',
     'Owner acknowledged a provider statement', pg_catalog.jsonb_build_object('provider', p_provider, 'ack_kind', p_ack_kind,
       'text_version', p_text_version, 'key_fingerprint', p_key_fingerprint,
-      'replaced_key_fingerprint', v_current.key_fingerprint, 'replaced_text_version', v_current.text_version));
+      'replaced_key_fingerprint', v_current.key_fingerprint, 'replaced_text_version', v_current.text_version,
+      'withdrawn_kind', v_other.ack_kind));
   return pg_catalog.jsonb_build_object('provider', p_provider, 'ack_kind', p_ack_kind, 'acknowledged', true, 'changed', true,
-    'text_version', v_row.text_version, 'key_fingerprint', v_row.key_fingerprint, 'acknowledged_at', v_row.acknowledged_at);
+    'text_version', v_row.text_version, 'key_fingerprint', v_row.key_fingerprint, 'acknowledged_at', v_row.acknowledged_at,
+    'withdrawn_kind', v_other.ack_kind);
 end
 $$;
 
@@ -799,6 +863,9 @@ $$;
 --     needs p_confirm_large_change = true (PT409 ai_price_change_unconfirmed otherwise); the same input and output price with a
 --     newer observed date needs p_confirm_unchanged_reverified = true (PT409 ai_price_reverify_unconfirmed otherwise), so the
 --     30-day staleness check is not reset by a blind re-save. A first price for a model needs neither.
+--     p_free_tier (Gemini only, Owner 5/12 test mode) records the model as free tier: input and output must both be 0, and 0 is
+--     refused everywhere else. Switching a stored row between free tier and priced is a change "more than 5x" (0 against a price)
+--     and so needs p_confirm_large_change; re-saving 0/0 with a newer observed date needs p_confirm_unchanged_reverified.
 create function public.mcy_ai_set_model_price(
   p_actor_id uuid,
   p_provider text,
@@ -809,7 +876,8 @@ create function public.mcy_ai_set_model_price(
   p_observed_on date,
   p_expected_revision integer,
   p_confirm_large_change boolean,
-  p_confirm_unchanged_reverified boolean
+  p_confirm_unchanged_reverified boolean,
+  p_free_tier boolean
 )
 returns jsonb
 language plpgsql
@@ -824,8 +892,9 @@ begin
   perform private.mcy_ai_require_owner(p_actor_id);
   if p_provider is null or p_provider not in ('openrouter', 'anthropic', 'gemini')
      or p_model_id is null or not private.mcy_ai_model_id_ok(p_provider, p_model_id)
-     or p_input_micro_usd_per_mtok is null or p_input_micro_usd_per_mtok <= 0
-     or p_output_micro_usd_per_mtok is null or p_output_micro_usd_per_mtok <= 0
+     or p_input_micro_usd_per_mtok is null or p_output_micro_usd_per_mtok is null or p_free_tier is null
+     or (p_free_tier and (p_provider <> 'gemini' or p_input_micro_usd_per_mtok <> 0 or p_output_micro_usd_per_mtok <> 0))
+     or (not p_free_tier and (p_input_micro_usd_per_mtok <= 0 or p_output_micro_usd_per_mtok <= 0))
      or p_source_url is null or pg_catalog.char_length(p_source_url) not between 12 and 500 or p_source_url !~ '^https://[!-~]+$'
      or p_observed_on is null or p_observed_on > v_today or p_expected_revision is null or p_expected_revision < 0
      or p_confirm_large_change is null or p_confirm_unchanged_reverified is null then
@@ -838,7 +907,8 @@ begin
   end if;
   if v_old.revision is not null then
     if not p_confirm_large_change
-       and (p_input_micro_usd_per_mtok::numeric > v_old.input_micro_usd_per_mtok::numeric * 5
+       and (p_free_tier <> v_old.free_tier
+         or p_input_micro_usd_per_mtok::numeric > v_old.input_micro_usd_per_mtok::numeric * 5
          or p_input_micro_usd_per_mtok::numeric * 5 < v_old.input_micro_usd_per_mtok::numeric
          or p_output_micro_usd_per_mtok::numeric > v_old.output_micro_usd_per_mtok::numeric * 5
          or p_output_micro_usd_per_mtok::numeric * 5 < v_old.output_micro_usd_per_mtok::numeric) then
@@ -852,13 +922,13 @@ begin
     end if;
   end if;
   if v_old.revision is null then
-    insert into private.ai_model_prices (provider, model_id, input_micro_usd_per_mtok, output_micro_usd_per_mtok, source_url,
+    insert into private.ai_model_prices (provider, model_id, input_micro_usd_per_mtok, output_micro_usd_per_mtok, free_tier, source_url,
       observed_on, recorded_by)
-    values (p_provider, p_model_id, p_input_micro_usd_per_mtok, p_output_micro_usd_per_mtok, p_source_url, p_observed_on, p_actor_id)
+    values (p_provider, p_model_id, p_input_micro_usd_per_mtok, p_output_micro_usd_per_mtok, p_free_tier, p_source_url, p_observed_on, p_actor_id)
     returning * into v_new;
   else
     update private.ai_model_prices p set input_micro_usd_per_mtok = p_input_micro_usd_per_mtok,
-      output_micro_usd_per_mtok = p_output_micro_usd_per_mtok, source_url = p_source_url, observed_on = p_observed_on,
+      output_micro_usd_per_mtok = p_output_micro_usd_per_mtok, free_tier = p_free_tier, source_url = p_source_url, observed_on = p_observed_on,
       recorded_by = p_actor_id, recorded_at = pg_catalog.now(), revision = p.revision + 1
     where p.provider = p_provider and p.model_id = p_model_id returning * into v_new;
   end if;
@@ -866,9 +936,10 @@ begin
     pg_catalog.jsonb_build_object('provider', v_new.provider, 'model_id', v_new.model_id, 'revision', v_new.revision,
       'input_micro_usd_per_mtok', v_new.input_micro_usd_per_mtok, 'output_micro_usd_per_mtok', v_new.output_micro_usd_per_mtok,
       'old_input_micro_usd_per_mtok', v_old.input_micro_usd_per_mtok, 'old_output_micro_usd_per_mtok', v_old.output_micro_usd_per_mtok,
+      'free_tier', v_new.free_tier, 'old_free_tier', v_old.free_tier,
       'source_url', v_new.source_url, 'observed_on', v_new.observed_on, 'old_observed_on', v_old.observed_on,
       'confirmed_large_change', p_confirm_large_change, 'confirmed_unchanged_reverified', p_confirm_unchanged_reverified));
-  return pg_catalog.jsonb_build_object('provider', v_new.provider, 'model_id', v_new.model_id,
+  return pg_catalog.jsonb_build_object('provider', v_new.provider, 'model_id', v_new.model_id, 'free_tier', v_new.free_tier,
     'input_micro_usd_per_mtok', v_new.input_micro_usd_per_mtok, 'output_micro_usd_per_mtok', v_new.output_micro_usd_per_mtok,
     'source_url', v_new.source_url, 'observed_on', v_new.observed_on, 'revision', v_new.revision, 'recorded_at', v_new.recorded_at);
 end
@@ -947,30 +1018,30 @@ revoke all on function private.mcy_ai_ledger_json(private.ai_budget_ledger, bool
 revoke all on function private.mcy_ai_priority_json() from public, anon, authenticated, service_role;
 
 revoke all on function public.mcy_ai_save_owner_config_v2(uuid, integer, boolean, text, text, text, numeric, integer, integer, integer) from public, anon, authenticated;
-revoke all on function public.mcy_ai_reserve_budget(uuid, uuid, uuid, text, text, integer, text, text) from public, anon, authenticated;
+revoke all on function public.mcy_ai_reserve_budget(uuid, uuid, uuid, text, text, integer, text, text, text) from public, anon, authenticated;
 revoke all on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integer, integer) from public, anon, authenticated;
 revoke all on function public.mcy_ai_get_budget_status(uuid) from public, anon, authenticated;
 revoke all on function public.mcy_ai_set_budget_cap(uuid, integer, bigint, boolean, boolean) from public, anon, authenticated;
 revoke all on function public.mcy_ai_set_provider_ack(uuid, text, text, text, text, boolean) from public, anon, authenticated;
-revoke all on function public.mcy_ai_set_model_price(uuid, text, text, bigint, bigint, text, date, integer, boolean, boolean) from public, anon, authenticated;
+revoke all on function public.mcy_ai_set_model_price(uuid, text, text, bigint, bigint, text, date, integer, boolean, boolean, boolean) from public, anon, authenticated;
 revoke all on function public.mcy_ai_get_priority_order(uuid) from public, anon, authenticated;
 revoke all on function public.mcy_ai_set_priority_order(uuid, integer, text[], jsonb) from public, anon, authenticated;
 grant execute on function public.mcy_ai_save_owner_config_v2(uuid, integer, boolean, text, text, text, numeric, integer, integer, integer) to service_role;
-grant execute on function public.mcy_ai_reserve_budget(uuid, uuid, uuid, text, text, integer, text, text) to service_role;
+grant execute on function public.mcy_ai_reserve_budget(uuid, uuid, uuid, text, text, integer, text, text, text) to service_role;
 grant execute on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integer, integer) to service_role;
 grant execute on function public.mcy_ai_get_budget_status(uuid) to service_role;
 grant execute on function public.mcy_ai_set_budget_cap(uuid, integer, bigint, boolean, boolean) to service_role;
 grant execute on function public.mcy_ai_set_provider_ack(uuid, text, text, text, text, boolean) to service_role;
-grant execute on function public.mcy_ai_set_model_price(uuid, text, text, bigint, bigint, text, date, integer, boolean, boolean) to service_role;
+grant execute on function public.mcy_ai_set_model_price(uuid, text, text, bigint, bigint, text, date, integer, boolean, boolean, boolean) to service_role;
 grant execute on function public.mcy_ai_get_priority_order(uuid) to service_role;
 grant execute on function public.mcy_ai_set_priority_order(uuid, integer, text[], jsonb) to service_role;
 
-comment on table private.ai_provider_acknowledgements is 'Owner privacy (and Gemini paid-project) acknowledgements per provider, bound to a key fingerprint; never the key.';
-comment on table private.ai_model_prices is 'Owner-recorded provider list prices (micro-USD per 1M tokens) with source URL and observed date; older than 30 days blocks AI.';
+comment on table private.ai_provider_acknowledgements is 'Owner privacy acknowledgements per provider and the Gemini mode (paid project or free-tier test, one at a time), bound to a key fingerprint; never the key.';
+comment on table private.ai_model_prices is 'Owner-recorded provider list prices (micro-USD per 1M tokens) with source URL and observed date; older than 30 days blocks AI. free_tier (Gemini only, 0/0) rows are usable only in free test mode.';
 comment on table private.ai_budget_settings is 'Daily AI budget cap in micro-USD for all providers together, Vietnam day, and whether it applies (cap_enabled; off only with the Owner''s confirmation); Owner-only.';
 comment on table private.ai_priority_order is 'Owner-ordered AI providers and (provider, model) pairs: the order in which a learner turn tries gateways (and models inside each) under the Owner 5/12 automatic failover rules.';
 comment on table private.ai_budget_ledger is 'Append-only AI money ledger, one row per provider attempt tied to its learner turn: worst-case reservation, then real-usage settlement; no prompt, output or learner content.';
-comment on function public.mcy_ai_reserve_budget(uuid, uuid, uuid, text, text, integer, text, text) is
-  'Service-only: reserves the worst-case cost of one provider attempt of an admitted learner turn under the mcy-ai-global lock; PT429 ai_budget_exhausted, PT412 ai_price_stale / ai_provider_not_acknowledged, PT409 request_closed for a settled, released or expired attempt, attempt_open while an earlier attempt of the turn still holds money, attempt_limit after 4 attempts.';
+comment on function public.mcy_ai_reserve_budget(uuid, uuid, uuid, text, text, integer, text, text, text) is
+  'Service-only: reserves the worst-case cost of one provider attempt of an admitted learner turn under the mcy-ai-global lock; PT429 ai_budget_exhausted, PT412 ai_price_stale (also a price row that does not match the Gemini mode) / ai_provider_not_acknowledged, PT409 request_closed for a settled, released or expired attempt, attempt_open while an earlier attempt of the turn still holds money, attempt_limit after 4 attempts.';
 comment on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integer, integer) is
   'Service-only: settles a reservation with real usage (missing usage keeps the worst case) or releases a call that never left the server; idempotent; refused after 5 minutes.';
