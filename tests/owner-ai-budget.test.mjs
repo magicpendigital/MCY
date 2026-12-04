@@ -75,7 +75,7 @@ async function send(h, body) {
 }
 
 const status = acknowledgements => ({
-  budget_day: "2026-12-04", timezone: "Asia/Ho_Chi_Minh", daily_cap_micro_usd: 7, cap_revision: 2, spent_micro_usd: 1,
+  budget_day: "2026-12-04", timezone: "Asia/Ho_Chi_Minh", daily_cap_micro_usd: 7, cap_enabled: true, cap_revision: 2, spent_micro_usd: 1,
   held_micro_usd: 0, remaining_micro_usd: 6, warning: false, prices: [], priority: { providers: ["openrouter"], models: [] },
   acknowledgements,
 });
@@ -116,29 +116,49 @@ test("budget RPC failures become stable codes; database text is never echoed", a
   }
 });
 
-test("set_ai_budget_cap forwards a whole micro-USD cap with no coded maximum and maps stale revisions", async () => {
-  for (const cap of [0, 1, Number.MAX_SAFE_INTEGER]) {
-    const h = harness({ rpc: { mcy_ai_set_budget_cap: args => ({ data: { daily_cap_micro_usd: args.p_daily_cap_micro_usd, revision: 3 }, error: null }) } });
-    const r = await send(h, { action: "set_ai_budget_cap", expectedRevision: 2, dailyCapMicroUsd: cap, actor_id: OTHER_ID });
+test("set_ai_budget_cap forwards a whole micro-USD cap with no coded maximum, the cap switch and the no-cap confirmation, and maps stale revisions", async () => {
+  for (const [cap, capEnabled, confirmNoCap] of [[0, true, false], [1, true, false], [Number.MAX_SAFE_INTEGER, true, false], [5, false, true], [5, false, false], [5, true, true]]) {
+    const h = harness({ rpc: { mcy_ai_set_budget_cap: args => ({ data: { daily_cap_micro_usd: args.p_daily_cap_micro_usd, cap_enabled: args.p_cap_enabled, revision: 3 }, error: null }) } });
+    const r = await send(h, { action: "set_ai_budget_cap", expectedRevision: 2, dailyCapMicroUsd: cap, capEnabled, confirmNoCap, actor_id: OTHER_ID });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body.cap, { daily_cap_micro_usd: cap, revision: 3 });
-    assert.deepEqual(h.calls, [{ name: "mcy_ai_set_budget_cap", args: { p_actor_id: OWNER_ID, p_expected_revision: 2, p_daily_cap_micro_usd: cap } }]);
+    assert.deepEqual(r.body.cap, { daily_cap_micro_usd: cap, cap_enabled: capEnabled, revision: 3 });
+    // Edge forwards both booleans as sent; whether switching off needed the confirmation is the database's check (PT409 below).
+    assert.deepEqual(h.calls, [{ name: "mcy_ai_set_budget_cap", args: {
+      p_actor_id: OWNER_ID, p_expected_revision: 2, p_daily_cap_micro_usd: cap, p_cap_enabled: capEnabled, p_confirm_no_cap: confirmNoCap,
+    } }]);
   }
-  for (const body of [{ expectedRevision: 2, dailyCapMicroUsd: -1 }, { expectedRevision: 2, dailyCapMicroUsd: 1.5 }, { expectedRevision: 2, dailyCapMicroUsd: "5" },
-    { expectedRevision: -1, dailyCapMicroUsd: 5 }, { dailyCapMicroUsd: 5 }, { expectedRevision: 2 }, { expectedRevision: 2, dailyCapMicroUsd: Number.MAX_SAFE_INTEGER + 1 }]) {
+  const flags = { capEnabled: true, confirmNoCap: false };
+  for (const body of [{ expectedRevision: 2, dailyCapMicroUsd: -1, ...flags }, { expectedRevision: 2, dailyCapMicroUsd: 1.5, ...flags },
+    { expectedRevision: 2, dailyCapMicroUsd: "5", ...flags }, { expectedRevision: -1, dailyCapMicroUsd: 5, ...flags }, { dailyCapMicroUsd: 5, ...flags },
+    { expectedRevision: 2, ...flags }, { expectedRevision: 2, dailyCapMicroUsd: Number.MAX_SAFE_INTEGER + 1, ...flags },
+    // The switch and the confirmation are explicit booleans: missing, null, a string or a number is refused before any RPC.
+    { expectedRevision: 2, dailyCapMicroUsd: 5 }, { expectedRevision: 2, dailyCapMicroUsd: 5, capEnabled: true },
+    { expectedRevision: 2, dailyCapMicroUsd: 5, confirmNoCap: false }, { expectedRevision: 2, dailyCapMicroUsd: 5, capEnabled: null, confirmNoCap: false },
+    { expectedRevision: 2, dailyCapMicroUsd: 5, capEnabled: "false", confirmNoCap: true }, { expectedRevision: 2, dailyCapMicroUsd: 5, capEnabled: false, confirmNoCap: 1 }]) {
     const h = harness();
-    assert.deepEqual(await send(h, { action: "set_ai_budget_cap", ...body }), { status: 400, body: { error: "invalid_request" } });
+    assert.deepEqual(await send(h, { action: "set_ai_budget_cap", ...body }), { status: 400, body: { error: "invalid_request" } }, JSON.stringify(body));
     assert.deepEqual(h.calls, []);
   }
-  for (const [error, code, publicError] of [
-    [{ code: "PT409", message: "stale_revision" }, 409, "revision_conflict"],
-    [{ code: "22023", message: "invalid_request" }, 400, "request_rejected"],
-    [{ code: "42501", message: "owner_required" }, 403, "owner_access_required"],
-    [{ code: "40001", message: "could not serialize" }, 503, "owner_service_unavailable"],
+  for (const [error, code, body] of [
+    [{ code: "PT409", message: "stale_revision" }, 409, { error: "revision_conflict" }],
+    // Switching the cap off without the confirmation: a confirmation step the UI can show, then resend with confirmNoCap true.
+    [{ code: "PT409", message: "ai_no_cap_unconfirmed" }, 409, { error: "no_cap_unconfirmed", confirmationRequired: "no_cap" }],
+    [{ code: "22023", message: "invalid_request" }, 400, { error: "request_rejected" }],
+    [{ code: "42501", message: "owner_required" }, 403, { error: "owner_access_required" }],
+    [{ code: "40001", message: "could not serialize" }, 503, { error: "owner_service_unavailable" }],
   ]) {
     const h = harness({ rpc: { mcy_ai_set_budget_cap: { data: null, error } } });
-    assert.deepEqual(await send(h, { action: "set_ai_budget_cap", expectedRevision: 1, dailyCapMicroUsd: 5 }), { status: code, body: { error: publicError } });
+    assert.deepEqual(await send(h, { action: "set_ai_budget_cap", expectedRevision: 1, dailyCapMicroUsd: 5, capEnabled: false, confirmNoCap: false }), { status: code, body });
   }
+});
+
+test("read_ai_budget forwards the no-cap status as the database gives it: cap_enabled false, remaining null, no warning", async () => {
+  const noCap = { ...status([]), cap_enabled: false, remaining_micro_usd: null, warning: false, held_micro_usd: 9 };
+  const h = harness({ rpc: { mcy_ai_get_budget_status: { data: noCap, error: null } } });
+  const r = await send(h, { action: "read_ai_budget" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.budget, noCap);
+  assert.deepEqual([r.body.budget.cap_enabled, r.body.budget.remaining_micro_usd, r.body.budget.daily_cap_micro_usd], [false, null, 7], "the stored amount is kept for re-enabling");
 });
 
 test("set_ai_provider_ack binds the current text and the Edge-computed key fingerprint; withdraw needs no key", async () => {

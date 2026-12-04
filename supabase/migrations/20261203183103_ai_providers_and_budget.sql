@@ -15,7 +15,9 @@
 --    No money ceiling is coded (amounts are the Owner's): a change of more than 5x either way from the stored price needs
 --    p_confirm_large_change, and re-saving the same price with a newer observed date needs p_confirm_unchanged_reverified, so the
 --    30-day staleness check is never reset without the Owner saying the price was checked again.
---  * private.ai_budget_settings: one row, daily cap in micro-USD, default 1,000,000 (US$1.00, Owner 5/12, all providers together).
+--  * private.ai_budget_settings: one row, daily cap in micro-USD, default 1,000,000 (US$1.00, Owner 5/12, all providers together),
+--    no coded maximum, and cap_enabled (default true). The Owner may switch the cap off ("no cap", explicit confirmation, audited);
+--    then only the cap comparison is skipped: price, acknowledgement and staleness checks, holds and settlement are unchanged.
 --  * private.ai_budget_ledger: one row per AI request. Reservation = worst case [(prompt bytes + 2,000) x input price + max output
 --    tokens x output price] x fee x 1.2, taken under the same advisory lock as mcy_ai_begin_request ('mcy-ai-global'). Settlement =
 --    real tokens x the price locked at reservation; missing usage keeps the worst case; a reservation not settled within 5 minutes
@@ -184,7 +186,12 @@ create index ai_model_prices_recorded_by_idx on private.ai_model_prices (recorde
 create table private.ai_budget_settings (
   singleton boolean primary key default true check (singleton),
   -- Owner-approved default (5/12): US$1.00 per Vietnam day, all providers together. Only the Owner changes it.
+  -- No coded maximum (Owner 5/12): the amount is the Owner's.
   daily_cap_micro_usd bigint not null default 1000000 check (daily_cap_micro_usd >= 0),
+  -- Owner 5/12 follow-up: the cap can be switched off ("no cap"). Off keeps daily_cap_micro_usd, so switching it on again
+  -- restores the last amount. Off skips only the cap comparison in mcy_ai_reserve_budget: prices, acknowledgements, staleness,
+  -- the ledger row, the hold and its settlement all still happen. Turning it off needs p_confirm_no_cap and is audited.
+  cap_enabled boolean not null default true,
   revision integer not null default 1 check (revision >= 1),
   updated_by uuid references auth.users(id) on delete set null,
   updated_at timestamptz not null default now()
@@ -448,6 +455,7 @@ declare
   v_order private.ai_priority_order%rowtype;
   v_price private.ai_model_prices%rowtype;
   v_cap bigint;
+  v_cap_enabled boolean;
   v_now timestamptz;
   v_day date;
   v_totals record;
@@ -515,10 +523,13 @@ begin
     + v_config.max_output_tokens::numeric * v_price.output_micro_usd_per_mtok) * v_fee * 1.2 / 1000000);
   if v_worst < 1 then v_worst := 1; end if;
 
-  select s.daily_cap_micro_usd into strict v_cap from private.ai_budget_settings s where s.singleton = true;
-  select * into strict v_totals from private.mcy_ai_day_totals(v_day, v_now);
-  if v_totals.spent_micro_usd::numeric + v_totals.held_micro_usd + v_worst > v_cap then
-    raise exception using errcode = 'PT429', message = 'ai_budget_exhausted';
+  -- With the cap switched off (Owner's explicit, audited choice) only this comparison is skipped; the hold below is still written.
+  select s.daily_cap_micro_usd, s.cap_enabled into strict v_cap, v_cap_enabled from private.ai_budget_settings s where s.singleton = true;
+  if v_cap_enabled then
+    select * into strict v_totals from private.mcy_ai_day_totals(v_day, v_now);
+    if v_totals.spent_micro_usd::numeric + v_totals.held_micro_usd + v_worst > v_cap then
+      raise exception using errcode = 'PT429', message = 'ai_budget_exhausted';
+    end if;
   end if;
 
   insert into private.ai_budget_ledger (request_id, budget_day, actor_id, provider, model_id, input_micro_usd_per_mtok,
@@ -630,12 +641,15 @@ begin
     'budget_day', v_day,
     'timezone', 'Asia/Ho_Chi_Minh',
     'daily_cap_micro_usd', v_settings.daily_cap_micro_usd,
+    'cap_enabled', v_settings.cap_enabled,
     'cap_revision', v_settings.revision,
     'cap_updated_at', v_settings.updated_at,
     'spent_micro_usd', v_totals.spent_micro_usd,
     'held_micro_usd', v_totals.held_micro_usd,
-    'remaining_micro_usd', greatest(v_settings.daily_cap_micro_usd - v_committed, 0::bigint),
-    'warning', v_committed::numeric * 5 >= v_settings.daily_cap_micro_usd::numeric * 4,
+    -- No cap: nothing "remains" and there is no 80% line; spent and held are still reported.
+    'remaining_micro_usd', case when v_settings.cap_enabled
+      then greatest(v_settings.daily_cap_micro_usd - v_committed, 0::bigint) end,
+    'warning', v_settings.cap_enabled and v_committed::numeric * 5 >= v_settings.daily_cap_micro_usd::numeric * 4,
     'settled_count', v_totals.settled_count,
     'held_count', v_totals.held_count,
     'expired_hold_count', v_totals.expired_count,
@@ -655,8 +669,17 @@ begin
 end
 $$;
 
--- 9. Owner: daily cap (micro-USD, >= 0; 0 stops every new reservation).
-create function public.mcy_ai_set_budget_cap(p_actor_id uuid, p_expected_revision integer, p_daily_cap_micro_usd bigint)
+-- 9. Owner: daily cap (micro-USD, >= 0; 0 stops every new reservation; no coded maximum) and whether it applies at all.
+--    p_cap_enabled false = "no cap" (Owner 5/12 follow-up): switching it off from on needs p_confirm_no_cap = true, else PT409
+--    ai_no_cap_unconfirmed and nothing changes. The amount is stored either way, so switching the cap on again restores it.
+--    Both booleans are explicit (null = 22023).
+create function public.mcy_ai_set_budget_cap(
+  p_actor_id uuid,
+  p_expected_revision integer,
+  p_daily_cap_micro_usd bigint,
+  p_cap_enabled boolean,
+  p_confirm_no_cap boolean
+)
 returns jsonb
 language plpgsql
 security definer
@@ -667,7 +690,8 @@ declare
   v_new private.ai_budget_settings%rowtype;
 begin
   perform private.mcy_ai_require_owner(p_actor_id);
-  if p_expected_revision is null or p_daily_cap_micro_usd is null or p_daily_cap_micro_usd < 0 then
+  if p_expected_revision is null or p_daily_cap_micro_usd is null or p_daily_cap_micro_usd < 0
+     or p_cap_enabled is null or p_confirm_no_cap is null then
     raise exception using errcode = '22023', message = 'invalid_request';
   end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-ai-global', 0));
@@ -675,14 +699,18 @@ begin
   if v_old.revision <> p_expected_revision then
     raise exception using errcode = 'PT409', message = 'stale_revision';
   end if;
-  update private.ai_budget_settings s set daily_cap_micro_usd = p_daily_cap_micro_usd, revision = s.revision + 1,
-    updated_by = p_actor_id, updated_at = pg_catalog.now()
+  if v_old.cap_enabled and not p_cap_enabled and not p_confirm_no_cap then
+    raise exception using errcode = 'PT409', message = 'ai_no_cap_unconfirmed';
+  end if;
+  update private.ai_budget_settings s set daily_cap_micro_usd = p_daily_cap_micro_usd, cap_enabled = p_cap_enabled,
+    revision = s.revision + 1, updated_by = p_actor_id, updated_at = pg_catalog.now()
   where s.singleton = true returning * into v_new;
   perform private.mcy_ai_audit(p_actor_id, 'ai_budget.cap_updated', 'ai_budget_settings', 'Owner changed the daily AI budget',
     pg_catalog.jsonb_build_object('revision', v_new.revision, 'old_daily_cap_micro_usd', v_old.daily_cap_micro_usd,
-      'daily_cap_micro_usd', v_new.daily_cap_micro_usd));
-  return pg_catalog.jsonb_build_object('daily_cap_micro_usd', v_new.daily_cap_micro_usd, 'revision', v_new.revision,
-    'updated_at', v_new.updated_at);
+      'daily_cap_micro_usd', v_new.daily_cap_micro_usd, 'old_cap_enabled', v_old.cap_enabled, 'cap_enabled', v_new.cap_enabled,
+      'confirmed_no_cap', v_old.cap_enabled and not v_new.cap_enabled));
+  return pg_catalog.jsonb_build_object('daily_cap_micro_usd', v_new.daily_cap_micro_usd, 'cap_enabled', v_new.cap_enabled,
+    'revision', v_new.revision, 'updated_at', v_new.updated_at);
 end
 $$;
 
@@ -902,7 +930,7 @@ revoke all on function public.mcy_ai_save_owner_config_v2(uuid, integer, boolean
 revoke all on function public.mcy_ai_reserve_budget(uuid, uuid, text, text, integer, text, text) from public, anon, authenticated;
 revoke all on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integer, integer) from public, anon, authenticated;
 revoke all on function public.mcy_ai_get_budget_status(uuid) from public, anon, authenticated;
-revoke all on function public.mcy_ai_set_budget_cap(uuid, integer, bigint) from public, anon, authenticated;
+revoke all on function public.mcy_ai_set_budget_cap(uuid, integer, bigint, boolean, boolean) from public, anon, authenticated;
 revoke all on function public.mcy_ai_set_provider_ack(uuid, text, text, text, text, boolean) from public, anon, authenticated;
 revoke all on function public.mcy_ai_set_model_price(uuid, text, text, bigint, bigint, text, date, integer, boolean, boolean) from public, anon, authenticated;
 revoke all on function public.mcy_ai_get_priority_order(uuid) from public, anon, authenticated;
@@ -911,7 +939,7 @@ grant execute on function public.mcy_ai_save_owner_config_v2(uuid, integer, bool
 grant execute on function public.mcy_ai_reserve_budget(uuid, uuid, text, text, integer, text, text) to service_role;
 grant execute on function public.mcy_ai_settle_budget(uuid, uuid, boolean, integer, integer) to service_role;
 grant execute on function public.mcy_ai_get_budget_status(uuid) to service_role;
-grant execute on function public.mcy_ai_set_budget_cap(uuid, integer, bigint) to service_role;
+grant execute on function public.mcy_ai_set_budget_cap(uuid, integer, bigint, boolean, boolean) to service_role;
 grant execute on function public.mcy_ai_set_provider_ack(uuid, text, text, text, text, boolean) to service_role;
 grant execute on function public.mcy_ai_set_model_price(uuid, text, text, bigint, bigint, text, date, integer, boolean, boolean) to service_role;
 grant execute on function public.mcy_ai_get_priority_order(uuid) to service_role;
@@ -919,7 +947,7 @@ grant execute on function public.mcy_ai_set_priority_order(uuid, integer, text[]
 
 comment on table private.ai_provider_acknowledgements is 'Owner privacy (and Gemini paid-project) acknowledgements per provider, bound to a key fingerprint; never the key.';
 comment on table private.ai_model_prices is 'Owner-recorded provider list prices (micro-USD per 1M tokens) with source URL and observed date; older than 30 days blocks AI.';
-comment on table private.ai_budget_settings is 'Daily AI budget cap in micro-USD for all providers together, Vietnam day; Owner-only.';
+comment on table private.ai_budget_settings is 'Daily AI budget cap in micro-USD for all providers together, Vietnam day, and whether it applies (cap_enabled; off only with the Owner''s confirmation); Owner-only.';
 comment on table private.ai_priority_order is 'Owner-ordered AI providers and (provider, model) pairs; decides which gateway is chosen, never an automatic failover.';
 comment on table private.ai_budget_ledger is 'Append-only AI money ledger: worst-case reservation, then real-usage settlement; no prompt, output or learner content.';
 comment on function public.mcy_ai_reserve_budget(uuid, uuid, text, text, integer, text, text) is

@@ -43,7 +43,7 @@ const newPublic = ['mcy_ai_save_owner_config_v2', 'mcy_ai_reserve_budget', 'mcy_
   'mcy_ai_set_provider_ack', 'mcy_ai_set_model_price', 'mcy_ai_get_priority_order', 'mcy_ai_set_priority_order'];
 const services = ['public.mcy_ai_save_owner_config_v2(uuid,integer,boolean,text,text,text,numeric,integer,integer,integer)',
   'public.mcy_ai_reserve_budget(uuid,uuid,text,text,integer,text,text)', 'public.mcy_ai_settle_budget(uuid,uuid,boolean,integer,integer)',
-  'public.mcy_ai_get_budget_status(uuid)', 'public.mcy_ai_set_budget_cap(uuid,integer,bigint)',
+  'public.mcy_ai_get_budget_status(uuid)', 'public.mcy_ai_set_budget_cap(uuid,integer,bigint,boolean,boolean)',
   'public.mcy_ai_set_provider_ack(uuid,text,text,text,text,boolean)', 'public.mcy_ai_set_model_price(uuid,text,text,bigint,bigint,text,date,integer,boolean,boolean)',
   'public.mcy_ai_get_priority_order(uuid)', 'public.mcy_ai_set_priority_order(uuid,integer,text[],jsonb)'];
 const newPrivate = ['mcy_ai_model_id_ok', 'mcy_ai_fee_factor', 'mcy_ai_budget_day', 'mcy_ai_ledger_guard', 'mcy_ai_require_actor', 'mcy_ai_require_owner',
@@ -68,7 +68,9 @@ const reserve = (db, a, req, o = {}) => q(db, 'select public.mcy_ai_reserve_budg
 const settle = (db, a, req, sent, input = null, output = null) => q(db, 'select public.mcy_ai_settle_budget($1::uuid,$2::uuid,$3::boolean,$4::int,$5::int) as v',
   [a, req, sent, input, output]);
 const status = (db, a) => q(db, 'select public.mcy_ai_get_budget_status($1::uuid) as v', [a]);
-const setCap = (db, a, rev, cap) => q(db, 'select public.mcy_ai_set_budget_cap($1::uuid,$2::int,$3::bigint) as v', [a, rev, cap]);
+// o.enabled / o.confirm: the cap switch and the Owner's explicit "no cap" confirmation (cap on, not confirmed unless a test says so).
+const setCap = (db, a, rev, cap, o = {}) => q(db, 'select public.mcy_ai_set_budget_cap($1::uuid,$2::int,$3::bigint,$4::boolean,$5::boolean) as v',
+  [a, rev, cap, 'enabled' in o ? o.enabled : true, 'confirm' in o ? o.confirm : false]);
 const setAck = (db, a, provider, kind, version, fp, acknowledged = true) => q(db, 'select public.mcy_ai_set_provider_ack($1::uuid,$2,$3,$4,$5,$6::boolean) as v',
   [a, provider, kind, version, fp, acknowledged]);
 // o.large / o.reverified: the Owner's explicit confirmations (false unless a test says otherwise; null only to test the refusal).
@@ -199,8 +201,8 @@ test('the draft adds five locked tables and nine service-only definer RPCs, chan
     // Defaults: OpenRouter, 320 tokens kept, US$1.00 cap, OpenRouter-only order, nothing acknowledged or priced.
     const c = await one(db, 'select provider, max_output_tokens as m, enabled from private.ai_configurations');
     assert.deepEqual([c.provider, c.m, c.enabled], ['openrouter', 320, false]);
-    const s = await one(db, 'select daily_cap_micro_usd::text as cap, revision from private.ai_budget_settings');
-    assert.deepEqual([s.cap, s.revision], ['1000000', 1], 'Owner default 5/12: US$1.00 per Vietnam day');
+    const s = await one(db, 'select daily_cap_micro_usd::text as cap, cap_enabled, revision from private.ai_budget_settings');
+    assert.deepEqual([s.cap, s.cap_enabled, s.revision], ['1000000', true, 1], 'Owner default 5/12: US$1.00 per Vietnam day, cap on');
     const o = await one(db, 'select providers, models, revision from private.ai_priority_order');
     assert.deepEqual([o.providers, o.models, o.revision], [['openrouter'], [], 1]);
     for (const t of ['ai_provider_acknowledgements', 'ai_model_prices', 'ai_budget_ledger']) assert.equal((await one(db, `select count(*)::int as v from private.${t}`)).v, 0, t);
@@ -405,6 +407,61 @@ test('reserve and settle: the plan example reserves 908; exactly at the cap is a
     const caps = (await audits(db)).filter(r => r.action === 'ai_budget.cap_updated');
     assert.deepEqual(caps.map(r => [r.metadata.old_daily_cap_micro_usd, r.metadata.daily_cap_micro_usd, r.metadata.revision]),
       [[1000000, 907, 2], [907, 908, 3], [908, 1043, 4], [1043, 1951, 5], [1951, 0, 6], [0, 1000000, 7]]);
+    assert.ok(caps.every(r => r.actor_id === O && r.outcome === 'success'));
+  } finally { await db.close(); }
+});
+
+test('no cap (Owner 5/12 follow-up): off needs an explicit confirmation, is audited, keeps the amount; reservations still ledger, price and acknowledgement still gate; re-enabling restores the cap; no coded maximum', async () => {
+  const { db } = await fixture();
+  try {
+    await ready(db);
+    assert.deepEqual(await setCap(db, O, 1, 908).then(c => [c.daily_cap_micro_usd, c.cap_enabled, c.revision]), [908, true, 2]);
+    const r1 = await admit(db, L);
+    await reserve(db, L, r1);
+    const r2 = await admit(db, M);
+    await refused(() => reserve(db, M, r2), 'PT429', 'ai_budget_exhausted');
+    // Off without the confirmation: PT409 with a stable message, nothing changes, nothing is audited.
+    const auditsBefore = (await audits(db)).length;
+    await refused(() => setCap(db, O, 2, 908, { enabled: false }), 'PT409', 'ai_no_cap_unconfirmed');
+    await refused(() => setCap(db, O, 2, 908, { enabled: false, confirm: null }), '22023', 'invalid_request');
+    await refused(() => setCap(db, O, 2, 908, { enabled: null, confirm: true }), '22023', 'invalid_request');
+    let s = await status(db, O);
+    assert.deepEqual([s.cap_enabled, s.cap_revision, s.daily_cap_micro_usd], [true, 2, 908]);
+    assert.equal((await audits(db)).length, auditsBefore, 'a refused switch writes nothing');
+    // Off with the confirmation; the amount is kept.
+    const off = await setCap(db, O, 2, 908, { enabled: false, confirm: true });
+    assert.deepEqual([off.daily_cap_micro_usd, off.cap_enabled, off.revision], [908, false, 3]);
+    // The cap comparison is skipped, nothing else: the hold is a ledger row at the worst case, and it settles normally.
+    const held = await reserve(db, M, r2);
+    assert.deepEqual([held.reserved_micro_usd, held.status, held.repeat], [908, 'reserved', false]);
+    assert.deepEqual([(await ledger(db, r2)).status, (await ledger(db, r2)).reserved], ['reserved', 908]);
+    s = await status(db, O);
+    assert.deepEqual([s.cap_enabled, s.daily_cap_micro_usd, s.spent_micro_usd, s.held_micro_usd, s.held_count, s.remaining_micro_usd, s.warning],
+      [false, 908, 0, 1816, 2, null, false], 'no cap: spent and held reported, nothing remaining, no 80% line');
+    assert.equal((await settle(db, M, r2, true, 600, 150)).settled_micro_usd, 135);
+    assert.equal((await settle(db, L, r1, true, null, null)).settled_micro_usd, 908, 'missing usage still costs the worst case');
+    // Acknowledgement and price staleness still refuse with no cap.
+    const r3 = await admit(db, L);
+    await refused(() => reserve(db, L, r3, { fp: FP2 }), 'PT412', 'ai_provider_not_acknowledged');
+    await setPrice(db, O, 'anthropic', HAIKU, IN, OUT, await day(db, 31), 1);
+    await refused(() => reserve(db, L, r3), 'PT412', 'ai_price_stale');
+    await setPrice(db, O, 'anthropic', HAIKU, IN, OUT, await day(db), 2, SRC, { reverified: true });
+    assert.equal(await ledger(db, r3), undefined, 'a refused reservation leaves no row');
+    // Changing the stored amount while the cap stays off needs no confirmation (nothing is being switched off).
+    assert.deepEqual(await setCap(db, O, 3, 500, { enabled: false }).then(c => [c.daily_cap_micro_usd, c.cap_enabled, c.revision]), [500, false, 4]);
+    // Re-enabling: the stored amount applies again at once, to what was spent while there was no cap.
+    assert.deepEqual(await setCap(db, O, 4, 500).then(c => [c.daily_cap_micro_usd, c.cap_enabled]), [500, true]);
+    await refused(() => reserve(db, L, r3), 'PT429', 'ai_budget_exhausted');
+    s = await status(db, O);
+    assert.deepEqual([s.cap_enabled, s.spent_micro_usd, s.remaining_micro_usd, s.warning], [true, 1043, 0, true]);
+    // No coded maximum: the largest bigint is accepted (the amount is the Owner's).
+    assert.equal((await setCap(db, O, 5, '9223372036854775807')).daily_cap_micro_usd, 9223372036854775807);
+    assert.equal((await reserve(db, L, r3)).reserved_micro_usd, 908);
+    const caps = (await audits(db)).filter(r => r.action === 'ai_budget.cap_updated');
+    assert.deepEqual(caps.map(r => [r.metadata.revision, r.metadata.old_cap_enabled, r.metadata.cap_enabled, r.metadata.confirmed_no_cap,
+      r.metadata.old_daily_cap_micro_usd, r.metadata.daily_cap_micro_usd]),
+      [[2, true, true, false, 1000000, 908], [3, true, false, true, 908, 908], [4, false, false, false, 908, 500], [5, false, true, false, 500, 500],
+        [6, true, true, false, 500, 9223372036854775807]]);
     assert.ok(caps.every(r => r.actor_id === O && r.outcome === 'success'));
   } finally { await db.close(); }
 });

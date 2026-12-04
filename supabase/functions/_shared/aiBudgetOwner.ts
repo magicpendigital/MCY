@@ -57,6 +57,8 @@ function mapRpcError(error: RpcError): { status: number; body: Record<string, un
   if (code === "PT409") {
     if (message === "ai_price_change_unconfirmed") return reject(409, "price_change_unconfirmed", { confirmationRequired: "large_change" });
     if (message === "ai_price_reverify_unconfirmed") return reject(409, "price_reverify_unconfirmed", { confirmationRequired: "unchanged_reverified" });
+    // Switching the daily cap off ("no cap") without the explicit confirmation: the UI shows its confirmation step and resends.
+    if (message === "ai_no_cap_unconfirmed") return reject(409, "no_cap_unconfirmed", { confirmationRequired: "no_cap" });
     return reject(409, "revision_conflict");
   }
   if (code === "22023") return reject(400, "request_rejected");
@@ -113,10 +115,14 @@ async function readBudget(actorId: string, server: Server, env: Env): Promise<Ai
 }
 
 async function setCap(payload: Record<string, unknown>, actorId: string, server: Server): Promise<AiBudgetOwnerResult> {
-  // No upper bound by design: the Owner sets the ceiling; 0 stops every new reservation.
-  if (!isRevision(payload.expectedRevision) || !isMicroUsd(payload.dailyCapMicroUsd, 0)) return reject(400, "invalid_request");
+  // No upper bound by design: the Owner sets the ceiling; 0 stops every new reservation. capEnabled false = no cap (Owner 5/12
+  // follow-up); switching it off needs confirmNoCap true, which the database checks (PT409 -> no_cap_unconfirmed). Both booleans
+  // are explicit; the amount is always sent so switching the cap on again restores it.
+  if (!isRevision(payload.expectedRevision) || !isMicroUsd(payload.dailyCapMicroUsd, 0)
+    || typeof payload.capEnabled !== "boolean" || typeof payload.confirmNoCap !== "boolean") return reject(400, "invalid_request");
   const saved = await call(server, "mcy_ai_set_budget_cap", {
     p_actor_id: actorId, p_expected_revision: payload.expectedRevision, p_daily_cap_micro_usd: payload.dailyCapMicroUsd,
+    p_cap_enabled: payload.capEnabled, p_confirm_no_cap: payload.confirmNoCap,
   });
   return saved.failure ?? { status: 200, body: { cap: saved.data } };
 }
