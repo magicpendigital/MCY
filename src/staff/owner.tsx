@@ -4,6 +4,7 @@ import { authRedirectUrl, backendConfigured, getSupabaseClient } from "../backen
 import { emailLinkErrorMessage } from "../backend/authRouting";
 import { readEmailLocale, rememberEmailLocale } from "../backend/emailLocale";
 import { EmailLanguageSelect } from "../backend/EmailLanguageSelect";
+import type { AiConfig } from "./aiOwnerTypes";
 import "./owner.css";
 
 const ContentReviewPanel = lazy(() => import("./ContentReviewPanel"));
@@ -11,6 +12,7 @@ const ContentHubPanel = lazy(() => import("./ContentHubPanel"));
 const DisplayConfigPanel = lazy(() => import("./DisplayConfigPanel"));
 const TeacherInvitePanel = lazy(() => import("./TeacherInvitePanel"));
 const TeacherRosterPanel = lazy(() => import("./TeacherRosterPanel"));
+const AiOwnerPanel = lazy(() => import("./AiOwnerPanel"));
 
 // W2 (Owner 28/11, Q5): the page opens on Nội dung; the invite box lives with the teacher list.
 type OwnerTab = "content" | "teachers" | "display" | "review" | "ai";
@@ -19,44 +21,9 @@ const ownerTabs: { id: OwnerTab; label: string }[] = [
   { id: "review", label: "Duyệt nội dung" }, { id: "ai", label: "Cấu hình AI" },
 ];
 
-type ModelOption = {
-  id: string;
-  name: string;
-  provider: string;
-  inputCostPerToken?: string;
-  outputCostPerToken?: string;
-};
-type AiConfig = {
-  enabled: boolean;
-  model_id: string;
-  system_prompt: string;
-  temperature: number;
-  max_output_tokens: number;
-  per_user_daily_limit: number;
-  global_daily_limit: number;
-  version_no: number;
-};
-type OwnerPayload = {
-  config: AiConfig;
-  models: ModelOption[] | null;
-  provider?: "openrouter";
-  providerKeyConfigured?: boolean;
-  spendControlApproved: boolean;
-  enableGateOpen: boolean;
-  environment: "staging";
-};
-
-const promptDefault = "Bạn là trợ lý đồng hành nhẹ nhàng của Một chút yoga. Hãy lắng nghe điều người học chia sẻ, hỏi tối đa một câu làm rõ khi cần, rồi giúp họ nói rõ nhịp độ và hình thức thực hành mong muốn. Không chọn bài, chỉ định động tác hay diễn giải triệu chứng. Trả lời ngắn gọn, tự nhiên bằng ngôn ngữ người học đang dùng.";
-const emptyConfig: AiConfig = {
-  enabled: false,
-  model_id: "",
-  system_prompt: promptDefault,
-  temperature: 0.3,
-  max_output_tokens: 320,
-  per_user_daily_limit: 10,
-  global_daily_limit: 100,
-  version_no: 1,
-};
+// read_ai stays the Owner gate: the workspace opens only after the server confirms the Owner and returns the configuration.
+// Its legacy OpenRouter fields (models, key, gates) are no longer shown; the AI tab reads S4's read_ai_budget instead.
+type OwnerPayload = { config: AiConfig; environment?: string };
 
 function displayError(error: unknown) {
   const context = (error as { context?: unknown } | null)?.context;
@@ -74,29 +41,18 @@ function displayError(error: unknown) {
   return Promise.resolve("Chưa xác định cấu hình đã được lưu hay chưa. Hãy tải lại để đối chiếu version; không tự gửi lại thao tác lưu.");
 }
 
-function formatMillionTokens(value: string | undefined) {
-  if (!value || !Number.isFinite(Number(value))) return "—";
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 }).format(Number(value) * 1_000_000);
-}
-
 export function OwnerWorkspace() {
   const [session, setSession] = useState<Session | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
   const [loadingConfig, setLoadingConfig] = useState(false);
   const [sendingLink, setSendingLink] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [email, setEmail] = useState("");
   const [emailLocale, setEmailLocale] = useState(readEmailLocale);
   const [linkSent, setLinkSent] = useState(false);
   const [config, setConfig] = useState<AiConfig | null>(null);
-  const [models, setModels] = useState<ModelOption[] | null>(null);
-  const [providerKeyConfigured, setProviderKeyConfigured] = useState(false);
-  const [spendControlApproved, setSpendControlApproved] = useState(false);
-  const [enableGateOpen, setEnableGateOpen] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [environment, setEnvironment] = useState<string | undefined>(undefined);
   const [error, setError] = useState("");
   const [configUserId, setConfigUserId] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
   const [tab, setTab] = useState<OwnerTab>("content");
   const sessionUserId = session?.user.id ?? null;
   const currentSessionUserId = useRef(sessionUserId);
@@ -159,12 +115,7 @@ export function OwnerWorkspace() {
       && currentSessionUserId.current === sessionUserId;
     setConfig(null);
     setConfigUserId(null);
-    setModels(null);
-    setProviderKeyConfigured(false);
-    setSpendControlApproved(false);
-    setEnableGateOpen(false);
-    setSaving(false);
-    setNotice("");
+    setEnvironment(undefined);
     setError("");
     if (!sessionUserId || !backendConfigured) {
       setLoadingConfig(false);
@@ -186,12 +137,7 @@ export function OwnerWorkspace() {
         const result = data as OwnerPayload;
         setConfig(result.config);
         setConfigUserId(sessionUserId);
-        // Do not label a legacy Gateway catalogue/key as an OpenRouter connection.
-        const openRouterConfirmed = result.provider === "openrouter";
-        setModels(openRouterConfirmed ? result.models : null);
-        setProviderKeyConfigured(openRouterConfirmed && result.providerKeyConfigured === true);
-        setSpendControlApproved(result.spendControlApproved);
-        setEnableGateOpen(openRouterConfirmed && result.enableGateOpen === true);
+        setEnvironment(typeof result.environment === "string" ? result.environment : undefined);
       } catch (cause) {
         const message = await displayError(cause);
         if (active && isCurrentRequest()) setError(message);
@@ -200,14 +146,13 @@ export function OwnerWorkspace() {
       }
     })();
     return () => { active = false; };
-  }, [sessionUserId, reload]); // the account, not the session object: a token refresh must not reset the workspace (Owner 28/11)
+  }, [sessionUserId]); // the account, not the session object: a token refresh must not reset the workspace (Owner 28/11)
 
   const signIn = async (event: FormEvent) => {
     event.preventDefault();
     if (!backendConfigured || !email.trim()) return;
     setSendingLink(true);
     setError("");
-    setNotice("");
     try {
       const client = await getSupabaseClient();
       if (!client) throw new Error("Backend is not configured");
@@ -221,38 +166,6 @@ export function OwnerWorkspace() {
       setError(emailLinkErrorMessage(cause));
     } finally {
       setSendingLink(false);
-    }
-  };
-
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!backendConfigured || !config || !hasCurrentConfig || saving) return;
-    setSaving(true);
-    setError("");
-    setNotice("");
-    const generation = requestGeneration.current;
-    const requestUserId = sessionUserId;
-    const isCurrentRequest = () => requestGeneration.current === generation
-      && currentSessionUserId.current === requestUserId;
-    try {
-      const client = await getSupabaseClient();
-      if (!isCurrentRequest()) return;
-      if (!client) throw new Error("Backend is not configured");
-      const { data, error: invokeError } = await client.functions.invoke("owner-control-plane", {
-        body: { action: "save_ai", config },
-      });
-      if (!isCurrentRequest()) return;
-      if (invokeError) throw invokeError;
-      if (!data?.config) throw new Error("Configuration response missing");
-      setConfig(data.config as AiConfig);
-      setNotice((data.config as AiConfig).enabled
-        ? "Đã lưu cấu hình AI bật trên staging và ghi audit. Learner chỉ gửi được yêu cầu khi gate, cohort và nội dung đã duyệt cùng sẵn sàng."
-        : "Đã lưu cấu hình AI tắt trên staging và ghi audit. Yêu cầu inference mới bị chặn.");
-    } catch (cause) {
-      const message = await displayError(cause);
-      if (isCurrentRequest()) setError(message);
-    } finally {
-      if (isCurrentRequest()) setSaving(false);
     }
   };
 
@@ -288,45 +201,7 @@ export function OwnerWorkspace() {
         : tab === "content" ? <Suspense fallback={<p role="status">Đang mở nội dung…</p>}><ContentHubPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "review" ? <Suspense fallback={<p role="status">Đang mở phiếu duyệt…</p>}><ContentReviewPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
-        <section className="owner-status-grid" aria-label="Trạng thái AI staging">
-          <article className={providerKeyConfigured ? "owner-status-card is-ready" : "owner-status-card"}><span className="owner-status-dot"/><div><strong>Kết nối OpenRouter</strong><small>{providerKeyConfigured ? "Đã cấu hình khóa phía server" : "Chưa được máy chủ xác nhận"}</small></div></article>
-          <article className={spendControlApproved ? "owner-status-card is-ready" : "owner-status-card"}><span className="owner-status-dot"/><div><strong>Xác nhận vận hành AI</strong><small>{spendControlApproved ? "Đã xác nhận phía server · ngân sách quản lý trên OpenRouter" : "Chưa xác nhận · không cần nhập hạn mức USD tại đây"}</small></div></article>
-          <article className={enableGateOpen ? "owner-status-card is-ready" : "owner-status-card"}><span className="owner-status-dot"/><div><strong>Gate inference staging</strong><small>{enableGateOpen ? "Đã mở phía server" : "Đang khóa cho đến khi kiểm thử và kiểm soát chi phí đạt"}</small></div></article>
-          <article className={models ? "owner-status-card is-ready" : "owner-status-card"}><span className="owner-status-dot"/><div><strong>Danh sách model</strong><small>{models ? `${models.length} model văn bản hiện hành` : "Không tải được · nút bật vẫn bị khóa"}</small></div></article>
-        </section>
-
-        <form className="owner-panel owner-ai-form" onSubmit={event => { void save(event); }}>
-          <div className="owner-panel-heading"><div><span className="owner-kicker">CẤU HÌNH AI · V{config.version_no}</span><h2>Trợ lý AI đồng hành</h2><p>Chọn model và giới hạn lượt. AI chỉ xếp chọn các mã buổi học đã duyệt; không tự tạo hướng dẫn thực hành.</p></div><label className="owner-switch"><input type="checkbox" checked={config.enabled} disabled={!config.enabled && !(providerKeyConfigured && enableGateOpen)} onChange={event => setConfig({ ...config, enabled: event.target.checked })} /><span aria-hidden="true"/><b>{config.enabled ? "Đang bật" : "Đang tắt"}</b></label></div>
-          {!providerKeyConfigured && !config.enabled && <div className="owner-inline-warning"><strong>AI đang tắt.</strong> Máy chủ chưa xác nhận kết nối OpenRouter. Bạn vẫn có thể lưu giới hạn lượt; hạn mức chi tiêu do bạn quản lý trên OpenRouter.</div>}
-          {!providerKeyConfigured && config.enabled && <div className="owner-inline-warning"><strong>Chưa xác nhận kết nối OpenRouter.</strong> Hãy tắt AI và lưu cấu hình trước khi kiểm tra lại kết nối phía máy chủ.</div>}
-          {providerKeyConfigured && !enableGateOpen && <div className="owner-inline-warning"><strong>AI chưa được phép hoạt động.</strong> Cần hoàn tất kiểm thử quyền, consent và an toàn. Hạn mức chi tiêu được quản lý trên OpenRouter; khóa đã cấu hình không tự bật AI.</div>}
-
-          <label className="owner-field">Model
-            <select value={config.model_id} disabled={!models?.length} onChange={event => setConfig({ ...config, model_id: event.target.value })} required={config.enabled}>
-              {!config.model_id && <option value="">{models?.length ? "Chọn model từ danh sách hiện hành" : "Chưa có danh sách model · AI giữ tắt"}</option>}
-              {config.model_id && !models?.some(model => model.id === config.model_id) && <option value={config.model_id}>{config.model_id} · không còn trong danh sách</option>}
-              {models?.map(model => <option key={model.id} value={model.id}>{model.name} · {model.provider} · ${formatMillionTokens(model.inputCostPerToken)}/${formatMillionTokens(model.outputCostPerToken)} / 1M token (input/output)</option>)}
-            </select>
-            <small>{config.enabled
-              ? "Cần chọn model để bật inference. Danh sách và giá được lấy từ OpenRouter; giá có thể thay đổi. Hạn mức chi tiêu được quản lý trên OpenRouter."
-              : "AI đang tắt nên bạn có thể lưu cấu hình mà chưa chọn model. Nếu bật AI sau này, hãy chọn model và đặt giới hạn chi tiêu với nhà cung cấp dịch vụ."}</small>
-          </label>
-
-          <label className="owner-field">Prompt hội thoại trước đây · chỉ đọc
-            <textarea rows={7} value={config.system_prompt} readOnly />
-            <small>Được giữ để tương thích cấu hình cũ. Luồng chọn buổi đã duyệt dùng quy tắc cố định ở server và không sử dụng prompt này. Nội dung buổi học phải được duyệt riêng trước khi đưa vào danh mục.</small>
-          </label>
-
-          <div className="owner-config-grid">
-            <label className="owner-field">Mức sáng tạo <strong>{Number(config.temperature).toFixed(2)}</strong><input type="range" min="0" max="0.7" step="0.05" value={config.temperature} onChange={event => setConfig({ ...config, temperature: Number(event.target.value) })} /><small>Giới hạn server: 0–0,70.</small></label>
-            <label className="owner-field">Số token đầu ra tối đa<select value={config.max_output_tokens} onChange={event => setConfig({ ...config, max_output_tokens: Number(event.target.value) })}>{[128, 192, 256, 320, 384, 512].map(value => <option key={value} value={value}>{value}</option>)}</select><small>Giới hạn server: 64–512 token/lượt.</small></label>
-            <label className="owner-field">Lượt mỗi người / 24 giờ<input type="number" min="1" max="50" value={config.per_user_daily_limit} onChange={event => setConfig({ ...config, per_user_daily_limit: Number(event.target.value) })} /><small>Tối đa 50.</small></label>
-            <label className="owner-field">Lượt toàn hệ thống / 24 giờ<input type="number" min="1" max="500" value={config.global_daily_limit} onChange={event => setConfig({ ...config, global_daily_limit: Number(event.target.value) })} /><small>Tối đa 500; đây không thay thế dollar-spend limit của provider.</small></label>
-          </div>
-          <div className="owner-form-footer"><span>Version {config.version_no} · cập nhật mới sẽ được ghi audit, không lưu prompt/chat vào usage log.</span><button type="button" disabled={saving} onClick={() => { if (window.confirm("Tải lại sẽ thay các chỉnh sửa chưa lưu bằng cấu hình máy chủ. Tiếp tục?")) { requestGeneration.current++; setReload(v => v + 1); } }}>Tải lại từ máy chủ</button><button className="owner-primary" type="submit" disabled={saving || (!models?.length && config.enabled)}>{saving ? "Đang lưu…" : "Lưu cấu hình staging"}</button></div>
-          {notice && <p className="owner-success" role="status">{notice}</p>}{error && config && <p className="owner-error" role="alert">{error}</p>}
-        </form>
-
+        <Suspense fallback={<p role="status">Đang mở cổng và ngân sách AI…</p>}><AiOwnerPanel key={sessionUserId} userId={sessionUserId!} initialConfig={config} environment={environment} /></Suspense>
         </>}
       </>}
     </main>}
