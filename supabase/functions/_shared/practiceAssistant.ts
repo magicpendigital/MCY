@@ -5,8 +5,9 @@ import { isAiProviderError } from "./aiProviders/errors.ts";
 import { keyFingerprint } from "./aiProviders/fingerprint.ts";
 import type { AiCompletion, AiProvider, AiProviderId, AiUsage } from "./aiProviders/types.ts";
 import type { AiAssistantDependencies } from "./aiAssistant.ts";
-import { AI_ACK_TEXT_VERSIONS, anyProviderKey, freeTierAckVersionFor, parsePriorityOrder, providerKey, providerRoutes, settleTokens, usageTokens, utf8Bytes } from "./aiProviderSelection.ts";
+import { AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, anyProviderKey, freeTierAckVersionFor, parsePriorityOrder, providerKey, providerRoutes, settleTokens, usageTokens, utf8Bytes } from "./aiProviderSelection.ts";
 import { AiDeadlineError, failoverStep, turnLimits, withDeadline, type AiFailoverStep, type AiTurnLimits } from "./aiFailover.ts";
+import { parseFreeTierTestRow, type FreeTierTestState } from "./aiFreeTierConsent.ts";
 
 const consentVersion = "ai-processing-review-1.0";
 const headers = { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -14,7 +15,7 @@ const json = (status: number, body: object) => Response.json(body, { status, hea
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type State = { enabled: boolean; version_no: number; consent_current: boolean };
 type Config = { enabled: boolean; version_no: number; provider?: unknown; model_id: string; temperature: number; max_output_tokens: number };
-type Reservation = { request_id?: unknown; provider?: unknown; model_id?: unknown; max_output_tokens?: unknown; status?: unknown; repeat?: unknown };
+type Reservation = { request_id?: unknown; provider?: unknown; model_id?: unknown; max_output_tokens?: unknown; status?: unknown; repeat?: unknown; free_tier?: unknown };
 // clock: the turn's own time source (default Date.now; `now` is the catalogue review clock). turnLimits: test overrides only.
 type Dependencies = AiAssistantDependencies & { catalog(): readonly unknown[]; now(): number; clock?(): number; turnLimits?: Partial<AiTurnLimits> };
 type Decision = { status: "selected" | "no_match"; sessionId: string };
@@ -42,6 +43,7 @@ function reserveFailure(error: { code?: unknown; message?: unknown }): string {
   const message = typeof error.message === "string" ? error.message : "";
   if (error.code === "PT429" || message === "ai_budget_exhausted") return "ai_budget_exhausted";
   if (message === "ai_provider_not_acknowledged") return "ai_provider_not_acknowledged";
+  if (message === "ai_free_tier_consent_required") return "ai_free_tier_consent_required";
   if (message === "ai_price_stale") return "ai_price_stale";
   if (error.code === "PT412") return "ai_price_stale";
   if (error.code === "PT409") return "ai_budget_conflict";
@@ -106,10 +108,21 @@ export function createPracticeAssistantHandler(d: Dependencies) {
         const s = data as State | null;
         return !error && s && typeof s.enabled === "boolean" && typeof s.consent_current === "boolean" && Number.isInteger(s.version_no) && s.version_no > 0 ? s : null;
       };
+      // Gemini free-tier test mode and this learner's ai_free_tier_test consent (Owner 5/12, AI6), bound to the configured
+      // Gemini key and the free-tier text this build offers. null = unreadable (before the draft is applied, or an error).
+      const readFreeTierTest = async (fingerprint?: string): Promise<FreeTierTestState | null> => {
+        const key = providerKey(d.env, "gemini");
+        if (!key) return null;
+        try {
+          const { data, error } = await clients.server.rpc("mcy_ai_read_free_tier_test_state", { p_actor_id: actor, p_key_fingerprint: fingerprint ?? await keyFingerprint(key), p_free_tier_ack_version: AI_FREE_TIER_ACK_TEXT_VERSION });
+          return error ? null : parseFreeTierTestRow(data);
+        } catch { return null; }
+      };
       const state = await readState();
       if (action === "capability") {
         const hasCatalog = d.catalog().some(s => isReviewedSession(s, d.now()));
-        return json(200, { available: Boolean(state?.enabled && hasCatalog), reason: !state ? "not_ready" : !state.enabled ? "disabled" : !hasCatalog ? "not_ready" : "ready", consentRequired: !state?.consent_current, consentPolicyVersion: consentVersion, contractVersion: PRACTICE_CONTRACT_VERSION });
+        // freeTierTest lets the client ask a pilot learner (only while the test is on) and show the Privacy card; it opens nothing.
+        return json(200, { available: Boolean(state?.enabled && hasCatalog), reason: !state ? "not_ready" : !state.enabled ? "disabled" : !hasCatalog ? "not_ready" : "ready", consentRequired: !state?.consent_current, consentPolicyVersion: consentVersion, freeTierTest: await readFreeTierTest(), contractVersion: PRACTICE_CONTRACT_VERSION });
       }
       if (!state?.enabled) return json(503, { error: "ai_temporarily_unavailable" });
       if (!state.consent_current) return json(403, { error: "current_ai_consent_required" });
@@ -159,7 +172,7 @@ export function createPracticeAssistantHandler(d: Dependencies) {
       // (or released) before the next one may reserve. aiFailover.ts says where a failed attempt leads; at most
       // limits.maxAttempts attempts and limits.turnDeadlineMs for the whole turn, then the learner gets the rule-based answer.
       const usedIds = new Set([requestId.toLowerCase()]);
-      let attempts = 0, skippedUnacknowledged = false, contextChanged = false;
+      let attempts = 0, skippedUnacknowledged = false, skippedFreeTierConsent = false, contextChanged = false;
       // The learner closed the request (Deno aborts request.signal when the client goes away): no further reservation and no
       // further provider call; the turn stops (R3 review).
       const aborted = () => request.signal?.aborted === true;
@@ -186,6 +199,9 @@ export function createPracticeAssistantHandler(d: Dependencies) {
           const refused = reserveFailure(reservation.error);
           // A missing acknowledgement is not a failure of this turn yet: a later throw must not record this provider's code.
           if (refused === "ai_provider_not_acknowledged") { skippedUnacknowledged = true; return failoverStep(refused); }
+          // Gemini in free-tier test mode without this learner's current consent: skipped like an unacknowledged key (nothing
+          // held, nothing called); the next provider or layer 1 answers. The turn does not fail because of it.
+          if (refused === "ai_free_tier_consent_required") { skippedFreeTierConsent = true; return failoverStep(refused); }
           failure = refused;
           return failoverStep(refused);
         }
@@ -207,6 +223,12 @@ export function createPracticeAssistantHandler(d: Dependencies) {
         // Consent, switch and configuration are re-read before every call; any change stops the turn.
         const fresh = await readState();
         if (!fresh?.enabled || !fresh.consent_current || fresh.version_no !== config.version_no || !gate()) { failure = "admission_changed"; contextChanged = true; await settleAttempt(false, null); return "stop"; }
+        // A free-tier hold: the test must still be on for this key and the learner's free-tier consent still current (it may
+        // have been withdrawn after the reserve). Anything else releases the hold and stops; nothing reaches Google.
+        if (held.free_tier === true) {
+          const free = provider === "gemini" ? await readFreeTierTest(fingerprint) : null;
+          if (!free || free.mode !== "on" || free.consent.state !== "granted") { failure = "admission_changed"; contextChanged = true; await settleAttempt(false, null); return "stop"; }
+        }
         const callMs = Math.min(limits.attemptTimeoutMs, remaining() - limits.bodyMarginMs);
         if (callMs < limits.minCallMs) { failure = "ai_turn_deadline"; await settleAttempt(false, null); return "stop"; }
         // Last check before anything leaves: a request aborted while this attempt reserved and read its list releases the hold.
@@ -252,6 +274,8 @@ export function createPracticeAssistantHandler(d: Dependencies) {
       if (!chosen) {
         // Every keyed provider lacked a current acknowledgement: the turn counts as blocked for the Owner.
         if (skippedUnacknowledged && failure === "request_failed") failure = "ai_provider_not_acknowledged";
+        // Only the learner's free-tier consent was missing (not an Owner block): recorded under its own code.
+        else if (skippedFreeTierConsent && failure === "request_failed") failure = "ai_free_tier_consent_required";
         return json(503, { error: "ai_temporarily_unavailable" });
       }
       const selected = chosen.status === "selected" ? candidates.find(s => s.id === chosen.sessionId) : undefined;
