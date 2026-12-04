@@ -48,7 +48,7 @@ const services = ['public.mcy_ai_save_owner_config_v2(uuid,integer,boolean,text,
   'public.mcy_ai_get_budget_status(uuid)', 'public.mcy_ai_set_budget_cap(uuid,integer,bigint,boolean,boolean)',
   'public.mcy_ai_set_provider_ack(uuid,text,text,text,text,boolean)', 'public.mcy_ai_set_model_price(uuid,text,text,bigint,bigint,text,date,integer,boolean,boolean,boolean)',
   'public.mcy_ai_get_priority_order(uuid)', 'public.mcy_ai_set_priority_order(uuid,integer,text[],jsonb)'];
-const newPrivate = ['mcy_ai_model_id_ok', 'mcy_ai_fee_factor', 'mcy_ai_budget_day', 'mcy_ai_ledger_guard', 'mcy_ai_require_actor', 'mcy_ai_require_owner',
+const newPrivate = ['mcy_ai_model_id_ok', 'mcy_ai_fee_factor', 'mcy_ai_budget_day', 'mcy_ai_free_tier_test_expires_at', 'mcy_ai_ledger_guard', 'mcy_ai_require_actor', 'mcy_ai_require_owner',
   'mcy_ai_audit', 'mcy_ai_day_totals', 'mcy_ai_ledger_json', 'mcy_ai_priority_json'];
 const newTables = ['ai_provider_acknowledgements', 'ai_model_prices', 'ai_budget_settings', 'ai_priority_order', 'ai_budget_ledger'];
 const kept = ['public.mcy_ai_save_owner_config(uuid,integer,boolean,text,text,numeric,integer,integer,integer)', 'public.mcy_ai_begin_request(uuid,uuid)',
@@ -846,6 +846,110 @@ test('Gemini test mode (Owner 5/12): free_tier_test is a separate Gemini-only ac
       [[true, null, false], [false, true, true], [true, false, true], [true, true, false], [true, true, false], [true, true, false]]);
     s = await status(db, O);
     assert.equal(s.free_tier_attempt_count, 4, 'four free attempts today (one settled, two released, one held); refused ones are not attempts');
+  } finally { await db.close(); }
+});
+
+test('Gemini test mode expires 30 days after the Owner recorded it (Owner 4/12): current at day 29, refused from day 30 whatever price row exists, other providers keep working, re-recording restarts the 30 days (audited), paid_project never expires', async () => {
+  const { db } = await fixture();
+  const FREEV = 'fixture-free-tier-test-1.0';
+  const gem = (req, o = {}) => reserve(db, L, req, { provider: 'gemini', model: GEM, freeAck: FREEV, ...o });
+  // Test-only clock move: the current free_tier_test row is backdated by an admin update (the acknowledgement table has no
+  // append-only trigger; production code never updates acknowledged_at).
+  const age = (kind, interval) => asAdmin(db, () => db.query(`update private.ai_provider_acknowledgements set acknowledged_at = clock_timestamp() - $1::interval
+    where provider = 'gemini' and ack_kind = $2 and revoked_at is null`, [interval, kind]));
+  const gemAck = async kind => (await status(db, O)).acknowledgements.find(a => a.provider === 'gemini' && a.ack_kind === kind);
+  const thirtyDays = (from, to) => q(db, `select ($2::timestamptz - $1::timestamptz) = interval '720 hours' as v`, [from, to]);
+  const ledgerRows = async req => asAdmin(db, () => one(db, 'select count(*)::int as v from private.ai_budget_ledger where request_id = $1', [req])).then(r => r.v);
+  try {
+    await ready(db);
+    const v = (await config(db)).version_no;
+    await saveV2(db, O, v, { provider: 'gemini', model: GEM });
+    await setOrder(db, O, 1, ['gemini', 'anthropic'], [{ provider: 'anthropic', model_id: HAIKU }]);
+    await setAck(db, O, 'gemini', 'privacy', ACKV, FP);
+    const today = await day(db);
+    await setPrice(db, O, 'gemini', GEM, 0, 0, today, 0, SRC, { free: true });
+
+    // Recording the test returns its expiry: exactly 30 days after acknowledged_at.
+    const first = await setAck(db, O, 'gemini', 'free_tier_test', FREEV, FP);
+    assert.deepEqual([first.changed, first.renewed], [true, false]);
+    assert.equal(await thirtyDays(first.acknowledged_at, first.expires_at), true, 'expires_at = acknowledged_at + 30 days');
+    let a = await gemAck('free_tier_test');
+    assert.deepEqual([a.expired, a.expires_at === null], [false, false]);
+    assert.equal(await thirtyDays(a.acknowledged_at, a.expires_at), true);
+    const privacy = await gemAck('privacy');
+    assert.deepEqual([privacy.expires_at, privacy.expired], [null, false], 'privacy never expires');
+
+    // Day 29 and one minute before the end: still current.
+    await age('free_tier_test', '29 days');
+    const d29 = await admit(db, L);
+    assert.deepEqual([(await gem(d29)).free_tier, (await gemAck('free_tier_test')).expired], [true, false]);
+    await settle(db, L, d29, true, 1000, 100);
+    await age('free_tier_test', '719 hours 59 minutes');
+    const edge = await admit(db, L);
+    assert.equal((await gem(edge)).reserved_micro_usd, 0, 'one minute before the 30 days: still current');
+    await settle(db, L, edge, false);
+
+    // Day 30 (and later): no mode. Refused before the price check (the fresh free row does not matter), nothing held, nothing
+    // ledgered; the same learner turn goes on to the next provider (Edge failover: ai_provider_not_acknowledged -> next_provider).
+    for (const interval of ['720 hours', '30 days 1 second', '45 days']) {
+      await age('free_tier_test', interval);
+      const turn = await admit(db, L);
+      await refused(() => gem(turn), 'PT412', 'ai_provider_not_acknowledged');
+      assert.equal(await ledgerRows(turn), 0, `${interval}: a refused attempt writes no ledger row`);
+      a = await gemAck('free_tier_test');
+      assert.equal(a.expired, true, `${interval}: status shows the row expired`);
+      const next = randomUUID();
+      const paid = await reserve(db, L, next, { turn, provider: 'anthropic', model: HAIKU });
+      assert.deepEqual([paid.free_tier, paid.reserved_micro_usd], [false, 908], `${interval}: the next provider still runs`);
+      await settle(db, L, next, false);
+    }
+    // The expired row still holds the one-mode slot: a second current mode row cannot be inserted.
+    await asAdmin(db, () => assert.rejects(db.query(`insert into private.ai_provider_acknowledgements(provider,ack_kind,text_version,key_fingerprint)
+      values('gemini','paid_project',$1,$2)`, [ACKV, FP]), e => e.code === '23505', 'unique index: the expired row still counts'));
+
+    // Re-recording (same text and key) is the only way to continue: it replaces the row and restarts the 30 days.
+    const expiredAt = a.acknowledged_at;
+    const renewed = await setAck(db, O, 'gemini', 'free_tier_test', FREEV, FP);
+    assert.deepEqual([renewed.changed, renewed.renewed, renewed.withdrawn_kind], [true, true, null]);
+    assert.equal(await thirtyDays(renewed.acknowledged_at, renewed.expires_at), true);
+    assert.equal(await q(db, `select $1::timestamptz > clock_timestamp() + interval '29 days 23 hours' as v`, [renewed.expires_at]), true, 'a fresh 30 days');
+    assert.equal((await gemAck('free_tier_test')).expired, false);
+    const again = await admit(db, L);
+    assert.equal((await gem(again)).free_tier, true, 'free test runs again after the re-recording');
+    await settle(db, L, again, false);
+    // Re-recording while still current also restarts (never a silent no-op), and the text/key rules still apply.
+    await age('free_tier_test', '10 days');
+    const early = await setAck(db, O, 'gemini', 'free_tier_test', FREEV, FP);
+    assert.deepEqual([early.changed, early.renewed], [true, true]);
+    await refused(() => setAck(db, O, 'gemini', 'free_tier_test', 'Bad Version', FP), '22023', 'invalid_request');
+    await refused(() => setAck(db, O, 'gemini', 'free_tier_test', FREEV, 'nope'), '22023', 'invalid_request');
+    await refused(() => setAck(db, T, 'gemini', 'free_tier_test', FREEV, FP), '42501', 'owner_required');
+    const rows = await asAdmin(db, () => db.query(`select acknowledged_at, revoked_at from private.ai_provider_acknowledgements
+      where provider = 'gemini' and ack_kind = 'free_tier_test' order by acknowledged_at`).then(r => r.rows));
+    assert.deepEqual([rows.length, rows.filter(r => r.revoked_at === null).length], [3, 1], 'each recording is its own row; one current');
+    // Audit: the renewals say so, with the replaced row's time and whether it had expired.
+    const acks = (await audits(db)).filter(r => r.action === 'ai_provider.acknowledged' && r.metadata.ack_kind === 'free_tier_test');
+    assert.deepEqual(acks.map(r => [r.metadata.renewed, r.metadata.replaced_expired ?? null, r.metadata.expires_at === null]),
+      [[false, null, false], [true, true, false], [true, false, false]]);
+    assert.equal(await q(db, 'select $1::timestamptz = $2::timestamptz as v', [acks[1].metadata.replaced_acknowledged_at, expiredAt]), true);
+
+    // An expired free test does not block the paid mode: recording paid_project withdraws it, and paid_project never expires.
+    await age('free_tier_test', '31 days');
+    await setPrice(db, O, 'gemini', GEM, IN, OUT, today, 1, SRC, { large: true });
+    const paidAck = await setAck(db, O, 'gemini', 'paid_project', ACKV, FP);
+    assert.deepEqual([paidAck.withdrawn_kind, paidAck.expires_at, paidAck.renewed], ['free_tier_test', null, false]);
+    await age('paid_project', '60 days');
+    await asAdmin(db, () => db.query(`update private.ai_provider_acknowledgements set acknowledged_at = clock_timestamp() - interval '60 days'
+      where provider = 'gemini' and ack_kind = 'privacy' and revoked_at is null`));
+    const old = await admit(db, L);
+    const paidRun = await gem(old);
+    assert.deepEqual([paidRun.free_tier, paidRun.reserved_micro_usd], [false, 908], '60-day-old paid_project and privacy still run');
+    await settle(db, L, old, false);
+    assert.deepEqual([(await gemAck('paid_project')).expires_at, (await gemAck('paid_project')).expired], [null, false]);
+    // Back to free test mode: a fresh 30 days from that recording (not a renewal: it replaces the paid mode).
+    const back = await setAck(db, O, 'gemini', 'free_tier_test', FREEV, FP);
+    assert.deepEqual([back.withdrawn_kind, back.renewed], ['paid_project', false]);
+    assert.equal(await thirtyDays(back.acknowledged_at, back.expires_at), true);
   } finally { await db.close(); }
 });
 
