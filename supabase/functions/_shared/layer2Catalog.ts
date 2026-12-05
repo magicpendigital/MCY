@@ -27,16 +27,24 @@ export type Layer2Result =
   | { status: "no_match" | "safety_stop"; contextRevision: string };
 
 /**
- * The four Chút sequences (src/chut/sequences.ts CHUT_REGIONS; the Edge cannot import src). Version = sha256 hex of
- * JSON.stringify({ id: region.id, clips: [{ courseId, lessonId }, …] }). tests/ai-layer2.test.mjs fails when the sequences change
- * without these constants; a new value means a new version, so an earlier Owner switch no longer applies (it starts off).
+ * The four Chút sequences (src/chut/sequences.ts CHUT_REGIONS over the bundled clips of src/courses/freeCourses.ts; the Edge
+ * cannot import src). `version` = sha256 hex of JSON.stringify({ id, minClips: CHUT_MIN_CLIPS, shortClips: CHUT_SHORT_CLIPS,
+ * clips, fallback }) where every clip of the area and of CHUT_FALLBACK_CLIPS is { courseId, lessonId, youtubeId, duration,
+ * visibility } (null when the clip is missing) — everything that decides what the learner plays, short variant and fallback
+ * included. `seconds` = buildChutSequence(FREE_COURSES, region).totalSeconds, the length of the full sequence the learner opens;
+ * the Owner's declared durationSeconds must equal it (duration_mismatch, as for lessons). tests/ai-layer2.test.mjs fails when any
+ * of this drifts from src; a new version means an earlier Owner switch no longer applies (the sequence starts off).
  */
-export const CHUT_SEQUENCE_VERSIONS: Readonly<Record<string, string>> = {
-  "chut-neck-shoulders": "3ea4207f378dc2685c956bd650262025ee6a74e5a02956c9060f4da502fb9e76",
-  "chut-back": "9c868cd6b8009332769c92dbcf442ff4d3481d4ff05d7efe10644344ad1eb24f",
-  "chut-hips-legs": "5622a3c17fdeefcedf68ca2f8c38a6fdbac8bcb850255f2615ca369824d47da8",
-  "chut-whole-body": "e3beb136ef16a024567ba1bbb68be505f54d7e2aac15378ca2a8f958674101cf",
+export const CHUT_SEQUENCES: Readonly<Record<string, { version: string; seconds: number }>> = {
+  "chut-neck-shoulders": { version: "2050143042e5e4662d835c3e8521fc3741c2a8ab1fc90729511a431a929654a2", seconds: 117 },
+  "chut-back": { version: "175c123ea1f8dfe03a4fd74c1fdbbda87e704037f1d8ade4d26e78c45ee71001", seconds: 149 },
+  "chut-hips-legs": { version: "a93bc2ae8ee9e60b2b3b309d30802ecc8fbdf9c5e07c5e6f2c38b67c135a8091", seconds: 126 },
+  "chut-whole-body": { version: "729437941ccdf781f77417dc90b20d1ac47710e6a50510d298ff7fabd66a1789", seconds: 152 },
 };
+export const CHUT_SEQUENCE_VERSIONS: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(CHUT_SEQUENCES).map(([id, s]) => [id, s.version]));
+const own = (record: object, key: string) => Object.prototype.hasOwnProperty.call(record, key);
+/** The real length of a Chút sequence, or null for an unknown id (never an inherited property such as "constructor"). */
+export const chutSequenceSeconds = (id: string): number | null => own(CHUT_SEQUENCES, id) ? CHUT_SEQUENCES[id].seconds : null;
 
 const REGION = /^(?:neck|upper_back|lower_back|(?:shoulder|upper_arm|elbow|forearm_wrist|hand|knee|foot|glute)_(?:left|right|unspecified))$/;
 const ENERGIES = ["Rất thấp", "Thấp", "Bình thường", "Khá ổn", "Tràn đầy"];
@@ -76,7 +84,8 @@ export function parseLayer2Catalog(data: unknown): Layer2Entry[] | null {
     const key = `${row.kind}:${row.id}`;
     if (seen.has(key)) return null;
     seen.add(key);
-    if (row.kind === "chut_sequence" && CHUT_SEQUENCE_VERSIONS[row.id] !== row.version) continue;
+    // A Chút entry counts only for the current sequence and its real length.
+    if (row.kind === "chut_sequence" && (!own(CHUT_SEQUENCES, row.id) || CHUT_SEQUENCES[row.id].version !== row.version || CHUT_SEQUENCES[row.id].seconds !== row.meta.durationSeconds)) continue;
     entries.push({ kind: row.kind, id: row.id, version: row.version, meta: { ...row.meta, energy: [...row.meta.energy], intents: [...row.meta.intents], regionCodes: [...row.meta.regionCodes] } });
   }
   return entries;
@@ -87,15 +96,39 @@ export function layer2BodyStatusAllowed(context: PracticeContext) {
   return context.bodyStatus === null || context.bodyStatus === "none_now" || context.bodyStatus === "skipped";
 }
 
-/** Hard filters on the learner's confirmed enums; energy and intents are ranking data only, never a filter. */
-export function layer2Candidates(entries: readonly Layer2Entry[], context: PracticeContext): Layer2Entry[] {
-  if (!isPracticeContext(context) || !layer2BodyStatusAllowed(context)) return [];
-  return entries.filter(e => isLayer2Meta(e.meta) && e.meta.locale === context.locale && e.meta.durationSeconds <= context.minutes * 60
-    && (context.pace === null || e.meta.pace === context.pace) && (context.guidance === null || e.meta.guidance === context.guidance)
-    && (context.floor !== "avoid" || !e.meta.floorContact)
-    && context.regions.every(code => e.meta.regionCodes.includes(code)))
-    .slice(0, LAYER2_MAX_OPTIONS);
+/**
+ * Hard filters on the learner's confirmed enums; energy and intents are ranking data only, never a filter. No per-entry body-status
+ * eligibility: every entry is offered for a null / none_now / skipped body state and none for any other (design decision in the S7
+ * plan, Owner to confirm).
+ */
+export function layer2Fits(entry: Layer2Entry, context: PracticeContext): boolean {
+  if (!isPracticeContext(context) || !layer2BodyStatusAllowed(context) || !isLayer2Meta(entry.meta)) return false;
+  const m = entry.meta;
+  return m.locale === context.locale && m.durationSeconds <= context.minutes * 60
+    && (context.pace === null || m.pace === context.pace) && (context.guidance === null || m.guidance === context.guidance)
+    && (context.floor !== "avoid" || !m.floorContact)
+    && context.regions.every(code => m.regionCodes.includes(code));
 }
+
+/**
+ * The fitting entries the model may see, at most LAYER2_MAX_OPTIONS. Fair and deterministic, never random and never from learner
+ * data: kinds alternate (Chút sequence, lesson, …) so neither kind crowds the other out, and within each kind the list starts at
+ * `rotation` modulo its length (the handler passes the UTC day number), so the alphabetical tail of a long catalog is offered too.
+ */
+export function layer2Candidates(entries: readonly Layer2Entry[], context: PracticeContext, rotation = 0): Layer2Entry[] {
+  const turn = Number.isSafeInteger(rotation) && rotation > 0 ? rotation : 0;
+  const rotate = (list: Layer2Entry[]) => list.length ? [...list.slice(turn % list.length), ...list.slice(0, turn % list.length)] : list;
+  const fitting = entries.filter(e => layer2Fits(e, context));
+  const queues = [rotate(fitting.filter(e => e.kind === "chut_sequence")), rotate(fitting.filter(e => e.kind === "video_lesson"))];
+  const out: Layer2Entry[] = [];
+  for (let i = 0; out.length < LAYER2_MAX_OPTIONS && (i < queues[0].length || i < queues[1].length); i++) {
+    for (const queue of queues) if (i < queue.length && out.length < LAYER2_MAX_OPTIONS) out.push(queue[i]);
+  }
+  return out;
+}
+
+/** The rotation the handler uses: the UTC day number, the same for every learner on a day. */
+export const layer2Rotation = (nowMs: number) => Math.max(0, Math.floor(nowMs / 86_400_000));
 
 export const LAYER2_SCHEMA_NAME = "approved_catalog_choice";
 /** Opaque option names: neither ids nor titles reach the model, and a catalog id can never act as an instruction. */

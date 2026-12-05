@@ -8,7 +8,7 @@ import type { AiAssistantDependencies } from "./aiAssistant.ts";
 import { AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, anyProviderKey, freeTierAckVersionFor, parsePriorityOrder, providerKey, providerRoutes, settleTokens, usageTokens, utf8Bytes } from "./aiProviderSelection.ts";
 import { AiDeadlineError, failoverStep, turnLimits, withDeadline, type AiFailoverStep, type AiTurnLimits } from "./aiFailover.ts";
 import { parseFreeTierTestRow, type FreeTierTestState } from "./aiFreeTierConsent.ts";
-import { layer2BodyStatusAllowed, layer2Candidates, layer2Choice, layer2Prompt, LAYER2_SCHEMA_NAME, parseLayer2Catalog, parseLayer2Choice, PRACTICE_CONTRACT_V2, type Layer2Entry } from "./layer2Catalog.ts";
+import { CHUT_SEQUENCE_VERSIONS, layer2BodyStatusAllowed, layer2Candidates, layer2Choice, layer2Fits, layer2Prompt, layer2Rotation, LAYER2_SCHEMA_NAME, parseLayer2Catalog, parseLayer2Choice, PRACTICE_CONTRACT_V2, type Layer2Entry } from "./layer2Catalog.ts";
 
 const consentVersion = "ai-processing-review-1.0";
 const headers = { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -126,10 +126,11 @@ export function createPracticeAssistantHandler(d: Dependencies) {
         } catch { return null; }
       };
       // v2: the Owner-approved catalog, read on the server every time it is needed. null = unreadable (before the migration is
-      // applied, or an error): layer 2 does not run, nothing is held and nothing is called.
+      // applied, or an error): layer 2 does not run, nothing is held and nothing is called. The current Chút versions go with it,
+      // so the database returns the row of the sequence this code plays (also after a code rollback), never a stale one.
       const readCatalog = async (): Promise<Layer2Entry[] | null> => {
         try {
-          const { data, error } = await clients.server.rpc("mcy_ai_layer2_catalog", {});
+          const { data, error } = await clients.server.rpc("mcy_ai_layer2_catalog", { p_chut_versions: CHUT_SEQUENCE_VERSIONS });
           return error ? null : parseLayer2Catalog(data);
         } catch { return null; }
       };
@@ -150,7 +151,7 @@ export function createPracticeAssistantHandler(d: Dependencies) {
       const catalog2 = v2 ? await readCatalog() : null;
       // An empty or unreadable catalog: layer 2 does not run. No usage row, no hold, no provider call; the app keeps layer 1.
       if (v2 && !catalog2?.length) return json(503, { error: "ai_layer2_unavailable" });
-      const options2 = v2 ? layer2Candidates(catalog2 ?? [], context) : [];
+      const options2 = v2 ? layer2Candidates(catalog2 ?? [], context, layer2Rotation(d.now())) : [];
       const candidates = v2 ? [] : eligibleSessions(d.catalog(), context, d.now());
       const count = v2 ? options2.length : candidates.length;
       if (action === "start_plan") {
@@ -311,7 +312,7 @@ export function createPracticeAssistantHandler(d: Dependencies) {
       const after = await readState();
       const identityAfter = await clients.user.auth.getUser(token);
       // v2: the chosen entry must still be in the Owner's catalog (same version) and still fit; the catalog is read again.
-      const stillApproved = async (entry: Layer2Entry) => layer2Candidates((await readCatalog()) ?? [], context).some(e => e.kind === entry.kind && e.id === entry.id && e.version === entry.version);
+      const stillApproved = async (entry: Layer2Entry) => ((await readCatalog()) ?? []).some(e => e.kind === entry.kind && e.id === entry.id && e.version === entry.version && layer2Fits(e, context));
       if (!after?.enabled || !after.consent_current || after.version_no !== config.version_no || !gate() || identityAfter.error || identityAfter.data.user?.id !== actor || (selected && !eligibleSessions(d.catalog(), context, d.now()).some(s => s.id === selected.id && s.version === selected.version)) || (picked && !await stillApproved(picked))) { failure = "admission_changed"; return json(409, { error: "ai_context_changed" }); }
       finished = true; // Never retry an uncertain usage finalization.
       const finish = await clients.server.rpc("mcy_ai_finish_request", { p_actor_id: actor, p_request_id: requestId, p_model_id: model, p_input_tokens: usageTokens(inputTokens), p_output_tokens: usageTokens(outputTokens), p_status: "succeeded", p_error_code: null });

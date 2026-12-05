@@ -4,7 +4,7 @@ import { authorableKinds, readingEditProblem, validDisplayConfig, validPayload }
 import { readingUnitCandidates } from "./readingUnitCandidates.ts";
 import { videoCatalogItems } from "./videoCatalogCandidates.ts";
 import { republishSnapshot, syncContentSnapshot, type ContentStorage, type SnapshotSource } from "./contentPublication.ts";
-import { CHUT_SEQUENCE_VERSIONS, isLayer2Meta } from "./layer2Catalog.ts";
+import { CHUT_SEQUENCE_VERSIONS, CHUT_SEQUENCES, chutSequenceSeconds, isLayer2Meta } from "./layer2Catalog.ts";
 
 // Versioned content store (phase 1 of the content workspace). Every action is a thin, validated call to a service-only RPC
 // that re-checks the verified Owner or active-teacher actor; nothing here approves or publishes anything.
@@ -220,9 +220,10 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
   // a lesson only for a version the Owner already approved; a Chút sequence only at the version this server computes from the
   // current sequence list (never a version sent by the client). Labels are enums only. Nothing here approves or publishes content.
   if (action === "read_ai_catalog") {
-    const { data, error } = await server.rpc("mcy_ai_layer2_list", { p_actor_id: actor });
-    if (error || !plain(data) || !Array.isArray(data.rows) || !Array.isArray(data.events)) return failure(error);
-    return { status: 200, body: { rows: data.rows, events: data.events, chutSequences: Object.entries(CHUT_SEQUENCE_VERSIONS).map(([id, version]) => ({ id, version })) } };
+    // The current Chút versions go to the database, so a row of an older sequence is reported as not effective.
+    const { data, error } = await server.rpc("mcy_ai_layer2_list", { p_actor_id: actor, p_chut_versions: CHUT_SEQUENCE_VERSIONS });
+    if (error || !plain(data) || !Array.isArray(data.rows) || !Array.isArray(data.events) || typeof data.truncated !== "boolean") return failure(error);
+    return { status: 200, body: { rows: data.rows, truncated: data.truncated, events: data.events, chutSequences: Object.entries(CHUT_SEQUENCES).map(([id, s]) => ({ id, version: s.version, durationSeconds: s.seconds })) } };
   }
   if (action === "set_ai_catalog") {
     const kind = payload.kind;
@@ -230,6 +231,8 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
     if ((kind !== "video_lesson" && kind !== "chut_sequence") || typeof payload.itemId !== "string" || !itemId.test(payload.itemId) || typeof payload.eligible !== "boolean"
       || (kind === "video_lesson" && !natural(payload.seq, 1)) || (kind === "chut_sequence" && (payload.seq !== undefined || !chutVersion))
       || (payload.eligible ? !isLayer2Meta(payload.meta) : payload.meta !== undefined)) return { status: 400, body: { error: "invalid_ai_catalog_entry" } };
+    // A Chút sequence's declared length must be its real length (the lesson check runs in the database on the reviewed payload).
+    if (kind === "chut_sequence" && payload.eligible && isLayer2Meta(payload.meta) && payload.meta.durationSeconds !== chutSequenceSeconds(payload.itemId)) return { status: 400, body: { error: "duration_mismatch" } };
     const { data, error } = await server.rpc("mcy_ai_layer2_set", { p_actor_id: actor, p_kind: kind, p_item_id: payload.itemId, p_seq: kind === "video_lesson" ? payload.seq : null,
       p_content_version: chutVersion, p_eligible: payload.eligible, p_meta: payload.eligible ? payload.meta : null });
     return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data } };
