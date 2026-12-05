@@ -36,7 +36,8 @@ export function FreeTierResultLine({ allow, fallback }: { allow: FreeTierNotice[
     }
   }, [topKey, notice, allowKey, setState]);
   const text = shown ? FREE_TIER_NOTICE_TEXT[shown] : fallback ?? "";
-  return <p ref={ref} className={shown === "error" ? "mcy-freetier-result error" : "mcy-freetier-result"} role="status" data-testid="ai-free-tier-result">{text}</p>;
+  // A polite live region (what role=status means), without the role so the host screen keeps its own single status.
+  return <p ref={ref} className={shown === "error" ? "mcy-freetier-result error" : "mcy-freetier-result"} aria-live="polite" aria-atomic="true" data-testid="ai-free-tier-result">{text}</p>;
 }
 
 export function AiFreeTierInviteScreen() {

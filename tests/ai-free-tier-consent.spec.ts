@@ -101,7 +101,7 @@ test("privacy card: granted status, withdrawal without a confirm dialog, then th
   await page.screenshot({ path: "test-results/screenshots/ai-free-tier/privacy-granted-web.png", animations: "disabled" });
   await card(page).getByRole("button", { name: "Rút đồng ý", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(card(page).getByRole("status")).toHaveText("Đã tắt gợi ý qua dịch vụ thử của Google. Chút vẫn gợi ý như bình thường. Nội dung đã gửi trước đó không lấy lại được.");
+  await expect(card(page).getByTestId("ai-free-tier-result")).toHaveText("Đã tắt gợi ý qua dịch vụ thử của Google. Chút vẫn gợi ý như bình thường. Nội dung đã gửi trước đó không lấy lại được.");
   await expect(card(page)).toContainText("Bạn đang dùng gợi ý như bình thường.");
   await expect(card(page)).toContainText(/Chưa đồng ý · đã rút ngày \d{2}\/\d{2}\/\d{4}/);
   await expect(card(page).getByRole("button", { name: "Xem lời mời và đồng ý", exact: true })).toBeVisible();
@@ -129,20 +129,21 @@ test("\"Để sau\" records a decline and shows the decline line", async ({ page
   await backToToday(page);
   await openPrivacy(page);
   await expect(card(page)).toContainText("Chưa đồng ý");
-  await expect(card(page).getByRole("status")).toHaveText("");
+  await expect(card(page).getByTestId("ai-free-tier-result")).toHaveText("");
 });
 
 test("a failed save keeps the invite open with the error line, and the error does not follow the learner elsewhere", async ({ page }) => {
   await learner(page, testOn(), () => ({ status: 500, json: { code: "XX000", message: "fixture failure" } }));
   await openPractice(page);
-  await expect(invite(page).getByRole("status")).toHaveText("");
+  await expect(invite(page).getByTestId("ai-free-tier-result")).toHaveText("");
+  await expect(invite(page).getByTestId("ai-free-tier-result")).toHaveAttribute("aria-live", "polite"); // the live region exists before it is filled
   await page.getByRole("button", { name: "Đồng ý, gợi ý riêng cho tôi", exact: true }).click();
-  await expect(invite(page).getByRole("status")).toHaveText("Chưa lưu được lựa chọn của bạn. Kiểm tra kết nối rồi thử lại.");
+  await expect(invite(page).getByTestId("ai-free-tier-result")).toHaveText("Chưa lưu được lựa chọn của bạn. Kiểm tra kết nối rồi thử lại.");
   await expect(invite(page)).toBeVisible();
   await backToToday(page, 3);
   await openPrivacy(page);
   await expect(card(page)).toBeVisible();
-  await expect(card(page).getByRole("status")).toHaveText("");
+  await expect(card(page).getByTestId("ai-free-tier-result")).toHaveText("");
 });
 
 test("a grant kept after the test ended: the card shows only its status line and \"Rút đồng ý\", no Google free-service text", async ({ page }) => {
