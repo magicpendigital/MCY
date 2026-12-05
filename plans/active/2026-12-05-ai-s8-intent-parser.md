@@ -71,6 +71,7 @@ Làm bước 3a của thiết kế trợ lý ([ai-assistant-central-design.md](.
 
 ## Progress
 - [x] 1 Kế hoạch
-- [ ] 2 Bộ hiểu câu 3a
-- [ ] 3 GAP 5
-- [ ] 4 Test, cổng, tài liệu
+- [x] 2 Bộ hiểu câu 3a (`07fba61`, `1b0f9ae`): 15 test 3a chạy thật, PASS; ca OPEN lệch gợi ý ghi ở mục 6 của kế hoạch bộ kiểm
+- [x] 3 GAP 5 (`1aff96b`): test GAP 5 thành test bắt buộc, PASS
+- [x] 4 Test mới `test:chut-intent` (8/8), tài liệu, PLAN; cổng chạy trước khi bàn giao (kết quả trong báo cáo)
+- [ ] 5 Rà soát độc lập và gộp vào main (điều phối viên)

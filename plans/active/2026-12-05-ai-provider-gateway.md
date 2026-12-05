@@ -103,7 +103,7 @@ Mỗi lát một nhánh/commit nhỏ, gộp vào `main` khi cổng của lát xa
 | S5 | **Owner cho phép Gemini (5/12, câu 2); giữ chặn gói miễn phí.** Adapter Gemini `generateContent` theo mục 6; bắt đầu bằng test fixture dựng từ [G6, G7, G8, G10, G14, G17]; hai xác nhận riêng. Gọi thật: CHƯA CHẠY. R3 | Opus 5.5, Sonnet 5.5 test | M |
 | S6 | Màn Owner AI: vẽ trên bảng vẽ trước (nhà cung cấp, **sắp xếp thứ tự cổng và model**, model, giá + ngày nguồn, xác nhận, khóa có/không, ngân sách hôm nay, cảnh báo 80%, tắt); Owner duyệt; rồi `src/staff/owner.tsx`. `check:ios15`, Playwright staff dữ liệu giả. R2 | Opus 5.5 | M |
 | S7 | Lớp 2 thật: hợp đồng v2 (id bài video/chuỗi Chút, `aiEligible`); Owner duyệt danh mục trong "Duyệt nội dung"; danh mục rỗng → lớp 2 không chạy. `practice-safety-suite`, `test:unit`. R3 | Opus 5.5, Sonnet 5.5 test | L |
-| S8 | Lớp 3a trên máy: `src/chut/intentParser.ts` (`parseChutIntent`, `CHUT_INTENT_MAX_CHARS` = 120), từ dừng (46 cụm đề xuất, chờ Owner duyệt), GAP 5. Không gọi mạng. `test:chut-layer3`, `check:ios15`. R2 | Opus 5.5, Sonnet 5.5 test | M |
+| S8 | Lớp 3a trên máy: `src/chut/intentParser.ts` (`parseChutIntent`, `CHUT_INTENT_MAX_CHARS` = 120), từ dừng (46 cụm đề xuất, chờ Owner duyệt), GAP 5. Không gọi mạng. `test:chut-layer3`, `check:ios15`. R2. Tiến độ 5/12: mã + test xong trên nhánh `claude/ai-s8-intent-parser`, chờ rà soát và gộp ([kế hoạch S8](2026-12-05-ai-s8-intent-parser.md)) | Opus 5.5, Sonnet 5.5 test | M |
 | S9 | Lớp 3b: `chutIntentOutput.ts` (chỉ enum), `chutIntentAssistant.ts` (GAP 3 không chuyển câu y tế; GAP 2 giới hạn 120; GAP 1 quét từ dừng; GAP 6 vùng `glute_*`), `aiPrivacy.ts` (GAP 7), đồng ý mới cho 3b, xóa `aiAssistant.ts`; thay bài "honest reporting". `MCY_L3_STRICT=1 npm run test:chut-layer3`, `npm test`. R3 | Opus 5.5, Sonnet 5.5 test | L |
 | S10 | Đưa lên, mỗi bước cần Owner yêu cầu riêng (skill `mcy-supabase-rollout`): đọc trạng thái migration → áp S3 + đọc lại quyền → deploy Edge → Owner đặt secret → Owner đặt lớp chặn thứ hai trong bảng điều khiển → Owner nhập/xác nhận giá + xác nhận riêng tư → thử mã hết hạn mức OpenRouter (402/403) → Owner bật nhóm thử → thử thật có trần. Biên nhận vào `docs/status/receipts/`. R3 | Opus 5.5 (theo lệnh Owner) | M |
 
@@ -237,6 +237,6 @@ Thao tác ra ngoài, mỗi cái cần Owner yêu cầu trong task đó: đọc t
 - [x] Đồng ý học viên cho chế độ thử Gemini (AI6 Bản A, Owner 5/12) — 04/12, nhánh `claude/ai-free-tier-consent`: bản nháp này (CHƯA áp) thêm kiểm đồng ý `ai_free_tier_test` trong giữ chỗ (PT412 `ai_free_tier_consent_required`) và RPC đọc `mcy_ai_read_free_tier_test_state` (chỉ service_role); Edge bỏ qua Gemini khi thiếu đồng ý (dòng quy tắc tự chuyển trên), đọc lại trước khi gọi khoản giữ miễn phí, capability trả `freeTierTest`. Migration mới riêng cho mục đích đồng ý (CHƯA áp). Màn học viên (lời mời, thẻ Quyền riêng tư, rút, ghi chú hết thử) xong 05/12, commit `864ecf1`, `a8291fb`; cổng R3 offline PASS; staging, Gemini thật, iPhone iOS 15 và TalkBack CHƯA CHẠY. Tiến độ và kiểm: [kế hoạch đồng ý thử](2026-12-05-ai-free-tier-consent.md).
 - [ ] S6 bảng vẽ → màn Owner
 - [ ] S7 lớp 2 với danh mục Owner duyệt
-- [ ] S8 lớp 3a trên máy
+- [ ] S8 lớp 3a trên máy (mã + test trên nhánh, chờ rà soát và gộp)
 - [ ] S9 lớp 3b + đồng ý mới
 - [ ] S10 đưa lên theo lệnh Owner

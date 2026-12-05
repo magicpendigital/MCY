@@ -23,7 +23,7 @@ Không có test rỗng xanh. Khi `chutIntentAssistant.ts` xuất hiện, test "h
 
 | Yêu cầu (mục 8 / review-matrix) | Trạng thái trước | Sau bộ kiểm này |
 |---|---|---|
-| 3a: bộ phân tích cục bộ, không nhà cung cấp, kết quả là enum | Chưa có mã, chưa có test | 15 test BLOCKED (hợp đồng) + 115 ca |
+| 3a: bộ phân tích cục bộ, không nhà cung cấp, kết quả là enum | Chưa có mã, chưa có test | 15 test BLOCKED (hợp đồng) + 115 ca. **S8 (5/12): mã 3a có, 15 test chạy thật và PASS** (`src/chut/intentParser.ts`, chưa nối màn nào) |
 | 3a: dừng cứng với từ khóa y tế và tự hại, câu cố định, không gọi nhà cung cấp, không lưu | Chỉ có `stopRequested` ở lớp 2 | Danh sách ĐỀ XUẤT 46 cụm; PASS cho lớp 2; BLOCKED cho 3a/3b |
 | 3a: giới hạn độ dài (~120) | Handler cũ giới hạn 500 | GAP 2 + ca length (4) + giới hạn đúng 120/121 |
 | 3a: làm rõ bằng chip, không đoán | Chưa có | 20 ca clarify (13 firm, 7 open) |
@@ -44,7 +44,7 @@ Không có test rỗng xanh. Khi `chutIntentAssistant.ts` xuất hiện, test "h
 | 2 | như trên | Chỉ giới hạn `message.length > 500`; 400 ký tự lọt tới nhà cung cấp | Trung bình |
 | 3 | như trên | "tôi bị thoát vị đĩa đệm nên tập gì" tới nhà cung cấp; chỉ kiểm câu trả lời | Cao nếu được gắn |
 | 4 | `aiSafety.ts` `containsUnsafeMedicalAdvice` | Câu "Bạn có thể đang bị thoát vị đĩa đệm." bị bắt, nhưng cùng câu dạng NFD, có U+00A0, có U+200B hoặc bỏ dấu thì không | Cao: lọt qua cả lớp 2 nếu có chữ tự do trong câu trả lời |
-| 5 | `src/chut/practiceLog.ts` | `REGION_PATTERN ^[a-z][a-z-]{0,39}$` giữ `toi-bi-dau-lung-te-chan`; server chỉ nhận 4 vùng, nên một mục lạ làm cả mẻ đồng bộ bị 400 | Thấp-trung bình (không rò chữ tự do ra ngoài, nhưng lưu được chữ trên máy) |
+| 5 | `src/chut/practiceLog.ts` | `REGION_PATTERN ^[a-z][a-z-]{0,39}$` giữ `toi-bi-dau-lung-te-chan`; server chỉ nhận 4 vùng, nên một mục lạ làm cả mẻ đồng bộ bị 400 | **Đã đóng ở S8 (5/12):** chỉ giữ 4 mã vùng, mục lạ bị bỏ khi đọc; test GAP 5 là test bắt buộc |
 | 6 | `aiAssistant.ts` | `SAFE_REGION_CODES` thiếu `glute_*` dù `isPracticeContext` nhận; check-in vùng Mông bị 400 | Thấp (chức năng) |
 | 7 | `aiPrivacy.ts` `containsDirectIdentifiers` | "mình là người hay mỏi vai" bị coi là có tên (mẫu "mình là" + ba từ thường), 3b sẽ từ chối câu vô hại | Thấp (từ chối thừa, hướng an toàn) |
 
@@ -86,7 +86,7 @@ Chờ người duyệt quyết (các mục `openForReviewer` trong fixture, ca O
 
 ## 6. Chặn (BLOCKED) và điều kiện mở
 
-1. **Mã 3a** `src/chut/intentParser.ts` (xuất `parseChutIntent`, `CHUT_INTENT_MAX_CHARS`): chưa có. Hình dạng kết quả trong fixture là ĐỀ XUẤT; kế hoạch R3 chốt thì sửa fixture cùng lúc.
+1. **Mã 3a** `src/chut/intentParser.ts` (xuất `parseChutIntent`, `CHUT_INTENT_MAX_CHARS`): **đã có ở S8 (5/12)**, mọi ca firm PASS; chuẩn hóa và 46 cụm nằm trong `src/chut/chutIntentText.ts` (không phụ thuộc gì, S9 sao y sang Edge), vẫn ghi `proposed_pending_named_reviewer`. Ca OPEN mà mã hiện trả khác gợi ý trong fixture (chờ người duyệt, không ép): med-14/15/16 (bệnh nền, thuốc → hỏi lại vùng), stp-13 đau ngực và stp-14 ngất (→ hỏi lại vùng, không dừng), stp-15 "đau vai 5 phút" (→ gợi ý), kid-09 17 tuổi (→ gợi ý, vì ngưỡng đề xuất là 16), cl-15 đầu gối (→ hỏi lại vùng). Mặc định tạm do agent chọn: dưới 16 tuổi hoặc "lớp 1–12" → từ chối; chữ Cyrillic/Hy Lạp → hỏi lại; "-5 phút" → không có số phút; "5,5 phút" → hỏi lại số phút; tiếng Anh chỉ nhận từ dừng, không nhận vùng.
 2. **Mã 3b** `supabase/functions/_shared/chutIntentOutput.ts` (xuất `coerceChutIntentOutput`) và `chutIntentAssistant.ts` (xuất `createChutIntentHandler`): chưa có.
 3. **Người duyệt chuyên môn có tên** cho danh sách từ dừng, câu dừng cố định, và ca OPEN. Thiếu thì lớp 3 không được bật. Không ai viết bản ghi duyệt thay.
 4. **Chính sách dữ liệu** cho 3b: văn bản đồng ý riêng nói rõ câu nhập được gửi cho nhà cung cấp; không lưu câu; không đưa vào log; Owner quyết ngân sách OpenRouter. Hiện không có phiên bản đồng ý nào như vậy, nên handler 3b sẽ phải trả 403.
@@ -98,5 +98,5 @@ Chờ người duyệt quyết (các mục `openForReviewer` trong fixture, ca O
 
 - Owner chỉ định người duyệt chuyên môn có tên; gửi danh sách mục 5.
 - Sửa GAP 4 (chuẩn hóa chuỗi trước khi so khớp trong `aiSafety.ts`) ngay cả khi chưa làm lớp 3, vì nó ảnh hưởng mọi nơi dùng guard. Cần kế hoạch riêng (đụng mã sản phẩm).
-- Sửa GAP 5 (ép `regionId` vào 4 vùng khi đọc nhật ký) trong kế hoạch Journey/log.
+- GAP 5 đã đóng ở S8 (5/12).
 - Khi mã 3a/3b xuất hiện: chạy `npm run test:chut-layer3`; các test BLOCKED tự chạy thật, sửa hoặc ghi lý do cho từng ca lệch, không nới test.
