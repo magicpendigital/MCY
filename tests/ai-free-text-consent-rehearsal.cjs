@@ -1,5 +1,6 @@
-// Replays the migration chain applied on mcy-staging (with 20261003031137 and 20261009181735, which staging has), then the LOCAL
-// DRAFT 20261205090000 (free-tier test consent, which this one builds on) and then the LOCAL DRAFT
+// Replays the migration chain applied on mcy-staging (ledger through 20261203141401), then 20261009181735 (the first file of the AI
+// chain; 20261003031137 and 20261005004000 remain deliberately unapplied on staging and are NOT replayed) with staging's consent
+// ACL, then the LOCAL DRAFT 20261205090000 (free-tier test consent, which this one builds on) and then the LOCAL DRAFT
 // 20261205150000_ai_free_text_consent.sql, with fictional people (example.test). Plan: plans/active/2026-12-05-ai-s9-layer3b.md (R3).
 // Proves: unauthenticated, anonymous and stale-version calls write nothing; grant / decline once / withdraw; every other purpose
 // (ai_processing and ai_free_tier_test included) keeps its rules; the reads return the new key; the service-only read answers only
@@ -9,9 +10,10 @@
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
 const { test } = require('node:test');
 const { randomUUID } = require('node:crypto');
-const { assert, read, one, newDb, identity } = require('./support/pglite-chain.cjs');
+const { assert, read, one, newDb, identity, aiChainFirst, stagingConsent, stagingConsentAcl } = require('./support/pglite-chain.cjs');
 
-const stagingExtras = ['20261003031137_limit_my_consent_events.sql', '20261009181735_ai_read_admission_state.sql'];
+const stagingExtras = [aiChainFirst];
+const consentLimit = '20261003031137_limit_my_consent_events.sql';
 const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_publication.sql', '20261102173513_add_glute_body_region.sql',
   '20261108111116_content_foundation.sql', '20261108162119_content_display.sql', '20261109022545_content_publication.sql',
   '20261110175347_content_snapshot_screens.sql', '20261127031613_teacher_control_plane_rpcs.sql', '20261127072022_teacher_invite_account_kind.sql',
@@ -59,10 +61,11 @@ const readState = (db, u) => asAdmin(db, async () => { await db.exec('set role s
 
 async function chainDb({ withFreeTier = true } = {}) {
   const db = await newDb();
-  for (const f of stagingExtras) await db.exec(read(f));
   for (const f of later) await db.exec(read(f));
   await db.exec('alter default privileges in schema public grant all on functions to anon, authenticated, service_role;');
   await db.exec('alter default privileges in schema private grant all on functions to anon, authenticated, service_role;');
+  await stagingConsentAcl(db);
+  for (const f of stagingExtras) await db.exec(read(f));
   await db.query(`insert into auth.users(id,email,email_confirmed_at,banned_until,deleted_at) values
     ($1,'learner.l.fictional@example.test',now(),null,null),($2,'learner.m.fictional@example.test',now(),null,null),
     ($3,'learner.u.fictional@example.test',null,null,null),($4,'learner.b.fictional@example.test',now(),now() + interval '1 day',null),
@@ -104,6 +107,9 @@ test('only the reviewed texts change; owner, ACL, security definer and search_pa
     assert.match(await q(db, `select pg_get_constraintdef(oid) as v from pg_constraint where conname = 'consent_events_purpose_check'`), /'ai_free_text'/);
     // The write boundary: authenticated only. The new read: service_role only, PUBLIC never; the helper: nobody.
     assert.equal(await q(db, `select has_function_privilege('authenticated',$1,'EXECUTE') as v`, [fns[0]]), true);
+    for (const f of fns) assert.equal(await q(db, 'select proacl::text as v from pg_proc where oid = $1::regprocedure', [f]), stagingConsent.acl, f);
+    assert.equal(await q(db, `select obj_description($1::regprocedure, 'pg_proc') as v`, [fns[0]]),
+      `${stagingConsent.comment} ai_free_tier_test and ai_free_text: grants need the current text version (PT409 consent_version_stale) and a first decline is recorded.`);
     for (const role of ['anon', 'authenticated']) assert.equal(await q(db, `select has_function_privilege($1,$2,'EXECUTE') as v`, [role, READ]), false, role);
     assert.equal(await q(db, `select has_function_privilege('service_role',$1,'EXECUTE') as v`, [READ]), true);
     for (const role of ['anon', 'authenticated', 'service_role']) assert.equal(await q(db, `select has_function_privilege($1,'private.mcy_ai_free_text_consent_current(uuid)','EXECUTE') as v`, [role]), false, role);
@@ -163,9 +169,9 @@ test('every other purpose keeps its rules: ai_processing is untouched, the free-
     const state = await q(db, 'select public.get_my_consent_state() as v');
     assert.deepEqual(Object.keys(state).sort(), ['ai_free_text', 'ai_free_tier_test', 'ai_processing', 'marketing', 'notifications', 'privacy', 'teacher_sharing', 'terms', 'wellbeing_data']);
     assert.equal(state[FT], true); assert.equal(state[P], false);
-    // The grant cap still counts the new purpose with the others (20 per 24 h; 3 grants so far).
-    for (let i = 0; i < 17; i += 1) await record(db, 'marketing', 'granted', 'marketing-review-0.1');
-    await refused(() => record(db, P, 'granted', V), '54000', 'Consent event limit reached');
+    // Staging's boundary has no grant cap (20261003031137 is not applied there) and this migration adds none.
+    for (let i = 0; i < 20; i += 1) await record(db, 'marketing', 'granted', 'marketing-review-0.1');
+    assert.equal(typeof await record(db, P, 'granted', V), 'string', 'no cap on staging\'s chain');
   } finally { await db.close(); }
 });
 
@@ -214,6 +220,15 @@ test('drift guard: a changed purpose check, write boundary or read, or a missing
       'p_policy_version <> ''ai-free-tier-test-review-1.0''', 'p_policy_version <> ''ai-free-tier-test-review-1.1'''); end $x$;`, /drift in public\.record_my_consent/],
     ['policy versions read', `do $x$ begin execute replace(pg_get_functiondef('public.get_my_consent_policy_versions()'::regprocedure),
       '(''marketing''), (''ai_free_tier_test'')', '(''marketing''),(''ai_free_tier_test'')'); end $x$;`, /drift in public\.get_my_consent_policy_versions/],
+    // A change outside the patched texts (every snippet still occurs once) is refused by the md5 anchor.
+    ['write boundary elsewhere', `do $x$ begin execute replace(pg_get_functiondef('public.record_my_consent(text,text,text,text,text,text)'::regprocedure),
+      'Invalid consent event metadata', 'Invalid consent metadata'); end $x$;`, /drift in public\.record_my_consent \(definition differs from the 20261205090000 result/],
+    ['state read elsewhere', `do $x$ begin execute replace(pg_get_functiondef('public.get_my_consent_state()'::regprocedure),
+      'coalesce(l.action = ''granted'', false)', 'coalesce(l.action = ''granted'', null)'); end $x$;`, /drift in public\.get_my_consent_state/],
+    // Unsupported chain: a body with the 20261003031137 grant cap (never on staging, never rehearsed for this patch).
+    ['grant-cap body', `do $x$ begin execute replace(pg_get_functiondef('public.record_my_consent(text,text,text,text,text,text)'::regprocedure),
+      E'    return null;\\n  end if;\\n', E'    return null;\\n  end if;\\n  if false then raise exception using errcode = ''54000'', message = ''Consent event limit reached''; end if;\\n'); end $x$;`,
+      /20261003031137 grant-cap body; this chain is not supported/],
   ];
   for (const [name, change, message] of cases) {
     const db = await chainDb();
@@ -228,6 +243,15 @@ test('drift guard: a changed purpose check, write boundary or read, or a missing
   }
   const missing = await chainDb({ withFreeTier: false });
   try { await assert.rejects(missing.exec(read(candidate)), /drift in consent_events_purpose_check/, 'needs 20261205090000 first'); } finally { await missing.close(); }
+  // A chain with 20261003031137 (not staging's) is refused by both consent drafts; nothing changes.
+  const capped = await chainDb({ withFreeTier: false });
+  try {
+    await capped.exec(read(consentLimit));
+    const before = await Promise.all(fns.map(f => defOf(capped, f)));
+    await assert.rejects(capped.exec(read(freeTier)), /20261003031137 grant-cap body; this chain is not supported/);
+    await assert.rejects(capped.exec(read(candidate)), /drift in consent_events_purpose_check/);
+    assert.deepEqual(await Promise.all(fns.map(f => defOf(capped, f))), before, '20261003031137 chain: nothing changed');
+  } finally { await capped.close(); }
   const db = await chainDb();
   try {
     await db.exec(read(candidate));
