@@ -5,6 +5,7 @@ import { shouldInitializeAuthOnLaunch } from "../src/backend/authStartup";
 import { containsDirectIdentifiers } from "../supabase/functions/_shared/aiPrivacy";
 import { readOpenRouterModels } from "../supabase/functions/_shared/openRouter";
 import { readBoundedJson, RequestBodyTooLargeError } from "../supabase/functions/_shared/boundedRequest";
+import { makeState as makeAiOwnerState } from "./support/aiOwnerFake";
 import { MAX_HANDLED_NATIVE_AUTH_URLS, MAX_NATIVE_AUTH_CALLBACK_URL_LENGTH, nativeAuthCodeFromCallback, rememberNativeAuthUrl } from "../src/backend/nativeAuth";
 
 test("Supabase auth startup preserves native links, callbacks and existing sessions", () => {
@@ -862,14 +863,17 @@ test("Owner can save an AI-off configuration with an empty model while a model l
   };
   const saveRequests: Array<Record<string, unknown>> = [];
   const supabaseRequests: string[] = [];
+  const aiState = makeAiOwnerState();   // S6: fictional budget/provider answers for the AI tab
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
   page.on("request", request => {
     const requestUrl = new URL(request.url());
     // W2: the Nội dung tab may read the content list before the AI tab is opened; only the AI calls are counted here.
-    if (requestUrl.hostname === "mcy-playwright.invalid" && !["list_content", "read_tracking"].includes((request.postDataJSON() as { action?: string } | null)?.action ?? "")) supabaseRequests.push(`${request.method()} ${requestUrl.pathname}`);
+    if (requestUrl.hostname === "mcy-playwright.invalid" && !["list_content", "read_tracking"].includes((request.postDataJSON() as { action?: string } | null)?.action ?? "")) supabaseRequests.push(`${request.method()} ${requestUrl.pathname} ${(request.postDataJSON() as { action?: string } | null)?.action ?? ""}`);
   });
   await page.route("https://mcy-playwright.invalid/functions/v1/owner-control-plane", async route => {
-    const body = route.request().postDataJSON() as { action?: string; config?: Record<string, unknown> };
+    const body = route.request().postDataJSON() as { action?: string; provider?: string; config?: Record<string, unknown> };
+    if (body.action === "read_ai_budget") { await route.fulfill({ json: { budget: aiState.budget, providers: aiState.providers } }); return; }
+    if (body.action === "read_ai_models") { const m = aiState.models[body.provider ?? ""]; await route.fulfill({ status: m?.status ?? 503, json: m?.body ?? { error: "models_unavailable" } }); return; }
     if (body.action === "read_ai") {
       await route.fulfill({ json: {
         config,
@@ -890,29 +894,18 @@ test("Owner can save an AI-off configuration with an empty model while a model l
 
   await page.goto("/?mode=web&workspace=owner");
   await page.getByRole("button", { name: "Cấu hình AI", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Trợ lý AI đồng hành" })).toBeVisible();
-  const modelSelect = page.getByLabel("Model");
-  await expect(modelSelect).toHaveValue("");
-  await expect(modelSelect).toBeEnabled();
-  await expect(page.getByText("AI đang tắt nên bạn có thể lưu cấu hình mà chưa chọn model. Nếu bật AI sau này, hãy chọn model và đặt giới hạn chi tiêu với nhà cung cấp dịch vụ.")).toBeVisible();
-  expect(await modelSelect.evaluate((element: HTMLSelectElement) => element.required)).toBe(false);
-  expect(await modelSelect.evaluate((element: HTMLSelectElement) => element.validity.valueMissing)).toBe(false);
-  const aiSwitch = page.locator(".owner-switch");
-  await aiSwitch.click();
-  await expect(aiSwitch.locator("input")).toBeChecked();
-  await expect(page.getByText("Cần chọn model để bật inference. Danh sách và giá được lấy từ OpenRouter; giá có thể thay đổi. Hạn mức chi tiêu được quản lý trên OpenRouter.")).toBeVisible();
-  expect(await modelSelect.evaluate((element: HTMLSelectElement) => element.required)).toBe(true);
-  expect(await modelSelect.evaluate((element: HTMLSelectElement) => element.validity.valueMissing)).toBe(true);
-  await aiSwitch.click();
-  await expect(aiSwitch.locator("input")).not.toBeChecked();
-  await page.getByRole("button", { name: "Lưu cấu hình staging" }).click();
-  await expect(page.getByRole("status")).toContainText("Đã lưu cấu hình AI tắt trên staging");
+  // S6 (boards AI1-AI5): the old free-text model form is gone; the limits form saves with AI off and always names a provider.
+  await expect(page.getByRole("heading", { name: "Trợ lý AI — Cổng và ngân sách" })).toBeVisible();
+  await expect(page.getByLabel("Model")).toHaveCount(0);
+  await expect(page.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  await page.getByRole("button", { name: "Lưu cấu hình" }).click();
+  await expect(page.locator(".owner-success")).toContainText("Đã lưu cấu hình AI · V2.");
   expect(saveRequests).toHaveLength(1);
-  expect(saveRequests[0]).toMatchObject({ enabled: false, model_id: "" });
-  expect(supabaseRequests).toEqual([
-    "POST /functions/v1/owner-control-plane",
-    "POST /functions/v1/owner-control-plane",
-  ]);
+  expect(saveRequests[0]).toMatchObject({ enabled: false, model_id: "", provider: "openrouter" });
+  // Every AI call goes through the owner control plane only, with the S6 actions; nothing talks to a provider directly.
+  expect(supabaseRequests.length).toBeGreaterThan(0);
+  for (const entry of supabaseRequests) expect(entry).toMatch(/^POST \/functions\/v1\/owner-control-plane (read_ai|read_ai_budget|read_ai_models|save_ai)$/);
+  expect(supabaseRequests.filter(entry => entry.endsWith(" save_ai"))).toHaveLength(1);
 });
 
 test("English learner flow follows check-in, practice and honest reflection on mobile web", async ({ browser }) => {

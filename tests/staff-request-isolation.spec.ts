@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { makeState, provider } from './support/aiOwnerFake';
 
 const endpoint = 'https://mcy-playwright.invalid/functions/v1/';
 const accountA = '22222222-2222-4222-8222-222222222222';
@@ -36,36 +37,45 @@ const config = {enabled:false,model_id:'',system_prompt:'Fictional owner A promp
   max_output_tokens:320,per_user_daily_limit:10,global_daily_limit:100,version_no:1};
 const ownerPayload = {config,models:null,gatewayKeyConfigured:false,spendControlApproved:false,enableGateOpen:false,environment:'staging'};
 const configB = {...config, system_prompt:'Fictional owner B configuration with more than forty characters.',version_no:8};
+// S6: the AI tab reads read_ai_budget (and read_ai_models per provider with a key) after read_ai. Fictional answers only.
+const aiFake = makeState();
+async function ownerReply(route: Route, payload: unknown, budgetState = aiFake) {
+  const body = route.request().postDataJSON();
+  if (body.action === 'read_ai_budget') return reply(route,200,{budget:budgetState.budget,providers:budgetState.providers});
+  if (body.action === 'read_ai_models') { const m = budgetState.models[body.provider]; return reply(route,m?.status ?? 503,m?.body ?? {error:'models_unavailable'}); }
+  return reply(route,200,payload);
+}
 
 for (const scenario of ['legacy Gateway','OpenRouter without approval']) {
   test(`owner keeps AI off for ${scenario} and does not mislabel provider readiness`, async ({page}) => {
     await seed(page);
     const legacy = scenario === 'legacy Gateway';
-    await page.route(`${endpoint}owner-control-plane`, route => reply(route,200,{
+    // read_ai still claims a key/gate (legacy fields); readiness must come only from read_ai_budget, which has no key.
+    const noKeys = makeState({providers:[provider('openrouter',{key:false}),provider('anthropic',{key:false}),provider('gemini',{key:false})]});
+    await page.route(`${endpoint}owner-control-plane`, route => ownerReply(route,{
       ...ownerPayload,
-      ...(legacy ? {gatewayKeyConfigured:true,enableGateOpen:true} : {provider:'openrouter',providerKeyConfigured:true}),
+      ...(legacy ? {gatewayKeyConfigured:true,enableGateOpen:true} : {provider:'openrouter',providerKeyConfigured:true,spendControlApproved:true}),
       models: legacy ? [{id:'old/model',name:'Legacy catalogue',provider:'Old'}] : null,
-    }));
+    }, noKeys));
     await page.goto('/?workspace=owner');
     await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();  // W2: the page opens on Nội dung
-    await expect(page.getByRole('heading',{name:'Trợ lý AI đồng hành'})).toBeVisible();
-    await expect(page.locator('.owner-switch input')).toBeDisabled();
-    await expect(page.locator('.owner-switch input')).not.toBeChecked();
-    await expect(page.getByLabel('Model')).toBeDisabled();
+    await expect(page.getByRole('heading',{name:'Trợ lý AI — Cổng và ngân sách'})).toBeVisible();
+    await expect(page.getByRole('switch')).toBeDisabled();
+    await expect(page.getByRole('switch')).toHaveAttribute('aria-checked','false');
+    await expect(page.getByText('Thiếu: một cổng sẵn sàng',{exact:true})).toBeVisible();
     await expect(page.getByText('Legacy catalogue',{exact:false})).toHaveCount(0);
-    if(legacy) await expect(page.getByText('Chưa được máy chủ xác nhận',{exact:true})).toBeVisible();
-    else await expect(page.getByText('Đã cấu hình khóa phía server',{exact:true})).toBeVisible();
+    await page.getByRole('button',{name:/Thứ tự cổng và model/}).click();
+    await expect(page.locator('.ai-provider .ai-chip').filter({hasText:'Sẵn sàng'})).toHaveCount(0);
   });
 }
 
 test('owner denies a new account without exposing the previous configuration', async ({page}) => {
   await seed(page);
-  await page.route(`${endpoint}owner-control-plane`, route => reply(route,
-    route.request().headers().authorization?.endsWith(accountA) ? 200 : 403,
-    route.request().headers().authorization?.endsWith(accountA) ? ownerPayload : {error:'owner_access_required'}));
+  await page.route(`${endpoint}owner-control-plane`, route => route.request().headers().authorization?.endsWith(accountA)
+    ? ownerReply(route,ownerPayload) : reply(route,403,{error:'owner_access_required'}));
   await page.goto('/?workspace=owner');
   await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();
-  await expect(page.locator('.owner-ai-form textarea')).toHaveValue(config.system_prompt);
+  await expect(page.locator('.owner-ai-form')).toContainText('Cấu hình AI · V1');
   await switchAccount(page);
   await expect(page.locator('.owner-session')).toContainText('b@example.test');
   await expect(page.locator('.owner-state-card')).toContainText('Owner');
@@ -80,15 +90,15 @@ for (const nextAccountAllowed of [false,true]) for (const delayedAction of ['rea
     await page.route(`${endpoint}owner-control-plane`, async route => {
       const body=route.request().postDataJSON();
       if (!route.request().headers().authorization?.endsWith(accountA)) return nextAccountAllowed
-        ? reply(route,200,{...ownerPayload,config:configB}) : reply(route,403,{error:'owner_access_required'});
+        ? ownerReply(route,{...ownerPayload,config:configB}) : reply(route,403,{error:'owner_access_required'});
       if(body.action==='save_ai') saves++;
       if (body.action===delayedAction) { started.release(); await pending.promise; }
-      return reply(route,200,ownerPayload);
+      return ownerReply(route,ownerPayload);
     });
     await page.goto('/?workspace=owner');
     if (delayedAction==='save_ai') {
       await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();
-      await expect(page.locator('.owner-ai-form textarea')).toHaveValue(config.system_prompt);
+      await expect(page.locator('.owner-ai-form')).toContainText('Cấu hình AI · V1');
       await page.locator('.owner-ai-form button[type=submit]').click();
     }
     await started.promise;
@@ -102,12 +112,59 @@ for (const nextAccountAllowed of [false,true]) for (const delayedAction of ['rea
     await switchAccount(page);
     await expect(page.locator('.owner-session')).toContainText('b@example.test');
     if(nextAccountAllowed && delayedAction==='read_ai') await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();
-    if(nextAccountAllowed) await expect(page.locator('.owner-ai-form textarea')).toHaveValue(configB.system_prompt);
+    if(nextAccountAllowed) await expect(page.locator('.owner-ai-form')).toContainText('Cấu hình AI · V8');
     else await expect(page.locator('.owner-state-card')).toContainText('Owner');
-    const response=page.waitForResponse(r => r.url().endsWith('owner-control-plane') && r.status()===200);
+    const response=page.waitForResponse(r => r.url().endsWith('owner-control-plane') && r.status()===200 && r.request().postDataJSON().action===delayedAction);
     pending.release();await response;await rendered(page);
-    if(nextAccountAllowed) await expect(page.locator('.owner-ai-form textarea')).toHaveValue(configB.system_prompt);
+    if(nextAccountAllowed) await expect(page.locator('.owner-ai-form')).toContainText('Cấu hình AI · V8');
     else await expect(page.locator('.owner-ai-form')).toHaveCount(0);
+    await expect(page.locator('.owner-success')).toHaveCount(0);
+  });
+}
+
+// S6: the AI panel's own requests (read_ai_budget, read_ai_models, set_ai_*) carry account A's numbers; a late reply must never
+// show them, or a success notice, on account B's screen. Each account has its own fictional budget so a leak is visible.
+const budgetA = makeState();
+budgetA.models.openrouter = {status:200, body:{provider:'openrouter', truncated:false, models:[{id:'account-a/only-model',name:'Account A only model'}]}};
+const budgetB = makeState();
+Object.assign(budgetB.budget, {cap_revision:21, daily_cap_micro_usd:4_000_000, remaining_micro_usd:3_180_000, warning:false});
+for (const delayedAction of ['read_ai_budget','read_ai_models','set_ai_budget_cap']) {
+  test(`a late AI-panel ${delayedAction} from the previous account never reaches the next account`, async ({page}) => {
+    await seed(page);
+    const started=latch(), pending=latch();
+    await page.route(`${endpoint}owner-control-plane`, async route => {
+      const body=route.request().postDataJSON();
+      const isA=route.request().headers().authorization?.endsWith(accountA);
+      const state=isA ? budgetA : budgetB;
+      if (isA && body.action===delayedAction && (delayedAction!=='read_ai_models' || body.provider==='openrouter')) { started.release(); await pending.promise; }
+      if (body.action==='set_ai_budget_cap') return reply(route,200,{cap:{daily_cap_micro_usd:body.dailyCapMicroUsd,cap_enabled:true,revision:state.budget.cap_revision+1}});
+      return ownerReply(route,isA ? ownerPayload : {...ownerPayload,config:configB},state);
+    });
+    await page.goto('/?workspace=owner');
+    await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();
+    if (delayedAction==='set_ai_budget_cap') {
+      await expect(page.getByText('Bản ghi trần số 7',{exact:false})).toBeVisible();
+      await page.getByLabel('Trần (US$ / ngày)').fill('2');
+      await page.getByRole('button',{name:'Lưu trần'}).click();
+    }
+    await started.promise;
+    await switchAccount(page);
+    await expect(page.locator('.owner-session')).toContainText('b@example.test');
+    if (await page.locator('.ai-owner').count()===0) await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();
+    await expect(page.getByText('Bản ghi trần số 21',{exact:false})).toBeVisible();
+    await page.getByRole('button',{name:/Thứ tự cổng và model/}).click();
+    const openrouter=page.locator('#ai-provider-openrouter');
+    await expect(openrouter).toContainText('đã tải 3 model');
+    const response=page.waitForResponse(r => r.url().endsWith('owner-control-plane') && r.status()===200 && r.request().postDataJSON().action===delayedAction
+      && r.request().headers().authorization?.endsWith(accountA));
+    pending.release(); await response; await rendered(page);
+    await expect(openrouter).toContainText('đã tải 3 model');
+    await expect(page.getByText('Account A only model',{exact:false})).toHaveCount(0);
+    await page.getByRole('button',{name:/Tổng quan/}).click();
+    await expect(page.getByText('Bản ghi trần số 21',{exact:false})).toBeVisible();
+    await expect(page.getByText('Bản ghi trần số 7',{exact:false})).toHaveCount(0);
+    await expect(page.locator('.ai-kpis')).toContainText('US$4,00');
+    await expect(page.getByText('Đã lưu trần.',{exact:false})).toHaveCount(0);
     await expect(page.locator('.owner-success')).toHaveCount(0);
   });
 }
@@ -237,7 +294,7 @@ for(const workspace of ['owner','teacher'] as const) for(const action of ['read'
       const body=route.request().postDataJSON();
       const isDelayed=workspace==='owner'?body.action===`${action}_ai`:body.action===(action==='read'?'list_drafts':'save_draft');
       if(isDelayed){started.release();await pending.promise;}
-      if(workspace==='owner') return reply(route,200,ownerPayload);
+      if(workspace==='owner') return ownerReply(route,ownerPayload);
       if(body.action==='list_drafts')return reply(route,200,{drafts:[]});
       return reply(route,200,{draft:{session_id:'44444444-4444-4444-8444-444444444444',
         version_id:'55555555-5555-4555-8555-555555555555',version_no:1,title:'Unmounted draft',
@@ -254,7 +311,7 @@ for(const workspace of ['owner','teacher'] as const) for(const action of ['read'
     if(action==='save') {
       if(workspace==='owner'){
         await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();
-        await expect(page.locator('.owner-ai-form textarea')).toHaveValue(config.system_prompt);
+        await expect(page.locator('.owner-ai-form')).toContainText('Cấu hình AI · V1');
         await page.locator('.owner-ai-form button[type=submit]').click();
       }else{
         await page.getByRole('button',{name:'Kịch bản nháp',exact:true}).click();

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { SESSION } from "./fixtures/practice-harness.mjs";
+import { makeState as makeAiOwnerState } from "./support/aiOwnerFake";
 
 const actor = "11111111-1111-4111-8111-111111111111";
 async function seedSession(page: Page) {
@@ -181,19 +182,26 @@ test("multimodal draft is readable on narrow web, preserves image ratio and paus
 test("Owner uncertain save requires readback language and explicit reload refreshes version", async ({ page }) => {
   await seedSession(page); let reads = 0, saves = 0;
   const config = { enabled: false, model_id: "", system_prompt: "Fictional retained prompt not used by the reviewed selector.", temperature: .3, max_output_tokens: 320, per_user_daily_limit: 10, global_daily_limit: 100, version_no: 1 };
+  const aiState = makeAiOwnerState();   // S6: fictional budget/provider answers for the AI tab
   await page.route("https://mcy-playwright.invalid/functions/v1/owner-control-plane", async route => {
     const body = route.request().postDataJSON();
-    if (body.action === "read_ai") { reads++; await route.fulfill({ json: { config: { ...config, version_no: reads }, models: [{ id: "provider/model", name: "Fixture model", provider: "Fixture" }], provider: "openrouter", providerKeyConfigured: true, spendControlApproved: false, enableGateOpen: false, environment: "staging" } }); }
+    if (body.action === "read_ai_budget") await route.fulfill({ json: { budget: aiState.budget, providers: aiState.providers } });
+    else if (body.action === "read_ai_models") { const m = aiState.models[body.provider]; await route.fulfill({ status: m?.status ?? 503, json: m?.body ?? { error: "models_unavailable" } }); }
+    else if (body.action === "read_ai") { reads++; await route.fulfill({ json: { config: { ...config, version_no: reads }, models: [{ id: "provider/model", name: "Fixture model", provider: "Fixture" }], provider: "openrouter", providerKeyConfigured: true, spendControlApproved: false, enableGateOpen: false, environment: "staging" } }); }
     else if (body.action === "save_ai") { saves++; await route.abort("failed"); }
     else await route.fulfill({ status: 400, json: { error: "invalid_request" } });
   });
   await page.goto("/?workspace=owner&mode=web");
   await page.getByRole("button", { name: "Cấu hình AI", exact: true }).click();  // W2: the page opens on Nội dung
+  // S6: the legacy prompt is shown read-only in its own section; the limits form saves, and an unknown result is never resent.
+  await page.getByRole("button", { name: /Cấu hình cũ \(chỉ đọc\)/ }).click();
   await expect(page.getByLabel("Prompt hội thoại trước đây · chỉ đọc")).toHaveAttribute("readonly", "");
-  await page.getByRole("button", { name: "Lưu cấu hình staging" }).click();
+  await page.getByRole("button", { name: /Tổng quan/ }).click();
+  const readsBefore = reads;
+  await page.getByRole("button", { name: "Lưu cấu hình" }).click();
   await expect(page.getByRole("alert")).toContainText("đã được lưu hay chưa"); expect(saves).toBe(1);
-  page.on("dialog", dialog => dialog.accept()); await page.getByRole("button", { name: "Tải lại từ máy chủ" }).click();
-  await expect(page.getByText("CẤU HÌNH AI · V2", { exact: true })).toBeVisible(); expect(reads).toBe(2); expect(saves).toBe(1);
+  await page.getByRole("alert").getByRole("button", { name: "Tải lại" }).click();
+  await expect(page.getByText(`Cấu hình AI · V${readsBefore + 1}`, { exact: true })).toBeVisible(); expect(reads).toBe(readsBefore + 1); expect(saves).toBe(1);
 });
 
 test("the AI practice path is not offered when the check-in reports tiredness or discomfort, and is offered otherwise", async ({ page }) => {

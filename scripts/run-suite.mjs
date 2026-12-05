@@ -45,6 +45,7 @@ export const suites = {
     "test:chut",
     "test:chut-rules",
     "test:youtube-input",
+    "test:ai-owner-screen",
     "test:practice-log",
     "test:week-contrast",
     "test:share-lines",
