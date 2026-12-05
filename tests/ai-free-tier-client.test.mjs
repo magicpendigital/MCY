@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
-  FREE_TIER_COPY, FREE_TIER_NOTICE_TEXT, canGrantFreeTier, cardStatusText, dismissEndedNote, endedText, formatViDate,
+  FREE_TIER_COPY, FREE_TIER_NOTICE_TEXT, canGrantFreeTier, cardBodyText, cardStatusText, dismissEndedNote, endedText, formatViDate,
   shouldInviteFreeTier, showEndedNote, showFreeTierCard, withFreeTierChoice,
 } from "../src/screens/account/aiFreeTier.ts";
 
@@ -36,6 +36,15 @@ test("privacy card: shown while test mode is on, or while a grant exists so it c
   assert.equal(canGrantFreeTier({ signedIn: true, mainAiConsentCurrent: true, freeTier: state("on", "withdrawn", "2026-12-02T00:00:00.000Z") }), true);
   assert.equal(canGrantFreeTier({ signedIn: true, mainAiConsentCurrent: false, freeTier: state("on") }), false);
   assert.equal(canGrantFreeTier({ signedIn: true, mainAiConsentCurrent: true, freeTier: state("ended") }), false);
+});
+
+test("privacy card paragraph: the Google free-service text only while test mode is on; a grant after the test shows none", () => {
+  const at = "2026-12-02T00:00:00.000Z";
+  assert.equal(cardBodyText(state("on", "granted", at)), FREE_TIER_COPY.cardGranted);
+  assert.equal(cardBodyText(state("ended", "granted", at)), null, "the test ended: never claim Chút runs on Google's free service");
+  assert.equal(cardBodyText(state("none", "granted", at)), null);
+  assert.equal(cardBodyText(state("on")), FREE_TIER_COPY.cardOff);
+  assert.equal(cardBodyText(state("on", "withdrawn", at)), FREE_TIER_COPY.cardOff);
 });
 
 test("status lines and dates are DD/MM/YYYY", () => {

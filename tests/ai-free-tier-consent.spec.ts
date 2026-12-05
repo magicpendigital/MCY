@@ -47,6 +47,12 @@ async function openPrivacy(page: Page) {
 }
 const invite = (page: Page) => page.getByTestId("ai-free-tier-invite");
 const card = (page: Page) => page.getByTestId("ai-free-tier-card");
+// The result line is a persistent (empty until filled) live region on each screen; read the one on the top screen
+// (not the invite, which keeps its "current" markers while it slides out).
+const result = (page: Page) => page.locator("[data-testid=flow-current][data-flow-current=true]:not(:has([data-testid=ai-free-tier-invite]))").getByTestId("ai-free-tier-result");
+async function backToToday(page: Page, steps = 2) {
+  for (let i = 0; i < steps; i += 1) await page.getByRole("button", { name: "Quay lại", exact: true }).click();
+}
 const viDate = (iso: string) => { const d = new Date(iso); const p = (n: number) => String(n).padStart(2, "0"); return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`; };
 
 test("pilot in test mode is asked once with the exact Bản A text; agreeing records the separate consent", async ({ page }) => {
@@ -69,7 +75,7 @@ test("pilot in test mode is asked once with the exact Bản A text; agreeing rec
   await page.screenshot({ path: "test-results/screenshots/ai-free-tier/invite-web.png", animations: "disabled" });
   await page.getByRole("button", { name: "Đồng ý, gợi ý riêng cho tôi", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Một buổi phù hợp với hôm nay." })).toBeVisible();
-  await expect(page.getByTestId("ai-free-tier-result")).toHaveText("Đã bật. Trong giai đoạn thử, Chút gợi ý riêng cho bạn.");
+  await expect(result(page)).toHaveText("Đã bật. Trong giai đoạn thử, Chút gợi ý riêng cho bạn.");
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ p_purpose: "ai_free_tier_test", p_action: "granted", p_policy_version: VERSION, p_source: "settings" });
   expect(JSON.stringify(writes[0])).not.toContain("learner@example.test");
@@ -111,17 +117,44 @@ test("\"Để sau\" records a decline and shows the decline line", async ({ page
   const writes = await learner(page, testOn());
   await openPractice(page);
   await page.getByRole("button", { name: "Để sau", exact: true }).click();
-  await expect(page.getByTestId("ai-free-tier-result")).toHaveText("Không sao. Chút vẫn gợi ý như bình thường. Muốn thử, bạn bật ở Cá nhân › Quyền riêng tư.");
+  await expect(result(page)).toHaveText("Không sao. Chút vẫn gợi ý như bình thường. Muốn thử, bạn bật ở Cá nhân › Quyền riêng tư.");
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ p_purpose: "ai_free_tier_test", p_action: "revoked", p_policy_version: VERSION });
+  // The line is one-shot: gone on the next visit to the practice screen and never repeated on the Privacy card.
+  await backToToday(page);
+  await openPractice(page, false);
+  await expect(page.getByRole("heading", { name: "Một buổi phù hợp với hôm nay." })).toBeVisible();
+  await expect(result(page)).toHaveText("");
+  await expect(invite(page)).toHaveCount(0);
+  await backToToday(page);
+  await openPrivacy(page);
+  await expect(card(page)).toContainText("Chưa đồng ý");
+  await expect(card(page).getByRole("status")).toHaveText("");
 });
 
-test("a failed save keeps the invite open with the error line", async ({ page }) => {
+test("a failed save keeps the invite open with the error line, and the error does not follow the learner elsewhere", async ({ page }) => {
   await learner(page, testOn(), () => ({ status: 500, json: { code: "XX000", message: "fixture failure" } }));
   await openPractice(page);
+  await expect(invite(page).getByRole("status")).toHaveText("");
   await page.getByRole("button", { name: "Đồng ý, gợi ý riêng cho tôi", exact: true }).click();
   await expect(invite(page).getByRole("status")).toHaveText("Chưa lưu được lựa chọn của bạn. Kiểm tra kết nối rồi thử lại.");
   await expect(invite(page)).toBeVisible();
+  await backToToday(page, 3);
+  await openPrivacy(page);
+  await expect(card(page)).toBeVisible();
+  await expect(card(page).getByRole("status")).toHaveText("");
+});
+
+test("a grant kept after the test ended: the card shows only its status line and \"Rút đồng ý\", no Google free-service text", async ({ page }) => {
+  const at = "2026-12-02T03:00:00.000Z";
+  await learner(page, testEnded("granted", at));
+  await page.goto("/?mode=web");
+  await openPrivacy(page);
+  await expect(card(page)).toContainText(`Đã đồng ý ngày ${viDate(at)}`);
+  await expect(card(page)).not.toContainText("dịch vụ miễn phí của Google");
+  await expect(card(page)).not.toContainText("Bạn đang dùng gợi ý như bình thường.");
+  await expect(card(page).getByRole("button")).toHaveCount(1);
+  await expect(card(page).getByRole("button", { name: "Rút đồng ý", exact: true })).toBeVisible();
 });
 
 test("not asked without test state (not a pilot) or with an answer already given; no card for a non-pilot", async ({ page }) => {

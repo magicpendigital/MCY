@@ -9,7 +9,7 @@ export function PracticeCapabilityObserver() {
   const user = useRef(state.userId); user.current = state.userId;
   useEffect(() => {
     const actor = state.userId;
-    if (!actor || !state.signedIn) { setState(p => ({ ...p, aiCapability: "disabled", aiFreeTier: null })); return; }
+    if (!actor || !state.signedIn) { setState(p => ({ ...p, aiCapability: "disabled", aiFreeTier: null, aiFreeTierNotice: null })); return; }
     const controller = new AbortController();
     setState(p => ({ ...p, aiCapability: "checking" }));
     void (async () => {
@@ -24,7 +24,7 @@ export function PracticeCapabilityObserver() {
         else if (response?.data?.reason === "not_ready") capability = "not_ready";
         if (!response?.error) freeTier = parseFreeTierTestCapability(response?.data?.freeTierTest);
       } catch { /* fail closed, no provider request */ }
-      if (!controller.signal.aborted && user.current === actor) setState(p => p.userId === actor ? { ...p, aiCapability: capability, aiFreeTier: freeTier } : p);
+      if (!controller.signal.aborted && user.current === actor) setState(p => p.userId === actor ? { ...p, aiCapability: capability, aiFreeTier: freeTier, aiFreeTierNotice: null } : p);
     })();
     return () => controller.abort();
   }, [state.userId, state.signedIn, state.aiConsent, setState]);

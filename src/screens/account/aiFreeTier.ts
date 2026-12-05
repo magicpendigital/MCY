@@ -60,6 +60,15 @@ export function showFreeTierCard({ signedIn, freeTier }: Pick<FreeTierInputs, "s
   return freeTier.mode === "on" || freeTier.consent.state === "granted";
 }
 
+/**
+ * The card's paragraph. The Google free-service text only while test mode is on; a grant kept after the test ended (or
+ * with no test) shows no paragraph, only its status line and "Rút đồng ý" (no new copy until the Owner decides).
+ */
+export function cardBodyText(freeTier: FreeTierTestState): string | null {
+  if (freeTier.consent.state !== "granted") return FREE_TIER_COPY.cardOff;
+  return freeTier.mode === "on" ? FREE_TIER_COPY.cardGranted : null;
+}
+
 /** The learner may agree from the card only while test mode is on and the main AI consent is current. */
 export function canGrantFreeTier({ signedIn, freeTier, mainAiConsentCurrent }: FreeTierInputs) {
   return signedIn && mainAiConsentCurrent && !!freeTier && freeTier.mode === "on" && freeTier.consent.state !== "granted";

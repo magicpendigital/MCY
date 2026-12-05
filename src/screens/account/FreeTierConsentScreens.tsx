@@ -1,6 +1,6 @@
 // AI6 Bản A (Owner 5/12): the Gemini free-tier test invite, the privacy card, result lines and the trial-ended note.
 // Only pilot learners ever receive test state from the server, so none of this renders for anyone else.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LockClosedIcon } from "@radix-ui/react-icons";
 import { MobileScroll, useFlow } from "../../mobile";
 import { useDemo } from "../../app/state";
@@ -8,17 +8,35 @@ import { hasCurrentAiConsent } from "../../app/predicates";
 import { useRoutes } from "../../app/navigation";
 import { Eyebrow } from "../../app/ui/controls";
 import {
-  browserStore, canGrantFreeTier, cardStatusText, dismissEndedNote, endedText, FREE_TIER_COPY as C, FREE_TIER_NOTICE_TEXT,
+  browserStore, canGrantFreeTier, cardBodyText, cardStatusText, dismissEndedNote, endedText, FREE_TIER_COPY as C, FREE_TIER_NOTICE_TEXT,
   showEndedNote, showFreeTierCard, type FreeTierNotice,
 } from "./aiFreeTier";
 import { useFreeTierConsent } from "./useFreeTierConsent";
 import "./styles/ai-free-tier.css";
 
-export function FreeTierResultLine({ allow }: { allow: FreeTierNotice[] }) {
-  const { state } = useDemo();
-  const notice = state.aiFreeTierNotice;
-  if (!notice || !allow.includes(notice)) return null;
-  return <p className={notice === "error" ? "mcy-freetier-result error" : "mcy-freetier-result"} role="status" data-testid="ai-free-tier-result">{FREE_TIER_NOTICE_TEXT[notice]}</p>;
+/**
+ * One persistent live region (present and empty before anything is said, so screen readers announce the change).
+ * A one-shot notice is taken only by the line on the top flow screen: it is cleared from the shared state as it is shown,
+ * and the line empties as soon as its screen is no longer on top, so it never shows again on a later visit or elsewhere.
+ */
+export function FreeTierResultLine({ allow, fallback }: { allow: FreeTierNotice[]; fallback?: string | null }) {
+  const flow = useFlow();
+  const { state, setState } = useDemo();
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [shown, setShown] = useState<FreeTierNotice | null>(null);
+  const notice = state.aiFreeTierNotice ?? null;
+  const topKey = flow.current.key;
+  const allowKey = allow.join(",");
+  useEffect(() => {
+    const onTop = ref.current?.closest(".flow-screen")?.getAttribute("data-flow-current") !== "false";
+    if (!onTop) { setShown(null); return; }
+    if (notice && allowKey.split(",").includes(notice)) {
+      setShown(notice);
+      setState(previous => previous.aiFreeTierNotice === notice ? { ...previous, aiFreeTierNotice: null } : previous);
+    }
+  }, [topKey, notice, allowKey, setState]);
+  const text = shown ? FREE_TIER_NOTICE_TEXT[shown] : fallback ?? "";
+  return <p ref={ref} className={shown === "error" ? "mcy-freetier-result error" : "mcy-freetier-result"} role="status" data-testid="ai-free-tier-result">{text}</p>;
 }
 
 export function AiFreeTierInviteScreen() {
@@ -39,11 +57,11 @@ export function AiFreeTierInviteScreen() {
     <p>{C.decline}</p>
     <p className="mcy-freetier-lock"><LockClosedIcon aria-hidden="true" />{C.noIdentity}</p>
     <p className="mcy-freetier-fine">{C.fine}</p>
-    {granted && state.aiFreeTier ? <p className="mcy-freetier-result" role="status">{cardStatusText(state.aiFreeTier)}</p> : <>
+    {!granted && <>
       <button className="mcy-action" disabled={pending || !state.aiFreeTier || state.aiFreeTier.mode !== "on"} onClick={() => { void choose(true); }}>{C.agree}</button>
       <button className="mcy-quiet-link" disabled={pending} onClick={() => { void choose(false); }}>{C.later}</button>
     </>}
-    <FreeTierResultLine allow={["error"]} />
+    <FreeTierResultLine allow={["error"]} fallback={granted && state.aiFreeTier ? cardStatusText(state.aiFreeTier) : null} />
   </main></MobileScroll>;
 }
 
@@ -56,10 +74,11 @@ export function FreeTierPrivacyCard() {
   const inputs = { signedIn: state.signedIn, freeTier, mainAiConsentCurrent: hasCurrentAiConsent(state) };
   if (!freeTier || !showFreeTierCard(inputs)) return null;
   const granted = freeTier.consent.state === "granted";
+  const body = cardBodyText(freeTier);
   const openInvite = () => { update({ aiFreeTierNotice: null }); flow.push(routes.aiFreeTierInvite); };
   return <div className="mcy-consent-card mcy-freetier-card" data-testid="ai-free-tier-card">
     <strong>{C.cardTitle}</strong>
-    <p>{granted ? C.cardGranted : C.cardOff}</p>
+    {body && <p>{body}</p>}
     <span className="mcy-freetier-status">{cardStatusText(freeTier)}</span>
     <div className="mcy-freetier-actions">
       {granted ? <>
