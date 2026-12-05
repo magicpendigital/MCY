@@ -126,13 +126,13 @@ export function parseChutIntent(input: unknown): ChutIntentResult {
   const stopKind = findChutStop(text);
   if (stopKind) return { kind: "stop", stopKind };
   if (overLong) return { kind: "reject", reason: "too_long" };
-  if (text.tokens.length === 0 && input.replace(/\s+/g, "").length === 0) return { kind: "reject", reason: "empty" };
+  const flat = foldChutToken(canonicalChutText(input));
+  if (flat.trim() === "") return { kind: "reject", reason: "empty" };
   if (isMinor(text)) return { kind: "reject", reason: "unsupported" };
   if (text.hasLookalike) return { kind: "clarify", ask: "region" };
 
   const regions = REGION_PHRASES.filter(group => group.phrases.some(item => hasPhrase(text, item))).map(group => group.region);
   if (regions.length !== 1) return { kind: "clarify", ask: "region" };
-  const flat = foldChutToken(canonicalChutText(input));
   const minutes = minuteValues(text);
   if (minutes.length > 1 || DECIMAL_AMOUNT.test(flat)) return { kind: "clarify", ask: "minutes" };
   const value = minutes.length === 1 && !SIGNED_AMOUNT.test(flat) ? minutes[0] : null;
