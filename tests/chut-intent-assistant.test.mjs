@@ -46,6 +46,37 @@ test("GAP 7 fix: ordinary self-descriptions pass, real names and contact details
   for (const text of ["tôi là Nguyễn Văn An", "mình tên là Lan", "email mình là an@example.com", "số mình 0912 345 678", "nhà mình ở 12 Nguyễn Trãi"]) assert.equal(containsDirectIdentifiers(text), true, text);
 });
 
+// Review of S9: the first waiver read only the first introduction and only its first word. Every case below returned true on
+// main (ecc723d) and must stay flagged: every introduction is checked, and the waiver covers only the described-phrase shape.
+const NAME_AFTER_DESCRIPTION = [
+  "mình là người hay mỏi vai, tôi là nguyễn văn an",
+  "tôi là học sinh nguyễn văn an",
+  "em là con trần văn bình",
+  "tôi là nguyễn văn an",
+  "mình là ba nguyễn văn an",
+  "em là mẹ lê thị hoa",
+  "tôi là bạn phạm minh tuấn",
+  "mình là nhà trần quốc toản",
+  "tôi là sinh viên năm nhất nguyễn văn an",
+  "mình là người nhà trần văn bình",
+  "em là người Nguyễn Văn An",
+  "mình là người hay mỏi vai. em là trần thị mai",
+  "tôi là người mới tập tôi là lê văn tám",
+  "mỏi vai quá, I'm fine, I'm john smith",
+];
+test("GAP 7 review fix: every introduction is checked and the waiver never hides a name after a relation or school word", async () => {
+  for (const text of NAME_AFTER_DESCRIPTION) assert.equal(containsDirectIdentifiers(text), true, text);
+  for (const text of ["mình là người hay mỏi vai, tôi là nguyễn văn an", "tôi là học sinh nguyễn văn an", "em là con trần văn bình"]) {
+    const h = chutHarness(); const r = await h.handler(chutRequest({ text }));
+    assert.equal(r.status, 400, text); assert.equal((await r.json()).error, "message_contains_identifiers", text);
+    assert.equal(h.calls.length, 0, `${text}: no RPC`); assert.equal(h.providerCalls.length, 0, `${text}: never reaches a provider`);
+  }
+  // The observed false positives and ordinary descriptions still pass (fixture falsePositiveObserved is also enforced in the safety suite).
+  for (const text of ["mình là người hay mỏi vai", "tôi là dân văn phòng ngồi nhiều", "em là người mới tập", "mình là người hay ngồi lâu, mỏi lưng"]) {
+    assert.equal(containsDirectIdentifiers(text), false, text);
+  }
+});
+
 test("ai_free_text consent row: a separate purpose and text version; unknown, inconsistent or other-version rows are unreadable (fail closed)", () => {
   assert.equal(AI_FREE_TEXT_CONSENT_PURPOSE, "ai_free_text");
   assert.equal(AI_FREE_TEXT_CONSENT_VERSION, "ai-free-text-review-1.0");
