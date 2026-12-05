@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { FP, inDays, installFake, makeState, openAiTab, provider } from './support/aiOwnerFake';
+import { FP, inDays, installFake, makeState, openAiTab, price, provider } from './support/aiOwnerFake';
 
 // S6 Owner AI screen (boards AI1-AI5) against a fictional control plane. UI evidence only: it proves nothing about RLS,
 // the real Edge function, provider keys or real devices.
@@ -311,6 +311,91 @@ test('a large price change asks for confirmation before resending with the flag'
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const prices = state.requests.filter(r => r.action === 'set_ai_model_price');
   expect(prices.map(p => p.confirmLargeChange)).toEqual([false, true]);
+});
+
+test('a switch between free and paid is named as such, never as "gấp 0 lần"', async ({page}) => {
+  const state = makeState();
+  state.override = body => body.action === 'set_ai_model_price' && !body.confirmLargeChange
+    ? {status:409, body:{error:'price_change_unconfirmed', confirmationRequired:'large_change'}} : undefined;
+  state.budget.prices = [price('openrouter','fictional/model-a',0,0,{free_tier:true}), state.budget.prices[1]];
+  await installFake(page, state);
+  await openAiTab(page);
+  await order(page).click();
+  await page.locator('#ai-provider-openrouter').getByRole('button', {name:'Sửa giá'}).click();
+  const dialog = page.getByRole('dialog', {name:'Sửa giá · OpenRouter'});
+  await dialog.getByLabel('Giá vào (US$ / 1 triệu token)').fill('0,14');
+  await dialog.getByLabel('Giá ra (US$ / 1 triệu token)').fill('0,28');
+  await dialog.getByRole('button', {name:'Lưu giá'}).click();
+  const confirm = page.getByRole('dialog', {name:'Đổi giữa miễn phí và trả phí'});
+  await expect(confirm).toContainText('Miễn phí (giá 0) → US$0,28 (đổi giữa miễn phí và trả phí)');
+  await expect(confirm).not.toContainText('gấp');
+});
+
+test('the viewing date cannot be after today in Vietnam, and a server refusal says what to check', async ({page}) => {
+  const state = makeState();
+  await installFake(page, state);
+  await openAiTab(page);
+  await order(page).click();
+  await page.locator('#ai-provider-openrouter').getByRole('button', {name:'Sửa giá'}).click();
+  const dialog = page.getByRole('dialog', {name:'Sửa giá · OpenRouter'});
+  const date = dialog.getByLabel('Ngày bạn xem giá');
+  const today = await date.inputValue();
+  await expect(date).toHaveAttribute('max', today);
+  await date.fill('2999-01-01');
+  await dialog.getByRole('button', {name:'Lưu giá'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('Ngày xem giá không được sau hôm nay (giờ Việt Nam).');
+  expect(state.requests.some(r => r.action === 'set_ai_model_price')).toBe(false);
+  state.override = body => body.action === 'set_ai_model_price' ? {status:400, body:{error:'request_rejected'}} : undefined;
+  await date.fill(today);
+  await dialog.getByLabel('Giá ra (US$ / 1 triệu token)').fill('0,30');
+  await dialog.getByRole('button', {name:'Lưu giá'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('ngày xem giá (không sau hôm nay, giờ Việt Nam)');
+});
+
+test('"+ Thêm model" stops at 30 models before any price is saved', async ({page}) => {
+  const state = makeState();
+  const extra = Array.from({length:28}, (_, i) => ({provider:'anthropic', model_id:`claude-fictional-x${i}`}));
+  state.budget.priority.models = [...state.budget.priority.models, ...extra];
+  await installFake(page, state);
+  await openAiTab(page);
+  await order(page).click();
+  for (const id of ['openrouter','anthropic']) {
+    const card = page.locator(`#ai-provider-${id}`);
+    await expect(card.getByRole('button', {name:'+ Thêm model…'})).toBeDisabled();
+    await expect(card.getByText('Đã đủ 30 model trên cả ba cổng', {exact:false})).toBeVisible();
+  }
+  expect(state.requests.some(r => r.action === 'set_ai_model_price')).toBe(false);
+});
+
+test('the fee shown comes from the server row, and the environment chip claims nothing about spending', async ({page}) => {
+  const state = makeState();
+  state.budget.prices = [price('openrouter','fictional/model-a',140_000,280_000,{fee_factor:1.08}), state.budget.prices[1]];
+  await installFake(page, state);
+  await openAiTab(page);
+  await expect(page.getByText('qua OpenRouter cộng phí nạp 8% (theo máy chủ)', {exact:false})).toBeVisible();
+  await expect(page.locator('.ai-conditions')).toContainText('môi trường: staging');
+  await expect(page.getByText('Cổng chi tiền do máy chủ quyết định', {exact:false})).toBeVisible();
+  await order(page).click();
+  await expect(page.locator('#ai-provider-openrouter')).toContainText('tính cả phí 8%: US$0,151 / US$0,302');
+  await expect(page.locator('#ai-provider-openrouter')).not.toContainText('5,5%');
+});
+
+test('an action that arrives while another is in flight is not sent and says so', async ({page}) => {
+  const state = makeState();
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  state.override = async body => { if (body.action === 'set_ai_budget_cap') await gate; return undefined; };
+  await installFake(page, state);
+  await openAiTab(page);
+  await page.getByLabel('Trần (US$ / ngày)').fill('2');
+  await page.getByRole('button', {name:'Lưu trần'}).click();
+  // The limits form is submitted directly (its button is disabled while busy): the panel must not drop it silently.
+  await page.evaluate(() => (document.querySelector('.owner-ai-form') as HTMLFormElement).requestSubmit());
+  await expect(page.getByText('Đang có thao tác khác, đợi xong rồi thử lại.', {exact:false})).toBeVisible();
+  expect(state.requests.some(r => r.action === 'save_ai')).toBe(false);
+  release();
+  await expect(page.getByText('Đã lưu trần.', {exact:false})).toBeVisible();
+  expect(state.requests.some(r => r.action === 'save_ai')).toBe(false);
 });
 
 test('dialog keyboard: focus follows each stage, Tab stays inside after a click on text, Escape steps back and returns focus', async ({page}) => {

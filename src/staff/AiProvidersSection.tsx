@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import {
   PROVIDER_LABEL, daysLeftLabel, formatCalendarDate, formatMicroUsd, formatVnClock, formatVnDateTime, formatVnShort,
-  modelsOf, withProviderFee, type AckRow, type AiProviderId, type ExpiryState, type ModelPair,
+  feePercentLabel, modelsOf, withProviderFee, type AckRow, type AiProviderId, type ExpiryState, type ModelPair,
 } from "./aiOwnerHelpers";
 import type { AiDialogState } from "./AiOwnerDialogs";
 import type { Budget, ModelListState, PriceRow, ProviderStatus } from "./aiOwnerTypes";
@@ -103,7 +103,7 @@ export function AiProvidersSection(props: Props) {
         const status = statuses.find(s => s.provider === provider);
         if (!status) return null;
         return <li key={provider} id={`ai-provider-${provider}`} tabIndex={-1} className="ai-provider">
-          <ProviderCard {...props} status={status} index={index} total={order.length} models={modelsOf(models, provider)} />
+          <ProviderCard {...props} status={status} index={index} total={order.length} models={modelsOf(models, provider)} full={models.length >= MAX_MODELS} />
         </li>;
       })}
     </ol>
@@ -111,7 +111,10 @@ export function AiProvidersSection(props: Props) {
   </section>;
 }
 
-function ProviderCard(props: Props & { status: ProviderStatus; index: number; total: number; models: ModelPair[] }) {
+/** The server refuses an order with more than 30 models; the screen stops before a price is saved for a 31st. */
+export const MAX_MODELS = 30;
+
+function ProviderCard(props: Props & { status: ProviderStatus; index: number; total: number; models: ModelPair[]; full: boolean }) {
   const { status, index, total, budget, lists, now, onOpen, ackBlocked, geminiExpiry } = props;
   const provider = status.provider;
   const label = PROVIDER_LABEL[provider];
@@ -165,8 +168,10 @@ function ProviderCard(props: Props & { status: ProviderStatus; index: number; to
     <ListStatus list={list} onRetry={() => props.onRetryList(provider)} />
     <ModelTable {...props} status={status} ready={ready} />
     <p className="ai-add-row">
-      <button type="button" disabled={list.state !== "loaded" || props.busy || Boolean(props.stale)} onClick={() => onOpen({ kind: "add", provider })}>+ Thêm model…</button>
-      <small>{list.state === "loaded"
+      <button type="button" disabled={list.state !== "loaded" || props.busy || Boolean(props.stale) || props.full} onClick={() => onOpen({ kind: "add", provider })}>+ Thêm model…</button>
+      <small>{props.full
+        ? `Đã đủ ${MAX_MODELS} model trên cả ba cổng (mức tối đa). Bỏ một model (nút trong “Sửa giá”) rồi mới thêm được.`
+        : list.state === "loaded"
         ? "Model bị chặn hoặc không còn trong danh sách được bỏ qua, lượt đi tiếp model sau. Bỏ một model khỏi danh sách: nút trong “Sửa giá”."
         : list.state === "loading" ? "Nút “+ Thêm model” khoá tới khi tải xong." : "Mở khi đọc được danh sách."}</small>
     </p>
@@ -253,7 +258,7 @@ function ModelTable(props: Props & { status: ProviderStatus; ready: boolean; mod
         <td data-label="Model"><code>{m.model_id}</code><small className={listed === "missing" ? "is-bad" : undefined}>{listed === "listed" ? "có trong danh sách của nhà cung cấp" : listed === "missing" ? "Model này không còn trong danh sách của nhà cung cấp — chọn model khác" : "chưa kiểm được với danh sách"}</small></td>
         <td data-label="Giá">{!row ? "chưa có giá" : row.free_tier
           ? <span className="ai-chip is-amber">Miễn phí (giá 0)</span>
-          : <>{formatMicroUsd(row.input_micro_usd_per_mtok)} / {formatMicroUsd(row.output_micro_usd_per_mtok)}{provider === "openrouter" && <small>tính cả phí 5,5%: {formatMicroUsd(withProviderFee(row.input_micro_usd_per_mtok, provider), 2, 3)} / {formatMicroUsd(withProviderFee(row.output_micro_usd_per_mtok, provider), 2, 3)}</small>}</>}</td>
+          : <>{formatMicroUsd(row.input_micro_usd_per_mtok)} / {formatMicroUsd(row.output_micro_usd_per_mtok)}{feePercentLabel(row.fee_factor) && <small>tính cả phí {feePercentLabel(row.fee_factor)}: {formatMicroUsd(withProviderFee(row.input_micro_usd_per_mtok, provider, row.fee_factor), 2, 3)} / {formatMicroUsd(withProviderFee(row.output_micro_usd_per_mtok, provider, row.fee_factor), 2, 3)}</small>}</>}</td>
         <td data-label="Nguồn">{row ? <><a href={row.source_url} target="_blank" rel="noopener noreferrer">{shortSource(row.source_url)}</a><small>xem {formatCalendarDate(row.observed_on)}</small></> : "—"}</td>
         <td data-label="Trạng thái"><span className={`ai-chip ${state.tone}`}>{state.text}</span></td>
         <td data-label="Thao tác">{listed === "missing"

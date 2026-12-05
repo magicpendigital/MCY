@@ -82,9 +82,22 @@ export function formatMicroUsd(micro: number | null | undefined, minDecimals = 2
 /** The value the cap and price inputs start with: "1500,00" (no currency sign, never grouped, so it parses back exactly). */
 export const microToInput = (micro: number) => microToAmount(micro, 2, 6, false);
 
-/** OpenRouter adds its 5.5 % credit fee (AI2 "tính cả phí 5,5%"); other providers bill the listed price. Integer result. */
-export function withProviderFee(micro: number, provider: AiProviderId): number {
-  return provider === "openrouter" ? Math.round((micro * 1055) / 1000) : micro;
+/** The price including the provider's fee. The server's row.fee_factor wins when it is sent; without it OpenRouter's
+ * 5.5 % credit fee is assumed and other providers bill the listed price. Integer result. */
+export function withProviderFee(micro: number, provider: AiProviderId, feeFactor?: number | null): number {
+  const factor = validFeeFactor(feeFactor) ?? (provider === "openrouter" ? 1.055 : 1);
+  return Math.round((micro * Math.round(factor * 10000)) / 10000);
+}
+
+const validFeeFactor = (value: number | null | undefined) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 1 && value <= 2 ? value : null;
+
+/** "5,5%" for a fee factor of 1.055; null when there is no fee (factor 1) or the value is unusable. */
+export function feePercentLabel(feeFactor: number | null | undefined): string | null {
+  const factor = validFeeFactor(feeFactor);
+  if (factor === null || factor === 1) return null;
+  const percent = Math.round((factor - 1) * 1000) / 10;
+  return `${String(percent).replace(".", ",")}%`;
 }
 
 /** A provider's listed USD-per-token string (OpenRouter) -> micro-USD per million tokens, for comparison only. */
@@ -311,8 +324,12 @@ export function meterWidths(spent: number, held: number, cap: number): { spent: 
  * Vietnamese message for a control-plane refusal. `extra` carries the error body's provider/modelId when the server sent
  * them. Unknown results never claim success or failure: the Owner reloads to compare (no automatic resend anywhere).
  */
-export function aiErrorMessage(code: string, extra: { provider?: unknown; modelId?: unknown } = {}): string {
+export function aiErrorMessage(code: string, extra: { provider?: unknown; modelId?: unknown; context?: "price" } = {}): string {
   const providerName = isProviderId(extra.provider) ? PROVIDER_LABEL[extra.provider] : "nhà cung cấp";
+  // The server maps its 22023 (value out of range, e.g. a viewing date after today in Vietnam) to request_rejected.
+  if (extra.context === "price" && (code === "request_rejected" || code === "invalid_request")) {
+    return "Máy chủ từ chối giá này. Kiểm lại giá (lớn hơn 0), link https và ngày xem giá (không sau hôm nay, giờ Việt Nam); không có gì được lưu.";
+  }
   switch (code) {
     case "revision_conflict":
     case "configuration_conflict":

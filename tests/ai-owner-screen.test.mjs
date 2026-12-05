@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  parseUsdToMicro, parseUsdInput, usdInputError, formatMicroUsd, microToInput, withProviderFee, listedPerTokenToMicroPerMtok, priceChangeFactor,
+  parseUsdToMicro, parseUsdInput, usdInputError, formatMicroUsd, microToInput, withProviderFee, feePercentLabel, listedPerTokenToMicroPerMtok, priceChangeFactor,
   formatVnDateTime, formatVnShort, formatCalendarDate, vnToday, vnDatePlusDays, earlierIso, daysLeft, daysLeftLabel,
   expiryState, freeTierRow, freeTierExpiry, moveItem, moveModelWithinProvider, positionAnnouncement, completeProviderOrder,
   parsePriorityModels, priorityPayload, samePriority, filterModels, capUsedPercent, meterWidths, aiErrorMessage, isConflictCode,
@@ -78,6 +78,17 @@ test("parseUsdInput refuses the ambiguous d.ddd form instead of guessing 1 or 10
 test("fees and listed prices", () => {
   assert.equal(withProviderFee(140_000, "openrouter"), 147_700);
   assert.equal(withProviderFee(140_000, "anthropic"), 140_000);
+  // The server's fee_factor wins; an unusable one falls back.
+  assert.equal(withProviderFee(140_000, "openrouter", 1.08), 151_200);
+  assert.equal(withProviderFee(140_000, "anthropic", 1), 140_000);
+  assert.equal(withProviderFee(140_000, "openrouter", Number.NaN), 147_700);
+  assert.equal(withProviderFee(140_000, "openrouter", 0.5), 147_700);
+  assert.equal(feePercentLabel(1.055), "5,5%");
+  assert.equal(feePercentLabel(1.08), "8%");
+  assert.equal(feePercentLabel(1), null);
+  assert.equal(feePercentLabel(undefined), null);
+  assert.match(aiErrorMessage("request_rejected", { context: "price" }), /ngày xem giá/);
+  assert.doesNotMatch(aiErrorMessage("request_rejected"), /ngày xem giá/);
   assert.equal(listedPerTokenToMicroPerMtok("0.00000025"), 250_000);
   assert.equal(listedPerTokenToMicroPerMtok("0"), 0);
   assert.equal(listedPerTokenToMicroPerMtok("-1"), null);

@@ -5,7 +5,7 @@ import {
 } from "./aiAckTexts";
 import {
   PROVIDER_LABEL, aiErrorMessage, filterModels, formatCalendarDate, formatMicroUsd, formatVnClock,
-  isConflictCode, listedPerTokenToMicroPerMtok, microToInput, parseUsdInput, priceChangeFactor, usdInputError, vnDatePlusDays, vnToday,
+  feePercentLabel, isConflictCode, listedPerTokenToMicroPerMtok, microToInput, parseUsdInput, priceChangeFactor, usdInputError, vnDatePlusDays, vnToday,
   FREE_TIER_TEST_DAYS, type AckRow, type AiProviderId, type LiveModel,
 } from "./aiOwnerHelpers";
 import type { ControlPlaneResult } from "./useControlPlane";
@@ -189,7 +189,7 @@ export type PriceBody = {
   freeTier: boolean;
 };
 
-type Confirm = null | { kind: "large"; side: "vào" | "ra"; from: number; to: number; factor: number } | { kind: "same" };
+type Confirm = null | { kind: "large"; side: "vào" | "ra"; from: number; to: number; factor: number; freePaid?: boolean } | { kind: "same" };
 
 /** Price form + confirmations 4 and 5. Only one AiDialog is mounted at a time (no nested focus traps). */
 function usePriceFlow(provider: AiProviderId, row: PriceRow | null, freeTier: boolean, submit: (body: PriceBody) => Promise<ControlPlaneResult | null>, onSaved: (modelId: string) => void, onReload: () => void) {
@@ -213,6 +213,7 @@ function usePriceFlow(provider: AiProviderId, row: PriceRow | null, freeTier: bo
     const link = url.trim();
     if (link.length < 12 || link.length > 500 || !/^https:\/\/[!-~]+$/.test(link)) return { error: "Link trang giá phải bắt đầu bằng https:// và không có dấu cách." };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(observed)) return { error: "Chọn ngày bạn xem giá." };
+    if (observed > vnToday(Date.now())) return { error: "Ngày xem giá không được sau hôm nay (giờ Việt Nam)." };
     return { inMicro, outMicro, link };
   };
 
@@ -230,8 +231,15 @@ function usePriceFlow(provider: AiProviderId, row: PriceRow | null, freeTier: bo
     if (result.data) { onSaved(modelId); return; }
     const required = result.body?.confirmationRequired;
     if (required === "large_change" && row) {
-      const fIn = priceChangeFactor(row.input_micro_usd_per_mtok, v.inMicro) ?? 0;
-      const fOut = priceChangeFactor(row.output_micro_usd_per_mtok, v.outMicro) ?? 0;
+      const rawIn = priceChangeFactor(row.input_micro_usd_per_mtok, v.inMicro);
+      const rawOut = priceChangeFactor(row.output_micro_usd_per_mtok, v.outMicro);
+      // One side is 0 (free) and the other is not: there is no "times" to show, only a switch between free and paid.
+      if (row.free_tier !== freeTier || rawIn === null || rawOut === null) {
+        setConfirm({ kind: "large", side: "ra", from: row.free_tier ? 0 : row.output_micro_usd_per_mtok, to: v.outMicro, factor: 0, freePaid: true });
+        return;
+      }
+      const fIn = rawIn;
+      const fOut = rawOut;
       setConfirm(fOut >= fIn
         ? { kind: "large", side: "ra", from: row.output_micro_usd_per_mtok, to: v.outMicro, factor: fOut }
         : { kind: "large", side: "vào", from: row.input_micro_usd_per_mtok, to: v.inMicro, factor: fIn });
@@ -240,9 +248,12 @@ function usePriceFlow(provider: AiProviderId, row: PriceRow | null, freeTier: bo
     if (required === "unchanged_reverified") { setConfirm({ kind: "same" }); return; }
     setConfirm(null);
     setConflict(isConflictCode(result.code));
-    setError(aiErrorMessage(result.code, { provider: result.body?.provider, modelId: result.body?.modelId }));
+    setError(aiErrorMessage(result.code, { provider: result.body?.provider, modelId: result.body?.modelId, context: "price" }));
   };
 
+  const fee = feePercentLabel(row?.fee_factor);
+  const feeNote = fee ? `${PROVIDER_LABEL[provider]} cộng phí ${fee} tự động (theo máy chủ).`
+    : provider === "openrouter" ? "OpenRouter cộng phí nạp tự động; tỉ lệ do máy chủ giữ." : "";
   const fields = <>
     {freeTier
       ? <p><span className="ai-chip is-ok">Miễn phí (giá 0)</span></p>
@@ -251,8 +262,8 @@ function usePriceFlow(provider: AiProviderId, row: PriceRow | null, freeTier: bo
         <label className="owner-field">Giá ra (US$ / 1 triệu token)<input inputMode="decimal" value={output} onChange={e => setOutput(e.target.value)} /></label>
       </div>}
     <label className="owner-field">Link trang giá (https)<input type="url" value={url} onChange={e => setUrl(e.target.value)} /></label>
-    <label className="owner-field">Ngày bạn xem giá<input type="date" value={observed} onChange={e => setObserved(e.target.value)} /></label>
-    <p className="ai-small">Giá nhập tay là giá MCY dùng để tính trần; giá cổng báo chỉ để đối chiếu. OpenRouter cộng phí 5,5% tự động. Với Gemini ở chế độ thử nghiệm, ô giá thay bằng chip “Miễn phí (giá 0)”.</p>
+    <label className="owner-field">Ngày bạn xem giá<input type="date" max={vnToday(Date.now())} value={observed} onChange={e => setObserved(e.target.value)} /></label>
+    <p className="ai-small">Giá nhập tay là giá MCY dùng để tính trần; giá cổng báo chỉ để đối chiếu. {feeNote} Với Gemini ở chế độ thử nghiệm, ô giá thay bằng chip “Miễn phí (giá 0)”.</p>
     {error && <div className="owner-error" role="alert"><p>{error}</p>{conflict && <button type="button" onClick={onReload}>Tải lại</button>}</div>}
   </>;
 
@@ -275,11 +286,14 @@ function usePriceFlow(provider: AiProviderId, row: PriceRow | null, freeTier: bo
 }
 
 function LargeChange({ modelId, confirm, busy, onCancel, onConfirm }: {
-  modelId: string; confirm: { side: "vào" | "ra"; from: number; to: number; factor: number }; busy: boolean; onCancel: () => void; onConfirm: () => void;
+  modelId: string; confirm: { side: "vào" | "ra"; from: number; to: number; factor: number; freePaid?: boolean }; busy: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
   const [ok, setOk] = useState(false);
-  return <AiDialog titleId="ai-dlg-large" title="Giá mới khác hơn 5 lần" onCancel={onCancel} lock={busy} tone="amber">
-    <p>Giá {confirm.side} của <code>{modelId}</code>: {formatMicroUsd(confirm.from)} → <b>{formatMicroUsd(confirm.to)}</b> (gấp {String(confirm.factor).replace(".", ",")} lần).</p>
+  const priceText = (micro: number) => micro === 0 ? "Miễn phí (giá 0)" : formatMicroUsd(micro);
+  return <AiDialog titleId="ai-dlg-large" title={confirm.freePaid ? "Đổi giữa miễn phí và trả phí" : "Giá mới khác hơn 5 lần"} onCancel={onCancel} lock={busy} tone="amber">
+    {confirm.freePaid
+      ? <p>Giá {confirm.side} của <code>{modelId}</code>: {priceText(confirm.from)} → <b>{priceText(confirm.to)}</b> (đổi giữa miễn phí và trả phí).</p>
+      : <p>Giá {confirm.side} của <code>{modelId}</code>: {formatMicroUsd(confirm.from)} → <b>{formatMicroUsd(confirm.to)}</b> (gấp {String(confirm.factor).replace(".", ",")} lần).</p>}
     <p className="ai-small">Hay gặp: nhầm đơn vị (1 nghìn và 1 triệu token) hoặc nhầm dấu phẩy. Mở lại link nguồn để đối chiếu.</p>
     <Check checked={ok} onChange={setOk}>Tôi đã đối chiếu với trang giá.</Check>
     <Actions onCancel={onCancel} cancel="Sửa lại" confirm="Lưu giá mới" disabled={!ok} busy={busy} onConfirm={onConfirm} />

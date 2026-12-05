@@ -4,7 +4,7 @@ import {
   AI_PROVIDER_IDS, PROVIDER_LABEL, aiErrorMessage, capUsedPercent, completeProviderOrder, daysLeftLabel, formatCalendarDate,
   formatMicroUsd, formatVnClock, formatVnDateTime, formatVnShort, freeTierExpiry, freeTierRow, isConflictCode, isProviderId,
   meterWidths, microToInput, moveItem, moveModelWithinProvider, modelsOf, parsePriorityModels, parseUsdInput, positionAnnouncement,
-  priorityPayload, samePriority, expiryState, usdInputError, type AiProviderId, type LiveModel, type ModelPair,
+  priorityPayload, samePriority, expiryState, feePercentLabel, usdInputError, type AiProviderId, type LiveModel, type ModelPair,
 } from "./aiOwnerHelpers";
 import type { AiConfig, Budget, ModelListState, ProviderStatus } from "./aiOwnerTypes";
 import {
@@ -183,7 +183,11 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
 
   /** One action at a time; the reply is ignored after unmount or an account change. */
   const send = async (body: Record<string, unknown>): Promise<ControlPlaneResult | null> => {
-    if (busyRef.current) return null;
+    if (busyRef.current) {
+      // Never silently drop a click: say why nothing happened. Nothing is queued or resent later.
+      setNotice("Đang có thao tác khác, đợi xong rồi thử lại. Thao tác vừa bấm chưa được gửi.");
+      return null;
+    }
     busyRef.current = true; setBusy(true);
     try {
       const result = await invoke(body);
@@ -234,8 +238,9 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   const firstUsable = savedOrder.providers.map(p => usableModel(p)).find(Boolean) ?? null;
   const capNonZero = !budget.cap_enabled || budget.daily_cap_micro_usd > 0;
   const staging = environment === undefined || environment === "staging";
+  const openRouterFee = feePercentLabel(budget.prices.find(p => p.provider === "openrouter" && typeof p.fee_factor === "number")?.fee_factor);
   const missingConditions = [
-    !anyReady && "một cổng sẵn sàng", anyReady && !firstUsable && "giá còn mới", !capNonZero && "trần khác 0", !staging && "staging",
+    !anyReady && "một cổng sẵn sàng", anyReady && !firstUsable && "giá còn mới", !capNonZero && "trần khác 0", !staging && "môi trường staging",
   ].filter(Boolean) as string[];
 
   const saveConfig = async (next: AiConfig, onDone: (saved: AiConfig) => void) => {
@@ -468,11 +473,12 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
               <span aria-hidden="true" /><b id="ai-switch-state">{config.enabled ? "Đang bật" : "Đang tắt"}</b>
             </button>
           </div>
-          <p className="ai-conditions">Điều kiện bật: {[["1 cổng sẵn sàng", anyReady], ["giá còn mới", Boolean(firstUsable)], ["trần khác 0", capNonZero], ["staging", staging]].map(([text, ok]) =>
+          <p className="ai-conditions">Điều kiện bật: {[["1 cổng sẵn sàng", anyReady], ["giá còn mới", Boolean(firstUsable)], ["trần khác 0", capNonZero], ["môi trường: staging", staging]].map(([text, ok]) =>
             <span key={String(text)} className={ok ? "ai-chip is-ok" : "ai-chip is-off"}>{text}</span>)}</p>
           {!config.enabled && missingConditions.length > 0
             ? <p className="ai-inline-note">Thiếu: {missingConditions.join(", ")}</p>
             : <p className="ai-small">Thiếu điều kiện nào thì nút bật bị khóa và ghi rõ thiếu gì.</p>}
+          <p className="ai-small">Chip “môi trường” chỉ đọc tên môi trường của trang này. Cổng chi tiền do máy chủ quyết định: màn này không mở hay khoá được việc gọi cổng AI.</p>
         </section>
 
         <section className="owner-panel ai-section" aria-labelledby="ai-money-title">
@@ -497,7 +503,7 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
           {reached && cap > 0 && <div className="ai-warnbox is-bad"><p><b>Đã dùng hết {formatMicroUsd(cap)} hôm nay.</b> AI dừng tới 0 giờ ngày mai. Học viên đang nhận gợi ý cơ bản.</p><p className="ai-small">Nâng trần thì lượt mới chạy lại ngay. <button type="button" className="ai-link" onClick={() => document.getElementById("ai-cap-input")?.focus()}>Đổi trần…</button></p></div>}
           {!reached && budget.cap_enabled && cap > 0 && budget.warning && <div className="ai-warnbox is-amber"><p><b>Đã dùng {used ?? 0}% trần hôm nay.</b> Khi chạm trần, mọi lượt AI dừng tới 0 giờ ngày mai (giờ Việt Nam). Học viên lặng lẽ nhận gợi ý cơ bản, không thấy thông báo lỗi.</p></div>}
           {!budget.cap_enabled && <div className="ai-warnbox is-amber"><p>Đang không có trần ngày từ {formatVnShort(budget.cap_updated_at)}. Tiền chỉ dừng theo giới hạn lượt và hạn mức trên trang của từng cổng.</p></div>}
-          <p className="ai-small">Đã tính xong {budget.settled_count} lượt · đang giữ {budget.held_count} · chỗ giữ quá 5 phút được tính như đã dùng: {budget.expired_hold_count} · bị chặn hôm nay: {budget.blocked_count}{budget.blocked_count > 0 && gemini?.freeTierExpired ? " (có lúc Gemini đã hết hạn thử nghiệm)" : ""}. Số tiền = số token × giá Owner nhập; qua OpenRouter cộng phí nạp 5,5%; lượt qua Gemini thử nghiệm tính US$0 nhưng vẫn đếm lượt{budget.free_tier_attempt_count > 0 ? ` (hôm nay ${budget.free_tier_attempt_count} lượt)` : ""}. Hoá đơn thật xem ở trang của từng cổng.</p>
+          <p className="ai-small">Đã tính xong {budget.settled_count} lượt · đang giữ {budget.held_count} · chỗ giữ quá 5 phút được tính như đã dùng: {budget.expired_hold_count} · bị chặn hôm nay: {budget.blocked_count}{budget.blocked_count > 0 && gemini?.freeTierExpired ? " (có lúc Gemini đã hết hạn thử nghiệm)" : ""}. Số tiền = số token × giá Owner nhập; {openRouterFee ? `qua OpenRouter cộng phí nạp ${openRouterFee} (theo máy chủ);` : "cộng phí của cổng nếu máy chủ báo có;"} lượt qua Gemini thử nghiệm tính US$0 nhưng vẫn đếm lượt{budget.free_tier_attempt_count > 0 ? ` (hôm nay ${budget.free_tier_attempt_count} lượt)` : ""}. Hoá đơn thật xem ở trang của từng cổng.</p>
         </section>
 
         <section className="owner-panel ai-section" aria-labelledby="ai-cap-title">
