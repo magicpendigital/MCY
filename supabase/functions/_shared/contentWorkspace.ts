@@ -4,13 +4,14 @@ import { authorableKinds, readingEditProblem, validDisplayConfig, validPayload }
 import { readingUnitCandidates } from "./readingUnitCandidates.ts";
 import { videoCatalogItems } from "./videoCatalogCandidates.ts";
 import { republishSnapshot, syncContentSnapshot, type ContentStorage, type SnapshotSource } from "./contentPublication.ts";
+import { CHUT_SEQUENCE_VERSIONS, isLayer2Meta } from "./layer2Catalog.ts";
 
 // Versioned content store (phase 1 of the content workspace). Every action is a thin, validated call to a service-only RPC
 // that re-checks the verified Owner or active-teacher actor; nothing here approves or publishes anything.
 type Server = ReturnType<OwnerControlPlaneDependencies["clients"]>["server"];
 type Result = { status: number; body: Record<string, unknown> };
 
-const actions = ["list_content", "read_content", "save_content", "submit_content", "review_content", "import_catalog", "read_display", "save_display", "set_visibility", "sync_content_snapshot", "read_author_notes", "save_author_note", "read_tracking", "share_set", "share_read", "shared_list", "share_note", "legacy_lessons", "teacher_roster", "read_expert_review", "set_expert_review"];
+const actions = ["list_content", "read_content", "save_content", "submit_content", "review_content", "import_catalog", "read_display", "save_display", "set_visibility", "sync_content_snapshot", "read_author_notes", "save_author_note", "read_tracking", "share_set", "share_read", "shared_list", "share_note", "legacy_lessons", "teacher_roster", "read_expert_review", "set_expert_review", "read_ai_catalog", "set_ai_catalog"];
 const allowedKeys: Record<string, string[]> = {
   list_content: ["action"],
   read_content: ["action", "itemId", "seq"],
@@ -33,6 +34,8 @@ const allowedKeys: Record<string, string[]> = {
   teacher_roster: ["action"],
   read_expert_review: ["action", "itemId"],
   set_expert_review: ["action", "itemId", "seq", "reviewed", "expertName"],
+  read_ai_catalog: ["action"],
+  set_ai_catalog: ["action", "kind", "itemId", "seq", "eligible", "meta"],
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const itemId = /^[a-z0-9_-]{1,80}$/;
@@ -58,8 +61,8 @@ function failure(error: { code?: string; message?: string } | null): Result {
     if (m === "content_not_submitted") return { status: 409, body: { error: "content_not_submitted" } };
     if (m === "content_item_not_found") return { status: 404, body: { error: "content_item_not_found" } };
     if (m === "review_checks_incomplete") return { status: 400, body: { error: "review_checks_incomplete" } };
-    if (m === "content_not_approved" || m === "editors_choice_not_shown" || m === "expert_review_not_applicable") return { status: 409, body: { error: m } };
-    if (m === "invalid_display_config" || m === "invalid_visibility" || m === "invalid_note" || m === "invalid_share" || m === "invalid_expert_review") return { status: 400, body: { error: m } };
+    if (m === "content_not_approved" || m === "editors_choice_not_shown" || m === "expert_review_not_applicable" || m === "duration_unknown") return { status: 409, body: { error: m } };
+    if (m === "invalid_display_config" || m === "invalid_visibility" || m === "invalid_note" || m === "invalid_share" || m === "invalid_expert_review" || m === "invalid_ai_catalog_entry" || m === "duration_mismatch") return { status: 400, body: { error: m } };
     return { status: 400, body: { error: "invalid_content" } };
   }
   return { status: 503, body: { error: "content_result_uncertain" } };
@@ -211,6 +214,25 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
     const { data, error } = await server.rpc("mcy_content_expert_set", { p_actor_id: actor, p_item_id: payload.itemId, p_seq: payload.seq, p_reviewed: payload.reviewed, p_expert_name: name || null });
     if (error || !plain(data)) return failure(error);
     return { status: 200, body: { receipt: data, snapshotSynced: await publishSnapshot(actor, server) } };
+  }
+
+  // S7 (plan 2026-12-05-ai-s7-layer2): the Owner's "cho AI chọn" switch. Owner only (the RPCs re-check the actor after the lock);
+  // a lesson only for a version the Owner already approved; a Chút sequence only at the version this server computes from the
+  // current sequence list (never a version sent by the client). Labels are enums only. Nothing here approves or publishes content.
+  if (action === "read_ai_catalog") {
+    const { data, error } = await server.rpc("mcy_ai_layer2_list", { p_actor_id: actor });
+    if (error || !plain(data) || !Array.isArray(data.rows) || !Array.isArray(data.events)) return failure(error);
+    return { status: 200, body: { rows: data.rows, events: data.events, chutSequences: Object.entries(CHUT_SEQUENCE_VERSIONS).map(([id, version]) => ({ id, version })) } };
+  }
+  if (action === "set_ai_catalog") {
+    const kind = payload.kind;
+    const chutVersion = kind === "chut_sequence" && typeof payload.itemId === "string" && Object.prototype.hasOwnProperty.call(CHUT_SEQUENCE_VERSIONS, payload.itemId) ? CHUT_SEQUENCE_VERSIONS[payload.itemId] : null;
+    if ((kind !== "video_lesson" && kind !== "chut_sequence") || typeof payload.itemId !== "string" || !itemId.test(payload.itemId) || typeof payload.eligible !== "boolean"
+      || (kind === "video_lesson" && !natural(payload.seq, 1)) || (kind === "chut_sequence" && (payload.seq !== undefined || !chutVersion))
+      || (payload.eligible ? !isLayer2Meta(payload.meta) : payload.meta !== undefined)) return { status: 400, body: { error: "invalid_ai_catalog_entry" } };
+    const { data, error } = await server.rpc("mcy_ai_layer2_set", { p_actor_id: actor, p_kind: kind, p_item_id: payload.itemId, p_seq: kind === "video_lesson" ? payload.seq : null,
+      p_content_version: chutVersion, p_eligible: payload.eligible, p_meta: payload.eligible ? payload.meta : null });
+    return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data } };
   }
 
   if (action === "sync_content_snapshot") {
