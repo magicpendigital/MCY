@@ -34,4 +34,18 @@ const consent = (db, purpose) => db.query('select public.record_my_consent($1,$2
 const saveCheckin = (db, user, key, observations = []) => one(db, `select * from public.save_my_checkin_for_current_user_with_current_consent($1::uuid,'2026-10-11','Asia/Bangkok',2::smallint,'none_now','standalone',$2::jsonb,$3)`, [user, JSON.stringify(observations), key]);
 const denied = (fn, code) => assert.rejects(fn, error => error.code === code);
 const hex = c => c.repeat(64);
-module.exports = { assert, fs, path, PGlite, pgcrypto, dir, read, one, newDb, identity, consent, saveCheckin, denied, hex, chain };
+// The AI migration chain on staging (read-only check of mcy-staging on 5/12): the ledger ends at 20261203141401; the AI chain starts
+// with 20261009181735_ai_read_admission_state.sql. 20261003031137 (consent limit) and 20261005004000 remain deliberately unapplied on
+// staging; the AI chain does not depend on them. Staging's learner consent functions are the baseline bodies (no 20-grant cap):
+// pg_get_functiondef md5 equal to the PGlite chain without 20261003031137, read 5/12. Their ACL on staging also lists service_role
+// (Supabase default privileges at creation; the PGlite baseline has none), so stagingConsentAcl() adds that grant to match staging.
+const aiChainFirst = '20261009181735_ai_read_admission_state.sql';
+const stagingConsent = {
+  fns: ['public.record_my_consent(text,text,text,text,text,text)', 'public.get_my_consent_state()', 'public.get_my_consent_policy_versions()'],
+  md5: ['96218c2e6d993843f4609c9b723b3b68', '76d6feeb3da1fef6bc3ef13d90df878a', 'c2388938cab69db1eec3c1df056dc685'],
+  acl: '{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}',
+  comment: 'Appends an owner-scoped consent grant/revoke event to the private ledger.',
+};
+const stagingConsentAcl = db => db.exec(`grant execute on function ${stagingConsent.fns.join(', ')} to service_role;`);
+module.exports = { assert, fs, path, PGlite, pgcrypto, dir, read, one, newDb, identity, consent, saveCheckin, denied, hex, chain,
+  aiChainFirst, stagingConsent, stagingConsentAcl };

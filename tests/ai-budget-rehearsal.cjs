@@ -14,7 +14,7 @@
 // Run: MCY_PGLITE_MODULE_PATH=<folder of @electric-sql/pglite> npm run test:ai-budget-rehearsal
 const { test } = require('node:test');
 const { randomUUID } = require('node:crypto');
-const { assert, read, one, newDb } = require('./support/pglite-chain.cjs');
+const { assert, read, one, newDb, aiChainFirst, stagingConsentAcl } = require('./support/pglite-chain.cjs');
 
 const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_publication.sql', '20261102173513_add_glute_body_region.sql',
   '20261108111116_content_foundation.sql', '20261108162119_content_display.sql', '20261109022545_content_publication.sql',
@@ -27,8 +27,9 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261130161223_teacher_portraits.sql', '20261130173337_account_sync.sql', '20261201025248_content_review_limit_50.sql',
   '20261201044104_saved_lessons_by_account.sql', '20261201095044_teacher_profile_save_send.sql', '20261202163418_teacher_certificates_public.sql',
   '20261203062431_teacher_consent_versions_1203.sql', '20261203141401_entitlements_and_cohorts.sql'];
-// Applied on staging but not part of the shared PGlite chain; the candidate must apply with them too.
-const stagingExtras = ['20261003031137_limit_my_consent_events.sql', '20261009181735_ai_read_admission_state.sql'];
+// The first file of the AI chain on staging (applied before this draft). 20261003031137 and 20261005004000 remain deliberately
+// unapplied on staging; the AI chain does not depend on them, so they are not replayed. The draft must also apply without it.
+const stagingExtras = [aiChainFirst];
 const candidate = '20261203183103_ai_providers_and_budget.sql';
 // LOCAL DRAFT (Owner 5/12, AI6): the learner's 'ai_free_tier_test' consent purpose; the fixture applies it after the candidate.
 const consentMigration = '20261205090000_ai_free_tier_test_consent.sql';
@@ -117,10 +118,11 @@ const defs = db => q(db, `select jsonb_object_agg(f, md5(pg_get_functiondef(f::r
 
 async function chainDb({ extras = false } = {}) {
   const db = await newDb();
-  if (extras) for (const f of stagingExtras) await db.exec(read(f));
   for (const f of later) await db.exec(read(f));
   await db.exec('alter default privileges in schema public grant all on functions to anon, authenticated, service_role;');
   await db.exec('alter default privileges in schema private grant all on functions to anon, authenticated, service_role;');
+  await stagingConsentAcl(db);
+  if (extras) for (const f of stagingExtras) await db.exec(read(f));
   return db;
 }
 const notApplied = async db => {
@@ -131,7 +133,7 @@ const notApplied = async db => {
     and (select pg_get_constraintdef(oid) from pg_constraint where conname = 'ai_configurations_max_output_tokens_check') not like '%2048%' as v`);
   assert.equal(r.v, true, 'nothing of the candidate was created');
 };
-// Staging has 20261003031137 (record_my_consent) and 20261009181735, which the consent migration builds on.
+// Staging's chain: 20261009181735 first, then this draft, then the consent migration (on staging's baseline record_my_consent).
 async function fixture() {
   const db = await chainDb({ extras: true });
   const before = await aclSnapshot(db);
@@ -302,7 +304,7 @@ test('drift guard: a changed old save, admission lock (text, count or position),
   } finally { await db.close(); }
 });
 
-test('the draft also applies where staging has 20261003031137 and 20261009181735, and the AI read RPC keeps working', async () => {
+test('the draft also applies after 20261009181735 (the AI chain on staging), and the AI read RPC keeps working', async () => {
   const db = await chainDb({ extras: true });
   try {
     const before = await aclSnapshot(db);

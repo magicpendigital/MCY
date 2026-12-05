@@ -19,7 +19,12 @@
 --  * New: private.mcy_ai_free_text_consent_current(uuid) (nobody executes it directly) and the service-only read
 --    public.mcy_ai_read_free_text_consent_state(uuid) the Edge layer-3b handler calls before admission, before every provider
 --    call and after the answer. It re-checks the actor (exists, email confirmed, not banned, not deleted) inside.
--- Owner, ACL, security definer and the empty search_path of the three patched functions are kept. Applying it twice is refused.
+-- Base: staging's baseline learner consent boundary (no grant cap; 20261003031137 and 20261005004000 remain deliberately
+-- unapplied on staging and the AI chain does not depend on them) as left by 20261205090000. Drift guard: each of the three
+-- function definitions must be byte-identical to what 20261205090000 produces on that base (md5 of pg_get_functiondef) and each
+-- patched text must occur exactly once; anything else (including a chain with the 20261003031137 body) is refused before anything
+-- changes. Owner, ACL, security definer and the empty search_path of the three patched functions are kept. Applying it twice is
+-- refused.
 do $migration$
 declare
   v_check text;
@@ -27,6 +32,11 @@ declare
   v_oid oid;
   v_def text;
   v_count int;
+  -- md5(pg_get_functiondef) after 20261205090000 on staging's base (record_my_consent, get_my_consent_state, get_my_consent_policy_versions).
+  v_md5_record constant text := 'e60838522d262843ff3215f2a07ea71e';
+  v_md5_state constant text := '80df5b0c14a82debe596f447cbbc7846';
+  v_md5_versions constant text := '32ea0371b51277ad306c8ace96d749a6';
+  v_expected text;
   v_list constant text := $t$('terms', 'privacy', 'wellbeing_data', 'ai_processing', 'teacher_sharing', 'notifications', 'marketing', 'ai_free_tier_test')$t$;
   v_lock constant text := $t$  perform pg_catalog.pg_advisory_xact_lock($t$;
   v_revoke constant text := $t$and not (p_purpose = 'ai_free_tier_test' and v_current_action is null) then$t$;
@@ -58,15 +68,23 @@ begin
     raise exception 'ai free-text consent: public.record_my_consent is missing' using errcode = '55000';
   end if;
   v_def := pg_catalog.pg_get_functiondef(v_oid);
+  if pg_catalog.strpos(v_def, 'Consent event limit reached') > 0 then
+    raise exception 'ai free-text consent: drift in public.record_my_consent (it has the 20261003031137 grant-cap body; this chain is not supported)'
+      using errcode = '55000';
+  end if;
+  if pg_catalog.strpos(v_def, 'ai_free_text') > 0 then
+    raise exception 'ai free-text consent: drift in public.record_my_consent (already mentions ai_free_text)' using errcode = '55000';
+  end if;
+  if pg_catalog.md5(v_def) <> v_md5_record then
+    raise exception 'ai free-text consent: drift in public.record_my_consent (definition differs from the 20261205090000 result, md5 %)',
+      pg_catalog.md5(v_def) using errcode = '55000';
+  end if;
   foreach v_text in array array[v_list, v_lock, v_revoke, v_free_tier_stale] loop
     v_count := (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_text, ''))) / pg_catalog.length(v_text);
     if v_count <> 1 then
       raise exception 'ai free-text consent: drift in public.record_my_consent (expected text found % times)', v_count using errcode = '55000';
     end if;
   end loop;
-  if pg_catalog.strpos(v_def, 'ai_free_text') > 0 then
-    raise exception 'ai free-text consent: drift in public.record_my_consent (already mentions ai_free_text)' using errcode = '55000';
-  end if;
   v_def := pg_catalog.replace(v_def, v_list,
     $t$('terms', 'privacy', 'wellbeing_data', 'ai_processing', 'teacher_sharing', 'notifications', 'marketing', 'ai_free_tier_test', 'ai_free_text')$t$);
   v_def := pg_catalog.replace(v_def, v_lock,
@@ -88,6 +106,11 @@ $t$ || v_lock);
       raise exception 'ai free-text consent: % is missing', v_text using errcode = '55000';
     end if;
     v_def := pg_catalog.pg_get_functiondef(v_oid);
+    v_expected := case v_text when 'public.get_my_consent_state()' then v_md5_state else v_md5_versions end;
+    if pg_catalog.md5(v_def) <> v_expected then
+      raise exception 'ai free-text consent: drift in % (definition differs from the 20261205090000 result, md5 %)', v_text, pg_catalog.md5(v_def)
+        using errcode = '55000';
+    end if;
     v_count := (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_cte, ''))) / pg_catalog.length(v_cte);
     if v_count <> 1 or pg_catalog.strpos(v_def, 'ai_free_text') > 0 then
       raise exception 'ai free-text consent: drift in % (expected text found % times)', v_text, v_count using errcode = '55000';
@@ -98,7 +121,7 @@ end
 $migration$;
 
 comment on function public.record_my_consent(text, text, text, text, text, text)
-  is 'Appends actor-bound consent evidence; binds idempotency keys to payloads, serializes writes, caps new grants at 20 per rolling 24 hours, and allows valid revocations. ai_free_tier_test and ai_free_text: grants need the current text version (PT409 consent_version_stale) and a first decline is recorded.';
+  is 'Appends an owner-scoped consent grant/revoke event to the private ledger. ai_free_tier_test and ai_free_text: grants need the current text version (PT409 consent_version_stale) and a first decline is recorded.';
 
 -- 4. The current-consent helper: the latest event is a grant of the current text version.
 create function private.mcy_ai_free_text_consent_current(p_actor uuid) returns boolean

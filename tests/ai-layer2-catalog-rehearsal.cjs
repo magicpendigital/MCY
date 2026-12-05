@@ -1,14 +1,15 @@
-// Replays the migration chain applied on mcy-staging (with 20261003031137 and 20261009181735, which staging has), then the LOCAL
-// DRAFT 20261205120000_ai_layer2_catalog.sql LAST (alone, and next to the two other unapplied AI drafts in either order), with
+// Replays the migration chain applied on mcy-staging (ledger through 20261203141401), then 20261009181735 (the first file of the AI
+// chain; 20261003031137 and 20261005004000 remain deliberately unapplied on staging and are NOT replayed) with staging's consent
+// ACL, then the LOCAL DRAFT 20261205120000_ai_layer2_catalog.sql LAST (alone, and next to the two other unapplied AI drafts in either order), with
 // fictional people (example.test). Plan: plans/active/2026-12-05-ai-s7-layer2.md (R3). Proves: the draft only adds; it seeds nothing
 // (the catalog the Edge reads is empty); only the Owner sets or lists it, identity re-checked; API roles reach neither the tables nor
 // the functions; a lesson can be switched on only for an Owner-approved version and reaches the Edge only while that version is
 // approved and shown; labels are enum-only; turning off keeps the labels for audit; 100 changes per 24 h; no review record is ever
 // written. Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
 const { test } = require('node:test');
-const { assert, read, one, newDb } = require('./support/pglite-chain.cjs');
+const { assert, read, one, newDb, aiChainFirst, stagingConsentAcl } = require('./support/pglite-chain.cjs');
 
-const stagingExtras = ['20261003031137_limit_my_consent_events.sql', '20261009181735_ai_read_admission_state.sql'];
+const stagingExtras = [aiChainFirst];
 const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_publication.sql', '20261102173513_add_glute_body_region.sql',
   '20261108111116_content_foundation.sql', '20261108162119_content_display.sql', '20261109022545_content_publication.sql',
   '20261110175347_content_snapshot_screens.sql', '20261127031613_teacher_control_plane_rpcs.sql', '20261127072022_teacher_invite_account_kind.sql',
@@ -55,10 +56,11 @@ const aclSnapshot = db => q(db, `select jsonb_object_agg(k, v) as v from (
 
 async function chainDb(first = []) {
   const db = await newDb();
-  for (const f of stagingExtras) await db.exec(read(f));
   for (const f of later) await db.exec(read(f));
   await db.exec('alter default privileges in schema public grant all on functions to anon, authenticated, service_role;');
   await db.exec('alter default privileges in schema private grant all on functions to anon, authenticated, service_role;');
+  await stagingConsentAcl(db);
+  for (const f of stagingExtras) await db.exec(read(f));
   for (const f of first) await db.exec(read(f));
   return db;
 }
