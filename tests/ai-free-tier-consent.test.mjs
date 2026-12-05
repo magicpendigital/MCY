@@ -125,6 +125,27 @@ test("free hold: the test and the learner's consent are re-read before Gemini is
   }
 });
 
+test("a Gemini hold without the free_tier flag is treated as free (fail closed): it is re-read, and without consent nothing is sent", async () => {
+  const noFlag = args => { const h = hold(true)(args); delete h.data.free_tier; return h; };
+  const h = harness({ env: GEMINI_ONLY, fetchProvider: providerNet(), rpc: rpcs({ mcy_ai_get_priority_order: geminiAlone, mcy_ai_begin_request: geminiBegin, mcy_ai_reserve_budget: noFlag, [READ]: readOk(row("on", "none")) }) });
+  const r = await h.handler(request());
+  assert.equal(r.status, 409); assert.deepEqual(await r.json(), { error: "ai_context_changed" });
+  assert.equal(callsOf(h, READ).length, 1, "the missing flag does not skip the re-read");
+  assert.equal(h.providerCalls.filter(c => !c.url.includes("/models?") && c.body).length, 0, "nothing sent to Google");
+  assert.deepEqual(callsOf(h, "mcy_ai_settle_budget").map(c => c.args.p_sent), [false]);
+  assert.equal(finishOf(h).p_error_code, "admission_changed");
+});
+
+test("the consent text version agrees across both migrations and the Edge/client constant", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const file of ["supabase/migrations/20261203183103_ai_providers_and_budget.sql", "supabase/migrations/20261205090000_ai_free_tier_test_consent.sql"]) {
+    const sql = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    const found = sql.match(/ai-free-tier-test-[a-z0-9.-]+/g) ?? [];
+    for (const v of found) assert.equal(v.replace(/[.-]+$/, ""), AI_FREE_TIER_CONSENT_VERSION, `${file}: ${v}`);
+    assert.ok(found.length > 0, `${file} names the version`);
+  }
+});
+
 test("capability: pilot learners get freeTierTest from the read RPC (bound to the Gemini key and free-tier text); otherwise null; outside the pilot nothing", async () => {
   const on = harness({ env: ALL_KEYS, rpc: rpcs({ [READ]: readOk(row("on", "none")) }) });
   const body = await (await on.handler(request({ action: "capability" }))).json();

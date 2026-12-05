@@ -92,14 +92,14 @@ test("S4 success: begin, order, reserve, call, settle with real usage, then fini
 });
 
 test("S4: the output cap returned by the reserve RPC is the one sent; an out-of-range or unreadable hold calls nothing and is released", async () => {
-  const lower = harness({ rpc: rpcs({ mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: 128, status: "reserved", repeat: false }, error: null }) }) });
+  const lower = harness({ rpc: rpcs({ mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: 128, free_tier: false, status: "reserved", repeat: false }, error: null }) }) });
   assert.equal((await lower.handler(request())).status, 200);
   assert.equal(lower.providerCalls[0].body.max_tokens, 128, "config said 320; the reservation priced 128");
-  const wide = harness({ rpc: rpcs({ mcy_ai_begin_request: { data: { enabled: true, version_no: 1, model_id: "provider/model", temperature: .3, max_output_tokens: 2048 }, error: null }, mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: 2048, status: "reserved", repeat: false }, error: null }) }) });
+  const wide = harness({ rpc: rpcs({ mcy_ai_begin_request: { data: { enabled: true, version_no: 1, model_id: "provider/model", temperature: .3, max_output_tokens: 2048 }, error: null }, mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: 2048, free_tier: false, status: "reserved", repeat: false }, error: null }) }) });
   assert.equal((await wide.handler(request())).status, 200);
   assert.equal(wide.providerCalls[0].body.max_tokens, 2048, "the S3 bound (2048) is accepted");
   for (const max of [4096, 32, "320", null, 320.5]) {
-    const h = harness({ rpc: rpcs({ mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: max, status: "reserved", repeat: false }, error: null }) }) });
+    const h = harness({ rpc: rpcs({ mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: max, free_tier: false, status: "reserved", repeat: false }, error: null }) }) });
     const r = await h.handler(request());
     assert.equal(r.status, 503, String(max)); assert.equal(h.providerCalls.length, 0, String(max));
     const settle = callsOf(h, "mcy_ai_settle_budget"); assert.equal(settle.length, 1, String(max)); assert.equal(settle[0].args.p_sent, false); assert.equal(settle[0].args.p_input_tokens, null);

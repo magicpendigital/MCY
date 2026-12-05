@@ -225,7 +225,8 @@ export function createPracticeAssistantHandler(d: Dependencies) {
         if (!fresh?.enabled || !fresh.consent_current || fresh.version_no !== config.version_no || !gate()) { failure = "admission_changed"; contextChanged = true; await settleAttempt(false, null); return "stop"; }
         // A free-tier hold: the test must still be on for this key and the learner's free-tier consent still current (it may
         // have been withdrawn after the reserve). Anything else releases the hold and stops; nothing reaches Google.
-        if (held.free_tier === true) {
+        // Only an explicit `false` (a paid hold) skips this re-read: a missing or malformed flag is treated as free (fail closed).
+        if (held.free_tier !== false) {
           const free = provider === "gemini" ? await readFreeTierTest(fingerprint) : null;
           if (!free || free.mode !== "on" || free.consent.state !== "granted") { failure = "admission_changed"; contextChanged = true; await settleAttempt(false, null); return "stop"; }
         }
