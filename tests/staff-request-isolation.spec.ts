@@ -122,6 +122,53 @@ for (const nextAccountAllowed of [false,true]) for (const delayedAction of ['rea
   });
 }
 
+// S6: the AI panel's own requests (read_ai_budget, read_ai_models, set_ai_*) carry account A's numbers; a late reply must never
+// show them, or a success notice, on account B's screen. Each account has its own fictional budget so a leak is visible.
+const budgetA = makeState();
+budgetA.models.openrouter = {status:200, body:{provider:'openrouter', truncated:false, models:[{id:'account-a/only-model',name:'Account A only model'}]}};
+const budgetB = makeState();
+Object.assign(budgetB.budget, {cap_revision:21, daily_cap_micro_usd:4_000_000, remaining_micro_usd:3_180_000, warning:false});
+for (const delayedAction of ['read_ai_budget','read_ai_models','set_ai_budget_cap']) {
+  test(`a late AI-panel ${delayedAction} from the previous account never reaches the next account`, async ({page}) => {
+    await seed(page);
+    const started=latch(), pending=latch();
+    await page.route(`${endpoint}owner-control-plane`, async route => {
+      const body=route.request().postDataJSON();
+      const isA=route.request().headers().authorization?.endsWith(accountA);
+      const state=isA ? budgetA : budgetB;
+      if (isA && body.action===delayedAction && (delayedAction!=='read_ai_models' || body.provider==='openrouter')) { started.release(); await pending.promise; }
+      if (body.action==='set_ai_budget_cap') return reply(route,200,{cap:{daily_cap_micro_usd:body.dailyCapMicroUsd,cap_enabled:true,revision:state.budget.cap_revision+1}});
+      return ownerReply(route,isA ? ownerPayload : {...ownerPayload,config:configB},state);
+    });
+    await page.goto('/?workspace=owner');
+    await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();
+    if (delayedAction==='set_ai_budget_cap') {
+      await expect(page.getByText('Bản ghi trần số 7',{exact:false})).toBeVisible();
+      await page.getByLabel('Trần (US$ / ngày)').fill('2');
+      await page.getByRole('button',{name:'Lưu trần'}).click();
+    }
+    await started.promise;
+    await switchAccount(page);
+    await expect(page.locator('.owner-session')).toContainText('b@example.test');
+    if (await page.locator('.ai-owner').count()===0) await page.getByRole('button',{name:'Cấu hình AI',exact:true}).click();
+    await expect(page.getByText('Bản ghi trần số 21',{exact:false})).toBeVisible();
+    await page.getByRole('button',{name:/Thứ tự cổng và model/}).click();
+    const openrouter=page.locator('#ai-provider-openrouter');
+    await expect(openrouter).toContainText('đã tải 3 model');
+    const response=page.waitForResponse(r => r.url().endsWith('owner-control-plane') && r.status()===200 && r.request().postDataJSON().action===delayedAction
+      && r.request().headers().authorization?.endsWith(accountA));
+    pending.release(); await response; await rendered(page);
+    await expect(openrouter).toContainText('đã tải 3 model');
+    await expect(page.getByText('Account A only model',{exact:false})).toHaveCount(0);
+    await page.getByRole('button',{name:/Tổng quan/}).click();
+    await expect(page.getByText('Bản ghi trần số 21',{exact:false})).toBeVisible();
+    await expect(page.getByText('Bản ghi trần số 7',{exact:false})).toHaveCount(0);
+    await expect(page.locator('.ai-kpis')).toContainText('US$4,00');
+    await expect(page.getByText('Đã lưu trần.',{exact:false})).toHaveCount(0);
+    await expect(page.locator('.owner-success')).toHaveCount(0);
+  });
+}
+
 for (const selection of ['new','close','existing']) {
   test(`a late teacher save cannot rebind an editor after ${selection} selection`, async ({page}) => {
     await seed(page);
