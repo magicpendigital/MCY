@@ -92,14 +92,14 @@ test("S4 success: begin, order, reserve, call, settle with real usage, then fini
 });
 
 test("S4: the output cap returned by the reserve RPC is the one sent; an out-of-range or unreadable hold calls nothing and is released", async () => {
-  const lower = harness({ rpc: rpcs({ mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: 128, status: "reserved", repeat: false }, error: null }) }) });
+  const lower = harness({ rpc: rpcs({ mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: 128, free_tier: false, status: "reserved", repeat: false }, error: null }) }) });
   assert.equal((await lower.handler(request())).status, 200);
   assert.equal(lower.providerCalls[0].body.max_tokens, 128, "config said 320; the reservation priced 128");
-  const wide = harness({ rpc: rpcs({ mcy_ai_begin_request: { data: { enabled: true, version_no: 1, model_id: "provider/model", temperature: .3, max_output_tokens: 2048 }, error: null }, mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: 2048, status: "reserved", repeat: false }, error: null }) }) });
+  const wide = harness({ rpc: rpcs({ mcy_ai_begin_request: { data: { enabled: true, version_no: 1, model_id: "provider/model", temperature: .3, max_output_tokens: 2048 }, error: null }, mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: 2048, free_tier: false, status: "reserved", repeat: false }, error: null }) }) });
   assert.equal((await wide.handler(request())).status, 200);
   assert.equal(wide.providerCalls[0].body.max_tokens, 2048, "the S3 bound (2048) is accepted");
   for (const max of [4096, 32, "320", null, 320.5]) {
-    const h = harness({ rpc: rpcs({ mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: max, status: "reserved", repeat: false }, error: null }) }) });
+    const h = harness({ rpc: rpcs({ mcy_ai_reserve_budget: args => ({ data: { request_id: args.p_request_id, provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: max, free_tier: false, status: "reserved", repeat: false }, error: null }) }) });
     const r = await h.handler(request());
     assert.equal(r.status, 503, String(max)); assert.equal(h.providerCalls.length, 0, String(max));
     const settle = callsOf(h, "mcy_ai_settle_budget"); assert.equal(settle.length, 1, String(max)); assert.equal(settle[0].args.p_sent, false); assert.equal(settle[0].args.p_input_tokens, null);
@@ -231,10 +231,12 @@ test("S4 selection: the Owner's order is followed; a provider without a key is s
 // Whether a turn may run free is decided by the database alone (free_tier_test current for this key and text AND a free
 // 0/0 price row); Edge only offers the free-tier text version for Gemini.
 const freeHold = args => ({ data: { request_id: args.p_request_id, budget_day: "2026-10-10", provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: 320, reserved_micro_usd: 0, free_tier: true, status: "reserved", usage_missing: false, settled_micro_usd: null, input_tokens: null, output_tokens: null, repeat: false }, error: null });
+// Before a free hold is called, Edge re-reads the test mode and the learner's free-tier consent (AI6): on, granted.
+const FREE_ON = { mcy_ai_read_free_tier_test_state: { data: { mode: "on", ends_at: "2027-01-04T09:00:00+00:00", ended_at: null, policy_version: "ai-free-tier-test-review-1.0", consent: { state: "granted", at: "2026-12-05T09:00:00+00:00" } }, error: null } };
 const geminiFirst = priority(["gemini", "anthropic"], [{ provider: "gemini", model_id: GEMINI }, { provider: "anthropic", model_id: CLAUDE }]);
 
 test("Gemini test mode: Gemini's reserve also offers the free-tier text version (other providers null); a free hold is called, settled and finished like any other", async () => {
-  const h = harness({ env: ALL_KEYS, fetchProvider: providerNet(), rpc: rpcs({ mcy_ai_get_priority_order: geminiFirst, mcy_ai_reserve_budget: args => args.p_provider === "gemini" ? freeHold(args) : null }) });
+  const h = harness({ env: ALL_KEYS, fetchProvider: providerNet(), rpc: rpcs({ ...FREE_ON, mcy_ai_get_priority_order: geminiFirst, mcy_ai_reserve_budget: args => args.p_provider === "gemini" ? freeHold(args) : null }) });
   assert.equal((await h.handler(request())).status, 200);
   const reserves = callsOf(h, "mcy_ai_reserve_budget").map(c => c.args);
   assert.equal(reserves.length, 1);
@@ -259,7 +261,7 @@ test("Gemini test mode: Gemini's reserve also offers the free-tier text version 
 
 test("Gemini test mode: a free-tier 429 or 403 from Google is an ordinary provider_unavailable; the attempt is settled as sent and the turn moves on in the Owner's order", async () => {
   for (const behaviour of ["down", "forbidden"]) {
-    const h = harness({ env: ALL_KEYS, fetchProvider: providerNet({ gemini: behaviour }), rpc: rpcs({ mcy_ai_get_priority_order: geminiFirst, mcy_ai_reserve_budget: args => args.p_provider === "gemini" ? freeHold(args) : null }) });
+    const h = harness({ env: ALL_KEYS, fetchProvider: providerNet({ gemini: behaviour }), rpc: rpcs({ ...FREE_ON, mcy_ai_get_priority_order: geminiFirst, mcy_ai_reserve_budget: args => args.p_provider === "gemini" ? freeHold(args) : null }) });
     assert.equal((await h.handler(request())).status, 200, behaviour);
     assert.deepEqual(callsOf(h, "mcy_ai_reserve_budget").map(c => c.args.p_provider), ["gemini", "anthropic"], behaviour);
     assert.deepEqual(callsOf(h, "mcy_ai_settle_budget").map(c => c.args.p_sent), [true, true], behaviour);
@@ -267,7 +269,7 @@ test("Gemini test mode: a free-tier 429 or 403 from Google is an ordinary provid
     assert.equal(finishOf(h).p_model_id, CLAUDE, behaviour);
   }
   // Gemini alone: the turn ends with the rule-based answer and the failure code, never a retry of the same free call.
-  const alone = harness({ env: { GEMINI_API_KEY: GEMINI_KEY, OPENROUTER_API_KEY: "" }, fetchProvider: providerNet({ gemini: "down" }), rpc: rpcs({ mcy_ai_get_priority_order: priority(["gemini"], [{ provider: "gemini", model_id: GEMINI }]), mcy_ai_reserve_budget: freeHold, mcy_ai_begin_request: { data: { enabled: true, version_no: 1, provider: "gemini", model_id: GEMINI, temperature: .3, max_output_tokens: 320 }, error: null } }) });
+  const alone = harness({ env: { GEMINI_API_KEY: GEMINI_KEY, OPENROUTER_API_KEY: "" }, fetchProvider: providerNet({ gemini: "down" }), rpc: rpcs({ ...FREE_ON, mcy_ai_get_priority_order: priority(["gemini"], [{ provider: "gemini", model_id: GEMINI }]), mcy_ai_reserve_budget: freeHold, mcy_ai_begin_request: { data: { enabled: true, version_no: 1, provider: "gemini", model_id: GEMINI, temperature: .3, max_output_tokens: 320 }, error: null } }) });
   assert.equal((await alone.handler(request())).status, 503);
   assert.equal(alone.providerCalls.length, 1); assert.equal(finishOf(alone).p_error_code, "provider_unavailable");
 });
@@ -275,7 +277,7 @@ test("Gemini test mode: a free-tier 429 or 403 from Google is an ordinary provid
 test("Gemini test mode works only for the pilot group: an account outside MCY_AI_PILOT_ACTORS gets no admission, no reservation and no provider call", async () => {
   const OTHER = "22222222-2222-4222-8222-222222222222";
   const env = { GEMINI_API_KEY: GEMINI_KEY, OPENROUTER_API_KEY: "" };
-  const freeEverything = rpcs({ mcy_ai_get_priority_order: priority(["gemini"], [{ provider: "gemini", model_id: GEMINI }]), mcy_ai_reserve_budget: freeHold });
+  const freeEverything = rpcs({ ...FREE_ON, mcy_ai_get_priority_order: priority(["gemini"], [{ provider: "gemini", model_id: GEMINI }]), mcy_ai_reserve_budget: freeHold });
   for (const [label, options] of [
     ["another account in the pilot list", { env: { ...env, MCY_AI_PILOT_ACTORS: JSON.stringify([OTHER]) } }],
     ["an empty pilot list", { env: { ...env, MCY_AI_PILOT_ACTORS: "[]" } }],
@@ -604,7 +606,7 @@ test("Failover: a provider without a key or a current acknowledgement is never c
 
 test("Failover rule table (aiFailover.ts) and its bounded wait", async () => {
   for (const code of ["provider_unavailable", "provider_timeout", "provider_truncated", "invalid_model_output", "ai_model_unavailable", "ai_price_stale", "models_unavailable"]) assert.equal(failoverStep(code), "next_model", code);
-  for (const code of ["provider_spend_limit", "ai_models_list_unavailable", "ai_provider_not_acknowledged"]) assert.equal(failoverStep(code), "next_provider", code);
+  for (const code of ["provider_spend_limit", "ai_models_list_unavailable", "ai_provider_not_acknowledged", "ai_free_tier_consent_required"]) assert.equal(failoverStep(code), "next_provider", code);
   // R3 review: an oversized answer stops (it was already paid at the worst case; another model would only add spend), and a
   // learner who left (request aborted) is never answered by another provider.
   for (const code of ["provider_response_too_large", "request_aborted", "provider_refused", "provider_blocked", "ai_budget_exhausted", "ai_budget_conflict", "ai_budget_unavailable", "admission_changed", "usage_unavailable", "ai_attempt_limit", "ai_turn_deadline", "request_failed", "unknown_code", ""]) assert.equal(failoverStep(code), "stop", code);

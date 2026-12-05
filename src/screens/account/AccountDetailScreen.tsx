@@ -26,6 +26,7 @@ import { useHelpRoutes, useRoutes } from "../../app/navigation";
 import { HELP_ARTICLES } from "../help/articles";
 import { ACCOUNT_DELETION_WEB_URL, AI_OFF_PRIVACY_DETAIL, PRIVACY_POLICY_WEB_URL, TERMS_WEB_URL, type AccountPanel } from "./accountData";
 import { PrivacyToggle } from "./PrivacyToggle";
+import { FreeTierPrivacyCard } from "./FreeTierConsentScreens";
 
 export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
   const flow = useFlow();
@@ -186,6 +187,7 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
         <p>{state.termsAccepted && state.privacyAccepted ? "Đã ghi lựa chọn điều khoản và quyền riêng tư cho tài khoản này." : "Chưa ghi nhận đồng ý trong tài khoản."} Nội dung sẽ được cập nhật khi chính sách chính thức được phê duyệt.</p>
       </div>
       <PrivacyToggle title="Dùng check-in với trợ lý AI" detail={AI_OFF_PRIVACY_DETAIL} actionLabels={{ active: "Rút đồng ý", inactive: "Đồng ý" }} value={state.aiConsent} disabled={consentPending} onToggle={value => { void changeConsent("ai_processing", value, { aiConsent: value, usePreviousFeedback: false }); }} />
+      <FreeTierPrivacyCard />
       <PrivacyToggle title="Lưu phản hồi để dùng về sau" detail="Cho phép lưu check-in mới, các buổi tập và câu trả lời sau buổi vào tài khoản để xem lại trên máy khác. Ghi chú sau buổi chỉ giữ trong phiên." value={state.saveFeedbackConsent} disabled={consentPending} onToggle={value => { void changeConsent("wellbeing_data", value, { saveFeedbackConsent: value, rememberPace: value ? state.rememberPace : false, usePreviousFeedback: false }); }} />
       {state.signedIn && <div className="mcy-account-panel" data-testid="practice-delete-panel"><button className="mcy-toggle danger" onClick={() => { keyboard.hide(); setPracticeNotice(null); setPracticeDeleteOpen(true); }}>Xóa dữ liệu đã lưu</button>{practiceNotice && <div className={practiceNotice.tone === "ok" ? "mcy-inline-note" : "mcy-form-error"} role={practiceNotice.tone === "ok" ? "status" : "alert"}>{practiceNotice.text}</div>}</div>}
       <BottomSheet open={practiceDeleteOpen} onOpenChange={open => { if (!practiceDeleting) setPracticeDeleteOpen(open); }} title="Xóa dữ liệu đã lưu" description="Xóa bài đã lưu và nhật ký buổi trong tài khoản? Bản trên máy này vẫn còn. Không hoàn tác được." snap={0.4}><div className="mcy-sheet-actions" data-testid="practice-delete-sheet"><button className="mcy-action danger" disabled={practiceDeleting} onClick={() => { void deletePractice(); }}>{practiceDeleting ? "Đang xóa…" : "Xóa"}</button><button className="mcy-quiet-link" disabled={practiceDeleting} onClick={() => setPracticeDeleteOpen(false)}>Thôi</button>{practiceNotice?.tone === "error" && <div className="mcy-form-error" role="alert">{practiceNotice.text}</div>}</div></BottomSheet>

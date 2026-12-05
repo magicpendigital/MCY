@@ -52,6 +52,9 @@ const NEXT_PROVIDER = new Set([
   "provider_spend_limit", // the provider's own credit or spend limit
   "ai_models_list_unavailable", // the live model list could not be read (key rejected, provider down)
   "ai_provider_not_acknowledged", // no current Owner acknowledgement for this key: skipped before any call
+  // Gemini in free-tier test mode and this learner has no current ai_free_tier_test consent (Owner 5/12, AI6): refused by
+  // the reserve RPC with nothing held; Gemini is skipped, other providers and layer 1 still answer. Paid mode needs no such consent.
+  "ai_free_tier_consent_required",
 ]);
 
 /**

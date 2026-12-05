@@ -1,0 +1,20 @@
+/* AI6 Bản A: Gemini free-tier test invite, privacy card, result lines and trial-ended note. Plain properties only (iOS 15). */
+.mcy-freetier-invite .mcy-eyebrow { letter-spacing: .08em; }
+.mcy-freetier-invite h1 { margin: 6px 0 12px; }
+.mcy-freetier-invite p { margin: 0 0 12px; color: #4f5f53; font-size: 14px; line-height: 1.55; }
+.mcy-freetier-google { margin: 14px 0; padding: 12px 14px; border: 1px solid #e8cf9f; border-radius: 12px; background: #fbf1dc; color: #5e4a2a; font-size: 13px; line-height: 1.55; }
+.mcy-freetier-lock { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0; color: #314c38; font-size: 13px; font-weight: 700; line-height: 1.45; }
+.mcy-freetier-lock svg { width: 15px; height: 15px; flex: none; margin-top: 2px; color: #476647; }
+.mcy-freetier-invite .mcy-freetier-fine { margin: 14px 0 18px; color: #6f7a71; font-size: 11px; line-height: 1.5; }
+.mcy-freetier-result { margin: 12px 0; padding: 10px 12px; border-radius: 10px; background: #edf2e8; color: #314c38; font-size: 13px; line-height: 1.5; }
+.mcy-freetier-result.error { background: #f8e9e3; color: #7a3d2a; }
+.mcy-freetier-result:empty { margin: 0; padding: 0; }
+.mcy-freetier-card .mcy-freetier-status { display: block; margin: 0 0 8px; color: #536b55; font-size: 11px; font-weight: 800; }
+.mcy-freetier-card .mcy-freetier-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mcy-freetier-card .mcy-freetier-actions button { min-height: 44px; padding: 6px 12px; border: 1px solid #d5ddd0; border-radius: 999px; background: #fffdf8; color: #314c38; font-size: 12px; font-weight: 800; }
+.mcy-freetier-card .mcy-freetier-actions button.primary { border-color: var(--mcy-clay); background: var(--mcy-clay); color: var(--color-on-dark); }
+.mcy-freetier-card .mcy-freetier-actions button:disabled { opacity: .55; }
+.mcy-freetier-ended { margin: 12px 0; padding: 14px; border: 1px solid #e3e7de; border-radius: 13px; background: #fffdf8; }
+.mcy-freetier-ended strong { display: block; margin: 0 0 6px; color: #314c38; font-size: 13px; }
+.mcy-freetier-ended p { margin: 0 0 8px; color: #56665a; font-size: 12px; line-height: 1.55; }
+.mcy-freetier-ended button { min-height: 44px; padding: 6px 14px; border: 1px solid #d5ddd0; border-radius: 999px; background: transparent; color: #314c38; font-size: 12px; font-weight: 800; }

@@ -65,6 +65,7 @@ import { PrivacyToggle } from "./screens/account/PrivacyToggle";
 import type { HelpArticleId } from "./screens/help/articles";
 import { ProfileScreen } from "./screens/account/ProfileScreen";
 import { AccountDetailScreen } from "./screens/account/AccountDetailScreen";
+import { AiFreeTierInviteScreen } from "./screens/account/FreeTierConsentScreens";
 import { HelpArticleScreen } from "./screens/help/HelpArticleScreen";
 import { DiscoverDetailScreen } from "./screens/discover/DiscoverDetailScreen";
 import { ReadingLessonRoute, ReadingLibraryRoute, ReadingPreviewRoute, ReadingPublishRoute } from "./screens/reading/routes";
@@ -113,6 +114,7 @@ const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
   onboarding: { id: "onboarding", header: () => <Header title="Bắt đầu vừa đủ" back />, headerHeight: 55, render: () => <OnboardingScreen /> },
   editProfile: { id: "edit-profile", header: () => <Header title="Hồ sơ của bạn" back />, headerHeight: 55, render: () => <AccountDetailScreen panel="edit" /> },
   privacy: { id: "privacy", header: () => <Header title="Quyền riêng tư" back />, headerHeight: 55, render: () => <AccountDetailScreen panel="privacy" /> },
+  aiFreeTierInvite: { id: "ai-free-tier-invite", header: () => <Header title="Gợi ý riêng" back />, headerHeight: 55, render: () => <AiFreeTierInviteScreen /> },
   memory: { id: "memory", header: () => <Header title="AI và điều được nhớ" back />, headerHeight: 55, render: () => <AccountDetailScreen panel="memory" /> },
   sharing: { id: "sharing", header: () => <Header title="Chia sẻ với giáo viên" back />, headerHeight: 55, render: () => <AccountDetailScreen panel="sharing" /> },
   security: { id: "security", header: () => <Header title="Bảo mật tài khoản" back />, headerHeight: 55, render: () => <AccountDetailScreen panel="security" /> },
