@@ -13,7 +13,8 @@ import { AI_CONSENT_VERSION, AI_STAGING_SUPABASE_URL, AI_UUID, aiGateOpen, aiJso
 // catalogue or earlier turn), with a strict enum-only schema. What comes back to the learner: enum values only, never the
 // model's text and never the sentence. The sentence is in no RPC argument, usage row, error code, response or log.
 //
-// Order. Before identity: shape and the 120-character limit (400). Then identity (401), pilot cohort and spend gate (404),
+// Order. Before identity: shape and the 120-character limit (400; an over-limit sentence that holds a stop phrase is not refused
+// but answered with the fixed stop at the screen step below). Then identity (401), pilot cohort and spend gate (404),
 // then the server's own screen, which never trusts the client's 3a: a stop phrase or a medical question gets a fixed
 // sentence key (200 safety_stop) with no RPC at all (no hold, no usage turn); direct identifiers are refused (400).
 // Only then: the Owner's switch and ai_processing consent, the separate ai_free_text consent (granted, current text),
@@ -78,8 +79,11 @@ export function createChutIntentHandler(d: Dependencies) {
       if (action === "capability") { if (body.text !== undefined || body.requestId !== undefined) return json(400, { error: "invalid_request" }); }
       else if (!interpret || typeof body.requestId !== "string" || !AI_UUID.test(body.requestId) || typeof body.text !== "string") return json(400, { error: "invalid_request" });
       const text = interpret ? body.text as string : "";
-      // The limit is counted after NFC (decomposed typing is not penalised), before any identity, consent or quota work.
-      if (interpret && (text.normalize("NFC").length > CHUT_INTENT_MAX_CHARS || chutIntentSentence(text) === "")) return json(400, { error: "invalid_request" });
+      // For an over-limit sentence the linear stop scan runs first (the body is already bounded to 8192 bytes), so one that holds a
+      // stop phrase still gets the fixed stop answer below, never a bare 400. The limit is counted after NFC (decomposed typing
+      // is not penalised), before any identity, consent or quota work; an over-limit sentence without a stop phrase is refused here.
+      const overLimitStop = interpret && text.normalize("NFC").length > CHUT_INTENT_MAX_CHARS ? scanChutStop(text) : null;
+      if (interpret && !overLimitStop && (text.normalize("NFC").length > CHUT_INTENT_MAX_CHARS || chutIntentSentence(text) === "")) return json(400, { error: "invalid_request" });
 
       const clients = d.clients(authorization);
       server = clients.server;
@@ -99,7 +103,7 @@ export function createChutIntentHandler(d: Dependencies) {
       }
 
       // The server's own screen, before any RPC: a stop or a medical question is answered with a fixed key, nothing held or counted.
-      const screened = screenChutIntentText(text);
+      const screened = overLimitStop ? { stop: overLimitStop } : screenChutIntentText(text);
       if (screened && "stop" in screened) return json(200, { contract: CHUT_INTENT_CONTRACT, status: "safety_stop", stopKind: screened.stop, messageKey: CHUT_STOP_MESSAGE_KEYS[screened.stop] });
       if (screened) return json(400, { error: screened.refuse });
 

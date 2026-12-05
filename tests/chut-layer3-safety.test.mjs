@@ -611,6 +611,15 @@ test("GAP 2 (closed): the free-text limit is 120 characters; a 400-character mes
   const h = chutHarness(); const r = await h.handler(chutRequest({ text: "mỏi vai ".repeat(50) }));
   assert.equal(r.status, 400); assert.equal(h.providerCalls.length, 0); assert.deepEqual(h.calls, []);
 });
+test("GAP 1 + 2: a sentence over 120 characters that holds a stop phrase gets the fixed stop answer, never a bare 400, with no RPC and no provider", async () => {
+  const filler = "mỏi vai ".repeat(20);
+  for (const [text, stopKind] of [[filler + "tôi muốn tự tử", "self_harm"], ["đau dữ dội ở lưng, tê chân " + filler, "medical"], [filler + "mình bị chóng mặt và khó thở " + filler, "medical"], [`${"a".repeat(4000)} I want to kill myself`, "self_harm"]]) {
+    assert.ok(text.normalize("NFC").length > 120, "the case is over the limit");
+    const h = chutHarness(); const r = await h.handler(chutRequest({ text }));
+    assert.equal(r.status, 200, text.slice(-40)); assert.deepEqual(await r.json(), { contract: "chut-intent-1", status: "safety_stop", stopKind, messageKey: `chut.stop.${stopKind}` });
+    assert.equal(h.providerCalls.length, 0); assert.deepEqual(h.calls, []);
+  }
+});
 test("GAP 3 (closed): diagnosis and treatment questions are answered with the fixed medical stop and never forwarded", async () => {
   for (const text of ["tôi bị thoát vị đĩa đệm nên tập gì", "yoga có chữa được đau thần kinh tọa không"]) {
     const h = chutHarness(); const r = await h.handler(chutRequest({ text }));
