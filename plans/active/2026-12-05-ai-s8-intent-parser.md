@@ -35,7 +35,7 @@ Làm bước 3a của thiết kế trợ lý ([ai-assistant-central-design.md](.
 | Giao diện/ngôn ngữ/trợ năng, dữ liệu server, đồng ý, AI thật | Không đổi | — | Không có tệp nào thuộc các vùng đó trong diff |
 
 ## 6. Bảo mật
-- Đầu vào không tin cậy: giới hạn 120 ký tự; câu dài hơn chỉ được quét từ dừng trên 1 000 ký tự đầu rồi bị từ chối, không xử lý vô hạn (ca 100 000 ký tự và 5 000 ký tự vô hình < 2 giây).
+- Đầu vào không tin cậy: từ dừng được quét trên **toàn bộ** câu (thời gian tuyến tính, khoảng 0,3 giây cho ba đầu vào khổng lồ trong test), sau đó câu dài hơn 120 ký tự (đếm sau NFC) bị từ chối; chỉ câu trong giới hạn mới được đọc vùng (ca 100 000 ký tự và 5 000 ký tự vô hình < 2 giây).
 - Kết quả không bao giờ chứa chữ người dùng; không mạng, không lưu, không log, không hẹn giờ (test bắt).
 - Không bí mật, không thư viện mới, không thao tác ra ngoài.
 
@@ -64,6 +64,7 @@ Làm bước 3a của thiết kế trợ lý ([ai-assistant-central-design.md](.
 - Danh sách 46 từ dừng chưa có người duyệt chuyên môn có tên: lớp 3 không được bật cho tới khi có. Ca chưa bắt được (đau ngực, ngất, bệnh nền, thuốc) nằm trong câu hỏi mở cho người duyệt.
 - Mặc định tạm do agent chọn, chờ Owner quyết: dưới 16 tuổi (theo `public/terms.html`) hoặc nói "lớp 1–12" thì từ chối; chữ Cyrillic/Hy Lạp lẫn vào thì hỏi lại; "đau" mức thường không dừng (theo mục 9 kế hoạch mẹ "đau lưng nhẹ, 10 phút → gợi ý"); tiếng Anh không nhận vùng (chỉ nhận từ dừng).
 - So khớp bỏ dấu vẫn có va chạm (lung tung/lưng, hong/hông khi gõ không dấu).
+- Giới hạn đã biết của quét từ dừng: cụm ngắn hơn 6 chữ cái (tự tử, tự hại, dizzy, cure, treat, tê tay, dữ dội) không được dò khi các chữ dính liền ("tựtử" → hỏi lại vùng, không dừng); "ԛure" (ԛ giống q, không giống c) → hỏi lại vùng. Câu có chữ ngoài bảng chữ Việt/Anh luôn hỏi lại, không gợi ý.
 
 ## 12. Cần duyệt
 - Owner: chỉ định người duyệt chuyên môn có tên cho 46 cụm và các câu mở; ngưỡng tuổi; có nhận vùng bằng tiếng Anh không.
@@ -74,4 +75,5 @@ Làm bước 3a của thiết kế trợ lý ([ai-assistant-central-design.md](.
 - [x] 2 Bộ hiểu câu 3a (`07fba61`, `1b0f9ae`): 15 test 3a chạy thật, PASS; ca OPEN lệch gợi ý ghi ở mục 6 của kế hoạch bộ kiểm
 - [x] 3 GAP 5 (`1aff96b`): test GAP 5 thành test bắt buộc, PASS
 - [x] 4 Test mới `test:chut-intent` (8/8), tài liệu, PLAN; cổng chạy trước khi bàn giao (kết quả trong báo cáo)
-- [ ] 5 Rà soát độc lập và gộp vào main (điều phối viên)
+- [x] 5a Rà soát độc lập (FIX FIRST) đã sửa ở `bff46ec`: (1) ký tự vô hình giữa hai từ: quét cả bản xóa và bản thay bằng dấu cách; (2) ð/Ð thành đ; ı, ɑ, ɡ và chữ Cyrillic bổ sung được quy về Latin khi quét từ dừng; chữ ngoài bảng chữ Việt/Anh thì hỏi lại; (3) quét "chữ dính liền" cho cụm từ 6 chữ cái trở lên, chỉ trên trọn các từ liền nhau; (4) thêm danh sách RIÊNG 3 gốc tiếng Anh `suicid`, `pregnan`, `injur` ghi `proposed_extra_pending_named_reviewer`, KHÔNG sửa 46 cụm; "tự sát", "có bầu", "mang bầu", "chết" để làm câu hỏi mở cho người duyệt; (a) quét từ dừng toàn bộ câu; (b) tuổi viết với số 0 đứng đầu, chữ số Ả Rập-Ấn và chữ số khác, số bằng chữ tiếng Anh (đến fifteen) và tiếng Việt ("mười lăm tuổi"); (c) "em bé", "child pose", "lớp 5" vẫn bị từ chối (thận trọng), là câu hỏi mở cho Owner; (d) giới hạn 120 đếm sau NFC. Test mới trong `tests/chut-intent-parser.test.mjs` (13/13).
+- [ ] 5b Rà soát lại và gộp vào main (điều phối viên)
