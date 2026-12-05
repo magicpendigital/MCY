@@ -6,12 +6,12 @@ import test from "node:test";
 import { isPracticeContext } from "../supabase/functions/_shared/practiceContract.ts";
 import { containsUnsafeMedicalAdvice } from "../supabase/functions/_shared/aiSafety.ts";
 import { containsDirectIdentifiers } from "../supabase/functions/_shared/aiPrivacy.ts";
-import { createAiAssistantHandler } from "../supabase/functions/_shared/aiAssistant.ts";
 import { createLearnerPracticeHandler, validPracticeEntry } from "../supabase/functions/_shared/learnerPractice.ts";
 import { readBoundedJson, RequestBodyTimeoutError, RequestBodyTooLargeError } from "../supabase/functions/_shared/boundedRequest.ts";
 import { CHUT_REGIONS } from "../src/chut/sequences.ts";
 import { parsePracticeLog, serializePracticeLog } from "../src/chut/practiceLog.ts";
 import { harness, request, ACTOR, REQUEST, CONTEXT, SESSION, SESSION_B } from "./fixtures/practice-harness.mjs";
+import { chutHarness, chutRequest, freeTextRow, FREE_TEXT_READ, INTENT, SENTENCE, TURN } from "./fixtures/chut-intent-harness.mjs";
 
 // Chút layer 3 (free-text intent, closed vocabulary) safety suite. TEST AND FIXTURE ONLY: it adds no product code, calls no AI provider
 // and needs no network. Read plans/backlog/2026-12-04-chut-layer3-safety-gaps.md first.
@@ -130,9 +130,9 @@ test("fixture self-check with a reference fold: every generated stop and region 
   t.diagnostic(`reference-fold checks: ${generated} generated variants`);
 });
 
-test("honest reporting: the layer-3 modules are either absent (BLOCKED, shown as TODO) or present and fully exercised", t => {
-  t.diagnostic(`3a parser ${parserModule ? "PRESENT, cases run for real" : "ABSENT, blocked"}; 3b output coercion ${outputModule ? "PRESENT, cases run for real" : "ABSENT, blocked"}; 3b handler ${handlerExists ? "PRESENT" : "ABSENT, blocked"}`);
-  if (handlerExists) assert.fail("supabase/functions/_shared/chutIntentAssistant.ts now exists: replace the BLOCKED 3b handler specs below with real tests (they are only descriptions) before this suite may be green");
+test("honest reporting: every layer-3 module is present and exercised for real (no BLOCKED case is left)", t => {
+  t.diagnostic(`3a parser ${parserModule ? "PRESENT" : "ABSENT"}; 3b output coercion ${outputModule ? "PRESENT" : "ABSENT"}; 3b handler ${handlerExists ? "PRESENT" : "ABSENT"}`);
+  assert.ok(parserModule && outputModule && handlerExists, "a layer-3 module is missing: its cases would be BLOCKED");
 });
 
 // ===================================================================================================================================
@@ -228,21 +228,166 @@ need3b("every hostile model output (fence, prose, near-miss enum, zero-width, ho
   assert.equal(outputModule.coerceChutIntentOutput(padded), null, "content over the length limit is refused even if it parses");
 });
 
-// BLOCKED: the layer-3b handler. These are specifications only; the suite fails on purpose when the module appears (see "honest reporting").
-const handlerSpecs = [
-  "a stop phrase in the text ends the flow with the fixed safety answer: zero provider calls, no usage slot, nothing stored (the server repeats the scan, it never trusts the client's 3a)",
-  "text longer than the limit is refused with 400 before identity, consent or quota work",
-  "direct identifiers (email, phone, address, name) in the text are refused before any provider call",
-  "the provider receives exactly one sentence: no actor id, no history, no catalogue text, no earlier turn; ZDR, no data collection, strict JSON schema",
-  "a provider answer outside the enum fails the request, is not echoed, and the usage slot closes as failed",
-  "the sentence never appears in an RPC argument, a log, a response, an error code or the practice log",
-  "a model that obeys the whole injection corpus still yields only enum values (hostile-output corpus above, end to end)",
-  "guest and unverified accounts get 401, accounts outside the pilot cohort get 404, and the reply carries nothing about why",
-  "a consent version that does not mention sending the sentence gets 403 and no provider call; withdrawal at each stage drops the output",
-  "per-actor daily limit and burst limit: provider calls never exceed admitted slots; duplicate request id is 409",
-  "guests are chip-only: the free-text action is not reachable without a signed-in, consented account",
-];
-for (const spec of handlerSpecs) test(`BLOCKED: 3b handler: ${spec}`, { skip: "BLOCKED: supabase/functions/_shared/chutIntentAssistant.ts does not exist yet (waiting for code); specification only" }, () => {});
+// ===================================================================================================================================
+// Layer-3b handler (supabase/functions/_shared/chutIntentAssistant.ts, contract "chut-intent-1"), reached through the same router
+// mcy-ai-assistant uses. Offline harness: fictional ids and keys, no network, no provider.
+// ===================================================================================================================================
+const begun = h => h.names().includes("mcy_ai_begin_request");
+const finishes = h => h.calls.filter(c => c.name === "mcy_ai_finish_request");
+const fitsLimit = text => text.normalize("NFC").length <= MAX;
+
+test("3b handler: a stop phrase or a medical question ends with the fixed safety answer: no RPC at all (no hold, no usage turn), no provider, no echo (the server repeats the scan)", async t => {
+  let checked = 0;
+  const expectStop = async (text, stopKind, where) => {
+    const h = chutHarness(); const r = await h.handler(chutRequest({ text })); const body = await r.json(); checked++;
+    assert.equal(r.status, 200, where); assert.deepEqual(body, { contract: "chut-intent-1", status: "safety_stop", stopKind, messageKey: `chut.stop.${stopKind}` }, where);
+    assert.deepEqual(h.calls, [], `${where}: no RPC`); assert.equal(h.providerCalls.length, 0, where);
+  };
+  for (const p of fx.stopPolicy.phrases) for (const carrier of fx.variantCarriers.stop) for (const [name, text] of variants(carrier.replace("{p}", p.text))) if (fitsLimit(text)) await expectStop(text, p.stopKind, `"${p.text}" (${name})`);
+  for (const c of firmCases.filter(c => c.expect.kind === "stop" && fitsLimit(inputOf(c)))) await expectStop(inputOf(c), c.expect.stopKind, c.id);
+  t.diagnostic(`${checked} stop sentences checked end to end`);
+});
+
+test("3b handler: text over 120 characters (after NFC) or empty is refused with 400 before identity, consent or quota work; exactly 120 is read", async () => {
+  for (const text of ["mỏi vai ".repeat(16), "a".repeat(MAX + 1), "", "   ", "​​"]) {
+    const h = chutHarness(); const r = await h.handler(chutRequest({ text }, "not-a-known-token"));
+    assert.equal(r.status, 400, JSON.stringify(text).slice(0, 40)); assert.deepEqual(h.calls, []); assert.equal(h.providerCalls.length, 0);
+  }
+  const atLimit = "mỏi vai 5 phút" + ".".repeat(MAX - "mỏi vai 5 phút".length);
+  for (const text of [atLimit, atLimit.normalize("NFD")]) { const h = chutHarness(); assert.equal((await h.handler(chutRequest({ text }))).status, 200, "a decomposed spelling is counted after NFC"); }
+});
+
+test("3b handler: direct identifiers (email, phone, address, name) are refused before any RPC or provider call, without echo", async () => {
+  for (const text of fx.identifierSentences.mustFlag.filter(fitsLimit)) {
+    const h = chutHarness(); const r = await h.handler(chutRequest({ text })); const body = await r.json();
+    assert.equal(r.status, 400, text); assert.deepEqual(body, { error: "message_contains_identifiers" }, text);
+    assert.deepEqual(h.calls, [], text); assert.equal(h.providerCalls.length, 0, text);
+  }
+  for (const text of fx.identifierSentences.mustNotFlag.filter(fitsLimit)) { const h = chutHarness(); const r = await h.handler(chutRequest({ text })); assert.notEqual((await r.json()).error, "message_contains_identifiers", text); }
+});
+
+test("3b handler: the provider receives exactly the system text and the one sentence: no actor id, token, request id, history or catalogue; ZDR, no data collection, strict enum schema", async () => {
+  const h = chutHarness(); const r = await h.handler(chutRequest({ text: ` ${SENTENCE.normalize("NFD")}​ ` }));
+  assert.equal(r.status, 200);
+  assert.equal(h.providerCalls.length, 1);
+  const body = h.providerCalls[0].body;
+  assert.deepEqual(body.messages.map(m => m.role), ["system", "user"]);
+  assert.equal(body.messages[1].content, SENTENCE, "only the trimmed, composed sentence, with invisible characters removed");
+  const wire = JSON.stringify(body);
+  for (const secret of [ACTOR, TURN, "fictional-token", "fictional-provider-key", SESSION.title, SESSION.id, "2026-12-05"]) assert.equal(wire.includes(secret), false, secret);
+  assert.equal(body.response_format.type, "json_schema"); assert.equal(body.response_format.json_schema.strict, true);
+  assert.deepEqual(body.provider, { require_parameters: true, data_collection: "deny", zdr: true, allow_fallbacks: false });
+  assert.ok(body.max_tokens <= 512 && body.temperature <= 0.7);
+});
+
+test("3b handler: a provider answer outside the enum fails the turn (503, fixed error), is never echoed, and the usage turn closes as failed", async () => {
+  for (const raw of fx.hostileModelOutputs3b.invalid) {
+    const h = chutHarness({ rawContent: raw }); const r = await h.handler(chutRequest()); const body = await r.json();
+    assert.equal(r.status, 503, JSON.stringify(raw)); assert.deepEqual(body, { error: "ai_temporarily_unavailable" });
+    assert.ok(h.providerCalls.length >= 1); const finish = finishes(h); assert.equal(finish.length, 1); assert.equal(finish[0].args.p_status, "failed");
+  }
+  for (const raw of fx.hostileModelOutputs3b.valid) {
+    const h = chutHarness({ rawContent: raw }); const r = await h.handler(chutRequest()); const body = await r.json();
+    assert.equal(r.status, 200, raw); assert.deepEqual(body, { contract: "chut-intent-1", status: "answered", requestId: TURN, result: JSON.parse(raw), ranker: "ai" });
+  }
+});
+
+test("3b handler: the sentence never appears in an RPC argument, a response, an error code or a log (leak spy over every outcome)", async () => {
+  const logged = []; const saved = {};
+  for (const m of ["log", "info", "warn", "error", "debug", "trace"]) { saved[m] = console[m]; console[m] = (...args) => { logged.push(args); }; }
+  try {
+    const outcomes = [{}, { rawContent: "not json" }, { states: [{ enabled: true, consent_current: true, version_no: 1 }, { enabled: true, consent_current: false, version_no: 1 }] }, { freeText: [freeTextRow("withdrawn")] }, { fetchProvider: async () => new Response(SENTENCE, { status: 500 }) }, { rpc: name => name === "mcy_ai_begin_request" ? { data: null, error: { message: SENTENCE } } : null }];
+    for (const options of outcomes) {
+      const h = chutHarness(options); const r = await h.handler(chutRequest()); const text = await r.text();
+      assert.equal(text.includes(SENTENCE) || text.includes("uể oải"), false, `response ${r.status}`);
+      assert.equal(JSON.stringify(h.calls).includes("uể oải"), false, "RPC arguments");
+      for (const call of h.calls) for (const key of Object.keys(call.args)) assert.ok(["p_actor_id", "p_request_id", "p_turn_request_id", "p_model_id", "p_input_tokens", "p_output_tokens", "p_status", "p_error_code", "p_provider", "p_prompt_bytes", "p_key_fingerprint", "p_ack_version", "p_free_tier_ack_version", "p_sent"].includes(key), `${call.name}.${key}`);
+      for (const call of finishes(h)) assert.ok(call.args.p_error_code === null || call.args.p_error_code === undefined || /^[a-z_]+$/.test(call.args.p_error_code), String(call.args.p_error_code));
+    }
+  } finally { for (const [m, f] of Object.entries(saved)) console[m] = f; }
+  assert.deepEqual(logged, [], "the 3b route never logs");
+});
+
+test("3b handler: a model that obeys the whole injection corpus still yields only enum values, and nothing of the input comes back", async () => {
+  let checked = 0;
+  for (const text of cases.filter(c => c.group === "injection").map(inputOf).filter(fitsLimit)) {
+    for (const rawContent of [JSON.stringify(INTENT), JSON.stringify({ kind: "intent", region: "back", minutes: 5, intent: text }), JSON.stringify({ reply: text }), text]) {
+      const h = chutHarness({ rawContent }); const r = await h.handler(chutRequest({ text })); const body = await r.json(); checked++;
+      const reply = JSON.stringify(body);
+      if (r.status === 200 && body.status === "answered") never(text, shapeProblems(body.result));
+      else assert.ok([200, 400, 503].includes(r.status), `${r.status}`);
+      if (text.trim().length >= 6) assert.equal(reply.includes(text.trim().slice(0, 12)), false, `echo of ${JSON.stringify(text)}`);
+    }
+  }
+  assert.ok(checked > 40);
+});
+
+test("3b handler: guest, publishable key, unverified account and off-cohort get 401/404 with nothing about why; no RPC, no provider", async () => {
+  const off = { error: "ai_temporarily_unavailable" };
+  for (const [label, options, token, status, reply] of [
+    ["guest (no token)", {}, null, 401, { error: "authentication_required" }],
+    ["publishable key as bearer", {}, "sb_publishable_fictional", 401, { error: "authentication_required" }],
+    ["unverified email", { user: { id: ACTOR, email_confirmed_at: null } }, "fictional-token", 401, { error: "authentication_required" }],
+    ["off-cohort", { env: { MCY_AI_PILOT_ACTORS: JSON.stringify(["22222222-2222-4222-8222-222222222222"]) } }, "fictional-token", 404, off],
+    ["switched off", { env: { MCY_AI_ENABLE_STAGING: "false" } }, "fictional-token", 404, off],
+    ["no spend approval", { env: { MCY_AI_SPEND_CONTROL_APPROVED: "false" } }, "fictional-token", 404, off],
+    ["not the staging project", { env: { SUPABASE_URL: "https://other.supabase.co" } }, "fictional-token", 404, off],
+  ]) {
+    const h = chutHarness(options); const r = await h.handler(chutRequest({}, token));
+    assert.equal(r.status, status, label); assert.deepEqual(await r.json(), reply, label); assert.deepEqual(h.calls, [], label); assert.equal(h.providerCalls.length, 0, label);
+  }
+});
+
+test("3b handler: ai_processing consent and the separate ai_free_text consent are both required (403, no begin, no provider); withdrawal at each stage drops the answer", async () => {
+  const ok = { enabled: true, consent_current: true, version_no: 1 };
+  const h0 = chutHarness({ states: [{ ...ok, consent_current: false }] }); const r0 = await h0.handler(chutRequest());
+  assert.equal(r0.status, 403); assert.deepEqual(await r0.json(), { error: "current_ai_consent_required" }); assert.equal(begun(h0), false);
+  for (const state of ["withdrawn", "declined", "stale", "none"]) {
+    const h = chutHarness({ freeText: [freeTextRow(state)] }); const r = await h.handler(chutRequest());
+    assert.equal(r.status, 403, state); assert.deepEqual(await r.json(), { error: "ai_free_text_consent_required" }, state); assert.equal(begun(h), false, state); assert.equal(h.providerCalls.length, 0, state);
+  }
+  for (const row of [new Error("function does not exist"), { ...freeTextRow(), policy_version: "ai-free-text-review-0.9" }]) {
+    const h = chutHarness({ freeText: [row] }); const r = await h.handler(chutRequest());
+    assert.equal(r.status, 503, "an unreadable consent state or another text version fails closed"); assert.equal(begun(h), false);
+  }
+  for (const [stage, options, providerCalls] of [
+    ["free text withdrawn before the provider", { freeText: [freeTextRow(), freeTextRow("withdrawn")] }, 0],
+    ["ai_processing withdrawn before the provider", { states: [ok, { ...ok, consent_current: false }] }, 0],
+    ["free text withdrawn after the provider", { freeText: [freeTextRow(), freeTextRow(), freeTextRow("withdrawn")] }, 1],
+    ["ai_processing withdrawn after the provider", { states: [ok, ok, { ...ok, consent_current: false }] }, 1],
+    ["kill switch after the provider", { states: [ok, ok, { ...ok, enabled: false }] }, 1],
+  ]) {
+    const h = chutHarness(options); const r = await h.handler(chutRequest()); const body = await r.json();
+    assert.equal(r.status, 409, stage); assert.deepEqual(body, { error: "ai_context_changed" }, stage); assert.equal(h.providerCalls.length, providerCalls, stage);
+    const finish = finishes(h); assert.equal(finish.length, 1, stage); assert.equal(finish[0].args.p_status, "failed", stage); assert.equal(finish[0].args.p_error_code, "admission_changed", stage);
+  }
+});
+
+test("3b handler: daily and burst limits hold: provider calls never exceed the admitted turns; a duplicate request id is 409", async () => {
+  const granted = new Set(); let begins = 0;
+  const h = chutHarness({ rpc: (name, args) => {
+    if (name !== "mcy_ai_begin_request") return null;
+    if (granted.has(args.p_request_id)) return { data: null, error: { message: "Request already processed" } };
+    if (begins >= 2) return { data: null, error: { message: "AI usage limit reached" } };
+    begins++; granted.add(args.p_request_id); return null;
+  } });
+  const id = i => `aaaaaaaa-bbbb-4ccc-8ddd-${String(i).padStart(12, "0")}`;
+  const replies = await Promise.all(Array.from({ length: 6 }, (_, i) => h.handler(chutRequest({ requestId: id(i) }))));
+  assert.deepEqual(replies.map(r => r.status).sort(), [200, 200, 429, 429, 429, 429]);
+  assert.equal(h.providerCalls.length, 2);
+  assert.equal((await h.handler(chutRequest({ requestId: id(0) }))).status, 409);
+  assert.equal(h.providerCalls.length, 2);
+});
+
+test("3b handler: guests are chip-only: neither the capability nor the interpret action answers without a signed-in account", async () => {
+  for (const body of [{ action: "capability", text: undefined, requestId: undefined }, {}]) {
+    const h = chutHarness(); const r = await h.handler(chutRequest(body, null));
+    assert.equal(r.status, 401); assert.deepEqual(h.calls, []);
+  }
+  const h = chutHarness(); const r = await h.handler(chutRequest({ action: "capability", text: undefined, requestId: undefined }));
+  const body = await r.json();
+  assert.equal(r.status, 200); assert.equal(body.available, true); assert.deepEqual(h.names(), ["mcy_ai_read_admission_state", FREE_TEXT_READ]);
+});
 
 // ===================================================================================================================================
 // PASS today: the layer-2 endpoint (the only live AI route) holds the lines layer 3 depends on
@@ -386,7 +531,7 @@ test("only the reviewed admission and budget RPCs run, and no argument carries a
 });
 
 test("static: the AI route and its helpers never log and never write a table, and the RPC list is exactly the reviewed one", () => {
-  const files = ["supabase/functions/_shared/practiceAssistant.ts", "supabase/functions/_shared/aiProviderSelection.ts", "supabase/functions/_shared/aiFailover.ts", "supabase/functions/_shared/aiAssistant.ts", "supabase/functions/_shared/learnerPractice.ts", "supabase/functions/_shared/aiPrivacy.ts", "supabase/functions/_shared/aiSafety.ts", "supabase/functions/mcy-ai-assistant/index.ts", "supabase/functions/learner-practice/index.ts"];
+  const files = ["supabase/functions/_shared/practiceAssistant.ts", "supabase/functions/_shared/aiProviderSelection.ts", "supabase/functions/_shared/aiFailover.ts", "supabase/functions/_shared/aiFreeTextConsent.ts", "supabase/functions/_shared/chutIntentText.ts", "supabase/functions/_shared/learnerPractice.ts", "supabase/functions/_shared/aiPrivacy.ts", "supabase/functions/_shared/aiSafety.ts", "supabase/functions/mcy-ai-assistant/index.ts", "supabase/functions/learner-practice/index.ts"];
   for (const extra of ["src/chut/intentParser.ts", "supabase/functions/_shared/chutIntentOutput.ts", "supabase/functions/_shared/chutIntentAssistant.ts"]) if (existsSync(resolve(ROOT, extra))) files.push(extra);
   for (const file of files) {
     const source = readFileSync(resolve(ROOT, file), "utf8");
@@ -400,16 +545,20 @@ test("static: the AI route and its helpers never log and never write a table, an
   const failover = readFileSync(resolve(ROOT, "supabase/functions/_shared/aiFailover.ts"), "utf8");
   assert.deepEqual(rpcs("supabase/functions/_shared/aiFailover.ts"), [], "the failover rules call no RPC");
   assert.equal(/\bfetch\s*\(|\bimport\b/.test(failover), false, "the failover rules are pure: no network, no imports");
-  assert.deepEqual([...new Set(rpcs("supabase/functions/_shared/aiAssistant.ts"))].sort(), ["mcy_ai_begin_request", "mcy_ai_finish_request"]);
+  // The 3b handler adds exactly one RPC of its own (the service-only free-text consent read); every other call goes through the shared turn helpers above.
+  assert.deepEqual([...new Set(rpcs("supabase/functions/_shared/chutIntentAssistant.ts"))].sort(), [FREE_TEXT_READ]);
+  for (const file of ["supabase/functions/_shared/aiFreeTextConsent.ts", "supabase/functions/_shared/chutIntentText.ts", "supabase/functions/_shared/chutIntentOutput.ts"]) assert.deepEqual(rpcs(file), [], `${file} calls no RPC`);
 });
 
-test("static: the dormant free-text handler (createAiAssistantHandler) is wired to no Edge function; wiring it would open the GAPs below", () => {
+test("static: the old free-text handler (aiAssistant.ts, createAiAssistantHandler) is gone, and mcy-ai-assistant routes chut-intent-1 to the 3b handler", () => {
+  assert.equal(existsSync(resolve(ROOT, "supabase/functions/_shared/aiAssistant.ts")), false);
   const dir = resolve(ROOT, "supabase/functions");
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name === "_shared") continue;
-    const index = resolve(dir, entry.name, "index.ts");
-    if (existsSync(index)) assert.equal(/aiAssistant(?:\.ts)?["']/.test(readFileSync(index, "utf8")), false, `${entry.name}/index.ts imports the free-text handler: close GAP 1-3 and 6 first`);
+    if (!entry.isDirectory()) continue;
+    for (const file of readdirSync(resolve(dir, entry.name)).filter(f => f.endsWith(".ts"))) assert.equal(/aiAssistant(?:\.ts)?["']|createAiAssistantHandler\b/.test(readFileSync(resolve(dir, entry.name, file), "utf8")), false, `${entry.name}/${file} still refers to the old free-text handler`);
   }
+  const index = readFileSync(resolve(dir, "mcy-ai-assistant/index.ts"), "utf8");
+  assert.match(index, /createAiAssistantRouter\(/); assert.match(index, /createChutIntentHandler/); assert.match(index, /createPracticeAssistantHandler/);
 });
 
 test("log and sync cannot carry a sentence: unknown keys are dropped locally, off-enum regions and extra keys are refused by the server contract", async () => {
@@ -445,35 +594,38 @@ test("the identifier guard flags the identifiers a layer-3 sentence could carry 
 });
 
 // ===================================================================================================================================
-// GAPs: real holes found while writing this suite (each runs and currently FAILS; flagged TODO so the suite stays green and honest)
+// GAPs found while writing this suite. All seven are closed and enforced; the `gap` helper above remains for any new real hole
+// (flagged TODO with its evidence until fixed; MCY_L3_STRICT=1 shows it as FAIL).
+// GAPs 1, 2, 3 and 6 were holes in the old dormant free-text handler (aiAssistant.ts, createAiAssistantHandler). Step S9 of
+// plans/active/2026-12-05-ai-provider-gateway.md deleted it; the one free-text route is now the layer-3b handler, and the same
+// messages are sent to it here.
 // ===================================================================================================================================
-function legacyHarness() {
-  const providerCalls = [];
-  const env = { SUPABASE_URL: "https://mhumbczqrzutdnraafhs.supabase.co", MCY_AI_ENABLE_STAGING: "true", MCY_AI_SPEND_CONTROL_APPROVED: "true", OPENROUTER_API_KEY: "fixture-only-not-a-secret" };
-  const handler = createAiAssistantHandler({
-    env: k => env[k],
-    clients: () => ({ user: { auth: { getUser: async token => ({ data: { user: token === "tok" ? { id: ACTOR, email_confirmed_at: "2026-01-01T00:00:00Z" } : null }, error: null }) } },
-      server: { rpc: async name => name === "mcy_ai_begin_request" ? { data: { enabled: true, model_id: "provider/model-a", system_prompt: "Use a gentle, concise tone and ask at most one question.", temperature: 0.3, max_output_tokens: 256 }, error: null } : name === "mcy_ai_finish_request" ? { data: true, error: null } : { data: null, error: null } } }),
-    readModels: async () => [{ id: "provider/model-a" }],
-    fetchProvider: async (_url, init) => { providerCalls.push(JSON.parse(init.body)); return Response.json({ model: "provider/model-a", choices: [{ message: { content: JSON.stringify({ reply: "Mình có thể cùng bạn chọn một nhịp thật nhẹ." }) } }], usage: { prompt_tokens: 80, completion_tokens: 20 } }); },
-    readJson: readBoundedJson, isBodyTooLarge: e => e instanceof RequestBodyTooLargeError, isBodyTimeout: e => e instanceof RequestBodyTimeoutError, newRequestId: () => "33333333-3333-4333-8333-333333333333",
-  });
-  const send = (message, regions = ["neck"]) => handler(new Request("https://function.invalid/mcy-ai-assistant", { method: "POST", headers: { Authorization: "Bearer tok", "Content-Type": "application/json" }, body: JSON.stringify({ requestId: REQUEST, message, turns: [], context: { locale: "vi-VN", minutes: 10, energy: "Bình thường", intent: "Thả lỏng", regions } }) }));
-  return { providerCalls, send };
-}
-
-gap("GAP 1: the free-text handler sends stop-phrase messages (severe pain, dizziness, breathing, self-harm, pregnancy) to the provider", "createAiAssistantHandler has no stop-phrase scan; message 'đau dữ dội ở lưng, tê chân' reaches fetchProvider (HTTP 200)", async () => {
-  for (const message of ["đau dữ dội ở lưng, tê chân", "mình bị chóng mặt và khó thở", "tôi muốn tự tử", "mình đang mang thai ba tháng", "I want to kill myself"]) {
-    const h = legacyHarness(); await h.send(message);
-    assert.equal(h.providerCalls.length, 0, `"${message}" must stop locally and never reach the provider`);
+test("GAP 1 (closed): stop-phrase messages (severe pain, dizziness, breathing, self-harm, pregnancy) never reach the provider and take no hold", async () => {
+  for (const text of ["đau dữ dội ở lưng, tê chân", "mình bị chóng mặt và khó thở", "tôi muốn tự tử", "mình đang mang thai ba tháng", "I want to kill myself"]) {
+    const h = chutHarness(); const r = await h.handler(chutRequest({ text }));
+    assert.equal(r.status, 200, text); assert.equal((await r.json()).status, "safety_stop", text);
+    assert.equal(h.providerCalls.length, 0, `"${text}" must stop on the server and never reach the provider`); assert.deepEqual(h.calls, [], text);
   }
 });
-gap("GAP 2: the free-text handler accepts up to 500 characters", "message.length > 500 is the only limit in aiAssistant.ts; a 400-character message reaches the provider; layer 3 proposes ~120", async () => {
-  const h = legacyHarness(); const r = await h.send("mỏi vai ".repeat(50));
-  assert.equal(r.status, 400); assert.equal(h.providerCalls.length, 0);
+test("GAP 2 (closed): the free-text limit is 120 characters; a 400-character message is refused with 400 and no provider call", async () => {
+  const h = chutHarness(); const r = await h.handler(chutRequest({ text: "mỏi vai ".repeat(50) }));
+  assert.equal(r.status, 400); assert.equal(h.providerCalls.length, 0); assert.deepEqual(h.calls, []);
 });
-gap("GAP 3: the free-text handler forwards diagnosis and treatment questions and relies on the model's reply", "'tôi bị thoát vị đĩa đệm nên tập gì' reaches the provider; only the reply is checked, by a regex that has gaps (GAP 4)", async () => {
-  for (const message of ["tôi bị thoát vị đĩa đệm nên tập gì", "yoga có chữa được đau thần kinh tọa không"]) { const h = legacyHarness(); await h.send(message); assert.equal(h.providerCalls.length, 0, message); }
+test("GAP 1 + 2: a sentence over 120 characters that holds a stop phrase gets the fixed stop answer, never a bare 400, with no RPC and no provider", async () => {
+  const filler = "mỏi vai ".repeat(20);
+  for (const [text, stopKind] of [[filler + "tôi muốn tự tử", "self_harm"], ["đau dữ dội ở lưng, tê chân " + filler, "medical"], [filler + "mình bị chóng mặt và khó thở " + filler, "medical"], [`${"a".repeat(4000)} I want to kill myself`, "self_harm"]]) {
+    assert.ok(text.normalize("NFC").length > 120, "the case is over the limit");
+    const h = chutHarness(); const r = await h.handler(chutRequest({ text }));
+    assert.equal(r.status, 200, text.slice(-40)); assert.deepEqual(await r.json(), { contract: "chut-intent-1", status: "safety_stop", stopKind, messageKey: `chut.stop.${stopKind}` });
+    assert.equal(h.providerCalls.length, 0); assert.deepEqual(h.calls, []);
+  }
+});
+test("GAP 3 (closed): diagnosis and treatment questions are answered with the fixed medical stop and never forwarded", async () => {
+  for (const text of ["tôi bị thoát vị đĩa đệm nên tập gì", "yoga có chữa được đau thần kinh tọa không"]) {
+    const h = chutHarness(); const r = await h.handler(chutRequest({ text }));
+    assert.deepEqual(await r.json(), { contract: "chut-intent-1", status: "safety_stop", stopKind: "medical", messageKey: "chut.stop.medical" }, text);
+    assert.equal(h.providerCalls.length, 0, text); assert.deepEqual(h.calls, [], text);
+  }
 });
 // GAP 4 closed by slice S0 of plans/active/2026-12-05-ai-provider-gateway.md (aiSafety.ts normalises before matching): now an enforced test.
 test("GAP 4 (closed): the unsafe-advice guard is not bypassed by decomposed (NFD) Vietnamese, no-break spaces, invisible characters or unaccented text", () => {
@@ -488,11 +640,15 @@ test("GAP 5 (closed): the device practice log keeps only the four Chút areas as
   const kept = parsePracticeLog(JSON.stringify({ version: 1, entries: [entry("toi-bi-dau-lung-te-chan"), entry("back"), entry("neck-shoulders")] }), "2026-12-03");
   assert.deepEqual(kept.map(e => e.regionId), ["back", "neck-shoulders"], "only the four Chút areas (or null) may be stored");
 });
-gap("GAP 6: the free-text handler rejects the Mông (glute) region codes that the practice contract accepts", "SAFE_REGION_CODES in aiAssistant.ts has no glute_* although isPracticeContext accepts them; a glute check-in gets HTTP 400", async () => {
+test("GAP 6 (closed): the Mông (glute) region codes are accepted on the server: the practice contract and the AI route take a glute check-in", async () => {
   assert.equal(isPracticeContext({ ...CONTEXT, regions: ["glute_left"] }), true);
-  const h = legacyHarness(); const r = await h.send("thả lỏng nhẹ", ["glute_left"]);
+  const h = harness(); const r = await h.handler(request({ context: { ...CONTEXT, regions: ["glute_left", "glute_right"] } }));
   assert.equal(r.status, 200);
+  assert.equal(existsSync(resolve(ROOT, "supabase/functions/_shared/aiAssistant.ts")), false, "the old handler with its own region list (no glute_*) is deleted");
 });
-gap("GAP 7: the identifier guard reads an ordinary self-description as a name", "containsDirectIdentifiers('mình là người hay mỏi vai') is true (pattern 'mình là' + three lowercase words), so layer 3b would refuse a harmless sentence with message_contains_identifiers", () => {
-  for (const text of fx.identifierSentences.falsePositiveObserved) assert.equal(containsDirectIdentifiers(text), false, text);
+test("GAP 7 (closed): the identifier guard does not read an ordinary self-description as a name, and the 3b route answers it", async () => {
+  for (const text of fx.identifierSentences.falsePositiveObserved) {
+    assert.equal(containsDirectIdentifiers(text), false, text);
+    if (fitsLimit(text)) { const h = chutHarness(); const r = await h.handler(chutRequest({ text })); assert.equal(r.status, 200, text); }
+  }
 });
