@@ -1,5 +1,5 @@
 // S4 (plans/active/2026-12-05-ai-provider-gateway.md): the practice assistant wired to the budget and provider layer.
-// Offline only: fake RPCs shaped like the draft migration 20261203183103 (NOT applied) and fake provider fetches; no
+// Offline only: fake RPCs shaped like the draft migration 20261205111355 (NOT applied) and fake provider fetches; no
 // network, no real key, no money amount. Live staging, real providers and concurrent requests stay CHƯA CHẠY.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -363,7 +363,7 @@ test("Gemini test mode expires 30 days after it was recorded (Owner 4/12): provi
 
 test("Gemini test mode length: the migration's constant and Edge's pre-filter are the same 30 days", async () => {
   const { readFile } = await import("node:fs/promises");
-  const sql = await readFile(new URL("../supabase/migrations/20261203183103_ai_providers_and_budget.sql", import.meta.url), "utf8");
+  const sql = await readFile(new URL("../supabase/migrations/20261205111355_ai_providers_and_budget.sql", import.meta.url), "utf8");
   const body = /create function private\.mcy_ai_free_tier_test_expires_at\(p_acknowledged_at timestamptz\)[\s\S]*?\$\$([\s\S]*?)\$\$;/.exec(sql);
   assert.ok(body, "the expiry helper exists");
   assert.equal(body[1].trim(), "select p_acknowledged_at + interval '720 hours'");

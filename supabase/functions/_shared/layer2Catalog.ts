@@ -2,7 +2,7 @@ import { isPracticeContext, type PracticeContext } from "./practiceContract.ts";
 
 /**
  * Practice contract v2 (S7, plan plans/active/2026-12-05-ai-s7-layer2.md): layer 2 chooses one entry of the catalog the Owner
- * switched on ("cho AI chọn", migration 20261205120000_ai_layer2_catalog.sql) — a reviewed video lesson or a Chút sequence — or
+ * switched on ("cho AI chọn", migration 20261205111538_ai_layer2_catalog.sql) — a reviewed video lesson or a Chút sequence — or
  * answers no_match. A client asks for it with `contract: "reviewed-practice-2"`; without it the endpoint keeps contract v1 exactly.
  * The catalog is read on the server; the request can never add an id. The model sees enum labels and opaque option names only
  * (no title, no id, no free text), and must answer {"choiceId": <one option or "no_match">}.

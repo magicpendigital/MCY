@@ -42,7 +42,7 @@ test("the Chút versions bind everything the learner plays (clips, YouTube ids, 
   const hidden = { ...manifest(CHUT_REGIONS[1]), fallback: manifest(CHUT_REGIONS[1]).fallback.map((c, i) => i ? c : { ...c, visibility: "private" }) };
   assert.notEqual(createHash("sha256").update(JSON.stringify(hidden)).digest("hex"), CHUT_SEQUENCES["chut-back"].version);
   for (const r of CHUT_REGIONS) assert.equal(buildChutSequence(FREE_COURSES, r).fallback, false, `${r.id} plays its own clips today`);
-  const sql = readFileSync(new URL("../supabase/migrations/20261205120000_ai_layer2_catalog.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../supabase/migrations/20261205111538_ai_layer2_catalog.sql", import.meta.url), "utf8");
   const listed = sql.match(/p_item_id not in \(([^)]*)\)/)[1].match(/'([^']+)'/g).map(s => s.slice(1, -1)).sort();
   assert.deepEqual(listed, Object.keys(CHUT_SEQUENCE_VERSIONS).sort());
   assert.doesNotMatch(sql, /insert into private\.mcy_ai_layer2_catalog[^;]*values\s*\('/i, "the migration seeds no entry");

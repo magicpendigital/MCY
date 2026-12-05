@@ -1,5 +1,5 @@
 // Replays the migration chain applied on mcy-staging (through 20261203141401_entitlements_and_cohorts.sql) and then the LOCAL DRAFT
-// 20261203183103_ai_providers_and_budget.sql LAST, with fictional platform scaffolding, fictional people (example.test), a fictional
+// 20261205111355_ai_providers_and_budget.sql LAST, with fictional platform scaffolding, fictional people (example.test), a fictional
 // model price and a fictional key fingerprint. Plan: plans/active/2026-12-05-ai-provider-gateway.md, slice S3 (R3), section 7 and the
 // Owner answers of 5/12: provider column, 64-2048 output bound, acknowledgements bound to a key fingerprint, price table (30-day
 // staleness), daily cap (default 1,000,000 micro-USD), worst-case reservation x 1.2 under the 'mcy-ai-global' lock, settlement with
@@ -30,9 +30,9 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
 // The first file of the AI chain on staging (applied before this draft). 20261003031137 and 20261005004000 remain deliberately
 // unapplied on staging; the AI chain does not depend on them, so they are not replayed. The draft must also apply without it.
 const stagingExtras = [aiChainFirst];
-const candidate = '20261203183103_ai_providers_and_budget.sql';
+const candidate = '20261205111355_ai_providers_and_budget.sql';
 // LOCAL DRAFT (Owner 5/12, AI6): the learner's 'ai_free_tier_test' consent purpose; the fixture applies it after the candidate.
-const consentMigration = '20261205090000_ai_free_tier_test_consent.sql';
+const consentMigration = '20261205111434_ai_free_tier_test_consent.sql';
 const FREE_CONSENT = 'ai-free-tier-test-review-1.0';
 
 const id = n => `a1000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -133,7 +133,7 @@ const notApplied = async db => {
     and (select pg_get_constraintdef(oid) from pg_constraint where conname = 'ai_configurations_max_output_tokens_check') not like '%2048%' as v`);
   assert.equal(r.v, true, 'nothing of the candidate was created');
 };
-// Staging's chain: 20261009181735 first, then this draft, then the consent migration (on staging's baseline record_my_consent).
+// Staging's chain: 20261205110955 first, then this draft, then the consent migration (on staging's baseline record_my_consent).
 async function fixture() {
   const db = await chainDb({ extras: true });
   const before = await aclSnapshot(db);
@@ -304,7 +304,7 @@ test('drift guard: a changed old save, admission lock (text, count or position),
   } finally { await db.close(); }
 });
 
-test('the draft also applies after 20261009181735 (the AI chain on staging), and the AI read RPC keeps working', async () => {
+test('the draft also applies after 20261205110955 (the AI chain on staging), and the AI read RPC keeps working', async () => {
   const db = await chainDb({ extras: true });
   try {
     const before = await aclSnapshot(db);

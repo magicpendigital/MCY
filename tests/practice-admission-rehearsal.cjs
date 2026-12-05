@@ -8,7 +8,7 @@ const engine = process.env.MCY_PGLITE_MODULE_PATH || '@electric-sql/pglite';
 const { PGlite } = require(engine);
 const { pgcrypto } = require(path.join(engine, 'dist/contrib/pgcrypto.cjs'));
 const dir = path.join(__dirname, '../supabase/migrations');
-const candidate = fs.readFileSync(path.join(dir, '20261009181735_ai_read_admission_state.sql'), 'utf8');
+const candidate = fs.readFileSync(path.join(dir, '20261205110955_ai_read_admission_state.sql'), 'utf8');
 const actor = '44000000-0000-4000-8000-000000000001';
 const other = '44000000-0000-4000-8000-000000000002';
 let db;

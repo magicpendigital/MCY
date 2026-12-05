@@ -1,5 +1,5 @@
 // S4 (plans/active/2026-12-05-ai-provider-gateway.md): the Owner's AI budget, provider acknowledgements, model prices,
-// provider order, provider-aware save and the providers' live model lists, over the draft RPCs of migration 20261203183103
+// provider order, provider-aware save and the providers' live model lists, over the draft RPCs of migration 20261205111355
 // (NOT applied; the Edge and the migration go out together). Owner-only: every RPC re-checks the actor taken from the
 // verified JWT. Inputs are checked strictly here and again in the database; errors are stable codes, never database text.
 // Keys never leave Edge: only whether one is set and its 12-character fingerprint. A model id the Owner adds (priority
@@ -370,7 +370,7 @@ export async function saveAiWithProvider(
     if (!listed) return reject(503, "model_catalog_unavailable");
     if (!listed.some(item => item.id === config.model_id)) return reject(400, "model_not_listed");
   } else if (config.model_id !== "") {
-    // Owner first (the answers below say whether a key is set). Before migration 20261203183103 the row has no provider: OpenRouter.
+    // Owner first (the answers below say whether a key is set). Before migration 20261205111355 the row has no provider: OpenRouter.
     const { data: current, error: ownerError } = await server.rpc("mcy_ai_get_owner_config", { p_actor_id: actorId });
     if (ownerError || !isRecord(current)) return reject(403, "owner_access_required");
     const storedProvider = current.provider === undefined ? "openrouter" : current.provider;

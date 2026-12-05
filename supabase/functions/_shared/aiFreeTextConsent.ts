@@ -2,7 +2,7 @@
 // sent to an AI provider, only to turn it into closed choices. Pure and import-free. No network, no storage, no log.
 //
 // A separate, optional purpose: it does not replace or change ai_processing (ai-processing-review-1.0) and nobody is asked
-// again for an existing consent. Draft migration 20261205150000 (NOT APPLIED) adds the purpose and the service-only read.
+// again for an existing consent. Draft migration 20261205111626 (NOT APPLIED) adds the purpose and the service-only read.
 // THE TEXT VERSION BELOW IS A PLACEHOLDER, NOT OWNER-APPROVED: there is no approved consent copy and no consent UI yet, so
 // nobody can grant it and layer 3b stays off.
 

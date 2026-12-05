@@ -62,7 +62,7 @@ export function freeTierAckVersionFor(provider: AiProviderId): string | null {
 
 /**
  * Gemini test mode lasts 30 days from the Owner's acknowledgement (Owner 4/12). The database owns the rule (a constant in
- * migration 20261203183103, private.mcy_ai_free_tier_test_expires_at, checked by the reserve RPC before any provider call);
+ * migration 20261205111355, private.mcy_ai_free_tier_test_expires_at, checked by the reserve RPC before any provider call);
  * this copy only pre-filters what the Owner screen shows. Keep both at 30. Recording the acknowledgement again restarts it.
  */
 export const AI_FREE_TIER_TEST_DAYS = 30;

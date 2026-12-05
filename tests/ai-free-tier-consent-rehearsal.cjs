@@ -1,6 +1,6 @@
-// Replays the migration chain applied on mcy-staging (ledger through 20261203141401), then 20261009181735 (the first file of the AI
+// Replays the migration chain applied on mcy-staging (ledger through 20261203141401), then 20261205110955 (the first file of the AI
 // chain; 20261003031137 and 20261005004000 remain deliberately unapplied on staging and are NOT replayed), with staging's consent ACL,
-// and then the LOCAL DRAFT 20261205090000_ai_free_tier_test_consent.sql LAST, with fictional people (example.test). Plan:
+// and then the LOCAL DRAFT 20261205111434_ai_free_tier_test_consent.sql LAST, with fictional people (example.test). Plan:
 // plans/active/2026-12-05-ai-free-tier-consent.md (R3); Owner 5/12 (AI6 Bản A): a new optional purpose 'ai_free_tier_test' with text
 // 'ai-free-tier-test-review-1.0', enforced at the authenticated write boundary (public.record_my_consent). Proves: unauthenticated,
 // anonymous and stale-version calls write nothing; grant / decline / withdraw semantics; every other purpose keeps its old rules;
@@ -23,8 +23,8 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261130161223_teacher_portraits.sql', '20261130173337_account_sync.sql', '20261201025248_content_review_limit_50.sql',
   '20261201044104_saved_lessons_by_account.sql', '20261201095044_teacher_profile_save_send.sql', '20261202163418_teacher_certificates_public.sql',
   '20261203062431_teacher_consent_versions_1203.sql', '20261203141401_entitlements_and_cohorts.sql'];
-const candidate = '20261205090000_ai_free_tier_test_consent.sql';
-const draft = '20261203183103_ai_providers_and_budget.sql';
+const candidate = '20261205111434_ai_free_tier_test_consent.sql';
+const draft = '20261205111355_ai_providers_and_budget.sql';
 const V = 'ai-free-tier-test-review-1.0';
 const P = 'ai_free_tier_test';
 
@@ -74,7 +74,7 @@ test('the rehearsal chain reproduces staging\'s learner consent boundary (read-o
     assert.equal(await q(db, `select to_regclass('private.consent_events_user_occurred_idx') is null as v`), true, 'no 20261003031137 index');
     assert.equal(await q(db, `select pg_get_constraintdef(oid) as v from pg_constraint where conname = 'consent_events_purpose_check'`),
       "CHECK ((purpose = ANY (ARRAY['terms'::text, 'privacy'::text, 'wellbeing_data'::text, 'ai_processing'::text, 'teacher_sharing'::text, 'notifications'::text, 'marketing'::text])))");
-    assert.equal(await q(db, `select to_regprocedure('public.mcy_ai_read_admission_state(uuid)') is not null as v`), true, 'the AI chain starts with 20261009181735');
+    assert.equal(await q(db, `select to_regprocedure('public.mcy_ai_read_admission_state(uuid)') is not null as v`), true, 'the AI chain starts with 20261205110955');
   } finally { await db.close(); }
 });
 

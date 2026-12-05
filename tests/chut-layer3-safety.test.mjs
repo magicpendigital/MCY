@@ -512,7 +512,7 @@ test("withdrawal at every stage: no consent, switched off, consent withdrawn or 
   }
 });
 
-// S4 adds exactly three reviewed RPCs (draft migration 20261203183103: priority order, budget reserve and settle); their
+// S4 adds exactly three reviewed RPCs (draft migration 20261205111355: priority order, budget reserve and settle); their
 // arguments are ids, provider/model, a byte count, a key fingerprint, acknowledgement text versions (Gemini also offers its
 // free-tier test version, Owner 5/12; null for every other provider) and a sent flag. The learner free-tier consent read
 // (Owner 5/12, AI6: actor, Gemini key fingerprint, free-tier text version) runs only for the capability answer and before
