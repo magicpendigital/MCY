@@ -10,11 +10,18 @@
 --    to the version the Edge computes from the Chút sequence list (src/chut/sequences.ts), so a changed sequence starts OFF too.
 --    meta holds only enum labels the Owner declares for ranking (locale, duration, pace, guidance, floor, energy, intents, regions);
 --    no free text ever reaches the model. Turning an entry off keeps its last labels for the audit trail.
---  * private.mcy_ai_layer2_events: append-only audit of every change (who, what, when).
+--  * private.mcy_ai_layer2_events: audit of every change (who, what, when). It is kept intact by privileges, not by a trigger: no
+--    API role holds any privilege on it and the only writer, mcy_ai_layer2_set, only inserts. There is deliberately no
+--    update/delete guard trigger, because actor_id references auth.users ON DELETE SET NULL, so deleting an account must be able
+--    to clear the actor on its events (a guard like ai_budget_ledger's would block account deletion). A database owner can still
+--    change rows; this is an operational log, not tamper-proof evidence.
 --  * public.mcy_ai_layer2_set / public.mcy_ai_layer2_list: Owner-only (identity re-checked after the lock), 100 changes per 24 h
 --    (PT429). A lesson can be turned on only when that version is Owner-approved in Duyệt nội dung (22023 content_not_approved).
---  * public.mcy_ai_layer2_catalog(): the server-side read for the Edge (service_role only). Eligible lessons appear only while that
---    version is approved AND shown to learners (private.mcy_content_effective); at most 50 entries.
+--    The list is bounded (500 rows, `truncated`) and marks a Chút row effective only at the current sequence version.
+--  * public.mcy_ai_layer2_catalog(p_chut_versions): the server-side read for the Edge (service_role only). The Edge passes the
+--    current version of each Chút sequence; only that version's row counts (so after a code rollback the matching older row is
+--    used, never the newest stale one). Eligible lessons appear only while that version is approved AND shown to learners
+--    (private.mcy_content_effective); at most 50 entries.
 -- Every function: security definer, search_path '', EXECUTE for service_role only. Conflicts would use PT409; nothing here raises
 -- 40001/40P01 (INC-002). Expand-only.
 
@@ -128,16 +135,33 @@ begin
   return jsonb_build_object('kind', p_kind, 'item_id', p_item_id, 'seq', p_seq, 'content_version', ver, 'ai_eligible', p_eligible, 'unchanged', false);
 end $$;
 
-create function public.mcy_ai_layer2_list(p_actor_id uuid) returns jsonb
+-- The Edge's current Chút versions: exactly the four sequence ids, each a sha256 hex. Anything else is refused.
+create function private.mcy_ai_layer2_chut_versions_valid(p jsonb) returns boolean
+language sql immutable set search_path = '' as $$
+  -- CASE so the object functions never see a non-object; coalesce because an empty object aggregates to NULL, and NULL must mean
+  -- "refused", never "not refused".
+  select case when p is null or pg_catalog.jsonb_typeof(p) <> 'object' then false else coalesce(
+    (select pg_catalog.array_agg(k order by k) from pg_catalog.jsonb_object_keys(p) k) = array['chut-back', 'chut-hips-legs', 'chut-neck-shoulders', 'chut-whole-body']
+    and not exists (select 1 from pg_catalog.jsonb_each(p) e where pg_catalog.jsonb_typeof(e.value) <> 'string' or e.value #>> '{}' !~ '^[a-f0-9]{64}$'), false) end
+$$;
+
+create function public.mcy_ai_layer2_list(p_actor_id uuid, p_chut_versions jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
+declare n integer;
 begin
   if private.mcy_content_review_actor(p_actor_id) <> 'owner' then raise exception using errcode = '42501', message = 'owner_access_required'; end if;
+  if not private.mcy_ai_layer2_chut_versions_valid(p_chut_versions) then raise exception using errcode = '22023', message = 'invalid_ai_catalog_entry'; end if;
+  select pg_catalog.count(*) into n from private.mcy_ai_layer2_catalog;
   return jsonb_build_object(
-    'rows', coalesce((select jsonb_agg(jsonb_build_object('kind', c.kind, 'item_id', c.item_id, 'content_version', c.content_version,
+    -- effective: would the Edge use this row now (a lesson approved and shown at this version; a Chút row at the current version).
+    'rows', coalesce((select jsonb_agg(r.j order by r.kind, r.item_id, r.updated_at desc) from (
+      select c.kind, c.item_id, c.updated_at, jsonb_build_object('kind', c.kind, 'item_id', c.item_id, 'content_version', c.content_version,
         'seq', (select x.seq from private.mcy_content_versions x where c.kind = 'video_lesson' and x.item_id = c.item_id and x.content_hash = c.content_version order by x.seq limit 1),
         'ai_eligible', c.ai_eligible, 'meta', c.meta, 'updated_at', c.updated_at,
-        'effective', c.kind = 'chut_sequence' or private.mcy_content_effective(c.item_id, c.content_version)) order by c.kind, c.item_id, c.updated_at desc)
-      from private.mcy_ai_layer2_catalog c), '[]'::jsonb),
+        'effective', case when c.kind = 'chut_sequence' then c.content_version = p_chut_versions ->> c.item_id
+          else private.mcy_content_effective(c.item_id, c.content_version) end) j
+      from private.mcy_ai_layer2_catalog c order by c.ai_eligible desc, c.updated_at desc, c.kind, c.item_id limit 500) r), '[]'::jsonb),
+    'truncated', n > 500,
     'events', coalesce((select jsonb_agg(e.j order by e.at desc) from (
       select jsonb_build_object('kind', x.kind, 'item_id', x.item_id, 'content_version', x.content_version, 'ai_eligible', x.ai_eligible,
         'meta', x.meta, 'at', x.occurred_at) j, x.occurred_at at
@@ -145,21 +169,24 @@ begin
 end $$;
 
 -- The Edge reads this server-side; the request body can never add an id. Only entries switched on; a lesson only while that exact
--- version is approved and shown. One entry per item (the most recently changed eligible version), at most 50.
-create function public.mcy_ai_layer2_catalog() returns jsonb
+-- version is approved and shown; a Chút sequence only at the version the Edge plays now (p_chut_versions). One entry per item
+-- (the most recently changed eligible version among those), at most 50.
+create function public.mcy_ai_layer2_catalog(p_chut_versions jsonb) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
+  if not private.mcy_ai_layer2_chut_versions_valid(p_chut_versions) then raise exception using errcode = '22023', message = 'invalid_ai_catalog_entry'; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('kind', s.kind, 'id', s.item_id, 'version', s.content_version, 'meta', s.meta) order by s.kind, s.item_id)
     from (select distinct on (c.kind, c.item_id) c.kind, c.item_id, c.content_version, c.meta
       from private.mcy_ai_layer2_catalog c
       where c.ai_eligible and c.meta is not null
-        and (c.kind = 'chut_sequence' or (c.kind = 'video_lesson' and private.mcy_content_effective(c.item_id, c.content_version)))
+        and ((c.kind = 'chut_sequence' and c.content_version = p_chut_versions ->> c.item_id)
+          or (c.kind = 'video_lesson' and private.mcy_content_effective(c.item_id, c.content_version)))
       order by c.kind, c.item_id, c.updated_at desc
       limit 50) s), '[]'::jsonb);
 end $$;
 
-revoke all on function private.mcy_ai_layer2_meta_valid(jsonb) from public, anon, authenticated, service_role;
-revoke all on function public.mcy_ai_layer2_set(uuid, text, text, integer, text, boolean, jsonb), public.mcy_ai_layer2_list(uuid),
-  public.mcy_ai_layer2_catalog() from public, anon, authenticated;
-grant execute on function public.mcy_ai_layer2_set(uuid, text, text, integer, text, boolean, jsonb), public.mcy_ai_layer2_list(uuid),
-  public.mcy_ai_layer2_catalog() to service_role;
+revoke all on function private.mcy_ai_layer2_meta_valid(jsonb), private.mcy_ai_layer2_chut_versions_valid(jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.mcy_ai_layer2_set(uuid, text, text, integer, text, boolean, jsonb), public.mcy_ai_layer2_list(uuid, jsonb),
+  public.mcy_ai_layer2_catalog(jsonb) from public, anon, authenticated;
+grant execute on function public.mcy_ai_layer2_set(uuid, text, text, integer, text, boolean, jsonb), public.mcy_ai_layer2_list(uuid, jsonb),
+  public.mcy_ai_layer2_catalog(jsonb) to service_role;
