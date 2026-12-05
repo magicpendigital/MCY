@@ -183,6 +183,8 @@ Owner đồng ý toàn bộ đề xuất: (1) một chế độ tại một th�
 6. **Owner chọn Bản A** cho chữ đồng ý AI6 (chat 5/12, canvas phiên bản `1796379102-295f`: tiêu đề "Để Chút gợi ý riêng cho bạn", nút "Đồng ý, gợi ý riêng cho tôi" / "Để sau"). Đây là lựa chọn bản nháp.
 7. **Owner duyệt chữ cuối của AI6 Bản A** (chat 5/12, canvas `1796379102-295f`, nút "Để sau" cho từ chối). Chữ này là chữ để xem xét, không phải chấp thuận pháp lý; nếu Owner cần một bản ghi duyệt riêng thì Owner tự ghi. Mở khóa: mục đích đồng ý `ai_free_tier_test` ở server và màn đồng ý của học viên (vùng nóng, một người viết). Hằng số phiên bản chữ: `ai-free-tier-test-review-1.0` (thay `ai-free-tier-test-draft-1` tạm trên canvas).
 
+8. **Thẻ khi đã đồng ý nhưng thử nghiệm đã hết/không còn** (Owner 5/12, chat): chỉ ẩn đoạn nói chạy trên dịch vụ miễn phí của Google, giữ dòng "Đã đồng ý ngày …" và nút "Rút đồng ý"; **không thêm chữ mới**. Việc hoãn (R3 phần màn hình): lời mời có thể hiện khi Gemini không có trong thứ tự của Owner, nút Back của lời mời không ghi gì, nhãn 'declined' và 'withdrawn' từ trạng thái cũ, English chưa có.
+
 Việc tiếp theo theo các câu trả lời: (a) vẽ lại AI6 theo câu 4 và chờ Owner duyệt chữ; (b) mã S6 trong `src/staff/` theo bảng AI1–AI5 (không phụ thuộc AI6); (c) sau khi Owner duyệt chữ AI6: backend mục đích đồng ý `ai_free_tier_test` (phiên bản, ghi ở biên server, cổng thử nghiệm bị bỏ qua khi thiếu đồng ý) và màn đồng ý của học viên (vùng nóng `Prototype.tsx`/`ConsentScreen`, một người viết).
 
 ### Quy tắc tự chuyển (S4-failover, theo trả lời Owner 5/12)
