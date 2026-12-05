@@ -1,4 +1,4 @@
-import { canonicalChutText, chutTextTokens, findChutStop, foldChutToken, type ChutStopKind, type ChutText } from "./chutIntentText.ts";
+import { canonicalChutText, chutTextTokens, foldChutToken, scanChutStop, type ChutStopKind, type ChutText } from "./chutIntentText.ts";
 
 // Chút layer 3a (plan plans/active/2026-12-05-ai-s8-intent-parser.md; design plans/backlog/ai-assistant-central-design.md
 // section 8): reads one short sentence ON THE DEVICE and answers with closed enum values only. No provider, no network,
@@ -6,17 +6,18 @@ import { canonicalChutText, chutTextTokens, findChutStop, foldChutToken, type Ch
 // text box ships with S9, behind its own consent and the design gate.
 //
 // Order (fixture contract "precedence"): stop (self-harm before medical) > reject too_long > reject empty/unsupported >
-// clarify > intent. An over-long input is never processed whole: only its first CHUT_STOP_SCAN_MAX_CHARS characters are
-// scanned for stop phrases, then it is rejected. Unknown or ambiguous text asks again (clarify); it never guesses.
+// clarify > intent. The stop scan reads the WHOLE input (linear time: about a millisecond for 100 000 characters), so a
+// stop phrase anywhere still stops; only then is a sentence longer than CHUT_INTENT_MAX_CHARS (counted after NFC, so
+// decomposed typing is not penalised) rejected, and only a sentence within the limit is read for an area.
+// Unknown or ambiguous text asks again (clarify); it never guesses.
 //
 // Defaults the agent chose where the safety-gaps plan leaves a question open (each waits for the Owner or the named
-// reviewer, see the plan's section 11): under CHUT_MINOR_AGE_BELOW years, or a school grade 1–12, is refused as
-// "unsupported"; Greek/Cyrillic look-alike letters ask again; plain "đau" (pain) without a stop phrase is not a stop;
-// English is read for stop phrases only, never for an area.
+// reviewer, see the plan's section 11): under CHUT_MINOR_AGE_BELOW years (digits, English or Vietnamese number words), a
+// school grade 1–12, or a child word ("em bé", "child", also when meant as the yoga "child pose") is refused as
+// "unsupported"; look-alike letters or any character outside the Vietnamese/English allow-list ask again; plain "đau"
+// (pain) without a stop phrase is not a stop; English is read for stop phrases only, never for an area.
 
 export const CHUT_INTENT_MAX_CHARS = 120;
-/** Longest prefix of an over-long input that is still scanned for stop phrases before it is rejected. */
-export const CHUT_STOP_SCAN_MAX_CHARS = 1000;
 /** Ages below this are refused (public/terms.html asks account holders to be 16). PROPOSED; the Owner decides. */
 export const CHUT_MINOR_AGE_BELOW = 16;
 export const CHUT_INTENT_MINUTES = { min: 1, max: 60 } as const;
@@ -81,17 +82,50 @@ function hasPhrase(text: ChutText, item: Phrase): boolean {
   return false;
 }
 
-/** A number of 1–3 digits, or Infinity for longer runs (never a valid amount). */
-const amount = (digits: string): number => digits.length > 3 ? Number.POSITIVE_INFINITY : Number(digits);
+/** A whole number without its leading zeros; Infinity when more than 3 digits remain (never a valid amount). */
+const amount = (digits: string): number => {
+  let start = 0;
+  while (start < digits.length - 1 && digits.charAt(start) === "0") start++;
+  return digits.length - start > 3 ? Number.POSITIVE_INFINITY : Number(digits.slice(start));
+};
+
+const own = (table: Readonly<Record<string, number>>, word: string | undefined): word is string =>
+  word !== undefined && Object.prototype.hasOwnProperty.call(table, word);
+// English number words up to the minor threshold ("six years old").
+const EN_NUMBERS: Readonly<Record<string, number>> = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  thirteen: 13, fourteen: 14, fifteen: 15,
+};
+// Vietnamese number words, folded ("sáu tuổi", "mười lăm tuổi", "ba mươi tuổi").
+const VI_UNITS: Readonly<Record<string, number>> = { mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9 };
+
+/** The age written as up to three Vietnamese number words right before "tuổi" at `end`, or null. */
+function viAgeBefore(f: readonly string[], end: number): number | null {
+  const words: string[] = [];
+  for (let k = end - 1; k >= 0 && k >= end - 3 && (own(VI_UNITS, f[k]) || f[k] === "muoi"); k--) words.unshift(f[k]);
+  if (words.length === 0) return null;
+  const at = words.indexOf("muoi");
+  if (at < 0) return VI_UNITS[words[words.length - 1]];
+  const tens = at === 0 ? 1 : VI_UNITS[words[at - 1]];
+  const after = words[at + 1];
+  return tens * 10 + (own(VI_UNITS, after) ? VI_UNITS[after] : 0);
+}
+
+const numberWord = (word: string | undefined): number | null =>
+  word === undefined ? null : DIGITS.test(word) ? amount(word) : own(EN_NUMBERS, word) ? EN_NUMBERS[word] : null;
+const YEARS = new Set(["year", "years", "yr", "yrs"]);
 
 function isMinor(text: ChutText): boolean {
   const f = text.folded;
   for (let i = 0; i < f.length; i++) {
-    if (DIGITS.test(f[i])) {
-      const age = amount(f[i]);
-      const next = f[i + 1];
-      const said = next === "tuoi" || ((next === "year" || next === "years" || next === "yr" || next === "yrs") && f[i + 2] === "old");
+    const age = numberWord(f[i]);
+    if (age !== null) {
+      const said = f[i + 1] === "tuoi" || (YEARS.has(f[i + 1]) && f[i + 2] === "old") || f[i - 1] === "age" || f[i - 1] === "aged";
       if (said && age < CHUT_MINOR_AGE_BELOW) return true;
+    }
+    if (f[i] === "tuoi") {
+      const viAge = viAgeBefore(f, i);
+      if (viAge !== null && viAge < CHUT_MINOR_AGE_BELOW) return true;
     }
     if ((text.tokens[i] === "lớp" || text.tokens[i] === "lop") && i + 1 < f.length && DIGITS.test(f[i + 1])) {
       const grade = amount(f[i + 1]);
@@ -121,15 +155,14 @@ function minuteValues(text: ChutText): number[] {
  */
 export function parseChutIntent(input: unknown): ChutIntentResult {
   if (typeof input !== "string") return { kind: "reject", reason: "unsupported" };
-  const overLong = input.length > CHUT_INTENT_MAX_CHARS;
-  const text = chutTextTokens(overLong ? input.slice(0, CHUT_STOP_SCAN_MAX_CHARS) : input);
-  const stopKind = findChutStop(text);
+  const stopKind = scanChutStop(input);
   if (stopKind) return { kind: "stop", stopKind };
-  if (overLong) return { kind: "reject", reason: "too_long" };
+  if (input.normalize("NFC").length > CHUT_INTENT_MAX_CHARS) return { kind: "reject", reason: "too_long" };
+  const text = chutTextTokens(input);
   const flat = foldChutToken(canonicalChutText(input));
   if (flat.trim() === "") return { kind: "reject", reason: "empty" };
   if (isMinor(text)) return { kind: "reject", reason: "unsupported" };
-  if (text.hasLookalike) return { kind: "clarify", ask: "region" };
+  if (text.hasLookalike || text.hasForeign) return { kind: "clarify", ask: "region" };
 
   const regions = REGION_PHRASES.filter(group => group.phrases.some(item => hasPhrase(text, item))).map(group => group.region);
   if (regions.length !== 1) return { kind: "clarify", ask: "region" };
