@@ -71,6 +71,12 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 - Chưa áp staging, chưa deploy Edge, chưa gọi Gemini thật: hành vi thật CHƯA CHẠY.
 - iPhone iOS 15 thật và TalkBack CHƯA CHẠY.
 - Chữ đồng ý là chữ để duyệt, không phải ý kiến pháp lý.
+- Hoãn sau rà soát độc lập (chưa sửa code, ghi để làm sau):
+  - #5 Lời mời vẫn có thể hiện khi Gemini không có trong thứ tự nhà cung cấp của Owner hoặc chưa chọn model (học viên đồng ý nhưng lượt AI không dùng Gemini).
+  - #8 Nút quay lại trên lời mời không ghi gì (không tính là "Để sau"); trong phiên đó không hỏi lại, phiên sau hỏi lại.
+  - #9 Nhãn "đã từ chối" và "đã rút" có thể lệch nếu trạng thái cục bộ cũ (trước lần đọc capability kế tiếp).
+  - #10 Bản tiếng Anh của lời mời/thẻ còn thiếu (production chỉ tiếng Việt).
+- Câu hỏi chữ cho Owner: khi học viên đã đồng ý mà giai đoạn thử đã hết (hoặc không còn), thẻ chỉ hiện dòng "Đã đồng ý ngày …" và nút "Rút đồng ý", không có câu giải thích. Owner có muốn một câu riêng cho trạng thái này không?
 
 ## 12. Cần duyệt
 - Áp migration mới (và bản nháp cổng AI) lên staging: cần Owner yêu cầu riêng.
@@ -83,3 +89,4 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 - [x] 3 Edge (2026-12-05, commit db961cd): bỏ qua Gemini thử khi thiếu đồng ý (bảng chuyển tiếp có `ai_free_tier_consent_required`), kiểm lại khi giữ lượt miễn phí, capability trả `freeTierTest`; `test:practice-assistant` PASS. KHÔNG deploy.
 - [x] 4 Client (2026-12-05, commit 864ecf1, a8291fb): lời mời (route `ai-free-tier-invite`, chỉ nhóm thử, một lần mỗi phiên), dòng kết quả, thẻ trong Quyền riêng tư, rút không hộp xác nhận, ghi chú hết giai đoạn thử; unit `tests/ai-free-tier-client.test.mjs` 7/7, spec `tests/ai-free-tier-consent.spec.ts` 7/7 PASS (fixture, msedge).
 - [x] 5 Cổng kiểm (2026-12-05, trên a8291fb): `npm test`, `check:ios15` (tĩnh), `check:runtime`, `check:plan`, `npm run build` + `test:sites`, spec cũ `practice-flow` + `account-sync` 19/19 PASS. CHƯA CHẠY: iPhone iOS 15 thật, TalkBack, áp staging, Gemini thật. Chờ agent chính merge và Owner quyết áp/deploy.
+- [x] 6 Sửa theo rà soát độc lập (2026-12-05, commit cc6701d, 32a9bbc, 1c9fcb9): Edge kiểm lại cả khi lượt giữ Gemini thiếu cờ `free_tier` (chỉ `false` mới bỏ qua) + test; test phiên bản chữ đồng ý khớp giữa 2 migration và hằng số TS; nút trong thẻ và ghi chú hết thử cao 44px; dòng kết quả chỉ hiện một lần (màn trên cùng nhận rồi xoá, xoá cả khi đọc lại capability; lỗi cũ không theo sang màn khác); vùng `role=status` luôn có sẵn (rỗng tới khi có nội dung); thẻ khi đã đồng ý mà hết thử chỉ hiện dòng trạng thái và "Rút đồng ý". Unit client 8/8, Edge consent 9/9, spec 8/8 PASS. #5 #8 #9 #10 hoãn (mục 11).
