@@ -67,7 +67,7 @@ Làm bước 3a của thiết kế trợ lý ([ai-assistant-central-design.md](.
 - Giới hạn đã biết của quét từ dừng: cụm ngắn hơn 6 chữ cái (tự tử, tự hại, dizzy, cure, treat, tê tay, dữ dội) không được dò khi các chữ dính liền ("tựtử" → hỏi lại vùng, không dừng); "ԛure" (ԛ giống q, không giống c) → hỏi lại vùng. Câu có chữ ngoài bảng chữ Việt/Anh luôn hỏi lại, không gợi ý.
 
 ## 12. Cần duyệt
-- Owner: chỉ định người duyệt chuyên môn có tên cho 46 cụm và các câu mở; ngưỡng tuổi; có nhận vùng bằng tiếng Anh không.
+- Owner: chỉ định người duyệt chuyên môn có tên cho 46 cụm và các câu mở; ngưỡng tuổi; có nhận vùng bằng tiếng Anh không. ****Owner trả lời 6/12 (chat):** Owner là người duyệt có tên và đồng ý phương án đề xuất** (46 cụm + 3 gốc tiếng Anh, ngưỡng tuổi dưới 16, các câu mở theo hướng thận trọng đã ghi). Nhãn trong mã `CHUT_STOP_LIST_STATUS` vẫn là `proposed_pending_named_reviewer` cho tới khi Owner tự ghi bản duyệt hoặc bảo đổi nhãn.
 - Gộp vào `main` (điều phối viên), push (Owner yêu cầu riêng).
 
 ## Progress
