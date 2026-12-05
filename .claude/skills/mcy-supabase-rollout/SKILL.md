@@ -30,6 +30,8 @@ Apply with the connector (`apply_migration`, name in snake_case), then read back
 
 `npx supabase functions deploy <name> --project-ref mhumbczqrzutdnraafhs --use-api --yes` (the CLI refuses agent runs without `--yes`; only after the Owner asked for the deploy and the target is confirmed). Then `list_edge_functions` (version, ACTIVE, `verify_jwt: true`), an unauthenticated call answers 401, and restore any file the CLI touched (`supabase/.temp`).
 
+AI gateway (`mcy-ai-assistant`): provider keys (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, the OpenRouter key) and the `MCY_AI_*` switches are Edge secrets the Owner sets himself; never read, echo, store or commit them, and never enable `private.ai_configurations.enabled` for him. The AI chain is 5 migrations applied in order (admission state, providers and budget, free-tier consent, layer-2 catalog, free-text consent); the consent migrations carry md5 drift guards anchored to staging's real function bodies, so re-read the bodies before any further patch. `20261003031137` and `20261005004000` stay unapplied.
+
 ## 6. Record and stop
 
 Add the status bullet (what was applied, remote version, readback results, what was **not** run) and update the README of the feature. Do not run actions that need the Owner's own session (imports, approvals) and never write approval records on the Owner's behalf. Stop and report on any drift, unexpected count or failed readback; do not improvise a fix on staging.

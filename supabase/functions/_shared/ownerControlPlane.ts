@@ -155,7 +155,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
         });
       }
 
-      // S4 AI budget (draft migration 20261203183103, not applied): budget, acknowledgements, prices, provider order and the
+      // S4 AI budget (draft migration 20261205111355, not applied): budget, acknowledgements, prices, provider order and the
       // providers' live model lists (read with the Edge secret; the key never leaves).
       const budget = await handleAiBudgetOwner(payload, identity.user.id, server, dependencies);
       if (budget) return json(budget.status, budget.body);

@@ -1,5 +1,5 @@
 // Learner consent for the Gemini free-tier test (Owner 5/12, board AI6 Bản A; plans/active/2026-12-05-ai-free-tier-consent.md).
-// Offline only: fake RPCs shaped like the draft migration 20261203183103 (NOT applied) and fake provider fetches; no network,
+// Offline only: fake RPCs shaped like the draft migration 20261205111355 (NOT applied) and fake provider fetches; no network,
 // no real key. Live staging and real Gemini stay CHƯA CHẠY.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -138,7 +138,7 @@ test("a Gemini hold without the free_tier flag is treated as free (fail closed):
 
 test("the consent text version agrees across both migrations and the Edge/client constant", async () => {
   const { readFileSync } = await import("node:fs");
-  for (const file of ["supabase/migrations/20261203183103_ai_providers_and_budget.sql", "supabase/migrations/20261205090000_ai_free_tier_test_consent.sql"]) {
+  for (const file of ["supabase/migrations/20261205111355_ai_providers_and_budget.sql", "supabase/migrations/20261205111434_ai_free_tier_test_consent.sql"]) {
     const sql = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     const found = sql.match(/ai-free-tier-test-[a-z0-9.-]+/g) ?? [];
     for (const v of found) assert.equal(v.replace(/[.-]+$/, ""), AI_FREE_TIER_CONSENT_VERSION, `${file}: ${v}`);

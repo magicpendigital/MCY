@@ -26,7 +26,7 @@ export function harness(options = {}) {
       if (name === "mcy_ai_read_admission_state") return { data: options.states?.[reads++] ?? { enabled: true, consent_current: true, version_no: 1 }, error: null };
       if (name === "mcy_ai_begin_request") return { data: { enabled: true, version_no: 1, model_id: "provider/model", temperature: .3, max_output_tokens: 320 }, error: null };
       if (name === "mcy_ai_finish_request") return { data: options.finish ?? true, error: null };
-      // S4 budget RPCs (draft migration 20261203183103): the order nobody set, a hold priced with the configured cap, a settle.
+      // S4 budget RPCs (draft migration 20261205111355): the order nobody set, a hold priced with the configured cap, a settle.
       if (name === "mcy_ai_get_priority_order") return { data: { providers: ["openrouter"], models: [], revision: 1, updated_at: null }, error: null };
       if (name === "mcy_ai_reserve_budget") return { data: { request_id: args.p_request_id, budget_day: "2026-10-10", provider: args.p_provider, model_id: args.p_model_id, max_output_tokens: 320, reserved_micro_usd: 1, free_tier: false, status: "reserved", usage_missing: false, settled_micro_usd: null, input_tokens: null, output_tokens: null, repeat: false }, error: null };
       if (name === "mcy_ai_settle_budget") return { data: { request_id: args.p_request_id, status: args.p_sent ? "settled" : "released", repeat: false }, error: null };

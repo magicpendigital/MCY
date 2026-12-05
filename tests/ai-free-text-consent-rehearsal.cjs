@@ -1,12 +1,12 @@
-// Replays the migration chain applied on mcy-staging (ledger through 20261203141401), then 20261009181735 (the first file of the AI
+// Replays the migration chain applied on mcy-staging (ledger through 20261203141401), then 20261205110955 (the first file of the AI
 // chain; 20261003031137 and 20261005004000 remain deliberately unapplied on staging and are NOT replayed) with staging's consent
-// ACL, then the LOCAL DRAFT 20261205090000 (free-tier test consent, which this one builds on) and then the LOCAL DRAFT
-// 20261205150000_ai_free_text_consent.sql, with fictional people (example.test). Plan: plans/active/2026-12-05-ai-s9-layer3b.md (R3).
+// ACL, then the LOCAL DRAFT 20261205111434 (free-tier test consent, which this one builds on) and then the LOCAL DRAFT
+// 20261205111626_ai_free_text_consent.sql, with fictional people (example.test). Plan: plans/active/2026-12-05-ai-s9-layer3b.md (R3).
 // Proves: unauthenticated, anonymous and stale-version calls write nothing; grant / decline once / withdraw; every other purpose
 // (ai_processing and ai_free_tier_test included) keeps its rules; the reads return the new key; the service-only read answers only
 // service_role, re-checks the actor and reports granted/stale/withdrawn/declined/none; owner, ACL, security definer and search_path
-// are kept; a drifted function, a missing 090000 or a second run is refused; any order with the gateway draft (20261203183103)
-// and the layer-2 catalogue draft (20261205120000) works. The version 'ai-free-text-review-1.0' is a placeholder, not Owner-approved.
+// are kept; a drifted function, a missing 090000 or a second run is refused; any order with the gateway draft (20261205111355)
+// and the layer-2 catalogue draft (20261205111538) works. The version 'ai-free-text-review-1.0' is a placeholder, not Owner-approved.
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
 const { test } = require('node:test');
 const { randomUUID } = require('node:crypto');
@@ -25,10 +25,10 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261130161223_teacher_portraits.sql', '20261130173337_account_sync.sql', '20261201025248_content_review_limit_50.sql',
   '20261201044104_saved_lessons_by_account.sql', '20261201095044_teacher_profile_save_send.sql', '20261202163418_teacher_certificates_public.sql',
   '20261203062431_teacher_consent_versions_1203.sql', '20261203141401_entitlements_and_cohorts.sql'];
-const freeTier = '20261205090000_ai_free_tier_test_consent.sql';
-const candidate = '20261205150000_ai_free_text_consent.sql';
-const gateway = '20261203183103_ai_providers_and_budget.sql';
-const layer2 = '20261205120000_ai_layer2_catalog.sql';
+const freeTier = '20261205111434_ai_free_tier_test_consent.sql';
+const candidate = '20261205111626_ai_free_text_consent.sql';
+const gateway = '20261205111355_ai_providers_and_budget.sql';
+const layer2 = '20261205111538_ai_layer2_catalog.sql';
 const V = 'ai-free-text-review-1.0';
 const P = 'ai_free_text';
 const FT = 'ai_free_tier_test';
@@ -242,7 +242,7 @@ test('drift guard: a changed purpose check, write boundary or read, or a missing
     } finally { await db.close(); }
   }
   const missing = await chainDb({ withFreeTier: false });
-  try { await assert.rejects(missing.exec(read(candidate)), /drift in consent_events_purpose_check/, 'needs 20261205090000 first'); } finally { await missing.close(); }
+  try { await assert.rejects(missing.exec(read(candidate)), /drift in consent_events_purpose_check/, 'needs 20261205111434 first'); } finally { await missing.close(); }
   // A chain with 20261003031137 (not staging's) is refused by both consent drafts; nothing changes.
   const capped = await chainDb({ withFreeTier: false });
   try {

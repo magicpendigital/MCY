@@ -1,6 +1,6 @@
-// Replays the migration chain applied on mcy-staging (ledger through 20261203141401), then 20261009181735 (the first file of the AI
+// Replays the migration chain applied on mcy-staging (ledger through 20261203141401), then 20261205110955 (the first file of the AI
 // chain; 20261003031137 and 20261005004000 remain deliberately unapplied on staging and are NOT replayed) with staging's consent
-// ACL, then the LOCAL DRAFT 20261205120000_ai_layer2_catalog.sql LAST (alone, and next to the two other unapplied AI drafts in either order), with
+// ACL, then the LOCAL DRAFT 20261205111538_ai_layer2_catalog.sql LAST (alone, and next to the two other unapplied AI drafts in either order), with
 // fictional people (example.test). Plan: plans/active/2026-12-05-ai-s7-layer2.md (R3). Proves: the draft only adds; it seeds nothing
 // (the catalog the Edge reads is empty); only the Owner sets or lists it, identity re-checked; API roles reach neither the tables nor
 // the functions; a lesson can be switched on only for an Owner-approved version and reaches the Edge only while that version is
@@ -21,8 +21,8 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261130161223_teacher_portraits.sql', '20261130173337_account_sync.sql', '20261201025248_content_review_limit_50.sql',
   '20261201044104_saved_lessons_by_account.sql', '20261201095044_teacher_profile_save_send.sql', '20261202163418_teacher_certificates_public.sql',
   '20261203062431_teacher_consent_versions_1203.sql', '20261203141401_entitlements_and_cohorts.sql'];
-const candidate = '20261205120000_ai_layer2_catalog.sql';
-const drafts = ['20261203183103_ai_providers_and_budget.sql', '20261205090000_ai_free_tier_test_consent.sql'];
+const candidate = '20261205111538_ai_layer2_catalog.sql';
+const drafts = ['20261205111355_ai_providers_and_budget.sql', '20261205111434_ai_free_tier_test_consent.sql'];
 
 const id = n => `a7000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const O = id(1), T = id(2), L = id(3);

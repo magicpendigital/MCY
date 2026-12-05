@@ -1,5 +1,5 @@
 // S4 Owner actions for the AI budget, acknowledgements, prices, provider order and the provider-aware save
-// (supabase/functions/_shared/aiBudgetOwner.ts over draft migration 20261203183103). Offline: fake RPCs and fake provider
+// (supabase/functions/_shared/aiBudgetOwner.ts over draft migration 20261205111355). Offline: fake RPCs and fake provider
 // lists only; no key below is real and no provider is called.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
