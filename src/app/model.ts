@@ -2,6 +2,7 @@ import type { AppLocale } from "../i18n";
 import type { BodyRegion, BodySide } from "../bodyRegions";
 import type { FreeCourseId } from "../courses/freeCourses";
 import type { CheckinPayload, ConsentPolicyVersions, ConsentState } from "../backend/learnerData";
+import type { FreeTierTestState } from "../../supabase/functions/_shared/aiFreeTierConsent";
 
 export type Energy = "Rất thấp" | "Thấp" | "Bình thường" | "Khá ổn" | "Tràn đầy";
 export type BodyStyle = "neutral" | "feminine" | "masculine";
@@ -41,6 +42,10 @@ export type DemoState = {
   aiPending: boolean;
   aiError: string;
   aiCapability: "checking" | "ready" | "disabled" | "not_ready";
+  /** AI6: Gemini free-tier test mode and this learner's separate consent, as the server reported it (pilot only). */
+  aiFreeTier?: FreeTierTestState | null;
+  /** AI6: one-shot result line after the learner answers the invite or withdraws. */
+  aiFreeTierNotice?: "granted" | "declined" | "error" | "withdrawn" | null;
   selectedCourseId: FreeCourseId | null;
   selectedLessonId: string | null;
   /** Wave B3: the public reference of the teacher page that is open (never an account id). */

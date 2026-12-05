@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "./database.types";
 import type { BodyRegionCode } from "../bodyRegions";
+import { AI_FREE_TIER_CONSENT_PURPOSE, AI_FREE_TIER_CONSENT_VERSION } from "../../supabase/functions/_shared/aiFreeTierConsent";
 
 export type LearnerClient = SupabaseClient<Database>;
 export type LearnerProfile = Database["public"]["Tables"]["profiles"]["Row"];
@@ -171,6 +172,28 @@ export async function saveConsentEvent(
       p_action: granted ? "granted" : "revoked",
       p_policy_version: policyVersion,
       p_source: source,
+      p_idempotency_key: idempotencyKey,
+      p_channel: channel,
+    }),
+  );
+}
+
+/**
+ * AI6: the separate, optional Gemini free-tier test consent. Kept out of ConsentPurpose on purpose so the
+ * all-purpose consent save never revokes it. A first "Để sau" is a recorded decline ("revoked").
+ */
+export async function saveAiFreeTierConsentEvent(
+  client: LearnerClient,
+  granted: boolean,
+  idempotencyKey: string,
+  channel: "web" | "ios" | "android",
+) {
+  return unwrap(
+    await client.rpc("record_my_consent", {
+      p_purpose: AI_FREE_TIER_CONSENT_PURPOSE,
+      p_action: granted ? "granted" : "revoked",
+      p_policy_version: AI_FREE_TIER_CONSENT_VERSION,
+      p_source: "settings",
       p_idempotency_key: idempotencyKey,
       p_channel: channel,
     }),
