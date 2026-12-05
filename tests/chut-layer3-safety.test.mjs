@@ -482,7 +482,8 @@ test("GAP 4 (closed): the unsafe-advice guard is not bypassed by decomposed (NFD
     assert.equal(containsUnsafeMedicalAdvice(input), true, `${id}: ${JSON.stringify(input)}`);
   }
 });
-gap("GAP 5: the device practice log keeps any lowercase-hyphen slug as a region id", "parsePracticeLog keeps regionId 'toi-bi-dau-lung-te-chan' (REGION_PATTERN is ^[a-z][a-z-]{0,39}$) while the server accepts only the four Chút areas, so one off-enum entry would also make a whole sync batch 400", () => {
+// GAP 5 closed by step S8 of plans/active/2026-12-05-ai-provider-gateway.md (practiceLog.ts keeps only the four Chút areas): now an enforced test.
+test("GAP 5 (closed): the device practice log keeps only the four Chút areas as region ids and drops an off-enum entry", () => {
   const entry = regionId => ({ day: "2026-12-01", regionId, watched: 1, total: 2, seconds: 30 });
   const kept = parsePracticeLog(JSON.stringify({ version: 1, entries: [entry("toi-bi-dau-lung-te-chan"), entry("back"), entry("neck-shoulders")] }), "2026-12-03");
   assert.deepEqual(kept.map(e => e.regionId), ["back", "neck-shoulders"], "only the four Chút areas (or null) may be stored");
