@@ -23,7 +23,7 @@ export function PracticeRoute() {
   const invite = active && !!state.userId && !freeTierAsked.has(state.userId)
     && shouldInviteFreeTier({ signedIn: state.signedIn, freeTier: state.aiFreeTier, mainAiConsentCurrent: hasCurrentAiConsent(state) });
   useEffect(() => {
-    if (!invite || !state.userId) return;
+    if (!invite || !state.userId || freeTierAsked.has(state.userId)) return;
     freeTierAsked.add(state.userId);
     flow.push(routes.aiFreeTierInvite);
   }, [invite, state.userId, flow, routes.aiFreeTierInvite]);
