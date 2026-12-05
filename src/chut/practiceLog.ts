@@ -27,7 +27,9 @@ export type WeekSummary = { count: number; seconds: number; topRegionId: string 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const REGION_PATTERN = /^[a-z][a-z-]{0,39}$/;
+/** The four Chút areas (same codes as CHUT_REGIONS and the server contract). An entry naming anything else is dropped
+ * when the log is read, so the device log can never carry free text in its area field (safety-gaps plan, GAP 5). */
+export const PRACTICE_LOG_REGION_IDS: readonly string[] = ["neck-shoulders", "back", "hips-legs", "whole-body"];
 const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** "YYYY-MM-DD" of a moment in the device's local time. */
@@ -50,7 +52,7 @@ function validEntry(value: unknown): value is PracticeEntry {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return (item.id === undefined || (typeof item.id === "string" && ID_PATTERN.test(item.id))) && validDay(item.day)
-    && (item.regionId === null || (typeof item.regionId === "string" && REGION_PATTERN.test(item.regionId)))
+    && (item.regionId === null || (typeof item.regionId === "string" && PRACTICE_LOG_REGION_IDS.indexOf(item.regionId) >= 0))
     && whole(item.total, MAX_CLIPS) && whole(item.watched, MAX_CLIPS) && item.watched >= 1 && item.watched <= item.total
     && whole(item.seconds, MAX_SECONDS) && (item.short === undefined || item.short === true);
 }

@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   appendPractice, clearPracticeLog, dayLabel, lastSession, loadPracticeLog, localDay, mondayOf, parsePracticeLog, practiceSessions,
-  PRACTICE_LOG_KEY, PRACTICE_LOG_MAX, prunePracticeLog, recordPractice, resetPracticeLogForRun, savePracticeLog, serializePracticeLog,
+  PRACTICE_LOG_KEY, PRACTICE_LOG_MAX, PRACTICE_LOG_REGION_IDS, prunePracticeLog, recordPractice, resetPracticeLogForRun, savePracticeLog, serializePracticeLog,
   subscribePracticeLog, suggestNextRegion, weekdayIndex, weekSummary,
 } from "../src/chut/practiceLog.ts";
+import { CHUT_REGIONS } from "../src/chut/sequences.ts";
 
 // X0 device practice log (plan 2026-11-29, Owner Q2/Q3/Q5 29/11). Fictional sessions only.
 const ORDER = ["neck-shoulders", "back", "hips-legs", "whole-body"];
@@ -24,6 +25,18 @@ test("local day and Monday-start week", () => {
   assert.equal(mondayOf("2026-12-02"), "2026-11-30");
   assert.equal(dayLabel("2026-11-26"), "Thứ Năm 26/11");
   assert.equal(dayLabel("2026-11-29"), "Chủ nhật 29/11");
+});
+
+test("GAP 5: the log keeps only the four Chút areas (or no area); an off-enum entry is dropped, valid ones stay", () => {
+  assert.deepEqual([...PRACTICE_LOG_REGION_IDS], CHUT_REGIONS.map(region => region.id), "same four codes as the Chút areas");
+  assert.deepEqual([...PRACTICE_LOG_REGION_IDS], ORDER);
+  const raw = entries => JSON.stringify({ version: 1, entries });
+  const valid = [...ORDER.map(id => entry("2026-11-28", id)), entry("2026-11-28", null)];
+  assert.deepEqual(parsePracticeLog(raw(valid), "2026-11-29"), valid, "every valid entry is kept unchanged");
+  for (const regionId of ["toi-bi-dau-lung-te-chan", "neck", "face", "mỏi-vai", "Back", " back", "back ", "", "whole_body", "__proto__", 4, true, {}]) {
+    const kept = parsePracticeLog(raw([entry("2026-11-27", regionId), entry("2026-11-28", "back")]), "2026-11-29");
+    assert.deepEqual(kept.map(item => item.regionId), ["back"], JSON.stringify(regionId));
+  }
 });
 
 test("parse: missing, malformed, other version and bad entries give a clean log", () => {

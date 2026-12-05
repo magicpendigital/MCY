@@ -1,4 +1,4 @@
-import { chutTextTokens, findChutStop, foldChutToken, type ChutStopKind, type ChutText } from "./chutIntentText.ts";
+import { canonicalChutText, chutTextTokens, findChutStop, foldChutToken, type ChutStopKind, type ChutText } from "./chutIntentText.ts";
 
 // Chút layer 3a (plan plans/active/2026-12-05-ai-s8-intent-parser.md; design plans/backlog/ai-assistant-central-design.md
 // section 8): reads one short sentence ON THE DEVICE and answers with closed enum values only. No provider, no network,
@@ -59,6 +59,10 @@ const CHILD_PHRASES: readonly Phrase[] = [
 
 const MINUTE_UNITS = new Set(["phut", "p", "ph", "minute", "minutes", "min", "mins"]);
 const DIGITS = /^[0-9]+$/;
+// Amounts the tokens alone would misread: a signed one ("-5 phút" is no amount) and a decimal one ("5,5 phút" asks again).
+const UNIT = "(phut|ph|p|minutes|minute|mins|min)([^a-z]|$)";
+const SIGNED_AMOUNT = new RegExp("[-\u2212][ ]*[0-9]+[ ]*" + UNIT);
+const DECIMAL_AMOUNT = new RegExp("[0-9][.,][0-9]+[ ]*" + UNIT);
 
 /** True when the phrase sits at `start`: each word typed exactly, or typed without any accent and equal once folded. */
 function phraseAt(text: ChutText, start: number, item: Phrase): boolean {
@@ -128,9 +132,10 @@ export function parseChutIntent(input: unknown): ChutIntentResult {
 
   const regions = REGION_PHRASES.filter(group => group.phrases.some(item => hasPhrase(text, item))).map(group => group.region);
   if (regions.length !== 1) return { kind: "clarify", ask: "region" };
+  const flat = foldChutToken(canonicalChutText(input));
   const minutes = minuteValues(text);
-  if (minutes.length > 1) return { kind: "clarify", ask: "minutes" };
-  const value = minutes.length === 1 ? minutes[0] : null;
+  if (minutes.length > 1 || DECIMAL_AMOUNT.test(flat)) return { kind: "clarify", ask: "minutes" };
+  const value = minutes.length === 1 && !SIGNED_AMOUNT.test(flat) ? minutes[0] : null;
   const feels = FEEL_PHRASES.filter(group => group.phrases.some(item => hasPhrase(text, item))).map(group => group.intent);
   return {
     kind: "intent",
