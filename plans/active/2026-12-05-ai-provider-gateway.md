@@ -238,5 +238,5 @@ Thao tác ra ngoài, mỗi cái cần Owner yêu cầu trong task đó: đọc t
 - [ ] S6 bảng vẽ → màn Owner
 - [ ] S7 lớp 2 với danh mục Owner duyệt — phần máy chủ xong, đã gộp `main` cục bộ 05/12 (migration `20261205120000` chưa áp, Edge chưa deploy; danh mục trống ⇒ lớp 2 không chạy); còn thiếu bảng vẽ Owner/học viên và danh mục do Owner chọn: [kế hoạch S7](2026-12-05-ai-s7-layer2.md)
 - [ ] S8 lớp 3a trên máy — mã + test xong, rà soát độc lập đã sửa, đã gộp `main` cục bộ 05/12; danh sách từ dừng vẫn ĐỀ XUẤT, chưa có người duyệt có tên; chưa có màn nhập chữ: [kế hoạch S8](2026-12-05-ai-s8-intent-parser.md)
-- [ ] S9 lớp 3b + đồng ý mới
+- [ ] S9 lớp 3b + đồng ý mới — phần máy chủ xong 05/12 trên nhánh `claude/ai-s9-layer3b` (chưa gộp `main`): hợp đồng `chut-intent-1` trên `mcy-ai-assistant` (máy chủ tự quét từ dừng/câu y tế/định danh trước mọi RPC, chỉ câu ≤120 ký tự đi tới nhà cung cấp, đầu ra chỉ enum), đồng ý mới `ai_free_text` (migration `20261205150000` chưa áp, PGlite 7/7), xóa `aiAssistant.ts`, GAP 1/2/3/6/7 đóng; còn thiếu chữ đồng ý 3b, bảng vẽ ô nhập, người duyệt có tên cho từ dừng: [kế hoạch S9](2026-12-05-ai-s9-layer3b.md)
 - [ ] S10 đưa lên theo lệnh Owner

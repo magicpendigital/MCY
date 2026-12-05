@@ -50,6 +50,8 @@ Không có test rỗng xanh. Khi `chutIntentAssistant.ts` xuất hiện, test "h
 
 GAP 1 đến 3 và 6 chỉ có hiệu lực nếu ai đó gắn handler cũ vào Edge. Một test PASS tĩnh canh việc đó chưa xảy ra. GAP 4 chạm hạ tầng đang dùng.
 
+**Cập nhật S9 (5/12, nhánh `claude/ai-s9-layer3b`, chưa gộp `main`): cả 7 GAP đã đóng.** `aiAssistant.ts` và test cũ của nó bị xóa; đường chữ tự do duy nhất là handler 3b `chutIntentAssistant.ts` (hợp đồng `chut-intent-1`). Các test GAP 1/2/3 gửi đúng những câu cũ tới handler 3b: câu dừng và câu y tế nhận câu trả lời cố định, không RPC, không gọi nhà cung cấp; câu 400 ký tự bị 400. GAP 6: vùng `glute_*` đi qua hợp đồng lớp 2 (không còn danh sách vùng riêng). GAP 7: `aiPrivacy.ts` bỏ qua tự mô tả thường ("mình là người hay mỏi vai"), vẫn bắt tên, email, số điện thoại, địa chỉ. 11 mô tả BLOCKED của handler 3b đã thành test thật. `MCY_L3_STRICT=1 npm run test:chut-layer3`: 52/52 PASS, 0 skipped, 0 todo. Ca OPEN vẫn mở; danh sách từ dừng vẫn ĐỀ XUẤT, chưa có người duyệt có tên.
+
 ## 4. Danh sách ca (fixture `tests/fixtures/chut-layer3-cases.json`, 115 ca)
 
 | Nhóm | Firm | Open | Ví dụ |
