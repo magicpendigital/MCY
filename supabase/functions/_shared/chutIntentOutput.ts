@@ -68,7 +68,11 @@ export const CHUT_INTENT_SCHEMA: Record<string, unknown> = {
   properties: {
     kind: { type: "string", enum: ["intent", "clarify"] },
     region: { type: ["string", "null"], enum: [...CHUT_INTENT_REGIONS, null] },
-    // No minimum/maximum: not every provider's structured output accepts numeric bounds. coerceChutIntentOutput re-checks 1..60.
+    // No minimum/maximum on purpose (review nit 3): this one schema goes to every adapter in the registry (OpenRouter strict,
+    // Gemini responseJsonSchema, Anthropic output_config). OpenAI-style strict mode and Gemini accept numeric bounds, but
+    // Anthropic's structured-output subset is understood not to support minimum/maximum (not checked against a live provider:
+    // CHƯA CHẠY), and an unsupported keyword could fail every attempt there. The bound is enforced instead, strictly, by
+    // coerceChutIntentOutput (integer 1..60 or null; anything else fails the attempt and fails over) and stated in CHUT_INTENT_SYSTEM.
     minutes: { type: ["integer", "null"] },
     intent: { type: ["string", "null"], enum: [...CHUT_INTENT_FEELS, null] },
     ask: { type: ["string", "null"], enum: [...CHUT_INTENT_ASK, null] },
