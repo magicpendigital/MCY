@@ -79,7 +79,7 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 
 ## Progress
 - [x] 1 Phiếu tiếp nhận (2026-12-05)
-- [ ] 2 Máy chủ
-- [ ] 3 Edge
-- [ ] 4 Client
-- [ ] 5 Cổng kiểm
+- [x] 2 Máy chủ (2026-12-05, commit 13f825c): migration mới `20261205090000` (CHƯA áp), bản nháp `20261203183103` thêm kiểm đồng ý trong reserve (PT412) và RPC đọc chỉ `service_role`; rehearsal PGlite 6/6 + `ai-budget-rehearsal` 22/22 PASS.
+- [x] 3 Edge (2026-12-05, commit db961cd): bỏ qua Gemini thử khi thiếu đồng ý (bảng chuyển tiếp có `ai_free_tier_consent_required`), kiểm lại khi giữ lượt miễn phí, capability trả `freeTierTest`; `test:practice-assistant` PASS. KHÔNG deploy.
+- [x] 4 Client (2026-12-05, commit 864ecf1, a8291fb): lời mời (route `ai-free-tier-invite`, chỉ nhóm thử, một lần mỗi phiên), dòng kết quả, thẻ trong Quyền riêng tư, rút không hộp xác nhận, ghi chú hết giai đoạn thử; unit `tests/ai-free-tier-client.test.mjs` 7/7, spec `tests/ai-free-tier-consent.spec.ts` 7/7 PASS (fixture, msedge).
+- [x] 5 Cổng kiểm (2026-12-05, trên a8291fb): `npm test`, `check:ios15` (tĩnh), `check:runtime`, `check:plan`, `npm run build` + `test:sites`, spec cũ `practice-flow` + `account-sync` 19/19 PASS. CHƯA CHẠY: iPhone iOS 15 thật, TalkBack, áp staging, Gemini thật. Chờ agent chính merge và Owner quyết áp/deploy.
