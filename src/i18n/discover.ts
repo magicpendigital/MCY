@@ -33,8 +33,6 @@ export const viDiscover = {
   "course.info.source": "Nguồn video",
   "course.info.progress": "Tiến độ",
   "course.info.progressText": "Tiến độ phát được ghi nhớ trên thiết bị này, không gửi đi.",
-  "course.info.review": "Thẩm định",
-  "course.info.reviewText": "Phần “Lợi ích và lưu ý” ghi rõ đã có chuyên gia thẩm định hay chưa.",
   "course.info.watchLabel": "Về ghi nhận xem hết video",
   "course.info.watchTitle": "Ghi nhận xem video",
 } as const;
@@ -72,8 +70,6 @@ export const enDiscover: Record<keyof typeof viDiscover, string> = {
   "course.info.source": "Video source",
   "course.info.progress": "Progress",
   "course.info.progressText": "Playback progress is remembered on this device only.",
-  "course.info.review": "Review",
-  "course.info.reviewText": "The “Benefits and cautions” section says whether an expert has reviewed it.",
   "course.info.watchLabel": "About recording a finished video",
   "course.info.watchTitle": "Recording what you watched",
 };

@@ -168,7 +168,6 @@ export default function CourseDetailScreen({
         <p className="mcy-course-source-note" role="note"><span>{msg(locale, "course.sourceNote")} <a href={`https://policies.google.com/privacy?hl=${locale === "en-US" ? "en" : "vi"}`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{msg(locale, "course.privacyLink")}</a></span></p>
         <h3>{msg(locale, "course.info.progress")}</h3>
         <p>{msg(locale, "course.info.progressText")}</p>
-        {locale !== "en-US" && course.guidance && <><h3>{msg(locale, "course.info.review")}</h3><p>{msg(locale, "course.info.reviewText")}</p></>}
       </InfoButton>
     </div>
     <div className="mcy-course-detail-meta"><span>{formatMessage(locale, "discover.courseLessons", { count: course.lessons.length })}</span><span>{msg(locale, "discover.youtubeLabel")}</span><span>{locale === "en-US" ? "Channel · Một chút yoga" : "Kênh · Một chút yoga"}</span></div>
