@@ -161,7 +161,7 @@
 .ai-owner button:hover, .ai-dialog button:hover, .aic button:hover { background: var(--ai-btn-hover); border-color: var(--owner-leaf, #425d48); }
 .ai-owner button:focus-visible, .ai-dialog button:focus-visible, .aic button:focus-visible { outline: 3px solid #b77a55; outline-offset: 2px; }
 
-.ai-owner .owner-primary, .ai-dialog .owner-primary, .aic .owner-primary { border-color: var(--owner-clay, #8e4b35); background: var(--owner-clay, #8e4b35); color: #fffdfa; font-weight: 750; }
+.ai-owner .owner-primary, .ai-dialog .owner-primary, .aic .owner-primary { border-color: var(--owner-clay, #8e4b35); background: var(--owner-clay, #8e4b35); color: #fffdfa; font-weight: 750; transition: none; }
 .ai-owner .owner-primary:hover, .ai-dialog .owner-primary:hover, .aic .owner-primary:hover { border-color: #7a3f2c; background: #7a3f2c; transform: none; }
 .ai-owner .ai-danger, .ai-dialog .ai-danger, .aic .ai-danger { border-color: var(--ai-btn-red); background: var(--ai-btn-red); color: #fffdfa; font-weight: 750; }
 .ai-owner .ai-danger:hover, .ai-dialog .ai-danger:hover, .aic .ai-danger:hover { border-color: #6f2416; background: #6f2416; }
