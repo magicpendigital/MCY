@@ -92,9 +92,33 @@ Bạn đồng hành là thay đổi sản phẩm lớn (pháp lý, an toàn, chi
 6. Khai "từ 16 tuổi trở lên" trong chữ đồng ý, không thu tuổi.
 7. Duyệt từng bảng sau khi sửa: AI7–AI12, AI13 (trang bài học), AI14 (ý tưởng giai đoạn 2).
 
+**Owner trả lời mục 12 (6/12, trong chat): "Đồng ý 7 đề xuất"** — cả 7 điểm được chốt như đề xuất, gồm việc duyệt các bảng AI7–AI12, AI10b, AI13, AI14 (AI14 chỉ là ý tưởng giai đoạn 2, không phải lệnh triển khai). Ghi lại từ lời Owner, không do agent tự duyệt.
+
+## 13. Bộ lọc theo nhóm tuổi / đối tượng (Owner hỏi 6/12; phân tích và đề xuất, chờ Owner chọn)
+Câu hỏi: có nên thêm bộ lọc để MCY gợi ý bài theo độ tuổi/đối tượng (yoga trẻ em, dân văn phòng, trung niên, yoga bầu)?
+
+**Kết luận đề xuất: KHÔNG thêm bộ lọc theo tuổi hay nhóm người. THÊM nhãn "hoàn cảnh/nhu cầu" gắn vào bài (do Owner gắn), và dùng nhóm đối tượng ở phía truyền thông.** Lý do:
+1. **Hiện không có nội dung.** Bản 1.0 chỉ dùng clip có sẵn, không thêm bài mới. Không có bài yoga trẻ em, yoga bầu hay bài riêng cho trung niên; bộ lọc sẽ ra rỗng hoặc phải gán nhãn lên bài không được làm cho nhóm đó, tức là hứa điều app chưa có.
+2. **Trái quyết định đã chốt.** Owner vừa chốt app không hỏi tuổi; 1.0 giới hạn từ 16 tuổi trở lên. Bộ lọc theo tuổi buộc phải hỏi tuổi hoặc nhóm tuổi.
+3. **An toàn và pháp lý khác nhau theo nhóm:**
+   - *Trẻ em:* dữ liệu trẻ dưới 16 cần cha mẹ đồng ý theo Nghị định 13/2023; cần nội dung do giáo viên có chuyên môn, quy tắc quảng cáo và chính sách Google Play cho ứng dụng trẻ em. Đây là sản phẩm khác, không phải một bộ lọc. Mã hiện từ chối khi câu nêu trẻ em (`CHILD_PHRASES`).
+   - *Yoga bầu:* mã hiện xếp "mang thai/có thai" vào danh sách dừng loại y tế (màn dừng). Thêm bộ lọc "yoga bầu" mâu thuẫn trực tiếp với quy tắc đó và với nguyên tắc "không thay lời khuyên y tế". Chỉ nên làm khi có bài do giáo viên yoga bầu thực hiện, có xác nhận của bác sĩ ở bước đầu, và có quy trình rà soát riêng; để sau, ngoài 1.0.
+   - *Trung niên / người lớn tuổi:* gán nhãn theo tuổi dễ gây khó chịu và không chính xác (thể trạng khác nhau rất nhiều). Nhu cầu thật là "nhẹ nhàng, ít áp lực khớp, tập trên ghế", nên gắn theo đặc điểm bài, không theo tuổi người.
+   - *Dân văn phòng:* không phải nhóm tuổi, là hoàn cảnh (ngồi nhiều, cổ-vai-lưng mỏi); an toàn, đã có nội dung gần nhất (vùng Cổ–vai, Lưng).
+4. **Mô hình hiện tại đã làm đúng việc.** Học viên chọn vùng cơ thể, thời lượng, cảm giác (ba nhịp); thêm một trục nữa làm ô nhập và màn chọn nặng hơn, trái yêu cầu của Owner là UI gọn.
+
+**Đề xuất cụ thể (đi vào dữ liệu chốt, không vào UI học viên 1.0):**
+- Thêm **nhãn hoàn cảnh** ẩn trên mỗi mục danh mục lớp 2, Owner gắn: `ngoi_nhieu` (dân văn phòng), `nguoi_moi`, `tap_tren_ghe`, `nhe_khop`, `truoc_ngu`, `khong_nam_san` (đã có công tắc "không nằm sàn"). Nhãn là gợi ý cho lớp 2 chọn và để học viên nói bằng chữ ("tôi ngồi máy tính cả ngày") qua lớp 3b, không phải ô chọn. Tối đa 3 nhãn/bài, không có nhãn tuổi hay y tế.
+- Lớp 3b/3a bổ sung nhận từ khóa hoàn cảnh ("văn phòng", "ngồi cả ngày", "người mới", "ghế") và chuyển thành nhãn trên; vẫn từ chối/dừng như hiện nay với trẻ em, mang thai, chấn thương.
+- Truyền thông: dùng nhóm đối tượng ở **trang giới thiệu, quảng cáo, bộ sưu tập** ("Yoga cho dân văn phòng 10 phút") dẫn vào cùng bài có sẵn; học viên chọn kênh vào, không cần khai tuổi. Hiệu quả cao nhất cho "dân văn phòng" (nhu cầu tìm kiếm lớn, nội dung sẵn có).
+- Lộ trình mở rộng, mỗi bước là một quyết định riêng của Owner: (a) bộ sưu tập "Dân văn phòng" (làm được ngay từ clip có sẵn); (b) "Nhẹ nhàng/tập trên ghế" khi có bài phù hợp; (c) yoga bầu, yoga trẻ em chỉ khi có giáo viên, nội dung và rà soát pháp lý riêng, là khóa/sản phẩm riêng, ngoài bộ lọc.
+- Nếu Owner vẫn muốn hỏi nhóm người: chỉ hỏi tùy chọn, lưu trên máy, dạng "hoàn cảnh của bạn" (văn phòng / người mới / nhẹ nhàng), không có "tuổi".
+
+**Cần Owner chọn:** (A) như đề xuất — nhãn hoàn cảnh ẩn, không lọc tuổi, nhóm đối tượng chỉ ở truyền thông; (B) thêm ô chọn "hoàn cảnh" tùy chọn trên máy (cần vẽ lại AI8 và qua cổng thiết kế); (C) khác. Trong lúc chờ không đổi mã hay bảng nào.
+
 ## Progress
 - [x] 1 Đọc phản hồi Owner, kiểm giới hạn Edge (tài liệu Supabase 6/12), kiểm mã dự phòng và hằng số
 - [x] 2 Viết phân tích và đề xuất (kế hoạch này)
 - [ ] 3 Sửa AI7–AI12, thêm AI10b, AI13, AI14 trên canvas bản `1796494759-d0cb` (bản nháp, chờ Owner duyệt): [AI13 trang bài học gọn](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-AI13-Trang-bai-hoc-gon), [AI14 bạn đồng hành — ý tưởng](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-AI14-Ban-dong-hanh-y-tuong), [AI10b dự phòng](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-AI10b-Owner-du-phong), [AI12 đánh giá](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-AI12-Danh-gia)
-- [ ] 4 Owner trả lời mục 12 và duyệt bảng
+- [x] 4 Owner trả lời mục 12: "Đồng ý 7 đề xuất" (6/12); câu hỏi bộ lọc nhóm tuổi (mục 13) đang chờ Owner chọn A/B/C
 - [ ] 5 Mã: hằng số thời gian/lượt, dừng + nút "Bài nhẹ", ô nhập, màn Owner, màn học viên (R3, theo bảng đã duyệt)
