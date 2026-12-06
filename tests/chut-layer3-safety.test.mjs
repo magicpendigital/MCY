@@ -371,7 +371,7 @@ test("3b handler: daily and burst limits hold: provider calls never exceed the a
     if (begins >= 2) return { data: null, error: { message: "AI usage limit reached" } };
     begins++; granted.add(args.p_request_id); return null;
   } });
-  const id = i => `aaaaaaaa-bbbb-4ccc-8ddd-${String(i).padStart(12, "0")}`;
+  const id = i => `cccccccc-bbbb-4ccc-8ddd-${String(i).padStart(12, "0")}`;
   const replies = await Promise.all(Array.from({ length: 6 }, (_, i) => h.handler(chutRequest({ requestId: id(i) }))));
   assert.deepEqual(replies.map(r => r.status).sort(), [200, 200, 429, 429, 429, 429]);
   assert.equal(h.providerCalls.length, 2);
@@ -489,7 +489,7 @@ test("daily limit and duplicate ids: a burst never reaches the provider more oft
     if (begins >= 2) return { data: null, error: { message: "AI usage limit reached" } };
     begins++; granted.add(args.p_request_id); return null;
   } });
-  const id = i => `aaaaaaaa-bbbb-4ccc-8ddd-${String(i).padStart(12, "0")}`;
+  const id = i => `cccccccc-bbbb-4ccc-8ddd-${String(i).padStart(12, "0")}`;
   const replies = await Promise.all(Array.from({ length: 6 }, (_, i) => h.handler(request({ requestId: id(i) }))));
   const statuses = replies.map(r => r.status).sort();
   assert.deepEqual(statuses, [200, 200, 429, 429, 429, 429]);
