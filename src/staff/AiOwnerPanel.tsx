@@ -136,7 +136,8 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
       setMissing(list => list.filter(key => !key.startsWith(`${provider} `) || !clean.some(m => `${provider} ${m.id}` === key)));
     } else {
       setLists(l => ({ ...l, [provider]: result.code === "ai_key_missing" ? { state: "nokey" }
-        : { state: "error", message: aiErrorMessage(result.code, { provider, reason: result.body?.reason }) } }));
+        : { state: "error", message: result.code === "models_unavailable" || result.code === "model_catalog_unavailable"
+          ? aiErrorMessage(result.code, { provider, reason: result.body?.reason }) : undefined } }));
     }
   }, [invoke]);
 
