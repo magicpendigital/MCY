@@ -7,13 +7,13 @@ async function seedSession(page: Page) {
   await page.addInitScript(({ actor }) => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify({ access_token: "fictional-ui-token", refresh_token: "fictional-ui-refresh", token_type: "bearer", expires_at: Math.floor(Date.now() / 1000) + 3600, expires_in: 3600, user: { id: actor, email: "learner@example.test", aud: "authenticated", role: "authenticated", email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: {}, user_metadata: {}, identities: [], created_at: "2026-01-01T00:00:00Z" } })), { actor });
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
 }
-async function learner(page: Page, handle: (route: Route, body: any) => Promise<void>, available = true) {
+async function learner(page: Page, handle: (route: Route, body: any) => Promise<void>, available = true, contractVersion = "reviewed-practice-1", capabilities: any[] = []) {
   await seedSession(page);
   await page.route("https://mcy-playwright.invalid/**", async route => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/mcy-ai-assistant")) {
       const body = route.request().postDataJSON();
-      if (body.action === "capability") return route.fulfill({ json: { available, contractVersion: "reviewed-practice-1" } });
+      if (body.action === "capability") { capabilities.push(body); return route.fulfill({ json: { available, contractVersion } }); }
       return handle(route, body);
     }
     if (path.endsWith("/profiles")) { const isB = route.request().headers().authorization?.endsWith("fictional-b-token"); return route.fulfill({ json: { id: isB ? "77777777-7777-4777-8777-777777777777" : actor, display_name: isB ? "B fixture" : "UI fixture", locale: "vi-VN", preferences: {} } }); }
@@ -306,4 +306,109 @@ test("the AI practice path is not offered when the check-in reports tiredness or
   }
   await status.getByRole("button", { name: "Bình thường", exact: true }).click();
   await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toBeVisible();
+});
+
+// U4 (plans/active/2026-12-06-ai-u4-client-layer2.md, board AI11): the client asks for layer 2 ("reviewed-practice-2") and
+// shows the server's pick (an id + version) only when it resolves in the loaded catalogue; anything else stays silent.
+const V2 = "reviewed-practice-2";
+const CHUT_BACK = { id: "chut-back", version: "175c123ea1f8dfe03a4fd74c1fdbbda87e704037f1d8ade4d26e78c45ee71001" };
+const LESSON_VERSION = "a".repeat(64);
+const pick = (body: any, choice: { kind: string; id: string; version: string }, ranker: "ai" | "rule" = "ai") => ({ status: "selected", requestId: body.requestId, contextRevision: body.context.revision, choice, ranker });
+const flowCurrent = (page: Page) => page.locator("[data-testid=flow-current][data-flow-current=true]");
+
+test("layer 2: v2 capability and request, an AI lesson pick replaces the rule card and Bắt đầu opens that lesson", async ({ page }) => {
+  const calls: any[] = []; const capabilities: any[] = [];
+  await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ json: pick(body, { kind: "video_lesson", id: "video-gentle-02", version: LESSON_VERSION }) }); }, true, V2, capabilities);
+  await enterPractice(page);
+  // The practice capability names v2 (the Chút text box asks separately under its own contract).
+  expect(capabilities.some(c => c.contract === V2)).toBe(true);
+  expect(capabilities.every(c => typeof c.contract === "string")).toBe(true);
+  await expect(page.getByTestId("practice-rule-card")).toBeVisible();
+  await choose(page);
+  const card = page.getByTestId("practice-ai-pick-card");
+  await expect(card).toBeVisible();
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({ action: "select_plan", contract: V2 });
+  expect(calls[0]).not.toHaveProperty("sessionId"); expect(calls[0]).not.toHaveProperty("contentVersion");
+  await expect(card).toContainText("Gợi ý bởi AI · trong bài đã duyệt");
+  await expect(card).toContainText("02 · Kéo giãn gân kheo nhẹ");
+  await expect(card).toContainText("1:04");
+  await expect(card).toContainText("Không nằm sàn");
+  await expect(page.getByTestId("practice-rule-card")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Chọn buổi từ danh mục đã duyệt" })).toHaveCount(0);
+  await expect(page.locator(".mcy-result-list")).not.toContainText("02 · Kéo giãn gân kheo nhẹ");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await card.getByTestId("practice-ai-pick-why").click();
+  await expect(page.getByTestId("practice-ai-pick-why-sheet")).toContainText("AI chỉ chọn một mã trong danh sách đã duyệt.");
+  await page.getByTestId("practice-ai-pick-why-sheet").getByRole("button", { name: "Đóng", exact: true }).click();
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: "test-results/screenshots/ux-ai/layer2-lesson-pick.png", animations: "disabled" });
+  await card.getByRole("button", { name: "Bắt đầu", exact: true }).click();
+  await expect(flowCurrent(page)).toContainText("Kéo giãn gân kheo nhẹ");
+  expect(calls).toHaveLength(1);
+});
+
+test("layer 2: a rule-ranked Chút pick shows the rule tag and Bắt đầu opens the Chút sequence", async ({ page }) => {
+  await learner(page, async (route, body) => { await route.fulfill({ json: pick(body, { kind: "chut_sequence", ...CHUT_BACK }, "rule") }); }, true, V2);
+  await enterPractice(page);
+  await choose(page);
+  const card = page.getByTestId("practice-ai-pick-card");
+  await expect(card).toContainText("Gợi ý theo quy tắc");
+  await expect(card).not.toContainText("Gợi ý bởi AI");
+  await expect(card).toContainText("Chút ·");
+  await expect(card).toContainText("2:29");
+  await card.getByRole("button", { name: "Bắt đầu", exact: true }).click();
+  await expect(flowCurrent(page).getByTestId("chut-sequence")).toBeVisible();
+});
+
+const SILENT: ReadonlyArray<readonly [string, { status: number; json: unknown } | null]> = [
+  ["ai_layer2_unavailable", { status: 503, json: { error: "ai_layer2_unavailable" } }],
+  ["ai_temporarily_unavailable", { status: 503, json: { error: "ai_temporarily_unavailable" } }],
+  ["a changed Chút version", null],
+  ["an unknown lesson id", null],
+  ["an extra key", null],
+];
+for (const [name, reply] of SILENT) test(`layer 2 stays silent on ${name}: the rule card stays, no error`, async ({ page }) => {
+  let calls = 0;
+  await learner(page, async (route, body) => {
+    calls++;
+    if (reply) return route.fulfill(reply);
+    const json = name === "a changed Chút version" ? pick(body, { kind: "chut_sequence", id: CHUT_BACK.id, version: "b".repeat(64) })
+      : name === "an unknown lesson id" ? pick(body, { kind: "video_lesson", id: "video-gentle-999", version: LESSON_VERSION })
+      : { ...pick(body, { kind: "chut_sequence", ...CHUT_BACK }), reason: "free text" };
+    await route.fulfill({ json });
+  }, true, V2);
+  await enterPractice(page);
+  await choose(page);
+  await expect.poll(() => calls).toBe(1);
+  await expect(page.locator(".mcy-result-wait")).toHaveCount(0);
+  await expect(page.getByTestId("practice-ai-pick-card")).toHaveCount(0);
+  await expect(page.getByTestId("practice-rule-card")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("layer 2: clarification and no_match keep today's behaviour under v2", async ({ page }) => {
+  const calls: any[] = [];
+  await learner(page, async (route, body) => {
+    calls.push(body);
+    await route.fulfill({ json: calls.length === 1 ? clarify("pace")(body) : { status: "no_match", contextRevision: body.context.revision } });
+  }, true, V2);
+  await enterPractice(page);
+  await choose(page);
+  await page.getByRole("button", { name: "Nhịp chậm", exact: true }).click();
+  await expect.poll(() => calls.length).toBe(2);
+  expect(calls.every(c => c.contract === V2)).toBe(true);
+  await expect(page.getByText("Chưa có bài nào thật hợp. Đây là gợi ý gần nhất.")).toBeVisible();
+  await expect(page.getByTestId("practice-ai-pick-card")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a v1 server keeps the v1 request body (no contract field)", async ({ page }) => {
+  const calls: any[] = []; const capabilities: any[] = [];
+  await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ json: selected(body) }); }, true, "reviewed-practice-1", capabilities);
+  await enterPractice(page); await choose(page);
+  await expect(page.getByRole("region", { name: "Kế hoạch hôm nay" })).toContainText("Fictional reviewed session");
+  expect(capabilities.some(c => c.contract === V2)).toBe(true);
+  expect(calls[0]).not.toHaveProperty("contract");
+  expect(Object.keys(calls[0]).sort()).toEqual(["action", "context", "requestId"]);
 });
