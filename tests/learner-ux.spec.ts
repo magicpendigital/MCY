@@ -1101,7 +1101,7 @@ test("free course detail stacks media and lesson copy on mobile, then uses colum
   const courseInfo = page.getByRole("button", { name: "Về bài học, nguồn video và quyền riêng tư" });
   await courseInfo.click();
   const infoSheet = page.getByTestId("course-info-sheet");
-  await expect(infoSheet).toContainText("Video hướng dẫn yoga từ kênh Một chút yoga.");
+  await expect(infoSheet).toContainText("Các bài thực hành ngắn để làm quen với nhịp tập của riêng bạn.");
   await expect(infoSheet).toContainText("Tiến độ phát được ghi nhớ trên thiết bị này, không gửi đi.");
   const sourceNote = infoSheet.locator(".mcy-course-source-note");
   const googlePrivacyLink = sourceNote.getByRole("link", { name: "Chính sách quyền riêng tư của Google" });

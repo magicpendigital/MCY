@@ -89,3 +89,4 @@
 .mcy-course-guidance-toggle:focus-visible { outline: 2px solid var(--color-focus, var(--mcy-sage)); outline-offset: 2px; }
 .mcy-course-guidance[data-open="false"] { padding-top: 4px; padding-bottom: 4px; }
 .mcy-info-sheet .mcy-ai-privacy-note, .mcy-info-sheet .mcy-practice-source { font-size: 14px; line-height: 1.5; color: var(--mcy-muted); }
+.mcy-course-detail-page .mcy-course-title-row .mcy-eyebrow { font-size: var(--text-caption, 12px); }

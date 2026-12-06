@@ -51,6 +51,6 @@ Hot files `Prototype.tsx`/`prototype.css`: một người viết; chữ nháp tr
 ## Progress
 - [x] 1 Kế hoạch này
 - [ ] 2 U1 màn Owner (nhánh riêng)
-- [ ] 3 U2 học viên A
+- [x] 3 U2 học viên A (2026-12-06, nhánh `worktree-agent-a8657bd932cf3c950`, commit `329effa` màn dừng + "i", `54dccb6` trang bài học, `6f6f51e` màn kết quả, commit sửa test kế tiếp). Bằng chứng: `check:quick` PASS, `npm test` PASS, `check:ios15` PASS (tĩnh); Playwright Edge 8 spec (chut-slice1, learner-ux, video-progress, lesson-thumbnails, content-catalog, discover-finder, practice-flow, ai-free-tier-consent) 103/105 PASS, 2 lỗi do test (khẳng định sai mô tả, cỡ eyebrow) đã sửa và chạy lại PASS. Ảnh 390 và 1280 px trong `test-results/`. Khoảng cách với bảng: client vẫn hợp đồng v1 (AI bắt đầu bằng nút, lỗi có mã vẫn hiện, hai bước `start_plan`); hỏi nhịp/hướng dẫn chỉ khi máy chủ hỏi lại; thẻ quy tắc không có chip sàn, không ảnh. Chữ nháp mới cần Owner duyệt. CHƯA CHẠY: iPhone iOS 15 thật, Air1 Ultra, TalkBack, AI thật, liên kết bản đồ trong Capacitor.
 - [ ] 4 U3 học viên B (sau U2)
 - [ ] 5 Rà soát độc lập, gộp `--no-ff` vào main cục bộ, PLAN.md
