@@ -23,7 +23,7 @@ type DialogState = { entry: Entry; duration: { state: "loading" } | { state: "kn
 function Message({ message, onClose }: { message: CatalogMessage; onClose?: () => void }) {
   return <div className={`aic-msg${message.tone === "info" ? " is-info" : ""}`} role={message.tone === "info" ? "status" : "alert"}>
     <p><b>{message.title}</b> {message.body}</p>
-    {onClose && <button type="button" className="ai-link" onClick={onClose}>Đóng</button>}
+    {onClose && <button type="button" className="ai-btn" onClick={onClose}>Đóng</button>}
   </div>;
 }
 
@@ -112,12 +112,12 @@ export default function AiCatalogPanel({ userId }: { userId: string }) {
 
   if (load.state === "loading") return <section className="owner-panel aic" aria-busy="true"><p role="status">Đang đọc danh sách cho AI chọn…</p></section>;
   if (load.state === "denied") return <section className="owner-panel aic"><Message message={catalogMessage("owner_access_required")} /></section>;
-  if (load.state === "error") return <section className="owner-panel aic"><div className="aic-msg" role="alert"><p><b>Chưa đọc được danh sách</b> Không có gì đổi cho học viên.</p><button type="button" onClick={() => { void read(); }}>Tải lại</button></div></section>;
+  if (load.state === "error") return <section className="owner-panel aic"><div className="aic-msg" role="alert"><p><b>Chưa đọc được danh sách</b> Không có gì đổi cho học viên.</p><button type="button" className="ai-btn" onClick={() => { void read(); }}>Tải lại</button></div></section>;
 
   if (view === "log") return <section className="owner-panel aic" aria-labelledby="aic-log-title">
     <div className="aic-head">
       <div><h2 id="aic-log-title">Nhật ký · Cho AI chọn</h2><small className="ai-small">Chỉ đọc · 50 dòng gần nhất · không dữ liệu học viên.</small></div>
-      <button type="button" onClick={() => setView("list")}>Quay lại danh sách</button>
+      <button type="button" className="ai-btn" onClick={() => setView("list")}>Quay lại danh sách</button>
     </div>
     {load.read.events.length === 0 ? <p className="ai-small">Chưa có thay đổi nào.</p> : <div className="ai-table-wrap"><table className="ai-table aic-table">
       <thead><tr><th scope="col">Lúc</th><th scope="col">Loại</th><th scope="col">Mục</th><th scope="col">Phiên bản</th><th scope="col">Đổi thành</th><th scope="col">Nhãn đã lưu</th></tr></thead>
@@ -147,7 +147,7 @@ export default function AiCatalogPanel({ userId }: { userId: string }) {
         <InfoCard label="Cho AI chọn là gì" title="Cho AI chọn là gì"><p>Chỉ mục bật ở đây mới có thể được Trợ lý AI (lớp 2) chọn cho học viên. AI không thấy tên bài, mã bài hay chữ nào khác: chỉ thấy nhãn. Bật, tắt theo từng phiên bản; phiên bản mới bắt đầu ở Tắt.</p>
           <p>Giới hạn {AI_CATALOG_MAX_ENTRIES} mục được kiểm ngay trên trang này. Nếu vì lý do nào đó có hơn {AI_CATALOG_MAX_ENTRIES} mục đang bật, máy chủ chỉ đưa {AI_CATALOG_MAX_ENTRIES} mục đầu cho AI theo một thứ tự cố định, các mục còn lại bị bỏ qua.</p></InfoCard>
       </div>
-      <button type="button" onClick={() => { setMessage(null); setView("log"); }}>Nhật ký thay đổi</button>
+      <button type="button" className="ai-btn" onClick={() => { setMessage(null); setView("log"); }}>Nhật ký thay đổi</button>
     </div>
     {message && <Message message={message} onClose={() => setMessage(null)} />}
     {load.read.truncated && <div className="aic-msg is-info" role="status"><p><b>{TRUNCATED_MESSAGE.title}</b> {TRUNCATED_MESSAGE.body}</p></div>}
@@ -159,12 +159,12 @@ export default function AiCatalogPanel({ userId }: { userId: string }) {
           <p>Học viên vẫn nhận gợi ý theo quy tắc như hôm nay. Bật một chuỗi Chút hoặc một bài đã duyệt để Trợ lý AI có thể chọn nó.</p>
           <div className="aic-actions">
             <button type="button" className="owner-primary" onClick={() => { setEmptyDismissed(true); setFilter("chut"); }}>Xem 4 chuỗi Chút</button>
-            <button type="button" onClick={() => { setEmptyDismissed(true); setFilter("video"); }}>Xem bài đã duyệt</button>
+            <button type="button" className="ai-btn" onClick={() => { setEmptyDismissed(true); setFilter("video"); }}>Xem bài đã duyệt</button>
           </div>
         </div> : <>
           <p className="aic-note"><b>Đang bật {counts.on} / tối đa {AI_CATALOG_MAX_ENTRIES} mục · {counts.used} đang dùng</b></p>
           <div className="aic-filters" role="group" aria-label="Lọc danh sách">
-            {(Object.keys(FILTER_LABEL) as CatalogFilter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{FILTER_LABEL[f]}</button>)}
+            {(Object.keys(FILTER_LABEL) as CatalogFilter[]).map(f => <button key={f} type="button" className="ai-btn" aria-pressed={filter === f} onClick={() => setFilter(f)}>{FILTER_LABEL[f]}</button>)}
           </div>
           {warning && <div className="aic-warn" role="note">{warning}</div>}
           {visible.length === 0 ? <p className="ai-small">Không có mục nào trong bộ lọc này.</p> : <div className="ai-table-wrap"><table className="ai-table aic-table">
@@ -251,7 +251,7 @@ function LabelDialog({ state, busy, onCancel, onSave, message }: { state: Dialog
     {tooMany && <p className="ai-small is-bad" role="alert">Tối đa {AI_CATALOG_LIMITS.maxRegions} vùng mỗi mục.</p>}
     <p className="ai-aud">Lưu là một lượt đổi, ghi vào nhật ký.</p>
     <div className="ai-dialog-actions">
-      <button type="button" data-safe disabled={busy} onClick={onCancel}>Huỷ</button>
+      <button type="button" className="ai-btn" data-safe disabled={busy} onClick={onCancel}>Huỷ</button>
       <button type="button" className="owner-primary" disabled={busy || !meta || !seconds} onClick={() => { if (meta && seconds) onSave(meta, seconds); }}>{busy ? "Đang lưu…" : "Lưu và bật"}</button>
     </div>
   </AiDialog>;

@@ -5,16 +5,16 @@
 .aic code { font-size: 12px; color: var(--owner-muted); }
 .aic-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-start; justify-content: space-between; }
 .aic-title { display: flex; align-items: center; gap: 8px; }
-.aic-head > button, .aic-actions button, .aic-msg button, .aic-filters button, .aic-edit { min-height: 44px; padding: 8px 14px; border: 1px solid var(--owner-border); border-radius: 999px; background: var(--owner-paper); color: var(--owner-ink); cursor: pointer; }
-.aic-edit { min-height: 36px; padding: 4px 12px; font-size: 13px; }
-.aic button[disabled] { opacity: 0.5; cursor: not-allowed; }
+/* Button roles (fill, line, disabled) live in owner-ai.css; only sizes are set here. */
+.aic .aic-head > button, .aic .aic-actions button, .aic .aic-msg button { min-height: 44px; padding: 8px 14px; }
+.aic .aic-edit { min-height: 40px; padding: 4px 12px; font-size: 13px; }
 .aic-note { margin: 0; font-size: 13.5px; color: var(--owner-muted); line-height: 1.5; }
 .aic-note b { color: var(--owner-ink); }
 .aic-two { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; align-items: start; }
 .aic-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .aic-filters { display: flex; flex-wrap: wrap; gap: 6px; }
-.aic-filters button { min-height: 36px; padding: 4px 12px; font-size: 13px; }
-.aic-filters button[aria-pressed="true"] { background: #e9eee5; border-color: var(--owner-leaf); color: var(--owner-leaf); font-weight: 650; }
+.aic .aic-filters button { min-height: 40px; padding: 4px 12px; font-size: 13px; }
+.aic .aic-filters button[aria-pressed="true"] { background: #e9eee5; border-color: var(--owner-leaf); color: var(--owner-leaf); font-weight: 650; }
 .aic-warn { border-left: 4px solid #c98a1a; background: #fbf3e2; border-radius: 8px; padding: 10px 12px; font-size: 14px; line-height: 1.5; }
 .aic-msg { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; border-left: 4px solid #b5533c; background: #fbece7; border-radius: 8px; padding: 10px 12px; }
 .aic-msg.is-info { border-left-color: var(--owner-leaf); background: #eef3ea; }
@@ -34,31 +34,28 @@
 .aic-empty { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; border: 1px dashed var(--owner-border); border-radius: 14px; padding: 20px; }
 .aic-empty p { margin: 0; color: var(--owner-muted); line-height: 1.5; }
 .aic-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.aic-actions .owner-primary { border: 0; }
 .aic-side { display: flex; flex-direction: column; gap: 10px; }
 .aic-lim { position: relative; border: 1px solid var(--owner-border); border-radius: 12px; padding: 12px; background: #fffefa; }
-.aic-lim p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--owner-muted); padding-right: 30px; }
+.aic-lim p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--owner-muted); padding-right: 44px; }
 .aic-n { display: block; font: 30px/1 var(--font-editorial); color: var(--owner-ink); }
 .aic-lim .aic-info { position: absolute; top: 10px; right: 10px; }
 
 /* "i" card: a small non-modal popover anchored to its button. */
 .aic-info { position: relative; display: inline-block; }
-.aic-ib { position: relative; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--owner-border); background: var(--owner-paper); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; color: var(--owner-leaf); }
-/* 44 px touch target around the 28 px circle (visual size unchanged). */
-.aic-ib::after { content: ""; position: absolute; top: -8px; right: -8px; bottom: -8px; left: -8px; }
-.aic-switch[aria-disabled="true"], .aic-edit[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
+.ai-owner .aic-ib, .aic .aic-ib { position: relative; width: 40px; height: 40px; min-height: 40px; border-radius: 50%; padding: 0; color: var(--owner-leaf); }
+.aic .aic-switch[aria-disabled="true"], .aic .aic-edit[aria-disabled="true"] { cursor: progress; }
 .aic-ib i { font: italic 700 14px/1 var(--font-editorial); }
-.aic-ib[aria-expanded="true"] { border-color: var(--owner-leaf); background: #e9eee5; }
-.aic-icard { position: absolute; z-index: 30; top: 34px; left: 0; width: 300px; max-width: 80vw; background: var(--owner-paper); border: 1px solid var(--owner-border); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14); padding: 12px 14px; font-size: 13.5px; line-height: 1.5; color: var(--owner-ink); }
+.ai-owner .aic-ib[aria-expanded="true"], .aic .aic-ib[aria-expanded="true"] { border-color: var(--owner-leaf); background: #e9eee5; }
+.aic-icard { position: absolute; z-index: 30; top: 46px; left: 0; width: 300px; max-width: 80vw; background: var(--owner-paper); border: 1px solid var(--owner-border); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14); padding: 12px 14px; font-size: 13.5px; line-height: 1.5; color: var(--owner-ink); }
 .aic-icard.is-right { left: auto; right: 0; }
 .aic-ihead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 6px; }
 .aic-ihead h3 { font-size: 14px; margin: 0; }
-.aic-ihead .aic-x { margin: -10px -6px -10px 0; }
+.aic-ihead .aic-x { margin: 0; }
 .aic-icard p { margin: 0; }
 .aic-icard p + p { margin-top: 6px; }
 .aic-icard ul { margin: 0; padding-left: 18px; }
 .aic-icard li { margin-bottom: 4px; }
-.aic-x { border: 0; background: transparent; color: var(--owner-clay); font-weight: 700; cursor: pointer; min-height: 44px; min-width: 44px; padding: 0 4px; }
+.ai-owner .aic-x, .aic .aic-x { min-width: 44px; padding: 4px 12px; font-size: 13px; }
 
 /* Board AI10b: the failover chain inside the provider section. */
 .aic-chainbox { display: flex; flex-direction: column; gap: 10px; max-width: 820px; margin: 4px 0 8px; }
