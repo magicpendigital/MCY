@@ -223,7 +223,7 @@ function GeminiModes(props: Props & { status: ProviderStatus; paidCurrent: boole
 function ListStatus({ list, onRetry }: { list: ModelListState; onRetry: () => void }) {
   if (list.state === "loading") return <p className="ai-list-status" role="status">Danh sách model… <span className="ai-skeleton" aria-hidden="true" /></p>;
   if (list.state === "nokey") return <p className="ai-list-status">Chưa có khóa nên chưa tải được danh sách. <small>Thêm khóa ở Supabase rồi bấm “Tải lại danh sách”.</small></p>;
-  if (list.state === "error") return <p className="ai-list-status is-bad" role="alert">Không đọc được danh sách model — thử lại. <button type="button" className="ai-link" onClick={onRetry}>Thử lại</button></p>;
+  if (list.state === "error") return <p className="ai-list-status is-bad" role="alert">{list.message || "Không đọc được danh sách model — thử lại."} <button type="button" className="ai-link" onClick={onRetry}>Thử lại</button></p>;
   return <>
     <p className="ai-list-status">Danh sách model: đã tải {list.models.length} model lúc {formatVnClock(list.loadedAt)}</p>
     {list.truncated && <p className="ai-inline-note" role="note">Cổng trả về nhiều hơn {list.models.length} model; màn chỉ nhận {list.models.length} model đầu. Model ngoài phần này hiện là “chưa kiểm được với danh sách”, không bị coi là đã mất.</p>}

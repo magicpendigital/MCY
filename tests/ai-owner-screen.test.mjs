@@ -6,6 +6,7 @@ import {
   formatVnDateTime, formatVnShort, formatCalendarDate, vnToday, vnDatePlusDays, earlierIso, daysLeft, daysLeftLabel,
   expiryState, freeTierRow, freeTierExpiry, moveItem, moveModelWithinProvider, positionAnnouncement, completeProviderOrder,
   parsePriorityModels, priorityPayload, samePriority, filterModels, capUsedPercent, meterWidths, aiErrorMessage, isConflictCode,
+  gateMissingParts, parseGateStatus,
 } from "../src/staff/aiOwnerHelpers.ts";
 import { BUNDLED_ACK_TEXT_VERSIONS, BUNDLED_FREE_TIER_ACK_TEXT_VERSION, bundledAckVersion } from "../src/staff/aiAckTexts.ts";
 import { AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, ackTextVersionFor } from "../supabase/functions/_shared/aiProviderSelection.ts";
@@ -218,4 +219,35 @@ test("error messages: model_not_listed, ai_key_missing, models_unavailable, ack_
   assert.match(aiErrorMessage("network"), /không tự gửi lại/);
   assert.equal(isConflictCode("revision_conflict"), true);
   assert.equal(isConflictCode("price_change_unconfirmed"), false);
+});
+
+test("error messages (6/12): each model-list reason names its cause and next step; unknown reasons keep the retry text", () => {
+  const anthropic = reason => aiErrorMessage("models_unavailable", { provider: "anthropic", reason });
+  assert.equal(anthropic("key_rejected").startsWith("Anthropic từ chối khóa: kiểm tra khóa còn hiệu lực, là khóa API thường (không phải khóa Admin), dán không thừa dấu cách/xuống dòng"), true);
+  assert.match(anthropic("request_rejected"), /từ chối yêu cầu đọc danh sách model/);
+  assert.match(anthropic("rate_limited"), /giới hạn số lần gọi/);
+  assert.match(anthropic("provider_error"), /lỗi phía họ/);
+  assert.match(anthropic("timeout"), /quá chậm/);
+  assert.match(anthropic("network"), /Không kết nối được tới Anthropic/);
+  assert.match(anthropic("bad_response"), /không đúng dạng/);
+  assert.equal(anthropic("no_usable_models"), "Khóa hợp lệ nhưng không có model nào đáp ứng yêu cầu của cổng (đầu ra có cấu trúc, tắt suy nghĩ, effort thấp).");
+  assert.match(anthropic("key_missing"), /^Anthropic chưa có khóa/);
+  assert.equal(aiErrorMessage("model_catalog_unavailable", { provider: "gemini", reason: "rate_limited" }), aiErrorMessage("models_unavailable", { provider: "gemini", reason: "rate_limited" }));
+  assert.match(anthropic("something-else"), /Không đọc được danh sách model của Anthropic — thử lại\./);
+  assert.match(aiErrorMessage("models_unavailable", { reason: "key_rejected" }), /^Nhà cung cấp từ chối khóa/);
+});
+
+test("error messages (6/12): the gate answer lists exactly the missing conditions and the secret to fix, never a value", () => {
+  assert.equal(aiErrorMessage("ai_staging_gate_closed", { provider: "anthropic", gate: { stagingUrl: true, stagingFlag: false, spendControlFlag: false, providerKey: true } }),
+    "Chưa bật được, không có gì thay đổi. Thiếu: bí mật MCY_AI_ENABLE_STAGING chưa đặt đúng chữ `true`; MCY_AI_SPEND_CONTROL_APPROVED chưa đặt đúng chữ `true`. Vào Supabase → Edge Functions → Secrets đặt đúng `true` (chữ thường, không dấu cách), rồi bấm Tải lại.");
+  assert.equal(aiErrorMessage("ai_staging_gate_closed", { provider: "anthropic", gate: { stagingUrl: true, stagingFlag: true, spendControlFlag: true, providerKey: false } }),
+    "Chưa bật được, không có gì thay đổi. Thiếu: chưa có khóa Anthropic (bí mật ANTHROPIC_API_KEY). Đặt khóa ở Supabase → Edge Functions → Secrets (màn này không nhận khóa), rồi bấm Tải lại.");
+  assert.match(aiErrorMessage("ai_staging_gate_closed", { provider: "gemini", gate: { stagingUrl: false, stagingFlag: true, spendControlFlag: true, providerKey: true } }), /không phải dự án staging/);
+  // No gate (an older server) or junk: the previous plain message.
+  for (const gate of [undefined, null, "x", [], { stagingFlag: "false" }]) {
+    assert.equal(aiErrorMessage("ai_staging_gate_closed", { gate }), "Máy chủ chưa mở cổng AI staging cho cổng này, nên chưa bật được. Không có gì thay đổi.");
+  }
+  assert.deepEqual(parseGateStatus({ stagingFlag: false, providerKey: true, keyValue: "sk-x" }), { stagingFlag: false, providerKey: true });
+  assert.deepEqual(gateMissingParts({ stagingUrl: true, stagingFlag: true, spendControlFlag: true }), []);
+  assert.deepEqual(gateMissingParts({ spendControlFlag: false }), ["MCY_AI_SPEND_CONTROL_APPROVED chưa đặt đúng chữ `true`"]);
 });

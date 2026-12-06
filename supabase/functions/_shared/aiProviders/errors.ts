@@ -15,6 +15,55 @@ export type AiProviderErrorCode =
   | "provider_spend_limit"
   | "invalid_model_output";
 
+/**
+ * Why a provider's model list could not be read (Owner diagnostics, 6/12). A closed set derived only from the HTTP status,
+ * the fetch failure's error name or our own parse: never provider text, headers or request ids.
+ * key_rejected 401/403 · request_rejected 400/404 (other 4xx) · rate_limited 429 · provider_error 5xx · timeout ·
+ * network (DNS/TLS/refused redirect) · bad_response (too large, not JSON, wrong shape) · no_usable_models (read, but no
+ * model passes this gateway's filter) · key_missing (no usable key text, nothing sent).
+ */
+export type AiModelListReason =
+  | "key_rejected" | "request_rejected" | "rate_limited" | "provider_error" | "timeout" | "network" | "bad_response"
+  | "no_usable_models" | "key_missing";
+
+export const AI_MODEL_LIST_REASONS: readonly AiModelListReason[] = [
+  "key_rejected", "request_rejected", "rate_limited", "provider_error", "timeout", "network", "bad_response", "no_usable_models", "key_missing",
+];
+
+export function isAiModelListReason(value: unknown): value is AiModelListReason {
+  return typeof value === "string" && (AI_MODEL_LIST_REASONS as readonly string[]).includes(value);
+}
+
+/** The reason for a non-2xx model-list answer, from its status only. */
+export function modelListStatusReason(status: number): AiModelListReason {
+  if (status === 401 || status === 403) return "key_rejected";
+  if (status === 429) return "rate_limited";
+  if (status >= 500) return "provider_error";
+  return "request_rejected";
+}
+
+/** The reason for a thrown fetch or body-read failure, from its name or our own stable message only. */
+export function modelListFailureReason(error: unknown): AiModelListReason {
+  const carried = error && typeof error === "object" && "reason" in error ? (error as { reason?: unknown }).reason : undefined;
+  if (isAiModelListReason(carried)) return carried;
+  const name = error && typeof error === "object" && "name" in error ? (error as { name?: unknown }).name : undefined;
+  if (name === "TimeoutError" || name === "AbortError") return "timeout";
+  const message = error instanceof Error ? error.message : "";
+  if (message === "provider_response_timeout") return "timeout";
+  if (error instanceof ModelListShapeError || message === "provider_response_too_large" || message === "empty_provider_response" || error instanceof SyntaxError) return "bad_response";
+  return "network";
+}
+
+/** A plain `Error("models_unavailable")` (the shape older callers match) that also carries the safe reason. */
+export function modelListError(reason: AiModelListReason): Error & { reason: AiModelListReason } {
+  return Object.assign(new Error("models_unavailable"), { reason });
+}
+
+/** Our own "the list answer has the wrong shape" marker (never carries provider text). */
+export class ModelListShapeError extends Error {
+  constructor() { super("models_unavailable"); this.name = "ModelListShapeError"; }
+}
+
 const NO_TOKENS: AiReportedTokens = { input: null, output: null };
 
 /**
@@ -28,8 +77,10 @@ export class AiProviderError extends Error {
   readonly usage: AiUsage | null;
   readonly reportedTokens: AiReportedTokens;
   readonly providerRequestId: string | null;
+  /** Only on models_unavailable from listModels(): why the list could not be read (closed set, safe to return to the Owner). */
+  readonly reason: AiModelListReason | null;
 
-  constructor(code: AiProviderErrorCode, details: { sentToProvider?: boolean; usage?: AiUsage | null; reportedTokens?: AiReportedTokens; providerRequestId?: string | null } = {}) {
+  constructor(code: AiProviderErrorCode, details: { sentToProvider?: boolean; usage?: AiUsage | null; reportedTokens?: AiReportedTokens; providerRequestId?: string | null; reason?: AiModelListReason | null } = {}) {
     super(code);
     this.name = "AiProviderError";
     this.code = code;
@@ -37,10 +88,11 @@ export class AiProviderError extends Error {
     this.usage = details.usage ?? null;
     this.reportedTokens = details.reportedTokens ?? NO_TOKENS;
     this.providerRequestId = details.providerRequestId ?? null;
+    this.reason = isAiModelListReason(details.reason) ? details.reason : null;
   }
 
   toJSON() {
-    return { name: this.name, code: this.code };
+    return this.reason ? { name: this.name, code: this.code, reason: this.reason } : { name: this.name, code: this.code };
   }
 }
 

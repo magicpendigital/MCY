@@ -250,26 +250,44 @@ test("Anthropic model list follows has_more/last_id and fails closed on any bad 
   assert.equal(calls[1].url, "https://api.anthropic.com/v1/models?limit=1000&lifecycle=active&after_id=claude-a");
 
   const failing = [
-    () => Response.json(errorBody("authentication_error", "invalid x-api-key"), { status: 401 }),
-    () => Response.json(errorBody("overloaded_error", "Overloaded"), { status: 529 }),
-    () => Response.json({ data: "x" }),
-    () => new Response("not json"),
-    () => new Response("x", { headers: { "content-length": String(5 * 1024 * 1024) } }),
-    () => Response.json({ data: [], has_more: true, last_id: "../../v1/messages" }),
-    () => Response.json({ data: [], has_more: true }),
-    () => Response.json({ data: [modelEntry("claude-loop")], has_more: true, last_id: "claude-loop" }),
-    async () => { throw new TypeError("redirect mode is set to error"); },
+    ["key_rejected", () => Response.json(errorBody("authentication_error", "invalid x-api-key"), { status: 401 })],
+    ["key_rejected", () => Response.json(errorBody("permission_error", "no access"), { status: 403 })],
+    ["request_rejected", () => Response.json(errorBody("invalid_request_error", "workspace"), { status: 400 })],
+    ["request_rejected", () => Response.json(errorBody("not_found_error", "nope"), { status: 404 })],
+    ["rate_limited", () => Response.json(errorBody("rate_limit_error", "slow down"), { status: 429 })],
+    ["provider_error", () => Response.json(errorBody("overloaded_error", "Overloaded"), { status: 529 })],
+    ["provider_error", () => Response.json(errorBody("api_error", "boom"), { status: 500 })],
+    ["bad_response", () => Response.json({ data: "x" })],
+    ["bad_response", () => new Response("not json")],
+    ["bad_response", () => new Response("x", { headers: { "content-length": String(5 * 1024 * 1024) } })],
+    ["bad_response", () => Response.json({ data: [], has_more: true, last_id: "../../v1/messages" })],
+    ["bad_response", () => Response.json({ data: [], has_more: true })],
+    ["bad_response", () => Response.json({ data: [modelEntry("claude-loop")], has_more: true, last_id: "claude-loop" })],
+    ["network", async () => { throw new TypeError("redirect mode is set to error"); }],
+    ["timeout", async () => { throw Object.assign(new Error("aborted"), { name: "TimeoutError" }); }],
+    ["timeout", async () => { throw Object.assign(new Error("aborted"), { name: "AbortError" }); }],
   ];
-  for (const respond of failing) {
+  for (const [reason, respond] of failing) {
     const error = await rejectsWith(provider(respond).listModels(), "models_unavailable");
     assert.equal(error.sentToProvider, false);
+    assert.equal(error.reason, reason, `${reason}: ${respond}`);
+    assert.equal(JSON.parse(JSON.stringify(error)).reason, reason);
   }
   const looping = fakeFetch(() => Response.json({ data: [], has_more: true, last_id: "claude-loop" }));
   await rejectsWith(createAnthropicProvider({ apiKey: KEY, fetcher: looping.fetcher }).listModels(), "models_unavailable");
   assert.equal(looping.calls.length, 10, "at most 10 pages");
   const empty = fakeFetch(() => Response.json({ data: [] }));
-  await rejectsWith(createAnthropicProvider({ apiKey: " ", fetcher: empty.fetcher }).listModels(), "models_unavailable");
+  assert.equal((await rejectsWith(createAnthropicProvider({ apiKey: " ", fetcher: empty.fetcher }).listModels(), "models_unavailable")).reason, "key_missing");
   assert.equal(empty.calls.length, 0, "no key, no call");
+});
+
+test("Anthropic adapter trims a pasted key (space or line break) before it is sent, for both the list and a reply", async () => {
+  const listed = fakeFetch(() => Response.json({ data: [modelEntry("claude-a")], has_more: false }));
+  await createAnthropicProvider({ apiKey: ` ${KEY}\r\n`, fetcher: listed.fetcher }).listModels();
+  assert.equal(listed.calls[0].init.headers["x-api-key"], KEY);
+  const replied = fakeFetch(() => Response.json(OK_BODY));
+  await createAnthropicProvider({ apiKey: `${KEY}\n`, fetcher: replied.fetcher }).complete(REQUEST);
+  assert.equal(replied.calls[0].init.headers["x-api-key"], KEY);
 });
 
 test("the Anthropic adapter never logs, whatever the outcome", async () => {

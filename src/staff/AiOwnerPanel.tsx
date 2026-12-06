@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useControlPlane, type ControlPlaneResult } from "./useControlPlane";
 import {
-  AI_PROVIDER_IDS, PROVIDER_LABEL, aiErrorMessage, capUsedPercent, completeProviderOrder, daysLeftLabel, formatCalendarDate,
+  AI_PROVIDER_IDS, PROVIDER_LABEL, aiErrorMessage, gateMissingParts, parseGateStatus, type AiGateStatus, capUsedPercent, completeProviderOrder, daysLeftLabel, formatCalendarDate,
   formatMicroUsd, formatVnClock, formatVnDateTime, formatVnShort, freeTierExpiry, freeTierRow, isConflictCode, isProviderId,
   meterWidths, microToInput, moveItem, moveModelWithinProvider, modelsOf, parsePriorityModels, parseUsdInput, positionAnnouncement,
   priorityPayload, samePriority, expiryState, feePercentLabel, usdInputError, type AiProviderId, type LiveModel, type ModelPair,
@@ -51,7 +51,7 @@ function StaleDraft({ what, theirs, mine, onRebase, onDiscard }: { what: string;
 
 const loadingLists = (): Record<AiProviderId, ModelListState> => ({ openrouter: { state: "loading" }, anthropic: { state: "loading" }, gemini: { state: "loading" } });
 
-function parseStatus(data: Record<string, unknown> | null): { budget: Budget; providers: ProviderStatus[] } | null {
+function parseStatus(data: Record<string, unknown> | null): { budget: Budget; providers: ProviderStatus[]; gate: AiGateStatus | null } | null {
   const budget = data?.budget;
   const providers = data?.providers;
   if (!budget || typeof budget !== "object" || !Array.isArray(providers)) return null;
@@ -70,6 +70,8 @@ function parseStatus(data: Record<string, unknown> | null): { budget: Budget; pr
       },
     },
     providers: (providers as ProviderStatus[]).filter(p => p && isProviderId(p.provider)),
+    // Non-secret staging gate booleans (6/12); an older server sends none and the screen says nothing extra.
+    gate: parseGateStatus(data?.gate),
   };
 }
 
@@ -98,7 +100,7 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   const lift = useRef(onConfigChange);
   lift.current = onConfigChange;
   const setConfig = useCallback((next: AiConfig) => { setConfigState(next); lift.current?.(next); }, []);
-  const [status, setStatus] = useState<{ budget: Budget; providers: ProviderStatus[] } | null>(null);
+  const [status, setStatus] = useState<{ budget: Budget; providers: ProviderStatus[]; gate: AiGateStatus | null } | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "error" | "ready">("loading");
   const [readAt, setReadAt] = useState(0);
   const [lists, setLists] = useState(loadingLists);
@@ -133,7 +135,9 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
       setLists(l => ({ ...l, [provider]: { state: "loaded", models: clean, truncated: result.data?.truncated === true, loadedAt: Date.now() } }));
       setMissing(list => list.filter(key => !key.startsWith(`${provider} `) || !clean.some(m => `${provider} ${m.id}` === key)));
     } else {
-      setLists(l => ({ ...l, [provider]: { state: result.code === "ai_key_missing" ? "nokey" : "error" } }));
+      setLists(l => ({ ...l, [provider]: result.code === "ai_key_missing" ? { state: "nokey" }
+        : { state: "error", message: result.code === "models_unavailable" || result.code === "model_catalog_unavailable"
+          ? aiErrorMessage(result.code, { provider, reason: result.body?.reason }) : undefined } }));
     }
   }, [invoke]);
 
@@ -201,7 +205,9 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   };
 
   const fail = (result: ControlPlaneResult) => {
-    const message = aiErrorMessage(result.code, { provider: result.body?.provider, modelId: result.body?.modelId });
+    const message = aiErrorMessage(result.code, {
+      provider: result.body?.provider, modelId: result.body?.modelId, reason: result.body?.reason, gate: result.body?.gate,
+    });
     if (message) setAlert({ message, reload: true });
   };
 
@@ -213,7 +219,7 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
     </section>;
   }
 
-  const { budget, providers } = status;
+  const { budget, providers, gate } = status;
   const statusOf = (p: AiProviderId) => providers.find(s => s.provider === p);
   const savedOrder: Order = { providers: budget.priority.providers, models: budget.priority.models };
   const orderStale = orderDraft !== null && orderDraft.base !== budget.priority.revision;
@@ -240,8 +246,11 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   const capNonZero = !budget.cap_enabled || budget.daily_cap_micro_usd > 0;
   const staging = environment === undefined || environment === "staging";
   const openRouterFee = feePercentLabel(budget.prices.find(p => p.provider === "openrouter" && typeof p.fee_factor === "number")?.fee_factor);
+  // The server's own gate booleans (read_ai_budget): a flag that is not exactly "true" is named here before the switch is tried.
+  const gateMissing = gateMissingParts(gate && { ...gate, stagingUrl: staging ? gate.stagingUrl : undefined });
   const missingConditions = [
     !anyReady && "một cổng sẵn sàng", anyReady && !firstUsable && "giá còn mới", !capNonZero && "trần khác 0", !staging && "môi trường staging",
+    gateMissing.length > 0 && `cổng staging (${gateMissing.join("; ")})`,
   ].filter(Boolean) as string[];
 
   const saveConfig = async (next: AiConfig, onDone: (saved: AiConfig) => void) => {

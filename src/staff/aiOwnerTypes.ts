@@ -65,5 +65,6 @@ export type ProviderStatus = {
 export type ModelListState =
   | { state: "loading" }
   | { state: "nokey" }
-  | { state: "error" }
+  /** message: the server's reason in plain Vietnamese (aiErrorMessage); absent = generic retry text. */
+  | { state: "error"; message?: string }
   | { state: "loaded"; models: LiveModel[]; truncated: boolean; loadedAt: number };

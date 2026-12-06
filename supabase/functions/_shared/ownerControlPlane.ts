@@ -1,5 +1,7 @@
-import { aiSpendGateOpen } from "./aiGates.ts";
+import { aiSpendGateOpen, aiSpendGateStatus } from "./aiGates.ts";
 import { handleAiBudgetOwner, saveAiWithProvider } from "./aiBudgetOwner.ts";
+import { providerKey as providerKeyFor } from "./aiProviderSelection.ts";
+import { AI_PROVIDER_IDS } from "./aiProviders/registry.ts";
 import type { AiFetch } from "./aiProviders/types.ts";
 import { handleContentReview } from "./contentReview.ts";
 import { handleContentWorkspace } from "./contentWorkspace.ts";
@@ -151,6 +153,9 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
           gatewayKeyConfigured: false,
           spendControlApproved,
           enableGateOpen,
+          // Owner diagnostics (6/12), after the Owner read above: booleans only, never a secret's value.
+          stagingFlag: dependencies.env("MCY_AI_ENABLE_STAGING") === "true",
+          providers: AI_PROVIDER_IDS.map(id => ({ provider: id, keyConfigured: providerKeyFor(dependencies.env, id) !== null })),
           environment: "staging",
         });
       }
@@ -179,17 +184,20 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
           || !Number.isInteger(config.version_no)) {
           return json(400, { error: "invalid_configuration" });
         }
-        if (config.enabled && !aiSpendGateOpen({
-          supabaseUrl: dependencies.env("SUPABASE_URL"),
-          stagingEnabled: dependencies.env("MCY_AI_ENABLE_STAGING"),
-          spendControlApproved: dependencies.env("MCY_AI_SPEND_CONTROL_APPROVED"),
-          providerApiKey: dependencies.env("OPENROUTER_API_KEY"),
-        })) {
-          return json(409, { error: "ai_staging_gate_closed" });
-        }
         if (config.enabled) {
+          // Owner first (R3 S4, fixed 6/12): the gate answer says which condition is missing and whether the OpenRouter key
+          // is set, which nobody else may learn.
           const { data: currentConfig, error: ownerError } = await server.rpc("mcy_ai_get_owner_config", { p_actor_id: identity.user.id });
           if (ownerError || !currentConfig) return json(403, { error: "owner_access_required" });
+          const gateEnvironment = {
+            supabaseUrl: dependencies.env("SUPABASE_URL"),
+            stagingEnabled: dependencies.env("MCY_AI_ENABLE_STAGING"),
+            spendControlApproved: dependencies.env("MCY_AI_SPEND_CONTROL_APPROVED"),
+            providerApiKey: dependencies.env("OPENROUTER_API_KEY"),
+          };
+          if (!aiSpendGateOpen(gateEnvironment)) {
+            return json(409, { error: "ai_staging_gate_closed", provider: "openrouter", gate: aiSpendGateStatus(gateEnvironment) });
+          }
           if (Number((currentConfig as Record<string, unknown>).version_no) !== config.version_no) {
             return json(409, { error: "configuration_conflict" });
           }

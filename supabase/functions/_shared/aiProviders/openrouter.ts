@@ -1,7 +1,9 @@
 // OpenRouter adapter (slice S1). The request it sends and the checks it makes are the ones practiceAssistant.ts made
 // before S1, unchanged: same URL, body, provider routing flags, timeouts and byte limits.
 import { isRecord, readBoundedProviderJson, readProviderErrorBody } from "./boundedJson.ts";
-import { AiProviderError, bodyFailureCode, fetchFailureCode, tokenCount, usageFrom } from "./errors.ts";
+import {
+  AiProviderError, ModelListShapeError, bodyFailureCode, fetchFailureCode, modelListError, modelListFailureReason, modelListStatusReason, tokenCount, usageFrom,
+} from "./errors.ts";
 import type { AiCompletion, AiCompletionRequest, AiFetch, AiModelInfo, AiProvider, AiProviderDescriptor } from "./types.ts";
 
 export type AiProviderModel = {
@@ -33,8 +35,13 @@ function validPrice(value: unknown): value is string {
     && Number.isFinite(Number(value)) && Number(value) >= 0;
 }
 
-export async function readOpenRouterModels(apiKey: string, fetcher: typeof fetch = fetch): Promise<AiProviderModel[]> {
-  if (!apiKey.trim()) throw new Error("models_unavailable");
+/**
+ * Throws a plain Error("models_unavailable") whose `reason` (closed set, errors.ts) says why; never provider text.
+ * A secret pasted with a trailing newline or space is sent without it (6/12).
+ */
+export async function readOpenRouterModels(rawApiKey: string, fetcher: typeof fetch = fetch): Promise<AiProviderModel[]> {
+  const apiKey = rawApiKey.trim();
+  if (!apiKey) throw modelListError("key_missing");
   try {
     const response = await fetcher(MODELS_URL, {
       signal: AbortSignal.timeout(8000),
@@ -43,10 +50,10 @@ export async function readOpenRouterModels(apiKey: string, fetcher: typeof fetch
     });
     if (!response.ok) {
       void response.body?.cancel().catch(() => undefined);
-      throw new Error("models_unavailable");
+      throw modelListError(modelListStatusReason(response.status));
     }
     const body = await readBoundedProviderJson(response, 4 * 1024 * 1024);
-    if (!isRecord(body) || !Array.isArray(body.data)) throw new Error("models_unavailable");
+    if (!isRecord(body) || !Array.isArray(body.data)) throw new ModelListShapeError();
     const models: AiProviderModel[] = [];
     const seen = new Set<string>();
     for (const item of body.data) {
@@ -69,8 +76,8 @@ export async function readOpenRouterModels(apiKey: string, fetcher: typeof fetch
       });
     }
     return models;
-  } catch {
-    throw new Error("models_unavailable");
+  } catch (error) {
+    throw modelListError(modelListFailureReason(error));
   }
 }
 
@@ -91,13 +98,15 @@ export type OpenRouterProviderOptions = {
 export function createOpenRouterProvider(options: OpenRouterProviderOptions): AiProvider {
   const fetcher: AiFetch = options.fetcher ?? ((input, init) => fetch(input, init));
   const readModels = options.readModels ?? ((apiKey: string) => readOpenRouterModels(apiKey, fetcher as typeof fetch));
+  // A secret pasted with a trailing newline or space is sent without it (6/12). Never logged.
+  const apiKey = options.apiKey.trim();
   return {
     descriptor: OPENROUTER_DESCRIPTOR,
     isModelId: isOpenRouterModelId,
     async listModels(): Promise<AiModelInfo[]> {
       let models: Awaited<ReturnType<typeof readModels>>;
-      try { models = await readModels(options.apiKey); }
-      catch { throw new AiProviderError("models_unavailable", { sentToProvider: false }); }
+      try { models = await readModels(apiKey); }
+      catch (error) { throw new AiProviderError("models_unavailable", { sentToProvider: false, reason: modelListFailureReason(error) }); }
       return models.map(model => ({
         id: model.id,
         name: model.name ?? model.id,
@@ -112,7 +121,7 @@ export function createOpenRouterProvider(options: OpenRouterProviderOptions): Ai
       try {
         response = await fetcher(OPENROUTER_CHAT_URL, {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(request.timeoutMs ?? 25000),
-          headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json" },
+          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
           body: JSON.stringify({ model: request.model, temperature: request.temperature, max_tokens: request.maxOutputTokens,
             messages: [{ role: "system", content: request.system }, { role: "user", content: request.user }],
             response_format: { type: "json_schema", json_schema: { name: request.schemaName, strict: true, schema: request.schema } },
