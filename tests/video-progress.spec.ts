@@ -24,6 +24,22 @@ async function openFirstLesson(page: Page, api: "fake" | "blocked") {
   await page.locator(".mcy-course-play").click();
   await expect(page.locator('iframe[src*="enablejsapi=1"]')).toHaveCount(1);
 }
+/** U2 (board AI13): the "not recorded as watched" sentence sits, unchanged, behind the "i" beside the reflection action. */
+async function expectNotRecordedExplanation(page: Page) {
+  const prompt = page.locator(".mcy-course-reflection-prompt");
+  const info = prompt.getByRole("button", { name: "Về ghi nhận xem hết video" });
+  // Scroll first, as the other lesson-list specs do: the mobile scroller can swallow a click that follows its own auto-scroll.
+  await info.scrollIntoViewIfNeeded();
+  const sheet = page.getByTestId("course-watch-info-sheet");
+  // While the sheet is open the page behind it is hidden from the accessibility tree, so poll on the sheet itself.
+  await expect(async () => {
+    if (!(await sheet.isVisible())) await page.getByTestId("course-watch-info").click();
+    await expect(sheet).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  await expect(sheet).toContainText("MCY chưa ghi nhận bạn xem hết video này");
+  await sheet.getByRole("button", { name: "Đóng" }).click();
+  await expect(sheet).toHaveCount(0);
+}
 /** Drives the fake player like a real one: a state change with the current time, one second at a time. */
 async function play(page: Page, seconds: number, from = 0, duration = 43) {
   await page.waitForFunction(() => Boolean((window as unknown as { __yt?: unknown }).__yt));
@@ -59,7 +75,7 @@ test("accumulator counts only forward playback, so a seek to the end is not a wa
 test("a lesson played to the end is remembered as watched, and the next lesson is offered, not auto-played", async ({ page }) => {
   await openFirstLesson(page, "fake");
   await expect(page.getByTestId("course-complete")).toHaveCount(0);
-  await expect(page.locator(".mcy-course-reflection-prompt")).toContainText("MCY chưa ghi nhận bạn xem hết video này");
+  await expectNotRecordedExplanation(page);
   await play(page, 40);
   await expect(page.getByTestId("course-complete")).toHaveText("Bạn đã xem hết bài này.");
   await expect(page.getByTestId("course-tracking-note")).toContainText("không gửi đi");
@@ -100,7 +116,7 @@ test("when the player API cannot load, the lesson still plays and nothing claims
   await expect(page.locator("iframe")).toHaveCount(1);
   await expect(page.getByTestId("course-tracking-note")).toHaveCount(0);
   await expect(page.getByTestId("course-complete")).toHaveCount(0);
-  await expect(page.locator(".mcy-course-reflection-prompt")).toContainText("MCY chưa ghi nhận bạn xem hết video này");
+  await expectNotRecordedExplanation(page);
   await expect(page.getByRole("button", { name: "Tôi đã thực hành · ghi cảm nhận" })).toBeVisible();
   const stored = JSON.parse((await page.evaluate(() => window.localStorage.getItem("mcy.lessonMemory.v1")))!);
   expect(stored.progress).toEqual({});

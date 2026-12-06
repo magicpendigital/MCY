@@ -74,7 +74,7 @@ test("pilot in test mode is asked once with the exact Bản A text; agreeing rec
   await page.waitForTimeout(800); // let the route slide-in settle before the evidence screenshot
   await page.screenshot({ path: "test-results/screenshots/ai-free-tier/invite-web.png", animations: "disabled" });
   await page.getByRole("button", { name: "Đồng ý, gợi ý riêng cho tôi", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Một buổi phù hợp với hôm nay." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Gợi ý cho bạn" })).toBeVisible();
   await expect(result(page)).toHaveText("Đã bật. Trong giai đoạn thử, Chút gợi ý riêng cho bạn.");
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ p_purpose: "ai_free_tier_test", p_action: "granted", p_policy_version: VERSION, p_source: "settings" });
@@ -83,7 +83,7 @@ test("pilot in test mode is asked once with the exact Bản A text; agreeing rec
   await page.getByRole("button", { name: "Quay lại", exact: true }).click();
   await page.getByRole("button", { name: "Quay lại", exact: true }).click();
   await openPractice(page, false);
-  await expect(page.getByRole("heading", { name: "Một buổi phù hợp với hôm nay." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Gợi ý cho bạn" })).toBeVisible();
   await expect(invite(page)).toHaveCount(0);
 });
 
@@ -123,7 +123,7 @@ test("\"Để sau\" records a decline and shows the decline line", async ({ page
   // The line is one-shot: gone on the next visit to the practice screen and never repeated on the Privacy card.
   await backToToday(page);
   await openPractice(page, false);
-  await expect(page.getByRole("heading", { name: "Một buổi phù hợp với hôm nay." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Gợi ý cho bạn" })).toBeVisible();
   await expect(result(page)).toHaveText("");
   await expect(invite(page)).toHaveCount(0);
   await backToToday(page);
@@ -161,7 +161,7 @@ test("a grant kept after the test ended: the card shows only its status line and
 test("not asked without test state (not a pilot) or with an answer already given; no card for a non-pilot", async ({ page }) => {
   await learner(page, null);
   await openPractice(page);
-  await expect(page.getByRole("heading", { name: "Một buổi phù hợp với hôm nay." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Gợi ý cho bạn" })).toBeVisible();
   await expect(invite(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Quay lại", exact: true }).click();
   await page.getByRole("button", { name: "Quay lại", exact: true }).click();
@@ -173,7 +173,7 @@ test("not asked without test state (not a pilot) or with an answer already given
 test("declined earlier: not asked again", async ({ page }) => {
   await learner(page, testOn("declined", "2026-12-01T00:00:00.000Z"));
   await openPractice(page);
-  await expect(page.getByRole("heading", { name: "Một buổi phù hợp với hôm nay." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Gợi ý cho bạn" })).toBeVisible();
   await expect(invite(page)).toHaveCount(0);
 });
 
@@ -191,6 +191,6 @@ test("trial ended: the note shows once and \"Đã hiểu\" dismisses it", async 
   await page.reload();
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" }).click();
-  await expect(page.getByRole("heading", { name: "Một buổi phù hợp với hôm nay." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Gợi ý cho bạn" })).toBeVisible();
   await expect(page.getByTestId("ai-free-tier-ended")).toHaveCount(0);
 });

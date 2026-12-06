@@ -40,9 +40,9 @@ test("the finder lists matching lessons by area and length and opens the chosen 
   await expect(page.locator(".mcy-course-featured-copy .mcy-course-lesson-number")).toHaveText("BÀI 6 / 18 · 0:17");
   const tags = page.locator(".mcy-course-lesson-tags li");
   await expect(tags).toHaveText(["Cổ và vai", "Lưng", "Dưới 30 giây"]);
-  // The video leads the page: the poster sits above the privacy and caption notes.
-  const order = await page.locator(".mcy-course-featured").evaluate(card => ({ video: card.querySelector(".mcy-course-video")!.getBoundingClientRect().top, note: card.querySelector(".mcy-course-source-note")!.getBoundingClientRect().top }));
-  expect(order.video).toBeLessThan(order.note);
+  // The video leads the page (board AI13): the privacy note is no longer in the lesson card; it sits behind the title's "i".
+  await expect(page.locator(".mcy-course-featured .mcy-course-source-note")).toHaveCount(0);
+  await expect(page.locator('[data-flow-current="true"]').getByRole("button", { name: "Về bài học, nguồn video và quyền riêng tư" })).toBeVisible();
 });
 
 test("Today keeps Chút as the one main path (no shortest-lessons list) and a guest's empty Journey invites a first record", async ({ page }) => {

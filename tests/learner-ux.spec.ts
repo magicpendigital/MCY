@@ -331,7 +331,11 @@ for (const device of ["iphone", "pixel-10"] as const) {
     await expect(page.locator(".mcy-practice-page, .mcy-practice-step, .mcy-timer, .mcy-plan-hero")).toHaveCount(0);
     await page.getByRole("button", { name: /Phát bài học/ }).click();
     await expect(page.locator('iframe[src*="youtube-nocookie.com/embed/yKm7aOAWn-k"]')).toHaveCount(1);
-    await expect(page.getByText(/MCY chưa ghi nhận bạn xem hết video này/)).toBeVisible();
+    // U2 (board AI13): the "not recorded as watched" explanation sits behind an "i" next to the reflection action.
+    await page.getByRole("button", { name: "Về ghi nhận xem hết video" }).click();
+    await expect(page.getByTestId("course-watch-info-sheet")).toContainText("MCY chưa ghi nhận bạn xem hết video này");
+    await page.getByTestId("course-watch-info-sheet").getByRole("button", { name: "Đóng" }).click();
+    await expect(page.getByTestId("course-watch-info-sheet")).toHaveCount(0);
     await page.getByRole("button", { name: "Tôi đã thực hành · ghi cảm nhận" }).click();
     await expect(page.getByRole("heading", { name: "Sau buổi tập, cơ thể bạn thế nào?" })).toBeVisible();
     await page.getByRole("button", { name: "Khó chịu hơn" }).click();
@@ -969,13 +973,20 @@ test("English learner flow follows check-in, practice and honest reflection on m
     await expect(activeScreen.getByRole("heading", { name: "Một chút chuyển động nhẹ" })).toBeVisible();
     await expect(activeScreen.getByText("Free", { exact: true })).toBeVisible();
     await expect(activeScreen.getByText("Channel · Một chút yoga", { exact: true })).toBeVisible();
-    const googlePrivacyLink = activeScreen.locator(".mcy-course-source-note a");
-    await expect(activeScreen.locator(".mcy-course-source-note")).toContainText("Choosing Play loads YouTube's player in the app");
+    // U2 (board AI13): the source note lives in the "i" sheet next to the title.
+    await expect(activeScreen.locator(".mcy-course-featured .mcy-course-source-note")).toHaveCount(0);
+    await tapVisible(activeScreen.getByRole("button", { name: "About the lesson, video source and privacy" }));
+    const enInfoSheet = page.getByTestId("course-info-sheet");
+    const googlePrivacyLink = enInfoSheet.locator(".mcy-course-source-note a");
+    await expect(enInfoSheet.locator(".mcy-course-source-note")).toContainText("Choosing Play loads YouTube's player in the app");
+    await expect(enInfoSheet.locator(".mcy-course-source-note")).toContainText("data handling is covered by Google's Privacy Policy");
     await expect(googlePrivacyLink).toHaveText("Google Privacy Policy");
     await expect(googlePrivacyLink).toHaveAttribute("href", "https://policies.google.com/privacy?hl=en");
     await expect(googlePrivacyLink).toHaveAttribute("target", "_blank");
     await expect(googlePrivacyLink).toHaveAttribute("rel", "noopener noreferrer");
     await expect(googlePrivacyLink).toHaveAttribute("referrerpolicy", "no-referrer");
+    await tapVisible(enInfoSheet.getByRole("button", { name: "Close" }));
+    await expect(enInfoSheet).toHaveCount(0);
     await expect(page.locator("iframe")).toHaveCount(0);
     await expect(activeScreen.locator('.mcy-course-lesson')).toHaveCount(18);
     const lessonNavigation = activeScreen.getByTestId("course-lesson-navigation");
@@ -1002,7 +1013,6 @@ test("English learner flow follows check-in, practice and honest reflection on m
     await expect(page.locator("iframe")).toHaveCount(0);
     await tapVisible(activeScreen.locator('.mcy-course-play'));
     await expect(page.locator('iframe[src*="youtube-nocookie.com/embed/Ie55V8b4sD4"]')).toHaveCount(1);
-    await expect(activeScreen.locator('.mcy-course-source-note')).toContainText("data handling is covered by Google's Privacy Policy");
     await tapVisible(page.getByRole("button", { name: "Back" }));
     await tapVisible(activeScreen.getByTestId("free-course-catalog").getByRole("button", { name: /Làm quen với các tư thế yoga/ }));
     const poseLessons = activeScreen.locator('.mcy-course-lesson');
@@ -1086,7 +1096,14 @@ test("free course detail stacks media and lesson copy on mobile, then uses colum
   await expect(page.locator(".mcy-course-video-poster")).toBeVisible();
   // Preview images are now YouTube thumbnails (Owner decision 2026-11-02); see lesson-thumbnails.spec.ts. No placeholder block remains.
   await expect(page.locator(".mcy-course-video-placeholder")).toHaveCount(0);
-  const sourceNote = page.locator(".mcy-course-source-note");
+  // U2 (board AI13): the source note and the Google privacy link moved unchanged into the "i" sheet of the title row.
+  await expect(page.locator(".mcy-course-featured .mcy-course-source-note")).toHaveCount(0);
+  const courseInfo = page.getByRole("button", { name: "Về bài học, nguồn video và quyền riêng tư" });
+  await courseInfo.click();
+  const infoSheet = page.getByTestId("course-info-sheet");
+  await expect(infoSheet).toContainText("Các bài thực hành ngắn để làm quen với nhịp tập của riêng bạn.");
+  await expect(infoSheet).toContainText("Tiến độ phát được ghi nhớ trên thiết bị này, không gửi đi.");
+  const sourceNote = infoSheet.locator(".mcy-course-source-note");
   const googlePrivacyLink = sourceNote.getByRole("link", { name: "Chính sách quyền riêng tư của Google" });
   await expect(sourceNote).toContainText("Nhấn Phát sẽ tải trình phát YouTube trong ứng dụng");
   await expect(sourceNote).toContainText("dữ liệu tuân theo chính sách quyền riêng tư của Google");
@@ -1121,11 +1138,12 @@ test("free course detail stacks media and lesson copy on mobile, then uses colum
       };
     };
     return {
-      eyebrow: measure(".mcy-course-detail-page > .mcy-eyebrow"),
+      eyebrow: measure(".mcy-course-title-row .mcy-eyebrow"),
       metadata: measure(".mcy-course-detail-meta span"),
       description: measure(".mcy-course-featured-copy p"),
-      source: measure(".mcy-course-source-note"),
-      sourceLink: measure(".mcy-course-source-note a"),
+      about: measure("[data-testid='course-info-sheet'] .mcy-course-about"),
+      source: measure("[data-testid='course-info-sheet'] .mcy-course-source-note"),
+      sourceLink: measure("[data-testid='course-info-sheet'] .mcy-course-source-note a"),
       lessonNumber: measure(".mcy-course-lesson-number"),
     };
   });
@@ -1134,13 +1152,14 @@ test("free course detail stacks media and lesson copy on mobile, then uses colum
     if (key !== "eyebrow") expect(text.fontSize).toBeGreaterThanOrEqual(14);
     expect(text.contrast).toBeGreaterThanOrEqual(4.5);
   }
-  const noteAndVideo = await page.locator(".mcy-course-featured").evaluate(featured => {
-    const source = featured.querySelector(".mcy-course-source-note")!.getBoundingClientRect();
-    const video = featured.querySelector(".mcy-course-video")!.getBoundingClientRect();
-    return { sourceTop: source.top, sourceBottom: source.bottom, videoTop: video.top, videoBottom: video.bottom };
-  });
-  // The video leads; the privacy source note sits under the lesson copy.
-  expect(noteAndVideo.videoBottom).toBeLessThanOrEqual(noteAndVideo.sourceTop);
+  const sheetOverflow = await infoSheet.evaluate(sheet => sheet.scrollWidth - sheet.clientWidth);
+  expect(sheetOverflow).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: testInfo.outputPath("course-info-sheet-390.png") });
+  await infoSheet.getByRole("button", { name: "Đóng" }).click();
+  await expect(infoSheet).toHaveCount(0);
+  // The video leads; nothing explanatory sits between the title row and the video any more.
+  await expect(courseInfo).toBeVisible();
+  await expect(page.locator(".mcy-course-detail-page > .mcy-lead.mcy-course-about")).toHaveCount(0);
 
   const mobileLayout = await page.locator(".mcy-course-featured").evaluate(card => {
     const video = card.querySelector(".mcy-course-video")!.getBoundingClientRect();
@@ -1163,13 +1182,17 @@ test("free course detail stacks media and lesson copy on mobile, then uses colum
   await expect(page.getByRole("button", { name: /Phát bài học/ }).locator(":scope > span")).toBeInViewport({ ratio: 1 });
   await page.locator(".mcy-course-featured").screenshot({ path: testInfo.outputPath("course-detail-mobile-navigation.png") });
   await page.setViewportSize({ width: 320, height: 568 });
-  await expect(page.locator(".mcy-course-source-note")).toBeVisible();
+  await expect(courseInfo).toBeVisible();
+  await courseInfo.click();
+  await expect(infoSheet.locator(".mcy-course-source-note")).toBeVisible();
   const narrowLayout = await page.evaluate(() => ({
     width: document.documentElement.scrollWidth,
-    sourceFontSize: Number.parseFloat(getComputedStyle(document.querySelector(".mcy-course-source-note")!).fontSize),
+    sourceFontSize: Number.parseFloat(getComputedStyle(document.querySelector("[data-testid='course-info-sheet'] .mcy-course-source-note")!).fontSize),
   }));
   expect(narrowLayout.width).toBeLessThanOrEqual(320);
   expect(narrowLayout.sourceFontSize).toBeGreaterThanOrEqual(14);
+  await infoSheet.getByRole("button", { name: "Đóng" }).click();
+  await expect(infoSheet).toHaveCount(0);
   const narrowPosterRatio = await page.locator(".mcy-course-video").evaluate(video => {
     const { width, height } = video.getBoundingClientRect();
     return width / height;
@@ -1481,16 +1504,28 @@ test("short portrait keeps welcome, lesson and reflection actions inside the vie
     await page.getByRole("button", { name: /Một chút chuyển động nhẹ/ }).tap();
     await expect.poll(() => page.locator('.flow-screen[data-flow-current="true"]').evaluate(screen => Math.round(screen.getBoundingClientRect().left - screen.parentElement!.getBoundingClientRect().left))).toBe(0);
     const activeCourseDetail = page.locator('.mcy-flow-route-accessibility[data-flow-route="course-detail"][data-flow-active="true"]');
-    await expect(activeCourseDetail.locator(".mcy-course-source-note")).toBeVisible();
-    const captionLayout = await activeCourseDetail.locator(".mcy-course-featured").evaluate(featured => {
-      const note = featured.querySelector(".mcy-course-source-note")!.getBoundingClientRect();
-      const video = featured.querySelector(".mcy-course-video")!.getBoundingClientRect();
-      return { noteLeft: note.left, noteRight: note.right, noteTop: note.top, videoBottom: video.bottom, documentWidth: document.documentElement.scrollWidth };
+    // U2 (board AI13): the title row carries the "i" button; the video follows it with no note in between.
+    const courseInfoButton = activeCourseDetail.getByRole("button", { name: "Về bài học, nguồn video và quyền riêng tư" });
+    await expect(courseInfoButton).toBeVisible();
+    await expect(activeCourseDetail.locator(".mcy-course-featured .mcy-course-source-note")).toHaveCount(0);
+    const captionLayout = await activeCourseDetail.evaluate(route => {
+      const info = route.querySelector(".mcy-info-button")!.getBoundingClientRect();
+      const video = route.querySelector(".mcy-course-video")!.getBoundingClientRect();
+      return { infoLeft: info.left, infoRight: info.right, infoBottom: info.bottom, videoTop: video.top, documentWidth: document.documentElement.scrollWidth };
     });
-    expect(captionLayout.noteLeft).toBeGreaterThanOrEqual(0);
-    expect(captionLayout.noteRight).toBeLessThanOrEqual(320);
-    expect(captionLayout.videoBottom).toBeLessThanOrEqual(captionLayout.noteTop);
+    expect(captionLayout.infoLeft).toBeGreaterThanOrEqual(0);
+    expect(captionLayout.infoRight).toBeLessThanOrEqual(320);
+    expect(captionLayout.infoBottom).toBeLessThanOrEqual(captionLayout.videoTop);
     expect(captionLayout.documentWidth).toBeLessThanOrEqual(320);
+    await courseInfoButton.tap();
+    const narrowSheet = page.getByTestId("course-info-sheet");
+    const noteBox = await narrowSheet.locator(".mcy-course-source-note").boundingBox();
+    expect(noteBox).not.toBeNull();
+    expect(noteBox!.x).toBeGreaterThanOrEqual(0);
+    expect(noteBox!.x + noteBox!.width).toBeLessThanOrEqual(320);
+    await page.screenshot({ path: testInfo.outputPath("course-info-sheet-320x568.png") });
+    await narrowSheet.getByRole("button", { name: "Đóng" }).tap();
+    await expect(narrowSheet).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("course-detail-320x568.png") });
     const playAction = page.getByRole("button", { name: /Phát bài học/ });
     await playAction.scrollIntoViewIfNeeded();

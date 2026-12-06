@@ -29,7 +29,9 @@ test("lesson list and poster show YouTube thumbnails and keep working without th
   // decorative: no alt text, not announced, and the lesson title stays the accessible name
   await expect(rows.first().locator(".mcy-thumb-img")).toHaveAttribute("alt", "");
   expect(requests.every(url => /^https:\/\/i\.ytimg\.com\/vi\/[A-Za-z0-9_-]{11}\/hqdefault\.jpg$/.test(url))).toBe(true);
-  await expect(screen.locator(".mcy-course-source-note")).toContainText("Ảnh xem trước được tải từ YouTube");
+  // U2 (board AI13): the source note moved unchanged into the "i" sheet beside the title.
+  await screen.getByRole("button", { name: "Về bài học, nguồn video và quyền riêng tư" }).click();
+  await expect(page.getByTestId("course-info-sheet").locator(".mcy-course-source-note")).toContainText("Ảnh xem trước được tải từ YouTube");
 });
 
 test("a thumbnail that fails to load disappears and the play icon and title remain", async ({ page }) => {
@@ -50,17 +52,23 @@ test("each course ends with benefits and cautions, with no expert label and no w
   const guidance = page.locator('[data-flow-current="true"]').getByTestId("course-guidance");
   await guidance.scrollIntoViewIfNeeded();
   await expect(guidance.getByRole("heading", { level: 2, name: "Lợi ích và lưu ý" })).toBeVisible();
+  // U2 (board AI13): the section starts collapsed above the lesson list; its heading is the toggle.
+  const toggle = guidance.getByRole("button", { name: "Lợi ích và lưu ý" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(guidance.locator("#course-guidance-body")).toBeHidden();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(guidance.getByRole("note")).toHaveCount(0);
   await expect(guidance).not.toContainText("Chuyên gia đã thẩm định");
   await expect(guidance).not.toContainText("chờ chuyên gia");
   await expect(guidance.getByRole("heading", { level: 3, name: "Chống chỉ định và lưu ý an toàn" })).toBeVisible();
   await expect(guidance).toContainText("Dừng ngay nếu đau tăng, tê, choáng hoặc khó thở");
-  // the section sits below the lesson list, and never claims to treat or cure anything
+  // the section sits above the lesson list (board AI13), and never claims to treat or cure anything
   const order = await page.locator('[data-flow-current="true"]').evaluate(root => ({
-    list: root.querySelector(".mcy-course-lessons")!.getBoundingClientRect().bottom,
-    guidance: root.querySelector(".mcy-course-guidance")!.getBoundingClientRect().top,
+    list: root.querySelector(".mcy-course-lessons")!.getBoundingClientRect().top,
+    guidance: root.querySelector(".mcy-course-guidance")!.getBoundingClientRect().bottom,
   }));
-  expect(order.list).toBeLessThanOrEqual(order.guidance + 1);
+  expect(order.guidance).toBeLessThanOrEqual(order.list + 1);
   expect(await guidance.innerText()).not.toMatch(/chữa|điều trị khỏi|khỏi bệnh/i);
 });
 

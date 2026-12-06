@@ -3,6 +3,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ArrowDownIcon,
+  ChevronDownIcon,
   InfoCircledIcon,
   PlayIcon,
 } from "@radix-ui/react-icons";
@@ -17,6 +18,7 @@ import { saveOrLimit, SavedLimitSheet } from "../sync/SavedLessonsParts";
 import { lessonThumbnailUrl } from "./lessonThumbnail";
 import type { PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
 import { TeacherAvatar, VerifiedBadge, certificateCountLabel, teacherMeta } from "./TeacherScreen";
+import { InfoButton } from "../app/ui/InfoSheet";
 
 type CourseDetailScreenProps = {
   locale: AppLocale;
@@ -61,6 +63,7 @@ export default function CourseDetailScreen({
   const [playingLessonId, setPlayingLessonId] = useState<string | null>(null);
   const [playerReloadCount, setPlayerReloadCount] = useState(0);
   const [playerHelpOpen, setPlayerHelpOpen] = useState(false);
+  const [guidanceOpen, setGuidanceOpen] = useState(false);
   const [playerStatus, setPlayerStatus] = useState<"idle" | "loading" | "frame-loaded" | "timeout">("idle");
   const featuredRef = useRef<HTMLElement | null>(null);
   const memory = useLessonMemory();
@@ -155,8 +158,18 @@ export default function CourseDetailScreen({
   };
 
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-course-detail-page">
-    <div className="mcy-eyebrow">{msg(locale, "course.eyebrow")}</div>
-    <h1>{course.title}</h1>
+    {/* U2 (board AI13): explanations, source and privacy texts moved unchanged into the "i" sheet; the video stays first. */}
+    <div className="mcy-course-title-row"><div><div className="mcy-eyebrow">{msg(locale, "course.eyebrow")}</div>
+      <h1>{course.title}</h1></div>
+      <InfoButton locale={locale} label={msg(locale, "course.info.label")} title={msg(locale, "course.info.title")} testId="course-info">
+        <h3>{msg(locale, "course.info.about")}</h3>
+        <p className="mcy-course-about">{course.description}</p>
+        <h3>{msg(locale, "course.info.source")}</h3>
+        <p className="mcy-course-source-note" role="note"><span>{msg(locale, "course.sourceNote")} <a href={`https://policies.google.com/privacy?hl=${locale === "en-US" ? "en" : "vi"}`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{msg(locale, "course.privacyLink")}</a></span></p>
+        <h3>{msg(locale, "course.info.progress")}</h3>
+        <p>{msg(locale, "course.info.progressText")}</p>
+      </InfoButton>
+    </div>
     <div className="mcy-course-detail-meta"><span>{formatMessage(locale, "discover.courseLessons", { count: course.lessons.length })}</span><span>{msg(locale, "discover.youtubeLabel")}</span><span>{locale === "en-US" ? "Channel · Một chút yoga" : "Kênh · Một chút yoga"}</span></div>
     {locale === "en-US" && <p className="mcy-locale-note">{msg(locale, "course.englishNote")}</p>}
     <section className="mcy-course-featured" ref={featuredRef} aria-label={locale === "en-US" ? "Selected lesson" : "Bài học đang chọn"}>
@@ -203,9 +216,12 @@ export default function CourseDetailScreen({
         {isLessonPlayerOpen && trackingState === "active" && <p className="mcy-course-tracking-note" data-testid="course-tracking-note">{locale === "en-US" ? "Playback progress is remembered on this device only." : "Tiến độ phát được ghi nhớ trên thiết bị này, không gửi đi."}</p>}
         {isLessonPlayerOpen && <div className="mcy-course-reflection-prompt" data-completed={lessonCompleted}>
           {lessonCompleted && <p className="mcy-course-complete" role="status" data-testid="course-complete">{locale === "en-US" ? "You have watched this lesson to the end." : "Bạn đã xem hết bài này."}</p>}
-          <p>{lessonCompleted
-            ? (locale === "en-US" ? "After you have practised, you can record your own reflection." : "Sau khi tự thực hành, hãy ghi lại cảm nhận của bạn.")
-            : (locale === "en-US" ? "MCY has not recorded that you watched this video to the end: you may have watched part of it, or the player did not report progress. After you have practised, you can still record your own reflection." : "MCY chưa ghi nhận bạn xem hết video này: bạn có thể mới xem dở, hoặc trình phát không báo tiến độ về. Sau khi tự thực hành, bạn vẫn có thể ghi lại cảm nhận.")}</p>
+          {lessonCompleted
+            ? <p>{locale === "en-US" ? "After you have practised, you can record your own reflection." : "Sau khi tự thực hành, hãy ghi lại cảm nhận của bạn."}</p>
+            // Board AI13: the long "not recorded" sentence moves unchanged into an "i" next to the player.
+            : <div className="mcy-course-player-info"><InfoButton locale={locale} label={msg(locale, "course.info.watchLabel")} title={msg(locale, "course.info.watchTitle")} testId="course-watch-info">
+              <p>{locale === "en-US" ? "MCY has not recorded that you watched this video to the end: you may have watched part of it, or the player did not report progress. After you have practised, you can still record your own reflection." : "MCY chưa ghi nhận bạn xem hết video này: bạn có thể mới xem dở, hoặc trình phát không báo tiến độ về. Sau khi tự thực hành, bạn vẫn có thể ghi lại cảm nhận."}</p>
+            </InfoButton></div>}
           <Action onClick={() => onRecordReflection(course.title, lesson.title)}>{locale === "en-US" ? "I practised · record reflection" : "Tôi đã thực hành · ghi cảm nhận"}</Action>
           {lessonCompleted && hasNextLesson && <button type="button" className="mcy-quiet-link" onClick={() => selectRelativeLesson(1)}>{locale === "en-US" ? "Next lesson" : "Chọn bài tiếp theo"}</button>}
         </div>}
@@ -215,9 +231,19 @@ export default function CourseDetailScreen({
         {lessonTags.length > 0 && <ul className="mcy-course-lesson-tags" aria-label={lesson.areas ? "Nhãn do biên tập đặt" : "Nhãn theo tên bài"}>{lessonTags.map(tag => <li key={tag}>{tag}</li>)}</ul>}
         <p>{lesson.description}</p>
       </div>
-      <p className="mcy-course-source-note" role="note"><InfoCircledIcon aria-hidden="true" focusable="false" /><span>{msg(locale, "course.sourceNote")} <a href={`https://policies.google.com/privacy?hl=${locale === "en-US" ? "en" : "vi"}`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{msg(locale, "course.privacyLink")}</a></span></p>
     </section>
-    <p className="mcy-lead mcy-course-about">{course.description}</p>
+    {locale !== "en-US" && course.guidance && <section className="mcy-course-guidance" aria-labelledby="course-guidance-heading" data-testid="course-guidance" data-open={guidanceOpen}>
+      {/* Board AI13: the safety section moves above the list and starts collapsed; its running heading and lists are unchanged. */}
+      <h2 id="course-guidance-heading"><button type="button" className="mcy-course-guidance-toggle" aria-expanded={guidanceOpen} aria-controls="course-guidance-body" onClick={() => setGuidanceOpen(open => !open)}>Lợi ích và lưu ý<ChevronDownIcon aria-hidden="true" /></button></h2>
+      <div id="course-guidance-body" hidden={!guidanceOpen}>
+        {/* Owner 30/11: the label shows only when the Owner switched "expert reviewed" on for this exact version; when it is off there is no label and no note. */}
+        {course.guidance.reviewed && <p className="mcy-course-guidance-expert" role="note"><strong>Chuyên gia đã thẩm định</strong><span>Phần này đã được chuyên gia xem lại. Vẫn là gợi ý chung, không phải lời khuyên y tế.</span></p>}
+        <h3>Lợi ích có thể có</h3>
+        <ul>{course.guidance.benefits.map(item => <li key={item}>{item}</li>)}</ul>
+        <h3>Chống chỉ định và lưu ý an toàn</h3>
+        <ul>{course.guidance.cautions.map(item => <li key={item}>{item}</li>)}</ul>
+      </div>
+    </section>}
     <section className="mcy-course-lessons" aria-labelledby="course-lessons-heading">
       <div className="mcy-course-lessons-heading"><h2 id="course-lessons-heading">{msg(locale, "course.lessonsHeading")}</h2><span>{formatMessage(locale, "course.lessonCount", { count: course.lessons.length })}</span></div>
       <div className="mcy-course-lesson-list">{course.lessons.map((item, index) => <button className={`mcy-course-lesson${item.id === lesson.id ? " active" : ""}`} key={item.id} type="button" aria-pressed={item.id === lesson.id} onClick={() => { setPlayingLessonId(null); setPlayerHelpOpen(false); setPlayerStatus("idle"); setPlayerReloadCount(0); onSelectLesson(item.id); scrollToVideo(); }}>
@@ -225,15 +251,6 @@ export default function CourseDetailScreen({
         <span className="mcy-course-lesson-copy"><span className="mcy-course-lesson-number">{String(index + 1).padStart(2, "0")} · {item.duration}{isLessonSaved(memory, { courseId: course.id, lessonId: item.id }) ? (locale === "en-US" ? " · saved" : " · đã lưu") : ""}{isLessonCompleted(memory, { courseId: course.id, lessonId: item.id }) ? (locale === "en-US" ? " · watched" : " · đã xem hết") : isLessonOpened(memory, { courseId: course.id, lessonId: item.id }) ? (locale === "en-US" ? " · opened" : " · đã mở") : ""}</span><strong>{item.title}</strong></span><span className="mcy-course-lesson-select">{item.id === lesson.id ? <PlayIcon /> : <ArrowRightIcon />}</span>
       </button>)}</div>
     </section>
-    {locale !== "en-US" && course.guidance && <section className="mcy-course-guidance" aria-labelledby="course-guidance-heading" data-testid="course-guidance">
-      <h2 id="course-guidance-heading">Lợi ích và lưu ý</h2>
-      {/* Owner 30/11: the label shows only when the Owner switched "expert reviewed" on for this exact version; when it is off there is no label and no note. */}
-      {course.guidance.reviewed && <p className="mcy-course-guidance-expert" role="note"><strong>Chuyên gia đã thẩm định</strong><span>Phần này đã được chuyên gia xem lại. Vẫn là gợi ý chung, không phải lời khuyên y tế.</span></p>}
-      <h3>Lợi ích có thể có</h3>
-      <ul>{course.guidance.benefits.map(item => <li key={item}>{item}</li>)}</ul>
-      <h3>Chống chỉ định và lưu ý an toàn</h3>
-      <ul>{course.guidance.cautions.map(item => <li key={item}>{item}</li>)}</ul>
-    </section>}
     <SavedLimitSheet pending={limitFor} courses={courses} onClose={() => setLimitFor(null)} onSeeAll={() => { setLimitFor(null); onOpenSaved?.(); }} />
   </main></MobileScroll>;
 }
