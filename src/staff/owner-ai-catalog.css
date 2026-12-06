@@ -43,16 +43,22 @@
 
 /* "i" card: a small non-modal popover anchored to its button. */
 .aic-info { position: relative; display: inline-block; }
-.aic-ib { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--owner-border); background: var(--owner-paper); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; color: var(--owner-leaf); }
+.aic-ib { position: relative; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--owner-border); background: var(--owner-paper); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; color: var(--owner-leaf); }
+/* 44 px touch target around the 28 px circle (visual size unchanged). */
+.aic-ib::after { content: ""; position: absolute; top: -8px; right: -8px; bottom: -8px; left: -8px; }
+.aic-switch[aria-disabled="true"], .aic-edit[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
 .aic-ib i { font: italic 700 14px/1 var(--font-editorial); }
 .aic-ib[aria-expanded="true"] { border-color: var(--owner-leaf); background: #e9eee5; }
 .aic-icard { position: absolute; z-index: 30; top: 34px; left: 0; width: 300px; max-width: 80vw; background: var(--owner-paper); border: 1px solid var(--owner-border); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14); padding: 12px 14px; font-size: 13.5px; line-height: 1.5; color: var(--owner-ink); }
 .aic-icard.is-right { left: auto; right: 0; }
-.aic-icard h3 { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; margin: 0 0 6px; }
+.aic-ihead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 6px; }
+.aic-ihead h3 { font-size: 14px; margin: 0; }
+.aic-ihead .aic-x { margin: -10px -6px -10px 0; }
 .aic-icard p { margin: 0; }
+.aic-icard p + p { margin-top: 6px; }
 .aic-icard ul { margin: 0; padding-left: 18px; }
 .aic-icard li { margin-bottom: 4px; }
-.aic-x { border: 0; background: transparent; color: var(--owner-clay); font-weight: 700; cursor: pointer; min-height: 32px; padding: 0 4px; }
+.aic-x { border: 0; background: transparent; color: var(--owner-clay); font-weight: 700; cursor: pointer; min-height: 44px; min-width: 44px; padding: 0 4px; }
 
 /* Board AI10b: the failover chain inside the provider section. */
 .aic-chainbox { display: flex; flex-direction: column; gap: 10px; max-width: 820px; margin: 4px 0 8px; }
