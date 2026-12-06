@@ -4,6 +4,7 @@ import {
   feePercentLabel, modelsOf, withProviderFee, type AckRow, type AiProviderId, type ExpiryState, type ModelPair,
 } from "./aiOwnerHelpers";
 import type { AiDialogState } from "./AiOwnerDialogs";
+import { AiFailoverChain } from "./AiFailoverChain";
 import type { Budget, ModelListState, PriceRow, ProviderStatus } from "./aiOwnerTypes";
 
 // Board AI2: provider cards in priority order, each with its key, acknowledgements and model table. Moves only change the
@@ -95,6 +96,9 @@ export function AiProvidersSection(props: Props) {
     </div>
     {props.stale}
     {dirty && !props.stale && <p className="ai-inline-note" role="status">Thứ tự có thay đổi chưa lưu. <button type="button" className="ai-link" onClick={props.onDiscard}>Bỏ thay đổi</button></p>}
+    <AiFailoverChain order={order} models={models} dirty={dirty}
+      ready={provider => { const status = statuses.find(s => s.provider === provider); return providerReady(status) && !(provider === "gemini" && props.geminiExpiry.state === "expired" && status?.mode !== "paid"); }}
+      usable={(provider, modelId) => { const status = statuses.find(s => s.provider === provider); return Boolean(status) && modelUsable(status!, priceFor(budget.prices, provider, modelId), listing(lists[provider], modelId, props.missing.includes(`${provider} ${modelId}`))); }} />
     <div className="ai-warnbox"><p><b>Khi lỗi, lời nhắc có thể được gửi tới cổng kế tiếp trong danh sách.</b> Chỉ cổng có khóa và xác nhận còn hiệu lực mới được thử. Xem mục “Khi lỗi thì sao?”.</p></div>
     <p className="ai-small">Khóa đặt ở Supabase (bí mật Edge), không nhập ở đây. Đổi khóa thì dấu khóa đổi và mọi xác nhận của cổng đó hết hiệu lực.</p>
     {!statuses.some(s => s.keyConfigured) && <div className="ai-card"><h3>Chưa có cổng sẵn sàng</h3><p>Chưa có khóa cho cổng nào. Khóa được đặt ở Supabase (bí mật Edge) bởi Owner; màn này không nhận khóa. Khi có khóa, cổng hiện dấu khóa 12 ký tự.</p></div>}

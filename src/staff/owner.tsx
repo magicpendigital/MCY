@@ -13,6 +13,11 @@ const DisplayConfigPanel = lazy(() => import("./DisplayConfigPanel"));
 const TeacherInvitePanel = lazy(() => import("./TeacherInvitePanel"));
 const TeacherRosterPanel = lazy(() => import("./TeacherRosterPanel"));
 const AiOwnerPanel = lazy(() => import("./AiOwnerPanel"));
+const AiCatalogPanel = lazy(() => import("./AiCatalogPanel"));
+
+// Board AI10 places "Cho AI chọn" beside the review lists; the existing review panel keeps its own pending/approved views.
+type ReviewView = "review" | "catalog";
+const reviewViews: { id: ReviewView; label: string }[] = [{ id: "review", label: "Chờ duyệt · Đã duyệt" }, { id: "catalog", label: "Cho AI chọn" }];
 
 // W2 (Owner 28/11, Q5): the page opens on Nội dung; the invite box lives with the teacher list.
 type OwnerTab = "content" | "teachers" | "display" | "review" | "ai";
@@ -54,6 +59,7 @@ export function OwnerWorkspace() {
   const [error, setError] = useState("");
   const [configUserId, setConfigUserId] = useState<string | null>(null);
   const [tab, setTab] = useState<OwnerTab>("content");
+  const [reviewView, setReviewView] = useState<ReviewView>("review");
   const sessionUserId = session?.user.id ?? null;
   const currentSessionUserId = useRef(sessionUserId);
   const requestGeneration = useRef(0);
@@ -199,7 +205,12 @@ export function OwnerWorkspace() {
         <nav className="owner-workspace-tabs" aria-label="Các phần quản trị">{ownerTabs.map(t => <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}</nav>
         {tab === "display" ? <Suspense fallback={<p role="status">Đang mở cấu hình hiển thị…</p>}><DisplayConfigPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "content" ? <Suspense fallback={<p role="status">Đang mở nội dung…</p>}><ContentHubPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
-        : tab === "review" ? <Suspense fallback={<p role="status">Đang mở phiếu duyệt…</p>}><ContentReviewPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
+        : tab === "review" ? <>
+          <nav className="owner-subnav" aria-label="Duyệt nội dung">{reviewViews.map(v => <button key={v.id} type="button" aria-pressed={reviewView === v.id} onClick={() => setReviewView(v.id)}>{v.label}</button>)}</nav>
+          {reviewView === "catalog"
+            ? <Suspense fallback={<p role="status">Đang mở danh sách cho AI chọn…</p>}><AiCatalogPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
+            : <Suspense fallback={<p role="status">Đang mở phiếu duyệt…</p>}><ContentReviewPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>}
+        </>
         : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
         <Suspense fallback={<p role="status">Đang mở cổng và ngân sách AI…</p>}><AiOwnerPanel key={sessionUserId} userId={sessionUserId!} initialConfig={config} environment={environment} onConfigChange={setConfig} /></Suspense>
         </>}

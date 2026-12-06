@@ -70,6 +70,7 @@
     "test:chut-rules": "node --test tests/chut-rules.test.mjs",
     "test:youtube-input": "node --test tests/youtube-input.test.mjs",
     "test:ai-owner-screen": "node --test tests/ai-owner-screen.test.mjs",
+    "test:ai-catalog-screen": "node --test tests/ai-catalog-screen.test.mjs",
     "test:practice-log": "node --test tests/practice-log.test.mjs",
     "test:week-contrast": "node --test tests/week-card-contrast.test.mjs",
     "test:share-lines": "node --test tests/share-lines.test.mjs",
