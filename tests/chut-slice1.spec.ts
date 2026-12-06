@@ -399,7 +399,9 @@ test("Tạo tài khoản in the invitation opens account creation", async ({ pag
   await expect(page.getByRole("heading", { name: "Tài khoản" })).toBeVisible();
 });
 
-test("the pain screen is fixed copy, makes no network call and offers only stop or the library", async ({ page }) => {
+// U2 (board AI9, Owner approved 6/12): the stop copy changed from "Dừng ở đây / Tự xem thư viện" to the facility line, a
+// map search and one collapsed "Bài nhẹ" list. The fixed sentence, the no-network rule and "no phone number" stay checked.
+test("the pain screen is fixed copy, makes no network call, offers a map search and a collapsed gentle list", async ({ page }, testInfo) => {
   await enterAsGuest(page);
   await page.waitForLoadState("networkidle");
   // Today's Chút card reads the catalogue once per session; wait until that read has finished (the chips show their
@@ -412,16 +414,54 @@ test("the pain screen is fixed copy, makes no network call and offers only stop 
   const pain = current(page).getByTestId("chut-pain");
   await expect(pain).toContainText("Câu cố định · không do AI viết");
   await expect(pain).toContainText("Nếu bạn đang đau hoặc khó chịu, hãy dừng lại và nghỉ. Mình không thay được người hướng dẫn.");
-  await expect(pain).toContainText("Khi bạn đang đau hoặc khó chịu, Chút không chọn bài và không dùng AI. Nếu bạn cần hỗ trợ khẩn cấp, hãy liên hệ dịch vụ phù hợp tại nơi bạn đang ở.");
-  await expect(pain).toContainText("Trong thư viện, bạn tự chọn. Chút không gợi ý bài lúc này.");
+  await expect(pain).toContainText("Hãy đến cơ sở y tế gần nhất để được kiểm tra.");
+  await expect(pain.getByRole("alert")).toContainText("Mình không thay được người hướng dẫn.");
+  // No phone number at all on the medical stop (115 is only for the self-harm stop), and no AI text.
+  expect(await pain.innerText()).not.toMatch(/\d{3,}/);
+  const map = pain.getByRole("link", { name: "Tìm cơ sở y tế gần nhất" });
+  await expect(map).toHaveAttribute("href", "https://www.google.com/maps/search/?api=1&query=c%C6%A1%20s%E1%BB%9F%20y%20t%E1%BA%BF");
+  await expect(map).toHaveAttribute("target", "_blank");
+  await expect(map).toHaveAttribute("rel", "noopener noreferrer");
+  const gentle = pain.getByRole("button", { name: "Bài nhẹ" });
+  await expect(gentle).toHaveAttribute("aria-expanded", "false");
+  await expect(pain.getByTestId("chut-stop-gentle-list")).toBeHidden();
   expect(requests.filter(url => !url.startsWith("http://127.0.0.1"))).toEqual([]);
   expect(requests.filter(url => !/\.(js|css|woff2?|webp|png|svg)(\?|$)/.test(url))).toEqual([]);
-  await pain.getByRole("button", { name: "Dừng ở đây" }).click();
-  await expect(current(page).getByTestId("chut-card")).toBeVisible();
+  const layout = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
+  expect(layout.scroll).toBeLessThanOrEqual(layout.width);
+  // Wait for the push transition to settle so the screenshot shows only the stop screen.
+  await expect.poll(() => page.locator('.flow-screen[data-flow-current="true"]').evaluate(screen => Math.round(screen.getBoundingClientRect().left - screen.parentElement!.getBoundingClientRect().left))).toBe(0);
+  await page.screenshot({ path: testInfo.outputPath("stop-medical-collapsed-390.png") });
 
+  // Keyboard: the toggle is a real button, so Enter opens and closes it.
+  await gentle.focus();
+  await page.keyboard.press("Enter");
+  await expect(gentle).toHaveAttribute("aria-expanded", "true");
+  const list = pain.getByTestId("chut-stop-gentle-list");
+  await expect(list.locator(".mcy-stop-gentle-row")).toHaveCount(2);
+  await page.screenshot({ path: testInfo.outputPath("stop-medical-expanded-390.png") });
+  await page.keyboard.press("Enter");
+  await expect(gentle).toHaveAttribute("aria-expanded", "false");
+  await gentle.click();
+  await list.locator(".mcy-stop-gentle-row").first().click();
+  await expect(current(page).getByTestId("course-video")).toBeVisible();
+  await page.getByRole("button", { name: "Quay lại" }).click();
+
+  await current(page).getByTestId("chut-pain").getByRole("button", { name: "Về Hôm nay" }).click();
+  await expect(current(page).getByTestId("chut-card")).toBeVisible();
+});
+
+test("the stop screen fits the frameless web surface at 1280 px", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await enterAsGuest(page);
   await current(page).getByRole("button", { name: "Tôi đang đau hoặc khó chịu" }).click();
-  await current(page).getByRole("button", { name: "Tự xem thư viện bài học" }).click();
-  await expect(current(page).getByTestId("free-course-catalog")).toBeVisible();
+  const pain = current(page).getByTestId("chut-pain");
+  await expect(pain.getByRole("link", { name: "Tìm cơ sở y tế gần nhất" })).toBeVisible();
+  await pain.getByRole("button", { name: "Bài nhẹ" }).click();
+  await expect(pain.locator(".mcy-stop-gentle-row")).toHaveCount(2);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: testInfo.outputPath("stop-medical-expanded-1280.png") });
 });
 
 test("a clip skipped with Bài tiếp is not counted as watched", async ({ page }) => {

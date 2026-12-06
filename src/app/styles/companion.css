@@ -1,0 +1,62 @@
+/* U2 (plan 2026-12-06-ai-ui-build; boards AI9, AI11, AI13): shared "i" button and sheet, stop screen, compact result screen.
+   iOS 15 safe: plain selectors only; no :has, @container, @layer, color-mix, nesting or dynamic viewport units. */
+.mcy-info-button { display: inline-flex; width: 44px; height: 44px; flex: none; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--mcy-forest); cursor: pointer; }
+.mcy-info-button span { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border: 1.5px solid currentColor; border-radius: 999px; font: italic 700 16px/1 var(--font-editorial); }
+.mcy-info-button:focus-visible, .mcy-info-close:focus-visible { outline: 2px solid var(--color-focus, var(--mcy-sage)); outline-offset: 2px; }
+.mcy-info-sheet { display: block; padding-bottom: 8px; color: var(--mcy-ink); font-size: 15px; line-height: 1.55; }
+.mcy-info-sheet h3 { margin: 14px 0 4px; color: var(--color-forest-dark, var(--mcy-forest)); font: 700 14px/1.3 var(--font-sans); }
+.mcy-info-sheet h3:first-child { margin-top: 0; }
+.mcy-info-sheet p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.mcy-info-sheet a { color: var(--mcy-forest); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.mcy-info-close { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: center; margin-top: 14px; border: 1px solid var(--mcy-border); border-radius: 999px; background: var(--mcy-paper, #fff); color: var(--mcy-ink); font-size: 15px; font-weight: 800; }
+
+/* Stop screen (AI9) */
+.mcy-stop-card { margin: 0 0 14px; padding: 16px; border: 1px solid var(--mcy-border); border-radius: 18px; background: var(--mcy-paper, #fff); }
+.mcy-stop-card p { margin: 0 0 10px; color: var(--mcy-ink); font-size: 15px; line-height: 1.55; }
+.mcy-stop-card .mcy-chut-pain-lead { font: 21px/1.35 var(--font-editorial); }
+.mcy-stop-map { display: flex; width: 100%; min-height: 48px; box-sizing: border-box; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; padding: 10px 16px; border-radius: 999px; background: var(--mcy-clay); color: #fff; font-size: 15px; font-weight: 800; text-align: center; text-decoration: none; }
+.mcy-stop-map svg { width: 18px; height: 18px; flex: none; }
+.mcy-stop-map:focus-visible, .mcy-stop-gentle-toggle:focus-visible, .mcy-stop-gentle-row:focus-visible { outline: 2px solid var(--color-focus, var(--mcy-sage)); outline-offset: 2px; }
+.mcy-stop-gentle { margin: 0 0 14px; border-top: 1px solid var(--mcy-border); border-bottom: 1px solid var(--mcy-border); }
+.mcy-stop-gentle-toggle { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; border: 0; background: none; color: var(--mcy-ink); font-size: 15px; font-weight: 800; text-align: left; }
+.mcy-stop-gentle-toggle svg { width: 18px; height: 18px; flex: none; }
+.mcy-stop-gentle-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.mcy-stop-gentle-list { margin: 0; padding: 0 0 10px; list-style: none; }
+.mcy-stop-gentle-list > p { margin: 0 0 8px; color: var(--mcy-muted); font-size: 14px; line-height: 1.45; }
+.mcy-stop-gentle-row { display: flex; width: 100%; min-height: 56px; align-items: center; gap: 12px; margin: 0 0 8px; padding: 6px; border: 1px solid var(--mcy-border); border-radius: 14px; background: var(--mcy-paper, #fff); color: var(--mcy-ink); text-align: left; }
+.mcy-stop-gentle-thumb { display: block; width: 64px; height: 44px; flex: none; overflow: hidden; border-radius: 10px; background: var(--mcy-pale); }
+.mcy-stop-gentle-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mcy-stop-gentle-copy { display: block; min-width: 0; }
+.mcy-stop-gentle-copy strong { display: block; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.mcy-stop-gentle-copy small { display: block; margin-top: 2px; color: var(--mcy-muted); font-size: 14px; }
+
+/* Compact result screen (AI11) */
+.mcy-result-picked { margin: 0 0 12px; color: var(--mcy-muted); font-size: 14px; line-height: 1.45; }
+.mcy-result-card { margin: 0 0 12px; padding: 16px; border: 1px solid var(--mcy-border); border-radius: 18px; background: var(--mcy-paper, #fff); }
+.mcy-result-card h2 { margin: 6px 0 8px; font: 22px/1.3 var(--font-editorial); overflow-wrap: anywhere; }
+.mcy-result-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
+.mcy-result-chips li { padding: 4px 10px; border-radius: 999px; background: var(--mcy-pale); color: var(--color-forest-dark, var(--mcy-forest)); font-size: 13px; font-weight: 700; }
+.mcy-result-why { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 0 10px; color: var(--mcy-ink); font-size: 14.5px; line-height: 1.5; }
+.mcy-result-why p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.mcy-result-wait { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 8px 12px; border-radius: 14px; background: var(--mcy-pale); color: var(--mcy-ink); font-size: 14px; }
+.mcy-result-wait span { min-width: 0; }
+.mcy-result-wait button { min-height: 44px; padding: 0 14px; border: 1px solid var(--mcy-border); border-radius: 999px; background: var(--mcy-paper, #fff); color: var(--mcy-ink); font-size: 14px; font-weight: 800; }
+.mcy-result-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.mcy-result-head h1 { min-width: 0; }
+
+/* Compact lesson page (AI13) */
+.mcy-course-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.mcy-course-title-row > div { min-width: 0; }
+.mcy-course-player-info { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.mcy-course-player-info p { margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .mcy-stop-gentle-toggle svg { transition: none; }
+}
+.mcy-course-player-info { justify-content: flex-end; }
+.mcy-info-sheet .mcy-course-source-note, .mcy-info-sheet .mcy-course-about { display: block; margin: 0 0 8px; padding: 0; border: 0; background: none; color: var(--mcy-ink); font-size: 15px; line-height: 1.55; }
+.mcy-course-guidance h2 { margin: 0; }
+.mcy-course-guidance-toggle { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: space-between; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mcy-course-guidance-toggle svg { width: 18px; height: 18px; flex: none; }
+.mcy-course-guidance-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.mcy-course-guidance-toggle:focus-visible { outline: 2px solid var(--color-focus, var(--mcy-sage)); outline-offset: 2px; }
+.mcy-course-guidance[data-open="false"] { padding-top: 4px; padding-bottom: 4px; }
