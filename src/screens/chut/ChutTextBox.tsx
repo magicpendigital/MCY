@@ -13,7 +13,7 @@ import { parseChutIntent } from "../../chut/intentParser";
 import type { ChutStopKind } from "../../chut/chutIntentText";
 import {
   CHUT_TEXT_FEELS, CHUT_TEXT_FUNCTION, CHUT_TEXT_MINUTE_CHOICES, CHUT_TEXT_PROVIDER, CHUT_TEXT_PROVIDER_POLICY_PLACEHOLDER,
-  chutTextBoxMode, chutTextChoice, chutTextCounter, chutTextCounterAnnouncement, chutTextDeviceStep, chutTextInterpretBody,
+  chutTextBoxMode, chutTextChoice, chutTextCounter, chutTextCounterAnnouncement, chutTextDeviceStep, chutTextInterpretBody, chutTextOverLimitStop,
   readChutTextAnswer, type ChutTextBoxMode, type ChutTextChoice,
 } from "../../chut/chutTextAssist";
 import { startTurnGuard } from "../../practice/turnGuard";
@@ -24,13 +24,16 @@ import { useChutTextConsent } from "./useChutTextConsent";
 // Order for one sentence (board AI8 "Thứ tự xử lý"): the device parser first (stop → stop screen; understood → chips,
 // nothing sent); only a sentence the device cannot read is sent to chut-intent-1, and only with the box ready (AI on,
 // ai_processing and ai_free_text consent current), online. Every failure, a timeout or a 429 falls back silently to the
-// device (ask for the area). The model's words never reach the screen: only enum values become chips.
+// neutral "choose the area" state (never tagged as read on the device: the sentence may have left it), and a 409 is not
+// resent automatically. Over the limit the stop scan still runs on every change. The model's words never reach the
+// screen: only enum values become chips.
 
 /** "Chút vẫn đang đọc…" replaces the first waiting line after this long (board AI9 screen 5). */
 const SLOW_AFTER_MS = 10_000;
 type Phase = "edit" | "reading" | "understood" | "ask_region";
-type Source = "ai" | "device";
-type Notice = "identifiers" | "minor" | "offline" | null;
+/** device: read here, nothing sent. ai: the server answered. fallback: a send failed, timed out or was uncertain. */
+type Source = "ai" | "device" | "fallback";
+type Notice = "identifiers" | "minor" | "invalid" | "offline" | null;
 type Picker = "region" | "minutes" | "feel" | null;
 const EXAMPLES = ["chut.text.example1", "chut.text.example2", "chut.text.example3"] as const;
 
@@ -38,7 +41,7 @@ const regionLabel = (id: ChutRegionId | null) => chutRegion(id ?? undefined)?.la
 
 /** The consent explanation (the "i" card of board AI7 screen 3). Provider name and policy link are TODO-Owner placeholders. */
 export function ChutTextInfoCard({ locale }: { locale: AppLocale }) {
-  const rows = [["sentLabel", "sent"], ["notSentLabel", "notSent"], ["neverLabel", "never"], ["doesLabel", "does"], ["doesNotLabel", "doesNot"]] as const;
+  const rows = [["sentLabel", "sent"], ["notSentLabel", "notSent"], ["neverLabel", "never"], ["idsLabel", "ids"], ["doesLabel", "does"], ["doesNotLabel", "doesNot"]] as const;
   return <dl className="mcy-chut-text-info" data-testid="chut-text-info">
     {rows.map(([label, text]) => <div key={label}><dt>{msg(locale, `chut.consent.${label}`)}</dt><dd>{msg(locale, `chut.consent.${text}`)}</dd></div>)}
     <div>
@@ -84,6 +87,7 @@ export function ChutTextConsentSheet({ open, stale, onOpenChange, onAnswered }: 
         <li>{msg(locale, "chut.consent.line1")}</li>
         <li>{msg(locale, "chut.consent.line2")}</li>
         <li>{msg(locale, "chut.consent.line3")}</li>
+        <li>{msg(locale, "chut.consent.line4")}</li>
       </ul>
       <p className="mcy-chut-consent-age">{msg(locale, "chut.consent.age")}</p>
       {failed && <p className="mcy-form-error subtle" role="alert">{msg(locale, "chut.consent.error")}</p>}
@@ -109,6 +113,7 @@ export function ChutTextBox({ mode }: { mode: ChutTextBoxMode }) {
   const { state, setState } = useDemo();
   const locale = state.locale;
   const [text, setText] = useState("");
+  const textRef = useRef(""); textRef.current = text;
   const [phase, setPhase] = useState<Phase>("edit");
   const [source, setSource] = useState<Source>("device");
   const [choice, setChoice] = useState<ChutTextChoice>(() => chutTextChoice(null, null, null));
@@ -136,11 +141,12 @@ export function ChutTextBox({ mode }: { mode: ChutTextBoxMode }) {
     flow.push(stopKind === "self_harm" ? routes.chutPainSelfHarm : routes.chutPain);
   };
   const show = (next: Phase, from: Source, value: ChutTextChoice) => { setSource(from); setChoice(value); setPicker(null); setPhase(next); };
-  const deviceFallback = () => show("ask_region", "device", chutTextChoice(null, null, null));
+  /** After a send that failed, timed out or is uncertain: choose the area, with a neutral tag. */
+  const sentFallback = () => show("ask_region", "fallback", chutTextChoice(null, null, null));
 
-  const send = async (retried = false) => {
+  const send = async (sentence: string) => {
     const userId = state.userId;
-    if (!userId) { deviceFallback(); return; }
+    if (!userId) { sentFallback(); return; }
     cancel();
     const token = generation.current;
     const controller = new AbortController(); abort.current = controller;
@@ -148,12 +154,12 @@ export function ChutTextBox({ mode }: { mode: ChutTextBoxMode }) {
     setPhase("reading"); setSlow(false); setNotice(null);
     slowTimer.current = setTimeout(() => { if (token === generation.current) setSlow(true); }, SLOW_AFTER_MS);
     // Past the Edge deadline: stop waiting and fall back silently to the device (board AI9 screen 5 and 7).
-    const stopGuard = startTurnGuard(() => { if (token === generation.current) { cancel(); deviceFallback(); } });
+    const stopGuard = startTurnGuard(() => { if (token === generation.current) { cancel(); sentFallback(); } });
     const requestId = newId();
     try {
       const client = await getAccountBoundSupabaseClient(userId);
       if (!valid()) return;
-      const { data, error } = await client.functions.invoke(CHUT_TEXT_FUNCTION, { signal: controller.signal, body: chutTextInterpretBody(requestId, text) });
+      const { data, error } = await client.functions.invoke(CHUT_TEXT_FUNCTION, { signal: controller.signal, body: chutTextInterpretBody(requestId, sentence) });
       if (!valid()) return;
       let code: string | null = null;
       if (error) {
@@ -172,28 +178,32 @@ export function ChutTextBox({ mode }: { mode: ChutTextBoxMode }) {
         setPhase("edit");
         setState(p => p.chutText?.consent && p.chutText.consent.state === "granted" ? { ...p, chutText: { ...p.chutText, consent: { ...p.chutText.consent, state: "stale" } } } : p);
         setConsent({ open: true, stale: true });
-      } else if (outcome.kind === "retry" && !retried) void send(true);
-      else deviceFallback();
+      } else sentFallback();
     } catch {
-      if (valid()) { cancel(); deviceFallback(); }
+      if (valid()) { cancel(); sentFallback(); }
     } finally {
       stopGuard();
     }
   };
 
-  const submit = () => {
-    if (!counter.canSend || phase === "reading") return;
-    keyboard.hide();
+  /** The device step for one sentence, run on send and again after a consent grant (with the text as it is then). */
+  const run = (sentence: string, boxMode: ChutTextBoxMode) => {
     setNotice(null);
     const online = typeof navigator === "undefined" || navigator.onLine !== false;
-    const step = chutTextDeviceStep(parseChutIntent(text), { mode, online });
+    const step = chutTextDeviceStep(parseChutIntent(sentence), { mode: boxMode, online });
     if (step.kind === "stop") stop(step.stopKind);
     else if (step.kind === "understood") show("understood", "device", step.choice);
     else if (step.kind === "minor") setNotice("minor");
-    else if (step.kind === "send") void send();
+    else if (step.kind === "invalid") setNotice("invalid");
+    else if (step.kind === "send") void send(sentence);
     else if (step.kind === "consent") setConsent({ open: true, stale: step.stale });
     else if (step.kind === "offline") { setNotice("offline"); show("ask_region", "device", step.choice); }
     else if (step.kind === "ask_region") show("ask_region", "device", step.choice);
+  };
+  const submit = () => {
+    if (!chutTextCounter(textRef.current).canSend || phase === "reading") return;
+    keyboard.hide();
+    run(textRef.current, mode);
   };
   const stopReading = () => { cancel(); setPhase("edit"); setSlow(false); };
   const openLessons = () => {
@@ -203,7 +213,7 @@ export function ChutTextBox({ mode }: { mode: ChutTextBoxMode }) {
     flow.push(routes.chutSequence);
   };
 
-  const tag = <small className="mcy-chut-text-tag" data-testid="chut-text-tag">{msg(locale, source === "ai" ? "chut.text.tagAi" : "chut.text.tagDevice")}</small>;
+  const tag = <small className="mcy-chut-text-tag" data-testid="chut-text-tag">{msg(locale, source === "ai" ? "chut.text.tagAi" : source === "fallback" ? "chut.text.tagFallback" : "chut.text.tagDevice")}</small>;
   const optionRow = (kind: Exclude<Picker, null>) => {
     const options: { value: string; label: string }[] = kind === "region" ? CHUT_REGIONS.map(r => ({ value: r.id, label: r.label }))
       : kind === "minutes" ? CHUT_TEXT_MINUTE_CHOICES.map(n => ({ value: String(n), label: formatMessage(locale, "chut.text.minutesValue", { n }) }))
@@ -245,6 +255,8 @@ export function ChutTextBox({ mode }: { mode: ChutTextBoxMode }) {
           onChange={event => {
             const el = event.currentTarget;
             setText(el.value); setNotice(null);
+            const overLimitStop = chutTextOverLimitStop(el.value);
+            if (overLimitStop) { el.style.height = ""; stop(overLimitStop); return; }
             el.style.height = "auto";
             el.style.height = `${el.scrollHeight}px`;
           }}
@@ -260,7 +272,7 @@ export function ChutTextBox({ mode }: { mode: ChutTextBoxMode }) {
       {text === "" && <div className="mcy-chut-text-examples" role="group" aria-label={msg(locale, "chut.text.examples")}>
         {EXAMPLES.map(key => <button key={key} type="button" className="mcy-chut-text-example" onClick={() => { setText(msg(locale, key)); setNotice(null); }}>{msg(locale, key)}</button>)}
       </div>}
-      {notice && notice !== "offline" && <p className="mcy-chut-text-notice" role="status" data-testid="chut-text-notice">{msg(locale, notice === "identifiers" ? "chut.text.identifiers" : "chut.text.minor")}</p>}
+      {notice && notice !== "offline" && <p className="mcy-chut-text-notice" role="status" data-testid="chut-text-notice">{msg(locale, notice === "identifiers" ? "chut.text.identifiers" : notice === "invalid" ? "chut.text.invalid" : "chut.text.minor")}</p>}
       {head}
     </>}
     {phase === "reading" && <div className="mcy-chut-text-reading" data-testid="chut-text-reading">
@@ -291,6 +303,6 @@ export function ChutTextBox({ mode }: { mode: ChutTextBoxMode }) {
       <div className="mcy-chut-text-chips">{minutesChip}{feelChip}</div>
       <button type="button" className="mcy-quiet-link mcy-chut-text-rewrite" onClick={() => { setPhase("edit"); setNotice(null); }}>{msg(locale, "chut.text.rewrite")}</button>
     </div>}
-    <ChutTextConsentSheet open={consent.open} stale={consent.stale} onOpenChange={open => setConsent(c => ({ ...c, open }))} onAnswered={granted => { if (granted) void send(); }} />
+    <ChutTextConsentSheet open={consent.open} stale={consent.stale} onOpenChange={open => setConsent(c => ({ ...c, open }))} onAnswered={granted => { if (granted) run(textRef.current, "ready"); }} />
   </div>;
 }

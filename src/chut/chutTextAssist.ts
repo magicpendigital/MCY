@@ -1,5 +1,5 @@
 import { AI_FREE_TEXT_CONSENT_VERSION, type FreeTextConsent, type FreeTextConsentState } from "../../supabase/functions/_shared/aiFreeTextConsent.ts";
-import { CHUT_INTENT_MAX_CHARS, type ChutStopKind } from "./chutIntentText.ts";
+import { CHUT_INTENT_MAX_CHARS, scanChutStop, stripChutInvisible, type ChutStopKind } from "./chutIntentText.ts";
 import type { ChutIntentFeel, ChutIntentRegion, ChutIntentResult } from "./intentParser.ts";
 
 // Slice U3 (plans/active/2026-12-06-ai-ui-build.md; boards AI7, AI8, AI9): pure helpers for the "Viết cho Chút" box.
@@ -30,12 +30,21 @@ export const CHUT_TEXT_PROVIDER_POLICY_PLACEHOLDER = "[TODO-Owner: link chính s
 
 export type ChutTextCounter = { count: number; remaining: number; over: number; showCounter: boolean; canSend: boolean };
 
-/** Characters counted after NFC, as the parser and the server count them; never truncates. */
+/** Characters counted after NFC, as the parser and the server count them; never truncates. A text of only invisible or
+ * format characters (U+200B and the like) counts as empty: it can never be sent. */
 export function chutTextCounter(text: string): ChutTextCounter {
   const count = text.normalize("NFC").length;
   const remaining = CHUT_INTENT_MAX_CHARS - count;
   const over = Math.max(0, -remaining);
-  return { count, remaining: Math.max(0, remaining), over, showCounter: remaining <= CHUT_TEXT_COUNTER_FROM, canSend: over === 0 && text.trim() !== "" };
+  return { count, remaining: Math.max(0, remaining), over, showCounter: remaining <= CHUT_TEXT_COUNTER_FROM, canSend: over === 0 && stripChutInvisible(text).trim() !== "" };
+}
+
+/**
+ * Over the limit the send button is disabled, but the stop scan still reads the whole text (linear time): a stop phrase
+ * anywhere opens the stop screen at once (review item 4). null under the limit, where the scan runs on send.
+ */
+export function chutTextOverLimitStop(text: string): ChutStopKind | null {
+  return chutTextCounter(text).over > 0 ? scanChutStop(text) : null;
 }
 
 /** The counter is read aloud only at 100, 20 and 0 left, and when over (board AI8 accessibility table). */
@@ -113,14 +122,14 @@ export function chutTextDeviceStep(parsed: ChutIntentResult, context: { mode: Ch
   return { kind: "ask_region", choice: fallback };
 }
 
-/** What one interpret answer leads to (board AI9 section 2). Anything unexpected falls back silently to the device. */
+/** What one interpret answer leads to (board AI9 section 2). Anything unexpected, a 409 included, falls back to a neutral
+ * "choose the area" state (never labelled as read on the device: the sentence may have left it). */
 export type ChutTextServerOutcome =
   | { kind: "stop"; stopKind: ChutStopKind }
   | { kind: "understood"; choice: ChutTextChoice }
   | { kind: "ask_region"; choice: ChutTextChoice }
   | { kind: "identifiers" }
   | { kind: "consent" }
-  | { kind: "retry" }
   | { kind: "fallback" };
 const REGIONS: readonly string[] = ["neck-shoulders", "back", "hips-legs", "whole-body"];
 export function readChutTextAnswer(input: { requestId: string; data: unknown; errorCode: string | null }): ChutTextServerOutcome {
@@ -128,7 +137,7 @@ export function readChutTextAnswer(input: { requestId: string; data: unknown; er
   if (errorCode !== null) {
     if (errorCode === "message_contains_identifiers") return { kind: "identifiers" };
     if (errorCode === "ai_free_text_consent_required") return { kind: "consent" };
-    if (errorCode === "ai_context_changed") return { kind: "retry" };
+    // ai_context_changed (409) is not resent automatically: a resend could hold the budget twice. The learner taps again.
     return { kind: "fallback" };
   }
   const data = input.data;
@@ -149,3 +158,15 @@ export function chutTextInterpretBody(requestId: string, text: string) {
   return { action: "interpret" as const, contract: CHUT_TEXT_CONTRACT, requestId, text };
 }
 export const CHUT_TEXT_CAPABILITY_BODY = { action: "capability", contract: CHUT_TEXT_CONTRACT } as const;
+
+/**
+ * The ai_free_text consent the Quyền riêng tư row shows (review item 9): the capability answer when the box is offered,
+ * otherwise the consent ledger (get_my_consent_state / get_my_consent_policy_versions), so a grant can always be withdrawn,
+ * even with AI or ai_processing off. A ledger grant of an older text version reads as "stale".
+ */
+export function chutTextPrivacyConsent(input: { signedIn: boolean; capability: ChutTextCapability | null | undefined; ledgerGranted: unknown; ledgerVersion: unknown }): FreeTextConsent | null {
+  if (!input.signedIn) return null;
+  if (input.capability?.consent) return input.capability.consent;
+  if (input.ledgerGranted !== true) return null;
+  return { state: input.ledgerVersion === AI_FREE_TEXT_CONSENT_VERSION ? "granted" : "stale", at: null, policyVersion: AI_FREE_TEXT_CONSENT_VERSION };
+}
