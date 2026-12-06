@@ -10,13 +10,14 @@ export type AiFailoverStep = "stop" | "next_provider" | "next_model";
 
 /**
  * Hard limits of one learner turn, fixed in code (not Owner settings):
- *  - maxAttempts 4: a turn reserves money at most 4 times (each attempt is its own worst-case hold). Three providers with
- *    one or two models each fit; a longer list is cut off rather than letting one learner tap multiply the spend. The
- *    reserve RPC refuses a 5th attempt of the same turn (PT409 attempt_limit) as a backstop: keep both at 4.
- *  - turnDeadlineMs 45 000: the whole turn, from the request's arrival, including database calls. The learner is waiting
- *    on a screen; 45 s is already long for a suggestion and stays well inside the Supabase Edge request limits
- *    (150 s idle / wall clock as last read in the Supabase docs; not re-verified here).
- *  - attemptTimeoutMs 25 000: one provider call (the adapters' own default), shortened to what is left of the turn.
+ *  - maxAttempts 3 (Owner 6/12: main model -> fallback tier 1 -> fallback tier 2, then the rule-based answer): a turn reserves
+ *    money at most 3 times (each attempt is its own worst-case hold); a longer list is cut off rather than letting one learner
+ *    tap multiply the spend. The reserve RPC refuses a 5th attempt of the same turn (PT409 attempt_limit) as a looser backstop
+ *    (4, already applied on staging): this fixed limit is the stricter one and must stay <= that backstop.
+ *  - turnDeadlineMs 120 000 (Owner asked for 3 minutes on 6/12; the Supabase Edge request idle timeout is 150 s, so a single
+ *    request cannot wait 180 s; 120 s leaves 30 s of margin): the whole turn, from the request's arrival, including database
+ *    calls. The client shows the rule-based answer at once and swaps in the AI one if it arrives (plan 2026-12-06).
+ *  - attemptTimeoutMs 40 000: one provider call, shortened to what is left of the turn. Three such calls fit in the turn.
  *  - bodyMarginMs 5 000: the adapters' separate bound for reading the response body, added on top of the call time.
  *  - minCallMs 5 000: an attempt that could get less than this is not started (no reservation, no call): a call cut off
  *    after a few hundred milliseconds would be billed at the worst case and could not answer.
@@ -29,9 +30,9 @@ export type AiTurnLimits = {
   readonly minCallMs: number;
 };
 export const AI_TURN_LIMITS: AiTurnLimits = Object.freeze({
-  maxAttempts: 4,
-  turnDeadlineMs: 45_000,
-  attemptTimeoutMs: 25_000,
+  maxAttempts: 3,
+  turnDeadlineMs: 120_000,
+  attemptTimeoutMs: 40_000,
   bodyMarginMs: 5_000,
   minCallMs: 5_000,
 });

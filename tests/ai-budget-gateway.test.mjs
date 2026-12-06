@@ -524,23 +524,27 @@ test("Failover: refused, blocked, budget exhausted and a context change stop the
 });
 
 test("Failover limits: at most AI_TURN_LIMITS.maxAttempts attempts and one deadline per turn; past either the turn stops", async () => {
-  assert.equal(AI_TURN_LIMITS.maxAttempts, 4, "keep equal to the reserve RPC's attempt_limit backstop (4)");
-  assert.ok(AI_TURN_LIMITS.turnDeadlineMs <= 60_000 && AI_TURN_LIMITS.attemptTimeoutMs + AI_TURN_LIMITS.bodyMarginMs <= AI_TURN_LIMITS.turnDeadlineMs);
+  assert.equal(AI_TURN_LIMITS.maxAttempts, 3, "main -> tier 1 -> tier 2 (Owner 6/12); never above the reserve RPC's attempt_limit backstop (4)");
+  assert.ok(AI_TURN_LIMITS.maxAttempts <= 4);
+  assert.equal(AI_TURN_LIMITS.turnDeadlineMs, 120_000);
+  assert.equal(AI_TURN_LIMITS.attemptTimeoutMs, 40_000);
+  assert.ok(AI_TURN_LIMITS.turnDeadlineMs < 150_000, "inside the Supabase Edge request idle timeout (150 s)");
+  assert.ok(AI_TURN_LIMITS.attemptTimeoutMs + AI_TURN_LIMITS.bodyMarginMs <= AI_TURN_LIMITS.turnDeadlineMs);
   assert.ok(Object.isFrozen(AI_TURN_LIMITS));
-  // Five models across three providers, every call fails: exactly 4 attempts, each settled before the next reserve.
+  // Five models across three providers, every call fails: exactly 3 attempts, each settled before the next reserve.
   const five = priority(["anthropic", "gemini", "openrouter"], [{ provider: "anthropic", model_id: CLAUDE }, { provider: "anthropic", model_id: CLAUDE_2 }, { provider: "gemini", model_id: GEMINI }, { provider: "gemini", model_id: "gemini-fixture-two" }]);
   const h = harness({ env: ALL_KEYS, fetchProvider: providerNet({ anthropic: "down", gemini: "down", openrouter: "down", anthropicModels: [CLAUDE, CLAUDE_2], geminiModels: [GEMINI, "gemini-fixture-two"] }), rpc: rpcs({ mcy_ai_get_priority_order: five }) });
   assert.equal((await h.handler(request())).status, 503);
-  assert.equal(callsOf(h, "mcy_ai_reserve_budget").length, 4); assert.equal(h.providerCalls.length, 4);
+  assert.equal(callsOf(h, "mcy_ai_reserve_budget").length, 3); assert.equal(h.providerCalls.length, 3);
   const m = money(h);
-  for (let i = 0; i < 4; i++) { assert.deepEqual(m[2 * i].slice(0, 2), ["reserve", ATTEMPT(i + 1)]); assert.deepEqual(m[2 * i + 1], ["settle", ATTEMPT(i + 1), true]); }
+  for (let i = 0; i < 3; i++) { assert.deepEqual(m[2 * i].slice(0, 2), ["reserve", ATTEMPT(i + 1)]); assert.deepEqual(m[2 * i + 1], ["settle", ATTEMPT(i + 1), true]); }
   assert.equal(finishOf(h).p_error_code, "ai_attempt_limit");
 
-  // Deadline: a fake clock jumps 40 s per provider call; with a 45 s turn the second attempt is never started.
+  // Deadline: a fake clock jumps 112 s per provider call; with a 120 s turn the second attempt is never started.
   let now = 0;
-  const slow = harness({ env: ALL_KEYS, clock: () => now, fetchProvider: async (url, init) => { if (init?.method === "POST") now += 40_000; return providerNet({ anthropic: "down", openrouter: "down", anthropicModels: [CLAUDE, CLAUDE_2] })(url, init); }, rpc: rpcs({ mcy_ai_get_priority_order: TWO_CLAUDES }) });
+  const slow = harness({ env: ALL_KEYS, clock: () => now, fetchProvider: async (url, init) => { if (init?.method === "POST") now += 112_000; return providerNet({ anthropic: "down", openrouter: "down", anthropicModels: [CLAUDE, CLAUDE_2] })(url, init); }, rpc: rpcs({ mcy_ai_get_priority_order: TWO_CLAUDES }) });
   assert.equal((await slow.handler(request())).status, 503);
-  assert.equal(slow.providerCalls.length, 1, "after 40 s only 5 s remain: less than a call plus its body margin");
+  assert.equal(slow.providerCalls.length, 1, "after 112 s only 8 s remain: less than a call plus its body margin");
   assert.deepEqual(money(slow), [["reserve", ATTEMPT(1), "anthropic", CLAUDE], ["settle", ATTEMPT(1), true]]);
   assert.equal(finishOf(slow).p_error_code, "ai_turn_deadline");
 
