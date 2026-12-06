@@ -325,7 +325,7 @@ export function meterWidths(spent: number, held: number, cap: number): { spent: 
  * them. Unknown results never claim success or failure: the Owner reloads to compare (no automatic resend anywhere).
  */
 const PROVIDER_KEY_SECRET: Readonly<Record<AiProviderId, string>> = {
-  openrouter: "OPENROUTER_API_KEY", anthropic: "ANTHROPIC_API_KEY", gemini: "GEMINI_API_KEY",
+  openrouter: "khóa của OpenRouter, tên theo hướng dẫn Supabase", anthropic: "ANTHROPIC_API_KEY", gemini: "GEMINI_API_KEY",
 };
 
 /** The server's non-secret gate booleans (409 ai_staging_gate_closed, read_ai_budget). Anything else is ignored. */
@@ -350,7 +350,7 @@ export function gateMissingParts(gate: AiGateStatus | null, provider?: unknown):
   if (gate.spendControlFlag === false) parts.push("MCY_AI_SPEND_CONTROL_APPROVED chưa đặt đúng chữ `true`");
   if (gate.providerKey === false) {
     parts.push(isProviderId(provider)
-      ? `chưa có khóa ${PROVIDER_LABEL[provider]} (bí mật ${PROVIDER_KEY_SECRET[provider]})`
+      ? `chưa có khóa ${PROVIDER_LABEL[provider]} (bí mật: ${PROVIDER_KEY_SECRET[provider]})`
       : "chưa có khóa của nhà cung cấp này");
   }
   return parts;

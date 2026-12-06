@@ -241,7 +241,7 @@ test("error messages (6/12): the gate answer lists exactly the missing condition
   assert.equal(aiErrorMessage("ai_staging_gate_closed", { provider: "anthropic", gate: { stagingUrl: true, stagingFlag: false, spendControlFlag: false, providerKey: true } }),
     "Chưa bật được, không có gì thay đổi. Thiếu: bí mật MCY_AI_ENABLE_STAGING chưa đặt đúng chữ `true`; MCY_AI_SPEND_CONTROL_APPROVED chưa đặt đúng chữ `true`. Vào Supabase → Edge Functions → Secrets đặt đúng `true` (chữ thường, không dấu cách), rồi bấm Tải lại.");
   assert.equal(aiErrorMessage("ai_staging_gate_closed", { provider: "anthropic", gate: { stagingUrl: true, stagingFlag: true, spendControlFlag: true, providerKey: false } }),
-    "Chưa bật được, không có gì thay đổi. Thiếu: chưa có khóa Anthropic (bí mật ANTHROPIC_API_KEY). Đặt khóa ở Supabase → Edge Functions → Secrets (màn này không nhận khóa), rồi bấm Tải lại.");
+    "Chưa bật được, không có gì thay đổi. Thiếu: chưa có khóa Anthropic (bí mật: ANTHROPIC_API_KEY). Đặt khóa ở Supabase → Edge Functions → Secrets (màn này không nhận khóa), rồi bấm Tải lại.");
   assert.match(aiErrorMessage("ai_staging_gate_closed", { provider: "gemini", gate: { stagingUrl: false, stagingFlag: true, spendControlFlag: true, providerKey: true } }), /không phải dự án staging/);
   // No gate (an older server) or junk: the previous plain message.
   for (const gate of [undefined, null, "x", [], { stagingFlag: "false" }]) {

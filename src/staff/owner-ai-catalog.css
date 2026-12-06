@@ -42,7 +42,7 @@
 
 /* "i" card: a small non-modal popover anchored to its button. */
 .aic-info { position: relative; display: inline-block; }
-.ai-owner .aic-ib, .aic .aic-ib { position: relative; width: 40px; height: 40px; min-height: 40px; border-radius: 50%; padding: 0; color: var(--owner-leaf); }
+.ai-owner .aic-ib, .aic .aic-ib { position: relative; width: 44px; height: 44px; min-height: 44px; border-radius: 50%; padding: 0; color: var(--owner-leaf); }
 .aic .aic-switch[aria-disabled="true"], .aic .aic-edit[aria-disabled="true"] { cursor: progress; }
 .aic-ib i { font: italic 700 14px/1 var(--font-editorial); }
 .ai-owner .aic-ib[aria-expanded="true"], .aic .aic-ib[aria-expanded="true"] { border-color: var(--owner-leaf); background: #e9eee5; }
