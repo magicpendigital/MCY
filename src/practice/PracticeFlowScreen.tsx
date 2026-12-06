@@ -9,6 +9,8 @@ import { formatMessage, msg, type AppLocale, type MessageKey } from "../i18n";
 import { areasForRegions, findLessons, LESSON_AREAS, type FoundLesson } from "../courses/lessonFinder";
 import type { FreeCourse } from "../courses/freeCourses";
 import { CLIENT_TURN_TIMEOUT_MS, startTurnGuard } from "./turnGuard";
+import { LAYER2_SILENT_ERRORS, PRACTICE_CONTRACT_V2, readLayer2Answer, resolveLayer2Choice, selectPlanBody, type Layer2Selected, type Layer2Target, type PracticeContractVersion } from "./layer2Client";
+import type { ChutRegionId } from "../chut/sequences";
 
 export { CLIENT_TURN_TIMEOUT_MS };
 
@@ -28,6 +30,10 @@ type Props = {
   onPain(): void;
   /** AI6: result line after the free-tier test invite, or the trial-ended note. */
   notice?: React.ReactNode;
+  /** U4: the contract the capability answer confirmed; v2 sends layer-2 requests, anything else keeps the v1 flow. */
+  contract?: PracticeContractVersion | null;
+  /** U4 (board AI11): "Bắt đầu" on a layer-2 Chút pick opens the existing Chút flow for that area. */
+  onOpenChut?(regionId: ChutRegionId): void;
 };
 
 type RuleSuggestion = { items: FoundLesson[]; area: string | null; matched: boolean };
@@ -44,7 +50,7 @@ export function ruleSuggestion(courses: readonly FreeCourse[], regions: readonly
   return { items: nearest.slice(0, 3), area, matched: false };
 }
 
-function useRuleSuggestion(regions: readonly string[], minutes: number): RuleSuggestion | null {
+function useRuleSuggestion(regions: readonly string[], minutes: number): { rule: RuleSuggestion | null; courses: readonly FreeCourse[] | null } {
   const [courses, setCourses] = useState<readonly FreeCourse[] | null>(null);
   useEffect(() => {
     let active = true;
@@ -52,7 +58,8 @@ function useRuleSuggestion(regions: readonly string[], minutes: number): RuleSug
     return () => { active = false; };
   }, []);
   const key = regions.join(",");
-  return useMemo(() => courses ? ruleSuggestion(courses, key ? key.split(",") : [], minutes) : null, [courses, key, minutes]);
+  const rule = useMemo(() => courses ? ruleSuggestion(courses, key ? key.split(",") : [], minutes) : null, [courses, key, minutes]);
+  return { rule, courses };
 }
 
 /** Area name in the learner's language (English strings must not embed the Vietnamese catalogue label). */
@@ -66,6 +73,8 @@ export default function PracticeFlowScreen(p: Props) {
   const [guidance, setGuidance] = useState<PracticeContext["guidance"]>(null);
   const [floor, setFloor] = useState<PracticeContext["floor"]>("allowed");
   const [result, setResult] = useState<PracticeResult | null>(null);
+  /** U4: a layer-2 pick (an id + version only); it is shown only if it resolves in the loaded catalogue. */
+  const [pick, setPick] = useState<Layer2Selected | null>(null);
   const [pending, setPending] = useState<"select_plan" | "start_plan" | null>(null);
   /** Counts clarification answers; each answer asks the assistant again once, with the answered context. */
   const [reask, setReask] = useState(0);
@@ -80,7 +89,7 @@ export default function PracticeFlowScreen(p: Props) {
   const abort = useRef<AbortController | null>(null);
   const cancel = () => { generation.current++; abort.current?.abort(); };
   useEffect(() => { cancel(); setPace(null); setGuidance(null); setFloor("allowed"); setStopped(false); }, [p.userId]);
-  useEffect(() => { cancel(); setPending(null); setResult(null); setPractising(false); setError(""); return cancel; }, [signature]);
+  useEffect(() => { cancel(); setPending(null); setResult(null); setPick(null); setPractising(false); setError(""); return cancel; }, [signature]);
   const plan = result?.status === "selected" && result.contextRevision === context.revision ? result.plan : null;
   const invoke = async (action: "select_plan" | "start_plan") => {
     if (pending || stopped || !p.userId || !p.consentCurrent || !p.active) return;
@@ -91,12 +100,15 @@ export default function PracticeFlowScreen(p: Props) {
     // Past the Edge deadline: stop waiting without a message; the rule-based suggestion stays (board AI11 slot 3).
     const stopGuard = startTurnGuard(() => { if (token === generation.current) { cancel(); setPending(null); } });
     setPending(action); setError("");
+    // U4: layer 2 only when the capability answer confirmed v2; otherwise the v1 request is unchanged.
+    const layer2 = action === "select_plan" && p.contract === PRACTICE_CONTRACT_V2;
+    const requestId = newId();
     try {
       const client = await getAccountBoundSupabaseClient(p.userId);
       if (!valid()) return;
       const { data, error: failure } = await client.functions.invoke("mcy-ai-assistant", {
         signal: controller.signal,
-        body: action === "select_plan" ? { action, requestId: newId(), context } : { action, sessionId: plan?.id, contentVersion: plan?.version, context },
+        body: action === "select_plan" ? selectPlanBody(p.contract ?? null, requestId, context) : { action, sessionId: plan?.id, contentVersion: plan?.version, context },
       });
       if (!valid()) return;
       if (failure) {
@@ -107,7 +119,16 @@ export default function PracticeFlowScreen(p: Props) {
         if (code === "current_ai_consent_required") throw new Error("Đồng ý AI cần được xác nhận lại trong Quyền riêng tư.");
         if (code === "ai_usage_limit_reached") throw new Error("Đã chạm giới hạn lượt trong ngày. Bạn vẫn có thể tự chọn bài học.");
         if (code === "plan_no_longer_available" || code === "ai_context_changed") { setResult(null); throw new Error("Lựa chọn hoặc cấu hình đã thay đổi. Hãy xem lại trước khi chọn buổi mới."); }
+        // Board AI11: layer 2 unavailable or unreachable is silent; the rule-based suggestion stays as it is.
+        if (layer2 && (!code || LAYER2_SILENT_ERRORS.includes(code))) return;
         throw new Error("Chưa nhận được xác nhận từ trợ lý. Không tự gửi lại; hãy kiểm tra lựa chọn hoặc tự chọn bài học.");
+      }
+      if (layer2) {
+        // Board AI11: a v2 answer that is not a valid pick or a known answer for this revision is dropped silently.
+        const answer = readLayer2Answer(data, requestId, context.revision);
+        if (answer.kind === "pick") { setResult(null); setPick(answer.selected); }
+        else if (answer.kind === "result") setResult(answer.result as PracticeResult);
+        return;
       }
       if (!data || data.contextRevision !== context.revision) throw new Error("Kết quả không thuộc lựa chọn hiện tại.");
       if (data.status === "selected") {
@@ -130,7 +151,7 @@ export default function PracticeFlowScreen(p: Props) {
   const stop = () => { cancel(); setPending(null); setPractising(false); setStopped(true); };
   const locale = context.locale as AppLocale;
   const en = locale === "en-US";
-  const rule = useRuleSuggestion(p.context.regions, p.context.minutes);
+  const { rule, courses } = useRuleSuggestion(p.context.regions, p.context.minutes);
   if (stopped || result?.status === "safety_stop") return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-practice-page"><h1>{en ? "You can stop here." : "Bạn có thể dừng tại đây."}</h1><p className="mcy-lead">{en ? "No need to continue or send another request." : "Bạn không cần tiếp tục hoặc gửi thêm yêu cầu."}</p><p>Hãy dừng nếu nội dung không phù hợp với bạn. Nếu có triệu chứng nghiêm trọng hoặc đột ngột, tìm trợ giúp chuyên môn phù hợp. Nội dung an toàn này luôn hiện được khi mất mạng.</p>{plan && <button className="mcy-action" onClick={() => p.onReflect(plan.title, true)}>Tôi đã thực hành một phần · ghi cảm nhận</button>}<button className="mcy-quiet-link" onClick={p.onAdjust}>Trở lại check-in</button></main></MobileScroll>;
   if (practising && plan) return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-practice-page">
     <h1>{plan.title}</h1>
@@ -142,10 +163,18 @@ export default function PracticeFlowScreen(p: Props) {
   const area = areaLabel(rule?.area ?? null, locale);
   const picked = [formatMessage(locale, "result.minutes", { minutes: p.context.minutes }), p.context.energy, area].filter(Boolean).join(" · ");
   const ruleWhy = rule?.area ? formatMessage(locale, "result.whyArea", { area, minutes: p.context.minutes }) : formatMessage(locale, "result.whyMinutes", { minutes: p.context.minutes });
-  const top = !plan && rule?.matched ? rule.items[0] : null;
-  const list = rule ? rule.items.filter(item => item !== top) : [];
+  // U4 (board AI11): a layer-2 pick takes the top slot only if it resolves to something this app can open.
+  // The duration is checked on the device, so the card's only claim ("Hợp {minutes} phút bạn chọn.") is true of the pick itself.
+  const resolved = pick && courses ? resolveLayer2Choice(pick.choice, courses, p.context.minutes * 60) : null;
+  const pickWhy = formatMessage(locale, "result.whyMinutes", { minutes: p.context.minutes });
+  const target: Layer2Target | null = resolved && (resolved.kind === "lesson" || p.onOpenChut) ? resolved : null;
+  const same = (item: FoundLesson) => target?.kind === "lesson" && item.courseId === target.courseId && item.lesson.id === target.lessonId;
+  const top = !plan && !target && rule?.matched ? rule.items[0] : null;
+  const list = rule ? rule.items.filter(item => item !== top && !same(item)) : [];
   const open = (item: FoundLesson) => p.onOpenLesson(item.courseId, item.lesson.id);
-  const noMatch = result?.status === "no_match" || (rule !== null && !rule.matched);
+  const openTarget = (t: Layer2Target) => { if (t.kind === "lesson") p.onOpenLesson(t.courseId, t.lessonId); else p.onOpenChut?.(t.regionId); };
+  const pickTag = pick?.ranker === "ai" ? "result.tagAi" : "result.tagRule";
+  const noMatch = !target && (result?.status === "no_match" || (rule !== null && !rule.matched));
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-practice-page mcy-result-page" data-testid="practice-result">
     <h1>{msg(locale, "result.title")}</h1>
     <p className="mcy-result-picked">{formatMessage(locale, "result.picked", { summary: picked })}</p>
@@ -153,6 +182,15 @@ export default function PracticeFlowScreen(p: Props) {
     {plan && <PlanCard plan={plan} reason={result?.status === "selected" ? result.reason : ""} locale={locale}>
       <button className="mcy-action" disabled={pending !== null} onClick={() => { void invoke("start_plan"); }}>{pending === "start_plan" ? msg(locale, "result.preparing") : msg(locale, "result.start")}</button>
     </PlanCard>}
+    {target && pick && <section className="mcy-result-card" aria-label={msg(locale, pickTag)} data-testid="practice-ai-pick-card">
+      <span className="mcy-tag">{msg(locale, pickTag)}</span>
+      <h2>{target.title}</h2>
+      <div className="mcy-result-chips"><span>{target.duration}</span>{floor === "avoid" && <span>{msg(locale, "result.noFloor")}</span>}</div>
+      <div className="mcy-result-why"><p>{pickWhy}</p><InfoButton locale={locale} label={msg(locale, "result.whyLabel")} title={msg(locale, "result.whyLabel")} testId="practice-ai-pick-why">
+        {pick.ranker === "ai" ? <><p>{msg(locale, "result.whyRule")}</p><p>{msg(locale, "result.whyPolicy")}</p></> : <p>{msg(locale, "result.whyRuleOnly")}</p>}
+      </InfoButton></div>
+      <button className="mcy-action" onClick={() => openTarget(target)}>{msg(locale, "result.start")}</button>
+    </section>}
     {top && <section className="mcy-result-card" aria-label={msg(locale, "result.tagRule")} data-testid="practice-rule-card">
       <span className="mcy-tag">{msg(locale, "result.tagRule")}</span>
       <h2>{top.lesson.title}</h2>
@@ -172,7 +210,7 @@ export default function PracticeFlowScreen(p: Props) {
       <h2 className="mcy-result-head">{msg(locale, "result.ruleList")}</h2>
       {list.map(item => <button type="button" key={`${item.courseId}:${item.lesson.id}`} className="mcy-result-row" onClick={() => open(item)}><strong>{item.lesson.title}</strong><small>{item.lesson.duration}</small></button>)}
     </section>}
-    {!plan && <section className="mcy-result-ai">
+    {!plan && !target && <section className="mcy-result-ai">
       <button type="button" className="mcy-result-floor" aria-pressed={floor === "avoid"} onClick={() => setFloor(floor === "avoid" ? "allowed" : "avoid")}>{msg(locale, "result.noFloor")}</button>
       {p.previousWasTooFast && <p>Lần trước bạn ghi nhịp hơi nhanh. <button className="mcy-quiet-link" onClick={() => setPace("slow")}>Chọn nhịp chậm hôm nay</button></p>}
       <div className="mcy-result-ai-row">
