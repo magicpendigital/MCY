@@ -113,9 +113,7 @@
 .mcy-chut-fixed-label { display: inline-block; margin: 4px 0 12px; padding: 4px 10px; border-radius: 999px; background: var(--mcy-pale); color: var(--mcy-sage); font-size: 11px; font-weight: 800; }
 .mcy-chut-pain p { margin: 0 0 12px; color: var(--mcy-ink); font-size: 14.5px; line-height: 1.55; }
 .mcy-chut-pain .mcy-chut-pain-lead { font: 21px/1.35 var(--font-editorial); }
-.mcy-chut-pain .mcy-chut-primary { margin-top: 18px; }
 .mcy-chut-pain .mcy-chut-secondary { margin-top: 10px; }
-.mcy-chut-pain-small { display: block; margin-top: 8px; color: var(--mcy-muted); font-size: 12px; line-height: 1.45; text-align: center; }
 
 /* CL1 (mock approved by the Owner 3/12): the suggested area differs by a strong border and the words "Gợi ý hôm nay",
    never by colour alone, and nothing animates in (so reduced motion needs no extra rule). */

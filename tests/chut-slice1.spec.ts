@@ -401,7 +401,7 @@ test("Tạo tài khoản in the invitation opens account creation", async ({ pag
 
 // U2 (board AI9, Owner approved 6/12): the stop copy changed from "Dừng ở đây / Tự xem thư viện" to the facility line, a
 // map search and one collapsed "Bài nhẹ" list. The fixed sentence, the no-network rule and "no phone number" stay checked.
-test("the pain screen is fixed copy, makes no network call, offers a map search and a collapsed gentle list", async ({ page }, testInfo) => {
+test("the pain screen is fixed copy, sends no request before Bài nhẹ is opened, offers a map search and a collapsed gentle list", async ({ page }, testInfo) => {
   await enterAsGuest(page);
   await page.waitForLoadState("networkidle");
   // Today's Chút card reads the catalogue once per session; wait until that read has finished (the chips show their
@@ -439,6 +439,8 @@ test("the pain screen is fixed copy, makes no network call, offers a map search 
   await expect(gentle).toHaveAttribute("aria-expanded", "true");
   const list = pain.getByTestId("chut-stop-gentle-list");
   await expect(list.locator(".mcy-stop-gentle-row")).toHaveCount(2);
+  // Opening the list may read the (cached) catalogue from this app and load YouTube preview images; nothing else.
+  expect(requests.filter(url => !url.startsWith("http://127.0.0.1") && !/^https:\/\/i\.ytimg\.com\//.test(url))).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("stop-medical-expanded-390.png") });
   await page.keyboard.press("Enter");
   await expect(gentle).toHaveAttribute("aria-expanded", "false");

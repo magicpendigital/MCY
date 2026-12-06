@@ -75,12 +75,7 @@
 /* Compact lesson page (AI13) */
 .mcy-course-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .mcy-course-title-row > div { min-width: 0; }
-.mcy-course-player-info { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.mcy-course-player-info p { margin: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .mcy-stop-gentle-toggle svg { transition: none; }
-}
-.mcy-course-player-info { justify-content: flex-end; }
+.mcy-course-player-info { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .mcy-info-sheet .mcy-course-source-note, .mcy-info-sheet .mcy-course-about { display: block; margin: 0 0 8px; padding: 0; border: 0; background: none; color: var(--mcy-ink); font-size: 15px; line-height: 1.55; }
 .mcy-course-guidance h2 { margin: 0; }
 .mcy-course-guidance-toggle { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: space-between; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

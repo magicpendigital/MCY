@@ -68,7 +68,7 @@ export function ChutPainScreen({ stopKind = "medical" }: { stopKind?: ChutStopKi
         {msg(locale, "chut.stop.gentle")}<ChevronDownIcon aria-hidden="true" />
       </button>
       <div className="mcy-stop-gentle-list" id="chut-stop-gentle-list" hidden={!gentleOpen} data-testid="chut-stop-gentle-list">
-        {rows === null ? <p role="status">{locale === "en-US" ? "Loading…" : "Đang tải…"}</p> : rows.map(row => <button type="button" className="mcy-stop-gentle-row" key={`${row.courseId}:${row.lessonId}`}
+        {rows === null ? <p role="status">{locale === "en-US" ? "Loading…" : "Đang tải…"}</p> : rows.length === 0 ? <p data-testid="chut-stop-gentle-empty">{msg(locale, "chut.stop.gentleEmpty")}</p> : rows.map(row => <button type="button" className="mcy-stop-gentle-row" key={`${row.courseId}:${row.lessonId}`}
           onClick={() => { keyboard.hide(); update({ selectedCourseId: row.courseId, selectedLessonId: row.lessonId }); flow.push(routes.courseDetail); }}>
           <GentleThumb youtubeId={row.youtubeId} />
           <span className="mcy-stop-gentle-copy"><strong>{row.title}</strong><small>{row.duration}</small></span>
