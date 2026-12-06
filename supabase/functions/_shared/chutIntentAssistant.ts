@@ -1,6 +1,6 @@
 import { containsDirectIdentifiers } from "./aiPrivacy.ts";
 import { containsUnsafeMedicalAdvice } from "./aiSafety.ts";
-import { canonicalChutText, scanChutStop, stripChutInvisible, type ChutStopKind } from "./chutIntentText.ts";
+import { CHUT_INTENT_MAX_CHARS, canonicalChutText, scanChutStop, stripChutInvisible, type ChutStopKind } from "./chutIntentText.ts";
 import { CHUT_INTENT_CONTRACT, CHUT_INTENT_SCHEMA, CHUT_INTENT_SCHEMA_NAME, CHUT_INTENT_SYSTEM, coerceChutIntentOutput, type ChutIntentOutput } from "./chutIntentOutput.ts";
 import { parseFreeTextConsentRow, type FreeTextConsent } from "./aiFreeTextConsent.ts";
 import { turnLimits, type AiTurnLimits } from "./aiFailover.ts";
@@ -13,7 +13,7 @@ import { AI_CONSENT_VERSION, AI_STAGING_SUPABASE_URL, AI_UUID, aiGateOpen, aiJso
 // catalogue or earlier turn), with a strict enum-only schema. What comes back to the learner: enum values only, never the
 // model's text and never the sentence. The sentence is in no RPC argument, usage row, error code, response or log.
 //
-// Order. Before identity: shape and the 120-character limit (400; an over-limit sentence that holds a stop phrase is not refused
+// Order. Before identity: shape and the CHUT_INTENT_MAX_CHARS limit (1 000 characters, chutIntentText.ts) (400; an over-limit sentence that holds a stop phrase is not refused
 // but answered with the fixed stop at the screen step below). Then identity (401), pilot cohort and spend gate (404),
 // then the server's own screen, which never trusts the client's 3a: a stop phrase or a medical question gets a fixed
 // sentence key (200 safety_stop) with no RPC at all (no hold, no usage turn); direct identifiers are refused (400).
@@ -21,7 +21,7 @@ import { AI_CONSENT_VERSION, AI_STAGING_SUPABASE_URL, AI_UUID, aiGateOpen, aiJso
 // begin_request (daily/burst limits, duplicate ids), per-attempt budget holds with failover (practiceAssistant.ts), the
 // answer coerced to the enum, and switch, consents, gate and identity read again before anything is shown.
 
-export const CHUT_INTENT_MAX_CHARS = 120;
+export { CHUT_INTENT_MAX_CHARS };
 /** Fixed sentence keys for the stop answer. The copy itself is not written here (Owner open item: approved copy). */
 export const CHUT_STOP_MESSAGE_KEYS: Readonly<Record<ChutStopKind, string>> = { medical: "chut.stop.medical", self_harm: "chut.stop.self_harm" };
 const BODY_KEYS = ["action", "contract", "requestId", "text"];

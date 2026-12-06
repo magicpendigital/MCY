@@ -3,6 +3,7 @@ import type { BodyRegion, BodySide } from "../bodyRegions";
 import type { FreeCourseId } from "../courses/freeCourses";
 import type { CheckinPayload, ConsentPolicyVersions, ConsentState } from "../backend/learnerData";
 import type { FreeTierTestState } from "../../supabase/functions/_shared/aiFreeTierConsent";
+import type { ChutTextCapability } from "../chut/chutTextAssist";
 
 export type Energy = "Rất thấp" | "Thấp" | "Bình thường" | "Khá ổn" | "Tràn đầy";
 export type BodyStyle = "neutral" | "feminine" | "masculine";
@@ -46,6 +47,10 @@ export type DemoState = {
   aiFreeTier?: FreeTierTestState | null;
   /** AI6: one-shot result line after the learner answers the invite or withdraws. */
   aiFreeTierNotice?: "granted" | "declined" | "error" | "withdrawn" | null;
+  /** U3 (AI7/AI8): the chut-intent-1 capability and this learner's ai_free_text consent, as the server reported it. */
+  chutText?: ChutTextCapability | null;
+  /** U3: one-shot line on the privacy row after switching the free-text consent. */
+  chutTextNotice?: "granted" | "withdrawn" | "error" | null;
   selectedCourseId: FreeCourseId | null;
   selectedLessonId: string | null;
   /** Wave B3: the public reference of the teacher page that is open (never an account id). */

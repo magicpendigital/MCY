@@ -27,7 +27,7 @@ test("mirror: the Edge copy of the Chút text module is identical to src/chut/ch
   assert.equal(read("../supabase/functions/_shared/chutIntentText.ts"), read("../src/chut/chutIntentText.ts"));
 });
 
-test("enums: the 3b output contract equals the 3a parser and the Chút regions; the limit is the same 120 on both sides", () => {
+test("enums: the 3b output contract equals the 3a parser and the Chút regions; the limit is the same 1 000 on both sides", () => {
   assert.deepEqual([...CHUT_INTENT_REGIONS], CHUT_REGIONS.map(r => r.id));
   const parser = read("../src/chut/intentParser.ts");
   const union = name => [...parser.match(new RegExp(`export type ${name} = ([^;]+);`))[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
@@ -35,7 +35,7 @@ test("enums: the 3b output contract equals the 3a parser and the Chút regions; 
   assert.deepEqual([...CHUT_INTENT_FEELS], union("ChutIntentFeel"));
   assert.deepEqual(CHUT_INTENT_MINUTES, { min: 1, max: 60 });
   assert.deepEqual([...CHUT_INTENT_ASK], ["region", "minutes"]);
-  assert.equal(CHUT_INTENT_MAX_CHARS, 120); assert.equal(CLIENT_MAX, CHUT_INTENT_MAX_CHARS);
+  assert.equal(CHUT_INTENT_MAX_CHARS, 1000); assert.equal(CLIENT_MAX, CHUT_INTENT_MAX_CHARS);
   const schema = JSON.stringify(CHUT_INTENT_SCHEMA);
   for (const value of [...CHUT_INTENT_REGIONS, ...CHUT_INTENT_FEELS, ...CHUT_INTENT_ASK]) assert.ok(schema.includes(JSON.stringify(value)), value);
   assert.equal(coerceChutIntentOutput(JSON.stringify(INTENT)) !== null, true);

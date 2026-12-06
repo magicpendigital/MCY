@@ -1,0 +1,60 @@
+/* Slice U3 (boards AI7, AI8, AI9): the "Viết cho Chút" box, its result chips, the free-text consent sheet and the privacy row.
+   iOS 15 (INC-001): no :has(), @container, @layer, color-mix, nesting or inert; plain units only. */
+.mcy-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mcy-chut-text { margin: 12px 0 0; }
+.mcy-chut-text-field { position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--mcy-border); border-radius: 16px; background: var(--mcy-paper, #fff); }
+.mcy-chut-text-field[data-over="true"] { border-color: var(--mcy-clay); }
+.mcy-chut-text-input { display: block; width: 100%; min-width: 0; min-height: 44px; max-height: 132px; flex: 1; padding: 10px 0; overflow-y: auto; border: 0; background: none; color: var(--mcy-ink); font: 15px/1.45 var(--font-sans); resize: none; }
+.mcy-chut-text-input:focus { outline: none; }
+.mcy-chut-text-field:focus-within { border-color: var(--mcy-sage); box-shadow: 0 0 0 2px rgba(63, 95, 73, 0.18); }
+.mcy-chut-text-send { display: inline-flex; width: 44px; height: 44px; flex: none; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 999px; background: var(--mcy-clay); color: #fff; }
+.mcy-chut-text-send:disabled { background: var(--mcy-border); color: var(--mcy-muted); }
+.mcy-chut-text-send svg { width: 20px; height: 20px; }
+.mcy-chut-text-counter { margin: 6px 4px 0; color: var(--mcy-muted); font-size: 12.5px; text-align: right; }
+.mcy-chut-text-counter[data-over="true"] { color: var(--mcy-clay); font-weight: 700; }
+.mcy-chut-text-notice { margin: 8px 2px 0; padding: 10px 12px; border-radius: 12px; background: var(--mcy-clay-pale); color: var(--mcy-ink); font-size: 13.5px; line-height: 1.5; }
+.mcy-chut-text-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.mcy-chut-text-example { min-height: 44px; padding: 8px 12px; border: 1px dashed var(--mcy-border); border-radius: 999px; background: none; color: var(--mcy-ink); font-size: 13.5px; text-align: left; }
+.mcy-chut-text-head { display: flex; justify-content: flex-end; margin: 2px -10px -6px 0; }
+.mcy-chut-text-tag { display: inline-block; margin: 0 0 8px; padding: 3px 10px; border-radius: 999px; background: var(--mcy-pale); color: var(--mcy-sage); font-size: 12px; font-weight: 700; }
+.mcy-chut-text-sentence { margin: 0 0 10px auto; max-width: 88%; padding: 10px 12px; overflow-wrap: anywhere; border-radius: 14px 14px 4px 14px; background: var(--mcy-pale); color: var(--mcy-ink); font-size: 14px; line-height: 1.45; white-space: pre-wrap; max-height: 9em; overflow-y: auto; }
+.mcy-chut-text-wait { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; color: var(--mcy-muted); font-size: 14px; }
+.mcy-chut-text-dots { display: inline-flex; gap: 4px; }
+.mcy-chut-text-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--mcy-sage); animation: mcy-chut-text-dot 1.2s ease-in-out infinite; }
+.mcy-chut-text-dots i:nth-child(2) { animation-delay: 0.2s; }
+.mcy-chut-text-dots i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes mcy-chut-text-dot { 0%, 80%, 100% { opacity: 0.3; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mcy-chut-text-dots i { animation: none; opacity: 0.7; } }
+.mcy-chut-text-stop { width: auto; min-width: 120px; margin: 0 0 0 auto; border: 1px solid var(--mcy-border); background: none; color: var(--mcy-ink); }
+.mcy-chut-text-understood { margin: 0 0 8px; color: var(--mcy-ink); font-size: 14.5px; font-weight: 600; }
+.mcy-chut-text-chips { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.mcy-chut-text-chip { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px; border: 1px solid var(--mcy-border); border-radius: 12px; background: var(--mcy-paper, #fff); color: var(--mcy-ink); text-align: left; }
+.mcy-chut-text-chip small { color: var(--mcy-muted); font-size: 12.5px; }
+.mcy-chut-text-chip strong { font-size: 14.5px; }
+.mcy-chut-text-chip[aria-expanded="true"] { border-color: var(--mcy-sage); }
+.mcy-chut-text-options, .mcy-chut-text-regions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.mcy-chut-text-regions { margin: 0 0 12px; }
+.mcy-chut-text-option { min-height: 44px; padding: 8px 14px; border: 1px solid var(--mcy-border); border-radius: 999px; background: var(--mcy-paper, #fff); color: var(--mcy-ink); font-size: 14px; }
+.mcy-chut-text-option[aria-pressed="true"] { border-color: var(--mcy-sage); background: var(--mcy-pale); font-weight: 700; }
+.mcy-chut-text-rewrite { display: block; min-height: 44px; margin: 4px auto 0; }
+.mcy-chut-text-declined { margin: 12px 0 0; color: var(--mcy-muted); font-size: 13px; line-height: 1.5; }
+.mcy-chut-text-send:focus-visible, .mcy-chut-text-example:focus-visible, .mcy-chut-text-chip:focus-visible, .mcy-chut-text-option:focus-visible { outline: 2px solid var(--mcy-sage); outline-offset: 2px; }
+.mcy-chut-text-info { margin: 0; }
+.mcy-chut-text-info div { margin: 0 0 10px; }
+.mcy-chut-text-info dt { color: var(--mcy-ink); font-size: 13.5px; font-weight: 700; }
+.mcy-chut-text-info dd { margin: 2px 0 0; color: var(--mcy-ink); font-size: 14px; line-height: 1.5; }
+.mcy-chut-consent { padding: 0 2px 8px; }
+.mcy-chut-consent-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mcy-chut-consent-lead { margin: 0; color: var(--mcy-ink); font: 19px/1.3 var(--font-editorial); }
+.mcy-chut-consent-card { margin: 6px 0 12px; padding: 12px; border: 1px solid var(--mcy-border); border-radius: 12px; background: #fffdf8; }
+.mcy-chut-consent-card > strong { display: block; margin: 0 0 8px; color: var(--mcy-ink); font-size: 14.5px; }
+.mcy-chut-consent ul { margin: 8px 0 10px; padding-left: 20px; color: var(--mcy-ink); font-size: 14.5px; line-height: 1.55; }
+.mcy-chut-consent-age { margin: 0 0 14px; color: var(--mcy-ink); font-size: 14px; font-weight: 600; line-height: 1.5; }
+.mcy-chut-consent-actions { display: flex; gap: 8px; }
+.mcy-chut-consent-actions > button { flex: 1; min-width: 0; }
+.mcy-chut-consent-actions .mcy-chut-secondary { border: 1px solid var(--mcy-border); background: none; color: var(--mcy-ink); }
+.mcy-chut-consent-version { display: block; margin: 10px 0 0; color: var(--mcy-muted); font-size: 12px; text-align: center; }
+.mcy-chut-text-privacy { position: relative; }
+.mcy-chut-text-privacy-row { display: flex; align-items: center; gap: 4px; }
+.mcy-chut-text-privacy-row .mcy-toggle-row { flex: 1; min-width: 0; }
+.mcy-chut-text-privacy-note { margin: 4px 2px 10px; color: var(--mcy-muted); font-size: 13px; line-height: 1.5; }
