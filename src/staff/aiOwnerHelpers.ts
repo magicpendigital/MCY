@@ -324,7 +324,75 @@ export function meterWidths(spent: number, held: number, cap: number): { spent: 
  * Vietnamese message for a control-plane refusal. `extra` carries the error body's provider/modelId when the server sent
  * them. Unknown results never claim success or failure: the Owner reloads to compare (no automatic resend anywhere).
  */
-export function aiErrorMessage(code: string, extra: { provider?: unknown; modelId?: unknown; context?: "price" } = {}): string {
+const PROVIDER_KEY_SECRET: Readonly<Record<AiProviderId, string>> = {
+  openrouter: "OPENROUTER_API_KEY", anthropic: "ANTHROPIC_API_KEY", gemini: "GEMINI_API_KEY",
+};
+
+/** The server's non-secret gate booleans (409 ai_staging_gate_closed, read_ai_budget). Anything else is ignored. */
+export type AiGateStatus = { stagingUrl?: boolean; stagingFlag?: boolean; spendControlFlag?: boolean; providerKey?: boolean };
+
+export function parseGateStatus(value: unknown): AiGateStatus | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const source = value as Record<string, unknown>;
+  const gate: AiGateStatus = {};
+  for (const key of ["stagingUrl", "stagingFlag", "spendControlFlag", "providerKey"] as const) {
+    if (typeof source[key] === "boolean") gate[key] = source[key] as boolean;
+  }
+  return Object.keys(gate).length ? gate : null;
+}
+
+/** Which gate conditions are missing, in plain Vietnamese; empty when none is known to be missing. */
+export function gateMissingParts(gate: AiGateStatus | null, provider?: unknown): string[] {
+  if (!gate) return [];
+  const parts: string[] = [];
+  if (gate.stagingUrl === false) parts.push("máy chủ này không phải dự án staging (AI chỉ mở ở staging)");
+  if (gate.stagingFlag === false) parts.push("bí mật MCY_AI_ENABLE_STAGING chưa đặt đúng chữ `true`");
+  if (gate.spendControlFlag === false) parts.push("MCY_AI_SPEND_CONTROL_APPROVED chưa đặt đúng chữ `true`");
+  if (gate.providerKey === false) {
+    parts.push(isProviderId(provider)
+      ? `chưa có khóa ${PROVIDER_LABEL[provider]} (bí mật ${PROVIDER_KEY_SECRET[provider]})`
+      : "chưa có khóa của nhà cung cấp này");
+  }
+  return parts;
+}
+
+function gateClosedMessage(gate: AiGateStatus | null, provider: unknown): string {
+  const parts = gateMissingParts(gate, provider);
+  if (!parts.length) return "Máy chủ chưa mở cổng AI staging cho cổng này, nên chưa bật được. Không có gì thay đổi.";
+  const flagMissing = gate?.stagingFlag === false || gate?.spendControlFlag === false;
+  const steps = flagMissing
+    ? " Vào Supabase → Edge Functions → Secrets đặt đúng `true` (chữ thường, không dấu cách), rồi bấm Tải lại."
+    : gate?.providerKey === false ? " Đặt khóa ở Supabase → Edge Functions → Secrets (màn này không nhận khóa), rồi bấm Tải lại." : "";
+  return `Chưa bật được, không có gì thay đổi. Thiếu: ${parts.join("; ")}.${steps}`;
+}
+
+function modelListMessage(reason: unknown, providerName: string, known: boolean): string {
+  const of = known ? ` của ${providerName}` : "";
+  switch (reason) {
+    case "key_rejected":
+      return `${known ? providerName : "Nhà cung cấp"} từ chối khóa: kiểm tra khóa còn hiệu lực, là khóa API thường (không phải khóa Admin), dán không thừa dấu cách/xuống dòng. Sửa ở Supabase → Edge Functions → Secrets rồi bấm Tải lại.`;
+    case "request_rejected":
+      return `${known ? providerName : "Nhà cung cấp"} từ chối yêu cầu đọc danh sách model (khóa có thể thuộc workspace/dự án không được phép đọc danh sách). Kiểm quyền của khóa ở trang nhà cung cấp rồi bấm Tải lại.`;
+    case "rate_limited":
+      return `${known ? providerName : "Nhà cung cấp"} đang giới hạn số lần gọi. Đợi một lúc rồi bấm Tải lại.`;
+    case "provider_error":
+      return `${known ? providerName : "Nhà cung cấp"} đang lỗi phía họ. Thử lại sau ít phút.`;
+    case "timeout":
+      return `Danh sách model${of} trả lời quá chậm. Thử lại.`;
+    case "network":
+      return `Không kết nối được tới ${known ? providerName : "nhà cung cấp"} để đọc danh sách model. Thử lại.`;
+    case "bad_response":
+      return `Danh sách model${of} trả về không đúng dạng mong đợi. Thử lại; nếu lặp lại, báo kỹ thuật.`;
+    case "no_usable_models":
+      return "Khóa hợp lệ nhưng không có model nào đáp ứng yêu cầu của cổng (đầu ra có cấu trúc, tắt suy nghĩ, effort thấp).";
+    case "key_missing":
+      return `${known ? providerName : "Cổng này"} chưa có khóa nên chưa tải được danh sách. Khóa được đặt ở Supabase (bí mật Edge); màn này không nhận khóa.`;
+    default:
+      return `Không đọc được danh sách model${of} — thử lại.`;
+  }
+}
+
+export function aiErrorMessage(code: string, extra: { provider?: unknown; modelId?: unknown; context?: "price"; reason?: unknown; gate?: unknown } = {}): string {
   const providerName = isProviderId(extra.provider) ? PROVIDER_LABEL[extra.provider] : "nhà cung cấp";
   // The server maps its 22023 (value out of range, e.g. a viewing date after today in Vietnam) to request_rejected.
   if (extra.context === "price" && (code === "request_rejected" || code === "invalid_request")) {
@@ -341,13 +409,13 @@ export function aiErrorMessage(code: string, extra: { provider?: unknown; modelI
       return `${isProviderId(extra.provider) ? providerName : "Cổng này"} chưa có khóa nên chưa tải được danh sách. Khóa được đặt ở Supabase (bí mật Edge); màn này không nhận khóa.`;
     case "models_unavailable":
     case "model_catalog_unavailable":
-      return `Không đọc được danh sách model${isProviderId(extra.provider) ? ` của ${providerName}` : ""} — thử lại.`;
+      return modelListMessage(extra.reason, providerName, isProviderId(extra.provider));
     case "ack_text_outdated":
       return "Bản chữ xác nhận vừa đổi ở máy chủ. Tải lại để đọc bản mới rồi xác nhận lại; xác nhận này chưa được ghi.";
     case "owner_access_required":
       return "Tài khoản này chưa được cấp quyền Owner.";
     case "ai_staging_gate_closed":
-      return "Máy chủ chưa mở cổng AI staging cho cổng này, nên chưa bật được. Không có gì thay đổi.";
+      return gateClosedMessage(parseGateStatus(extra.gate), extra.provider);
     case "request_rejected":
     case "invalid_request":
     case "invalid_configuration":
