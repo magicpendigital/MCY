@@ -50,7 +50,7 @@ Hot files `Prototype.tsx`/`prototype.css`: một người viết; chữ nháp tr
 
 ## Progress
 - [x] 1 Kế hoạch này
-- [ ] 2 U1 màn Owner (nhánh riêng)
+- [x] 2 U1 màn Owner (nhánh riêng `worktree-agent-ae86e2ce0b03817c9`, commit 083ebc3, 96003d3, 37694ec; 06/12/2026, Windows, msedge): "Cho AI chọn" trong Duyệt nội dung (bảng AI10) và chuỗi Chính → Dự phòng 1 → Dự phòng 2 → quy tắc với 3 / 40 s / 120 s đọc từ `aiFailover.ts` (bảng AI10b). PASS `npm run check:quick`, PASS `npm test` (gồm `test:ai-catalog-screen` 13 test), PASS `npm run check:ios15` (chỉ kiểm tĩnh), PASS `tests/owner-ai-catalog.spec.ts` 9/9, PASS hồi quy `owner-ai-budget`, `content-review*`, `content-hub`, `auth-callback`, `teacher-content` 90/90; ảnh 390 px và 1280 px trong `test-results/` (không tràn ngang). CHƯA CHẠY: iPhone iOS 15 thật, TalkBack, Edge thật. Chữ nháp chờ Owner chốt; độ dài bài video chưa có trong `read_ai_catalog`/`list_content` (màn đọc qua `read_content`).
 - [ ] 3 U2 học viên A
 - [ ] 4 U3 học viên B (sau U2)
 - [ ] 5 Rà soát độc lập, gộp `--no-ff` vào main cục bộ, PLAN.md
