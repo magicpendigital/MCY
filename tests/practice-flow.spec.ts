@@ -96,6 +96,52 @@ for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) 
   expect(calls).toBe(1);
 });
 
+// Answering the server's question changes the context revision; the screen asks again once with the answer, so the
+// flow continues (pace, then guidance) and ends in a plan. One request per answer, no extra turn.
+const clarify = (question: "pace" | "guidance") => (body: any) => ({ status: "clarification", contextRevision: body.context.revision, question });
+async function answerPaceThenGuidance(page: Page, calls: any[]) {
+  await choose(page);
+  await page.getByRole("button", { name: "Nhịp chậm", exact: true }).click();
+  await expect.poll(() => calls.length).toBe(2);
+  await page.getByRole("button", { name: "Nhiều hướng dẫn", exact: true }).click();
+  await expect.poll(() => calls.length).toBe(3);
+}
+
+test("clarification path: a pace answer, then a guidance answer, each re-asks once and ends in a plan", async ({ page }) => {
+  const calls: any[] = [];
+  await learner(page, async (route, body) => {
+    calls.push(body);
+    const reply = calls.length === 1 ? clarify("pace")(body) : calls.length === 2 ? clarify("guidance")(body) : selected(body);
+    await route.fulfill({ json: reply });
+  });
+  await enterPractice(page);
+  await answerPaceThenGuidance(page, calls);
+  await expect(page.getByRole("region", { name: "Kế hoạch hôm nay" })).toContainText("Fictional reviewed session");
+  expect(calls.map(c => c.action)).toEqual(["select_plan", "select_plan", "select_plan"]);
+  expect(calls[0].context).toMatchObject({ pace: null, guidance: null, floor: "avoid" });
+  expect(calls[1].context).toMatchObject({ pace: "slow", guidance: null, floor: "avoid" });
+  expect(calls[2].context).toMatchObject({ pace: "slow", guidance: "more", floor: "avoid" });
+  expect(new Set(calls.map(c => c.context.revision)).size).toBe(3);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(calls).toHaveLength(3);
+});
+
+test("start_plan pending shows neutral wording, not the search line", async ({ page }) => {
+  let starts = 0; let release: () => void = () => {}; const delayed = new Promise<void>(resolve => { release = resolve; });
+  await learner(page, async (route, body) => {
+    if (body.action === "start_plan") { starts++; await delayed; }
+    await route.fulfill({ json: selected(body) }).catch(() => {});
+  });
+  await enterPractice(page); await choose(page);
+  const plan = page.getByRole("region", { name: "Kế hoạch hôm nay" });
+  await plan.getByRole("button", { name: "Bắt đầu", exact: true }).click();
+  await expect.poll(() => starts).toBe(1);
+  await expect(plan.getByRole("button", { name: "Đang chuẩn bị bài…" })).toBeDisabled();
+  await expect(page.getByText("Chút đang tìm bài hợp hơn…")).toHaveCount(0);
+  release();
+  await expect(page.getByRole("region", { name: "Nội dung buổi tập" })).toBeVisible();
+});
+
 test("no match and quota failure keep preferences and permit manual browsing without automatic retry", async ({ page }) => {
   let calls = 0;
   await learner(page, async (route, body) => { calls++; if (calls === 1) await route.fulfill({ status: 429, json: { error: "ai_usage_limit_reached" } }); else await route.fulfill({ json: { status: "no_match", contextRevision: body.context.revision } }); });
@@ -121,12 +167,23 @@ test("late plan is discarded when current preferences change", async ({ page }) 
 });
 
 test("account switch invalidates pending plan and clears previous account preferences", async ({ page }) => {
-  let release: () => void = () => {}; const delayed = new Promise<void>(resolve => { release = resolve; }); let received = false;
-  await learner(page, async (route, body) => { received = true; await delayed; await route.fulfill({ json: selected(body) }).catch(() => {}); });
-  await enterPractice(page); await choose(page); await expect.poll(() => received).toBe(true);
+  let release: () => void = () => {}; const delayed = new Promise<void>(resolve => { release = resolve; }); const calls: any[] = [];
+  await learner(page, async (route, body) => {
+    calls.push(body);
+    if (calls.length === 1) return route.fulfill({ json: clarify("pace")(body) });
+    if (calls.length === 2) return route.fulfill({ json: clarify("guidance")(body) });
+    if (calls.length === 3) { await delayed; return route.fulfill({ json: selected(body) }).catch(() => {}); }
+    return route.fulfill({ json: { status: "no_match", contextRevision: body.context.revision } });
+  });
+  // Account A answers pace and guidance; its third request is still pending when B signs in.
+  await enterPractice(page); await answerPaceThenGuidance(page, calls);
+  expect(calls[2].context).toMatchObject({ pace: "slow", guidance: "more" });
   await page.evaluate(() => { const key = "sb-mcy-playwright-auth-token"; const s = JSON.parse(localStorage.getItem(key)!); s.user.id = "77777777-7777-4777-8777-777777777777"; s.user.email = "b@example.test"; s.access_token = "fictional-b-token"; localStorage.setItem(key, JSON.stringify(s)); const channel = new BroadcastChannel(key); channel.postMessage({ event: "SIGNED_IN", session: s }); channel.close(); });
   await expect(page.getByRole("button", { name: "Không nằm sàn", exact: true })).toHaveAttribute("aria-pressed", "false"); release();
   await expect(page.getByRole("region", { name: "Kế hoạch hôm nay" })).toHaveCount(0);
+  // Pace and guidance of account A are cleared too: B's next request carries none of them.
+  await choose(page); await expect.poll(() => calls.length).toBe(4);
+  expect(calls[3].context).toMatchObject({ pace: null, guidance: null, floor: "allowed" });
 });
 
 test("consent withdrawal through privacy invalidates pending plan and blocks a new request", async ({ page }) => {

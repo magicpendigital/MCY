@@ -42,6 +42,7 @@ export const viChut = {
   "chut.stop.map": "Tìm cơ sở y tế gần nhất",
   "chut.stop.mapQuery": "cơ sở y tế",
   "chut.stop.gentle": "Bài nhẹ",
+  "chut.stop.gentleEmpty": "Chưa có bài nhẹ để hiện lúc này.",
   "chut.stop.home": "Về Hôm nay",
   "info.close": "Đóng",
   "result.title": "Gợi ý cho bạn",
@@ -64,6 +65,12 @@ export const viChut = {
   "result.whyRuleOnly": "Lý do ghép từ nhãn đã gắn cho bài và lựa chọn của bạn, không phải chữ AI viết.",
   "result.minutes": "{minutes} phút",
   "result.aiInfoLabel": "Về dữ liệu gửi cho trợ lý",
+  "result.preparing": "Đang chuẩn bị bài…",
+  "result.area.neck-shoulders": "cổ và vai",
+  "result.area.back": "lưng",
+  "result.area.hips-legs": "hông và chân",
+  "result.area.whole-body": "toàn thân",
+  "result.area.poses": "tư thế",
 } as const;
 
 export const enChut: Record<keyof typeof viChut, string> = {
@@ -107,6 +114,7 @@ export const enChut: Record<keyof typeof viChut, string> = {
   "chut.stop.map": "Find the nearest medical facility",
   "chut.stop.mapQuery": "medical facility",
   "chut.stop.gentle": "Gentle lessons",
+  "chut.stop.gentleEmpty": "No gentle lessons to show right now.",
   "chut.stop.home": "Back to Today",
   "info.close": "Close",
   "result.title": "Suggested for you",
@@ -129,4 +137,10 @@ export const enChut: Record<keyof typeof viChut, string> = {
   "result.whyRuleOnly": "The reason is built from labels on the lesson and your choices, not text written by AI.",
   "result.minutes": "{minutes} min",
   "result.aiInfoLabel": "About the data sent to the assistant",
+  "result.preparing": "Preparing the lesson…",
+  "result.area.neck-shoulders": "neck and shoulders",
+  "result.area.back": "back",
+  "result.area.hips-legs": "hips and legs",
+  "result.area.whole-body": "whole body",
+  "result.area.poses": "poses",
 };

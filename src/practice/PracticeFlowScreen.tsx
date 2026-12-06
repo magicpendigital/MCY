@@ -5,9 +5,12 @@ import { getAccountBoundSupabaseClient } from "../backend/supabase";
 import { eligibleSessions, isReviewedSession, type PracticeContext, type PracticeResult, type PracticeSession } from "../../supabase/functions/_shared/practiceContract";
 import { LessonReader } from "./LessonReader";
 import { InfoButton } from "../app/ui/InfoSheet";
-import { formatMessage, msg, type AppLocale } from "../i18n";
+import { formatMessage, msg, type AppLocale, type MessageKey } from "../i18n";
 import { areasForRegions, findLessons, LESSON_AREAS, type FoundLesson } from "../courses/lessonFinder";
 import type { FreeCourse } from "../courses/freeCourses";
+import { CLIENT_TURN_TIMEOUT_MS, startTurnGuard } from "./turnGuard";
+
+export { CLIENT_TURN_TIMEOUT_MS };
 
 type Props = {
   context: Omit<PracticeContext, "revision" | "pace" | "guidance" | "floor">;
@@ -26,10 +29,6 @@ type Props = {
   /** AI6: result line after the free-tier test invite, or the trial-ended note. */
   notice?: React.ReactNode;
 };
-
-/** The Edge turn deadline is 120 s (3 attempts, 40 s per call); the client waits a little longer, then silently keeps
- * the rule-based suggestion. setTimeout, not AbortSignal.timeout (iOS 15, INC-001). */
-export const CLIENT_TURN_TIMEOUT_MS = 125_000;
 
 type RuleSuggestion = { items: FoundLesson[]; area: string | null; matched: boolean };
 
@@ -56,9 +55,10 @@ function useRuleSuggestion(regions: readonly string[], minutes: number): RuleSug
   return useMemo(() => courses ? ruleSuggestion(courses, key ? key.split(",") : [], minutes) : null, [courses, key, minutes]);
 }
 
-function areaLabel(area: string | null, en: boolean): string {
-  const label = LESSON_AREAS.find(item => item.id === area)?.label ?? "";
-  return en ? label : label.toLocaleLowerCase("vi-VN");
+/** Area name in the learner's language (English strings must not embed the Vietnamese catalogue label). */
+function areaLabel(area: string | null, locale: AppLocale): string {
+  const known = LESSON_AREAS.find(item => item.id === area);
+  return known ? msg(locale, `result.area.${known.id}` as MessageKey) : "";
 }
 
 export default function PracticeFlowScreen(p: Props) {
@@ -66,7 +66,9 @@ export default function PracticeFlowScreen(p: Props) {
   const [guidance, setGuidance] = useState<PracticeContext["guidance"]>(null);
   const [floor, setFloor] = useState<PracticeContext["floor"]>("allowed");
   const [result, setResult] = useState<PracticeResult | null>(null);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"select_plan" | "start_plan" | null>(null);
+  /** Counts clarification answers; each answer asks the assistant again once, with the answered context. */
+  const [reask, setReask] = useState(0);
   const [error, setError] = useState("");
   const [practising, setPractising] = useState(false);
   const [stopped, setStopped] = useState(false);
@@ -78,7 +80,7 @@ export default function PracticeFlowScreen(p: Props) {
   const abort = useRef<AbortController | null>(null);
   const cancel = () => { generation.current++; abort.current?.abort(); };
   useEffect(() => { cancel(); setPace(null); setGuidance(null); setFloor("allowed"); setStopped(false); }, [p.userId]);
-  useEffect(() => { cancel(); setPending(false); setResult(null); setPractising(false); setError(""); return cancel; }, [signature]);
+  useEffect(() => { cancel(); setPending(null); setResult(null); setPractising(false); setError(""); return cancel; }, [signature]);
   const plan = result?.status === "selected" && result.contextRevision === context.revision ? result.plan : null;
   const invoke = async (action: "select_plan" | "start_plan") => {
     if (pending || stopped || !p.userId || !p.consentCurrent || !p.active) return;
@@ -87,8 +89,8 @@ export default function PracticeFlowScreen(p: Props) {
     const controller = new AbortController(); abort.current = controller;
     const valid = () => token === generation.current && current.current === requestSignature && !controller.signal.aborted;
     // Past the Edge deadline: stop waiting without a message; the rule-based suggestion stays (board AI11 slot 3).
-    const guard = setTimeout(() => { if (token === generation.current) { cancel(); setPending(false); } }, CLIENT_TURN_TIMEOUT_MS);
-    setPending(true); setError("");
+    const stopGuard = startTurnGuard(() => { if (token === generation.current) { cancel(); setPending(null); } });
+    setPending(action); setError("");
     try {
       const client = await getAccountBoundSupabaseClient(p.userId);
       if (!valid()) return;
@@ -116,11 +118,16 @@ export default function PracticeFlowScreen(p: Props) {
       } else if (action === "select_plan" && (data.status === "no_match" || data.status === "safety_stop" || (data.status === "clarification" && ["pace", "guidance"].includes(data.question)))) setResult(data as PracticeResult);
       else throw new Error("Chưa có kế hoạch hợp lệ.");
     } catch (cause) { if (valid()) setError(cause instanceof Error ? cause.message : "Chưa mở được trợ lý."); }
-    finally { clearTimeout(guard); if (valid()) setPending(false); }
+    finally { stopGuard(); if (valid()) setPending(null); }
   };
+  // A clarification answer changes the context revision, and the reset effect above clears the question. Ask again
+  // once with the answer so the flow continues (pace, then guidance if the assistant still needs it). The question
+  // disappears on the first answer, so one answer can only start one request. Declared after the reset effect.
+  useEffect(() => { if (reask) void invoke("select_plan"); }, [reask]); // eslint-disable-line react-hooks/exhaustive-deps
+  const answer = (apply: () => void) => { apply(); setReask(n => n + 1); };
   /** Board AI11 "Dừng": stop waiting for the assistant and keep the rule-based suggestion, silently. */
-  const stopWaiting = () => { cancel(); setPending(false); };
-  const stop = () => { cancel(); setPending(false); setPractising(false); setStopped(true); };
+  const stopWaiting = () => { cancel(); setPending(null); };
+  const stop = () => { cancel(); setPending(null); setPractising(false); setStopped(true); };
   const locale = context.locale as AppLocale;
   const en = locale === "en-US";
   const rule = useRuleSuggestion(p.context.regions, p.context.minutes);
@@ -132,7 +139,7 @@ export default function PracticeFlowScreen(p: Props) {
     <div className="mcy-practice-actions"><button className="mcy-quiet-link" onClick={stop}>Dừng tại đây</button></div>
   </main></MobileScroll>;
 
-  const area = areaLabel(rule?.area ?? null, en);
+  const area = areaLabel(rule?.area ?? null, locale);
   const picked = [formatMessage(locale, "result.minutes", { minutes: p.context.minutes }), p.context.energy, area].filter(Boolean).join(" · ");
   const ruleWhy = rule?.area ? formatMessage(locale, "result.whyArea", { area, minutes: p.context.minutes }) : formatMessage(locale, "result.whyMinutes", { minutes: p.context.minutes });
   const top = !plan && rule?.matched ? rule.items[0] : null;
@@ -144,7 +151,7 @@ export default function PracticeFlowScreen(p: Props) {
     <p className="mcy-result-picked">{formatMessage(locale, "result.picked", { summary: picked })}</p>
     {p.notice}
     {plan && <PlanCard plan={plan} reason={result?.status === "selected" ? result.reason : ""} locale={locale}>
-      <button className="mcy-action" disabled={pending} onClick={() => { void invoke("start_plan"); }}>{pending ? "Đang kiểm lại buổi học…" : msg(locale, "result.start")}</button>
+      <button className="mcy-action" disabled={pending !== null} onClick={() => { void invoke("start_plan"); }}>{pending === "start_plan" ? msg(locale, "result.preparing") : msg(locale, "result.start")}</button>
     </PlanCard>}
     {top && <section className="mcy-result-card" aria-label={msg(locale, "result.tagRule")} data-testid="practice-rule-card">
       <span className="mcy-tag">{msg(locale, "result.tagRule")}</span>
@@ -153,13 +160,13 @@ export default function PracticeFlowScreen(p: Props) {
       <div className="mcy-result-why"><p>{ruleWhy}</p><InfoButton locale={locale} label={msg(locale, "result.whyLabel")} title={msg(locale, "result.whyLabel")} testId="practice-rule-why"><p>{msg(locale, "result.whyRuleOnly")}</p></InfoButton></div>
       <button className="mcy-action" onClick={() => open(top)}>{msg(locale, "result.start")}</button>
     </section>}
-    {pending && <div className="mcy-result-wait" role="status" aria-live="polite"><span className="mcy-result-dots" aria-hidden="true"><i /><i /><i /></span><span>{msg(locale, "result.waiting")}</span>
+    {pending === "select_plan" && <div className="mcy-result-wait" role="status" aria-live="polite"><span className="mcy-result-dots" aria-hidden="true"><i /><i /><i /></span><span>{msg(locale, "result.waiting")}</span>
       <button type="button" aria-label={msg(locale, "result.stopWaitLabel")} onClick={stopWaiting}>{msg(locale, "result.stopWait")}</button></div>}
     {noMatch && <p className="mcy-result-nomatch" role="status">{msg(locale, "result.noMatch")}</p>}
     {result?.status === "clarification" && <fieldset className="mcy-result-ask"><legend>{result.question === "pace" ? "Bạn muốn nhịp chậm hay nhịp vừa?" : "Bạn muốn nhiều hướng dẫn hay ít lời?"}</legend><div>
       {result.question === "pace"
-        ? (["slow", "steady"] as const).map(v => <button key={v} aria-pressed={pace === v} onClick={() => setPace(v)}>{v === "slow" ? "Nhịp chậm" : "Nhịp vừa"}</button>)
-        : (["more", "less"] as const).map(v => <button key={v} aria-pressed={guidance === v} onClick={() => setGuidance(v)}>{v === "more" ? "Nhiều hướng dẫn" : "Ít lời"}</button>)}
+        ? (["slow", "steady"] as const).map(v => <button key={v} aria-pressed={pace === v} onClick={() => answer(() => setPace(v))}>{v === "slow" ? "Nhịp chậm" : "Nhịp vừa"}</button>)
+        : (["more", "less"] as const).map(v => <button key={v} aria-pressed={guidance === v} onClick={() => answer(() => setGuidance(v))}>{v === "more" ? "Nhiều hướng dẫn" : "Ít lời"}</button>)}
     </div></fieldset>}
     {list.length > 0 && <section className="mcy-result-list" aria-label={msg(locale, "result.ruleList")}>
       <h2 className="mcy-result-head">{msg(locale, "result.ruleList")}</h2>
@@ -170,7 +177,7 @@ export default function PracticeFlowScreen(p: Props) {
       {p.previousWasTooFast && <p>Lần trước bạn ghi nhịp hơi nhanh. <button className="mcy-quiet-link" onClick={() => setPace("slow")}>Chọn nhịp chậm hôm nay</button></p>}
       <div className="mcy-result-ai-row">
         {!p.consentCurrent ? <div className="mcy-account-panel"><p>Cần đồng ý AI hiện hành trước khi gửi lựa chọn.</p><button className="mcy-action" onClick={p.onConsent}>Xem Quyền riêng tư</button></div>
-          : <button className="mcy-secondary-action" disabled={pending} onClick={() => { void invoke("select_plan"); }}>Chọn buổi từ danh mục đã duyệt</button>}
+          : <button className="mcy-secondary-action" disabled={pending !== null} onClick={() => { void invoke("select_plan"); }}>Chọn buổi từ danh mục đã duyệt</button>}
         <InfoButton locale={locale} label={msg(locale, "result.aiInfoLabel")} title={msg(locale, "result.aiInfoLabel")} testId="practice-ai-info">
           <p>{en ? "AI can only choose reviewed content." : "AI chỉ chọn trong nội dung đã được duyệt."}</p>
           <p className="mcy-ai-privacy-note">AI nhận các lựa chọn đang xác nhận: thời lượng, năng lượng, mục tiêu, mã vùng và sở thích ở trên. Không gửi hội thoại trước đó, tên/email, ghi chú tự do hoặc feedback lịch sử. Bạn có thể rút đồng ý AI trong Quyền riêng tư.</p>
