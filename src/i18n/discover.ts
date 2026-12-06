@@ -26,6 +26,17 @@ export const viDiscover = {
   "course.playerFrameLoaded": "Trình phát YouTube đã mở trong ứng dụng. MCY ghi nhớ tiến độ phát trên thiết bị này, không gửi đi; nếu video không phát, hãy mở trợ giúp.",
   "course.playerLoadFailed": "Chưa nhận được phản hồi từ trình phát. Hãy thử tải lại trong ứng dụng hoặc mở video gốc trên YouTube.",
   "course.reflectionLesson": "Bài bạn đã thực hành:",
+  // U2 (board AI13): headings of the "i" sheet; the running texts inside are moved unchanged, not rewritten.
+  "course.info.label": "Về bài học, nguồn video và quyền riêng tư",
+  "course.info.title": "Về bài học này",
+  "course.info.about": "Về bài học",
+  "course.info.source": "Nguồn video",
+  "course.info.progress": "Tiến độ",
+  "course.info.progressText": "Tiến độ phát được ghi nhớ trên thiết bị này, không gửi đi.",
+  "course.info.review": "Thẩm định",
+  "course.info.reviewText": "Phần “Lợi ích và lưu ý” ghi rõ đã có chuyên gia thẩm định hay chưa.",
+  "course.info.watchLabel": "Về ghi nhận xem hết video",
+  "course.info.watchTitle": "Ghi nhận xem video",
 } as const;
 
 export const enDiscover: Record<keyof typeof viDiscover, string> = {
@@ -55,4 +66,14 @@ export const enDiscover: Record<keyof typeof viDiscover, string> = {
   "course.playerFrameLoaded": "The YouTube player is open in the app. MCY remembers playback progress on this device only. If the video does not play, open playback help.",
   "course.playerLoadFailed": "The player has not responded yet. Try reloading it in the app or open the original video on YouTube.",
   "course.reflectionLesson": "Lesson you practised:",
+  "course.info.label": "About the lesson, video source and privacy",
+  "course.info.title": "About this lesson",
+  "course.info.about": "About the lesson",
+  "course.info.source": "Video source",
+  "course.info.progress": "Progress",
+  "course.info.progressText": "Playback progress is remembered on this device only.",
+  "course.info.review": "Review",
+  "course.info.reviewText": "The “Benefits and cautions” section says whether an expert has reviewed it.",
+  "course.info.watchLabel": "About recording a finished video",
+  "course.info.watchTitle": "Recording what you watched",
 };
