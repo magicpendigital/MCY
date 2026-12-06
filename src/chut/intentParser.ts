@@ -1,4 +1,4 @@
-import { canonicalChutText, chutTextTokens, foldChutToken, scanChutStop, type ChutStopKind, type ChutText } from "./chutIntentText.ts";
+import { CHUT_INTENT_MAX_CHARS, canonicalChutText, chutTextTokens, foldChutToken, scanChutStop, type ChutStopKind, type ChutText } from "./chutIntentText.ts";
 
 // Chút layer 3a (plan plans/active/2026-12-05-ai-s8-intent-parser.md; design plans/backlog/ai-assistant-central-design.md
 // section 8): reads one short sentence ON THE DEVICE and answers with closed enum values only. No provider, no network,
@@ -17,7 +17,8 @@ import { canonicalChutText, chutTextTokens, foldChutToken, scanChutStop, type Ch
 // "unsupported"; look-alike letters or any character outside the Vietnamese/English allow-list ask again; plain "đau"
 // (pain) without a stop phrase is not a stop; English is read for stop phrases only, never for an area.
 
-export const CHUT_INTENT_MAX_CHARS = 120;
+/** The limit lives in chutIntentText.ts so the Edge copy shares it byte for byte. */
+export { CHUT_INTENT_MAX_CHARS };
 /** Ages below this are refused (public/terms.html asks account holders to be 16). PROPOSED; the Owner decides. */
 export const CHUT_MINOR_AGE_BELOW = 16;
 export const CHUT_INTENT_MINUTES = { min: 1, max: 60 } as const;

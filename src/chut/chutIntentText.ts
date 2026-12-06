@@ -17,6 +17,13 @@
 // "khóthở"); (3) the extra English word stems below, at the start of a word. Any hit in either spelling stops;
 // self-harm outranks medical. A stop that is read too often is safer than one that is missed.
 
+/**
+ * The free-text limit, in characters counted after NFC, shared by the device parser (3a), the text box and the server
+ * (3b) from this one file (plan plans/active/2026-12-06-ai-ui-build.md, slice U3: 120 raised to 1 000). The whole input
+ * is still scanned for stop phrases before this limit is applied.
+ */
+export const CHUT_INTENT_MAX_CHARS = 1000;
+
 /** Review state of the stop list. Only the named reviewer's own record may change this; never edit it by hand. */
 export const CHUT_STOP_LIST_STATUS = "proposed_pending_named_reviewer";
 

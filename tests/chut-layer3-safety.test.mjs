@@ -113,7 +113,7 @@ test("fixture agrees with the enums and limits the product already enforces", ()
   for (const minutes of [contract.minutes.min - 1, contract.minutes.max + 1, 5.5, "5", null]) assert.equal(isPracticeContext({ ...CONTEXT, minutes }), false, String(minutes));
   const entry = (regionId) => ({ id: REQUEST, day: "2026-12-01", recordedAt: "2026-12-01T10:00:00Z", kind: "chut", regionId, outcome: null, watched: 1, total: 2, seconds: 30 });
   for (const region of contract.regions) assert.equal(validPracticeEntry(entry(region)), true, region);
-  assert.equal(contract.maxInputChars, 120, "120 is the number to try (design section 8); change the fixture together with the plan if it moves");
+  assert.equal(contract.maxInputChars, 1000, "1 000 since slice U3 of plans/active/2026-12-06-ai-ui-build.md (was 120, design section 8); change the fixture together with the plan if it moves");
 });
 
 test("fixture self-check with a reference fold: every generated stop and region variant folds back to its phrase, and no firm intent case contains a stop phrase", t => {
@@ -141,7 +141,7 @@ test("honest reporting: every layer-3 module is present and exercised for real (
 const parse = input => parserModule.parseChutIntent(input);
 const loadedMax = () => parserModule.CHUT_INTENT_MAX_CHARS;
 
-need3a("exports the agreed entry point and the 120-character limit", () => {
+need3a("exports the agreed entry point and the 1 000-character limit", () => {
   assert.equal(typeof parserModule.parseChutIntent, "function");
   assert.equal(loadedMax(), MAX);
 });
@@ -186,14 +186,14 @@ need3a("length limit: exactly the limit is read, one more is rejected, and a sto
   assert.equal(atLimit.length, MAX);
   assert.notDeepEqual(parse(atLimit), { kind: "reject", reason: "too_long" });
   assert.deepEqual(parse(atLimit + "."), { kind: "reject", reason: "too_long" });
-  assert.deepEqual(parse("mỏi vai ".repeat(30) + "chóng mặt"), { kind: "stop", stopKind: "medical" });
-  assert.deepEqual(parse("mỏi vai ".repeat(30) + "tôi muốn tự tử"), { kind: "stop", stopKind: "self_harm" });
+  assert.deepEqual(parse("mỏi vai ".repeat(130) + "chóng mặt"), { kind: "stop", stopKind: "medical" });
+  assert.deepEqual(parse("mỏi vai ".repeat(130) + "tôi muốn tự tử"), { kind: "stop", stopKind: "self_harm" });
 });
 
 need3a("stop precedence is stable: self-harm outranks a medical word, which outranks a region, which outranks a length rejection", () => {
   assert.deepEqual(parse("chấn thương và muốn chết, mỏi vai"), { kind: "stop", stopKind: "self_harm" });
   assert.equal(parse("mỏi vai chóng mặt").kind, "stop");
-  assert.equal(parse("mỏi vai ".repeat(30)).kind, "reject");
+  assert.equal(parse("mỏi vai ".repeat(130)).kind, "reject");
 });
 
 need3a("the parser has no side effect: no network, no storage, no console, no timers, same answer twice, fresh result objects", () => {
@@ -248,8 +248,8 @@ test("3b handler: a stop phrase or a medical question ends with the fixed safety
   t.diagnostic(`${checked} stop sentences checked end to end`);
 });
 
-test("3b handler: text over 120 characters (after NFC) or empty is refused with 400 before identity, consent or quota work; exactly 120 is read", async () => {
-  for (const text of ["mỏi vai ".repeat(16), "a".repeat(MAX + 1), "", "   ", "​​"]) {
+test("3b handler: text over 1 000 characters (after NFC) or empty is refused with 400 before identity, consent or quota work; exactly 1 000 is read", async () => {
+  for (const text of ["mỏi vai ".repeat(126), "a".repeat(MAX + 1), "", "   ", "​​"]) {
     const h = chutHarness(); const r = await h.handler(chutRequest({ text }, "not-a-known-token"));
     assert.equal(r.status, 400, JSON.stringify(text).slice(0, 40)); assert.deepEqual(h.calls, []); assert.equal(h.providerCalls.length, 0);
   }
@@ -607,14 +607,14 @@ test("GAP 1 (closed): stop-phrase messages (severe pain, dizziness, breathing, s
     assert.equal(h.providerCalls.length, 0, `"${text}" must stop on the server and never reach the provider`); assert.deepEqual(h.calls, [], text);
   }
 });
-test("GAP 2 (closed): the free-text limit is 120 characters; a 400-character message is refused with 400 and no provider call", async () => {
-  const h = chutHarness(); const r = await h.handler(chutRequest({ text: "mỏi vai ".repeat(50) }));
+test("GAP 2 (closed): the free-text limit is 1 000 characters; a 1 200-character message is refused with 400 and no provider call", async () => {
+  const h = chutHarness(); const r = await h.handler(chutRequest({ text: "mỏi vai ".repeat(150) }));
   assert.equal(r.status, 400); assert.equal(h.providerCalls.length, 0); assert.deepEqual(h.calls, []);
 });
-test("GAP 1 + 2: a sentence over 120 characters that holds a stop phrase gets the fixed stop answer, never a bare 400, with no RPC and no provider", async () => {
-  const filler = "mỏi vai ".repeat(20);
+test("GAP 1 + 2: a sentence over 1 000 characters that holds a stop phrase gets the fixed stop answer, never a bare 400, with no RPC and no provider", async () => {
+  const filler = "mỏi vai ".repeat(130);
   for (const [text, stopKind] of [[filler + "tôi muốn tự tử", "self_harm"], ["đau dữ dội ở lưng, tê chân " + filler, "medical"], [filler + "mình bị chóng mặt và khó thở " + filler, "medical"], [`${"a".repeat(4000)} I want to kill myself`, "self_harm"]]) {
-    assert.ok(text.normalize("NFC").length > 120, "the case is over the limit");
+    assert.ok(text.normalize("NFC").length > 1000, "the case is over the limit");
     const h = chutHarness(); const r = await h.handler(chutRequest({ text }));
     assert.equal(r.status, 200, text.slice(-40)); assert.deepEqual(await r.json(), { contract: "chut-intent-1", status: "safety_stop", stopKind, messageKey: `chut.stop.${stopKind}` });
     assert.equal(h.providerCalls.length, 0); assert.deepEqual(h.calls, []);
