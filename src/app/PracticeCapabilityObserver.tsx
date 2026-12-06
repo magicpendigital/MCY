@@ -12,7 +12,9 @@ export function PracticeCapabilityObserver() {
     const actor = state.userId;
     if (!actor || !state.signedIn) { setState(p => ({ ...p, aiCapability: "disabled", aiPracticeContract: null, aiFreeTier: null, aiFreeTierNotice: null })); return; }
     const controller = new AbortController();
-    setState(p => ({ ...p, aiCapability: "checking", aiPracticeContract: null }));
+    // U4: a re-check keeps the last confirmed contract until the new answer arrives, so a request sent meanwhile never
+    // falls back to a v1 body against a v2 server. Sign-out (above) and the new answer replace it.
+    setState(p => ({ ...p, aiCapability: "checking" }));
     void (async () => {
       let capability: DemoState["aiCapability"] = "disabled";
       let contract: DemoState["aiPracticeContract"] = null;

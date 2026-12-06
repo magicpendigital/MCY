@@ -367,6 +367,8 @@ const SILENT: ReadonlyArray<readonly [string, { status: number; json: unknown } 
   ["a changed Chút version", null],
   ["an unknown lesson id", null],
   ["an extra key", null],
+  ["another context revision", null],
+  ["an unknown status", null],
 ];
 for (const [name, reply] of SILENT) test(`layer 2 stays silent on ${name}: the rule card stays, no error`, async ({ page }) => {
   let calls = 0;
@@ -375,6 +377,8 @@ for (const [name, reply] of SILENT) test(`layer 2 stays silent on ${name}: the r
     if (reply) return route.fulfill(reply);
     const json = name === "a changed Chút version" ? pick(body, { kind: "chut_sequence", id: CHUT_BACK.id, version: "b".repeat(64) })
       : name === "an unknown lesson id" ? pick(body, { kind: "video_lesson", id: "video-gentle-999", version: LESSON_VERSION })
+      : name === "another context revision" ? { ...pick(body, { kind: "chut_sequence", ...CHUT_BACK }), contextRevision: "00000000-0000-4000-8000-000000000000" }
+      : name === "an unknown status" ? { status: "something_new", contextRevision: body.context.revision }
       : { ...pick(body, { kind: "chut_sequence", ...CHUT_BACK }), reason: "free text" };
     await route.fulfill({ json });
   }, true, V2);
