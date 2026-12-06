@@ -161,7 +161,13 @@ Hiện chưa có gì để thử trên app. Ở D0 Owner nhận một báo cáo 
 ## Progress
 - [x] Đọc tài liệu chính thức Decisions API và đối chiếu mã khóa/secret (6/12)
 - [ ] Owner trả lời mục 16
-- [ ] D0 thử tổng hợp
+- [ ] D0 thử tổng hợp (chưa xong: chờ người rà nhãn và lượt chạy thật của Owner)
+  - [x] Bộ câu hỏi nháp `chut-decision-1-draft` (10 câu hỏi; ước ~3.500 token/lượt) và 419 câu tổng hợp có nhãn nháp `draft_pending_human_review`, `scripts/ai-decision-eval/` (6/12, commit 47f892d)
+  - [x] Công cụ đo offline: mock, rules (3a), decisions và generative-enum (gọi thật chỉ sau các chốt: khóa trong biến môi trường, `--confirm-live`, `--max-calls`, ước phí ≤ `--max-usd`); báo cáo `report.md` + JSON trong `test-results/ai-decision-eval/` (6/12, commit 457096d)
+  - [x] Bảng rà nhãn `review-sheet.mjs`; bộ thử `tests/ai-decision-eval.test.mjs` 20/20 PASS, có trong `npm run test:unit`; hướng dẫn [AI_DECISION_D0_RUNBOOK.vi.md](../../docs/status/AI_DECISION_D0_RUNBOOK.vi.md) (6/12, commit 0bf3114 và commit hướng dẫn)
+  - [ ] Người rà soát kiểm nhãn (nhóm dừng trước); Owner chỉ định người
+  - [ ] Owner tự chạy lượt thật bằng khóa trả phí của mình (ước ~0,16 USD cho 449 lượt); CHƯA CHẠY
+  - [ ] Owner đọc `report.md`, chốt ngưỡng và tiêu chí, quyết có đi D1
 - [ ] D1 cổng quyết định
 - [ ] D2 tư vấn có khuôn
 - [ ] D3 cố vấn có trí nhớ
