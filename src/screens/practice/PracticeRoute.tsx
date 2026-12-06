@@ -5,6 +5,7 @@ import type { PracticeContext } from "../../../supabase/functions/_shared/practi
 import { bodyRegionCodes } from "../../bodyRegions";
 import { MobileScroll, useFlow } from "../../mobile";
 import { rememberedPace } from "../../practice/feedbackMemory";
+import { startChutRun } from "../../chut/chutRun";
 import { useDemo } from "../../app/state";
 import { hasCurrentAiConsent } from "../../app/predicates";
 import { RouteSuspense } from "../../app/RouteSuspense";
@@ -37,6 +38,8 @@ export function PracticeRoute() {
     previousWasTooFast={Boolean(rememberedPace(state.history, state.saveFeedbackConsent && state.rememberPace))}
     onBrowse={() => flow.push(routes.discover)} onConsent={() => flow.push(routes.privacy)} onAdjust={() => flow.pop()}
     onOpenLesson={(courseId, lessonId) => { update({ selectedCourseId: courseId, selectedLessonId: lessonId }); flow.push(routes.courseDetail); }}
+    contract={state.aiPracticeContract}
+    onOpenChut={regionId => { startChutRun(regionId); flow.push(routes.chutSequence); }}
     onPain={() => flow.push(routes.chutPain)}
     onReflect={(title, endedEarly) => {
       update({ checkinBaselineReady: false, reflectionHasCheckinBaseline: state.checkinBaselineReady, reflectionBeforeStatus: state.checkinBaselineReady ? state.bodyStatus : null, reflectionBeforeObservations: state.checkinBaselineReady ? [...state.preObservations] : [], reflectionLessonTitle: title, postObservations: [], postBodyStatus: null, outcome: null, pace: null, note: "", endedEarly });
