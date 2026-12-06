@@ -134,7 +134,8 @@ export default function AiCatalogPanel({ userId }: { userId: string }) {
     <p className="aic-note">Người đổi luôn là Owner (chỉ Owner đổi được), nên trang không hiện tên hay email. Nhật ký không sửa, không xoá được từ đây.</p>
   </section>;
 
-  const empty = counts.on === 0 && !emptyDismissed;
+  // An old Chút version that is still on does not count, but its "bật lại" row must stay visible, so it is not the empty state.
+  const empty = counts.on === 0 && !warning && !emptyDismissed;
   return <section className="owner-panel aic" aria-labelledby="aic-title">
     <div className="aic-head">
       <div className="aic-title"><h2 id="aic-title">Cho AI chọn</h2>
