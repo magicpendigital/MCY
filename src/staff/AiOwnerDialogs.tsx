@@ -33,7 +33,7 @@ function Actions({ onCancel, cancel, confirm, disabled, busy, onConfirm, danger 
   onCancel: () => void; cancel: string; confirm: string; disabled?: boolean; busy?: boolean; onConfirm: () => void; danger?: boolean;
 }) {
   return <div className="ai-dialog-actions">
-    <button type="button" data-safe disabled={busy} onClick={onCancel}>{cancel}</button>
+    <button type="button" className="ai-btn" data-safe disabled={busy} onClick={onCancel}>{cancel}</button>
     <button type="button" className={danger ? "ai-danger" : "owner-primary"} disabled={disabled || busy} onClick={onConfirm}>{busy ? "Đang ghi…" : confirm}</button>
   </div>;
 }
@@ -72,7 +72,7 @@ export const textVersionCurrent = (captured: string | null | undefined, bundled:
 function OutdatedText({ onReloadPage }: { onReloadPage: () => void }) {
   return <div className="owner-error" role="alert">
     <p><b>Chữ xác nhận đã đổi, tải lại.</b> Máy chủ đang dùng một bản chữ khác bản hiện trong hộp này, nên chưa ghi được gì. Tải lại trang để đọc bản mới.</p>
-    <button type="button" onClick={onReloadPage}>Tải lại trang</button>
+    <button type="button" className="ai-btn" onClick={onReloadPage}>Tải lại trang</button>
   </div>;
 }
 
@@ -264,7 +264,7 @@ function usePriceFlow(provider: AiProviderId, row: PriceRow | null, freeTier: bo
     <label className="owner-field">Link trang giá (https)<input type="url" value={url} onChange={e => setUrl(e.target.value)} /></label>
     <label className="owner-field">Ngày bạn xem giá<input type="date" max={vnToday(Date.now())} value={observed} onChange={e => setObserved(e.target.value)} /></label>
     <p className="ai-small">Giá nhập tay là giá MCY dùng để tính trần; giá cổng báo chỉ để đối chiếu. {feeNote} Với Gemini ở chế độ thử nghiệm, ô giá thay bằng chip “Miễn phí (giá 0)”.</p>
-    {error && <div className="owner-error" role="alert"><p>{error}</p>{conflict && <button type="button" onClick={onReload}>Tải lại</button>}</div>}
+    {error && <div className="owner-error" role="alert"><p>{error}</p>{conflict && <button type="button" className="ai-btn" onClick={onReload}>Tải lại</button>}</div>}
   </>;
 
   const confirmDialog = (modelId: string) => {
@@ -313,9 +313,9 @@ export function PriceDialog({ provider, modelId, row, freeTier, reverify, submit
     <p><code>{modelId}</code></p>
     {flow.fields}
     <div className="ai-dialog-actions">
-      <button type="button" className="ai-link-danger" disabled={flow.busy} onClick={onRemove}>Bỏ khỏi danh sách</button>
+      <button type="button" className="ai-btn ai-btn-danger" disabled={flow.busy} onClick={onRemove}>Bỏ khỏi danh sách</button>
       <span className="ai-spacer" />
-      <button type="button" data-safe disabled={flow.busy} onClick={onCancel}>Huỷ</button>
+      <button type="button" className="ai-btn" data-safe disabled={flow.busy} onClick={onCancel}>Huỷ</button>
       <button type="button" className="owner-primary" disabled={flow.busy} onClick={() => { void flow.send(modelId, false, false); }}>{flow.busy ? "Đang lưu…" : "Lưu giá"}</button>
     </div>
   </AiDialog>;
@@ -360,7 +360,7 @@ export function AddModelDialog({ provider, list, existing, prices, freeTier, rep
     {total > matches.length && <p className="ai-small">Đang hiện {matches.length} trên {total} model khớp; gõ thêm để lọc.</p>}
     {picked && flow.fields}
     <div className="ai-dialog-actions">
-      <button type="button" data-safe disabled={flow.busy} onClick={onCancel}>Huỷ</button>
+      <button type="button" className="ai-btn" data-safe disabled={flow.busy} onClick={onCancel}>Huỷ</button>
       <button type="button" className="owner-primary" disabled={!picked || flow.busy} onClick={() => { void flow.send(picked, false, false); }}>{flow.busy ? "Đang lưu…" : replace ? "Dùng model này" : "Thêm vào cuối danh sách"}</button>
     </div>
   </AiDialog>;
