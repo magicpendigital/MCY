@@ -158,6 +158,9 @@ Hiện chưa có gì để thử trên app. Ở D0 Owner nhận một báo cáo 
 4. Gói trả phí: chỉ chuẩn bị khung quyền (đã có `entitlements`), chưa làm thanh toán ở 1.0, đồng ý?
 5. Việc **chưa làm** cho tới khi Owner yêu cầu riêng: deploy Edge, đặt secret/bật AI, push.
 
+## Quyết định của Owner 6/12 cho mục 16
+- (2) Duyệt D0; (3) **bật AI cho mọi ngôn ngữ có trong tùy chọn ngôn ngữ của app** (mỗi ngôn ngữ mới tự đi qua nhiều vòng duyệt khi quyết định thêm; bộ thử đo theo từng ngôn ngữ vẫn được báo cáo để Owner thấy, không còn là cổng chặn); (4) chưa làm thanh toán ở 1.0; (5) đồng ý deploy Edge (đã làm: `mcy-ai-assistant` v4), bật AI và push (đã push `main` `b2a68af`; bật AI còn chờ các xác nhận của chính Owner trong màn Cấu hình AI). Danh sách người thử: xem [early-access-and-feedback](2026-12-06-early-access-and-feedback.md).
+
 ## Progress
 - [x] Đọc tài liệu chính thức Decisions API và đối chiếu mã khóa/secret (6/12)
 - [ ] Owner trả lời mục 16
