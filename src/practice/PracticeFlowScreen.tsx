@@ -4,6 +4,10 @@ import { MobileScroll } from "../mobile";
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
 import { eligibleSessions, isReviewedSession, type PracticeContext, type PracticeResult, type PracticeSession } from "../../supabase/functions/_shared/practiceContract";
 import { LessonReader } from "./LessonReader";
+import { InfoButton } from "../app/ui/InfoSheet";
+import { formatMessage, msg, type AppLocale } from "../i18n";
+import { areasForRegions, findLessons, LESSON_AREAS, type FoundLesson } from "../courses/lessonFinder";
+import type { FreeCourse } from "../courses/freeCourses";
 
 type Props = {
   context: Omit<PracticeContext, "revision" | "pace" | "guidance" | "floor">;
@@ -15,9 +19,48 @@ type Props = {
   onConsent(): void;
   onAdjust(): void;
   onReflect(title: string, endedEarly: boolean): void;
+  /** Board AI11: "Bắt đầu" on a rule-based suggestion opens the reviewed lesson in the existing lesson page. */
+  onOpenLesson(courseId: string, lessonId: string): void;
+  /** Board AI11: "Tôi đang đau hoặc khó chịu" opens the fixed stop screen. */
+  onPain(): void;
   /** AI6: result line after the free-tier test invite, or the trial-ended note. */
   notice?: React.ReactNode;
 };
+
+/** The Edge turn deadline is 120 s (3 attempts, 40 s per call); the client waits a little longer, then silently keeps
+ * the rule-based suggestion. setTimeout, not AbortSignal.timeout (iOS 15, INC-001). */
+export const CLIENT_TURN_TIMEOUT_MS = 125_000;
+
+type RuleSuggestion = { items: FoundLesson[]; area: string | null; matched: boolean };
+
+/** Board AI11 slot 1: a rule-based suggestion that shows at once, from the reviewed catalogue only. Areas come from the
+ * check-in regions; nothing is sent anywhere. */
+export function ruleSuggestion(courses: readonly FreeCourse[], regions: readonly string[], minutes: number): RuleSuggestion {
+  const visible = courses.map(course => ({ ...course, lessons: course.lessons.filter(lesson => lesson.visibility === "public" || lesson.visibility === "unlisted") }));
+  const fits = (item: FoundLesson) => Number.isFinite(item.seconds) && item.seconds <= minutes * 60;
+  const area = areasForRegions(regions)[0] ?? null;
+  const matches = findLessons(visible, { area: area ?? "whole-body" }).filter(fits);
+  if (matches.length) return { items: matches.slice(0, 3), area, matched: true };
+  const nearest = findLessons(visible, {}).filter(fits).sort((a, b) => a.seconds - b.seconds);
+  return { items: nearest.slice(0, 3), area, matched: false };
+}
+
+function useRuleSuggestion(regions: readonly string[], minutes: number): RuleSuggestion | null {
+  const [courses, setCourses] = useState<readonly FreeCourse[] | null>(null);
+  useEffect(() => {
+    let active = true;
+    void import("../courses/contentSnapshot").then(snapshot => snapshot.loadCatalog()).then(({ courses: loaded }) => { if (active) setCourses(loaded); }).catch(() => { if (active) setCourses([]); });
+    return () => { active = false; };
+  }, []);
+  const key = regions.join(",");
+  return useMemo(() => courses ? ruleSuggestion(courses, key ? key.split(",") : [], minutes) : null, [courses, key, minutes]);
+}
+
+function areaLabel(area: string | null, en: boolean): string {
+  const label = LESSON_AREAS.find(item => item.id === area)?.label ?? "";
+  return en ? label : label.toLocaleLowerCase("vi-VN");
+}
+
 export default function PracticeFlowScreen(p: Props) {
   const [pace, setPace] = useState<PracticeContext["pace"]>(null);
   const [guidance, setGuidance] = useState<PracticeContext["guidance"]>(null);
@@ -43,6 +86,8 @@ export default function PracticeFlowScreen(p: Props) {
     const token = ++generation.current;
     const controller = new AbortController(); abort.current = controller;
     const valid = () => token === generation.current && current.current === requestSignature && !controller.signal.aborted;
+    // Past the Edge deadline: stop waiting without a message; the rule-based suggestion stays (board AI11 slot 3).
+    const guard = setTimeout(() => { if (token === generation.current) { cancel(); setPending(false); } }, CLIENT_TURN_TIMEOUT_MS);
     setPending(true); setError("");
     try {
       const client = await getAccountBoundSupabaseClient(p.userId);
@@ -71,31 +116,83 @@ export default function PracticeFlowScreen(p: Props) {
       } else if (action === "select_plan" && (data.status === "no_match" || data.status === "safety_stop" || (data.status === "clarification" && ["pace", "guidance"].includes(data.question)))) setResult(data as PracticeResult);
       else throw new Error("Chưa có kế hoạch hợp lệ.");
     } catch (cause) { if (valid()) setError(cause instanceof Error ? cause.message : "Chưa mở được trợ lý."); }
-    finally { if (valid()) setPending(false); }
+    finally { clearTimeout(guard); if (valid()) setPending(false); }
   };
+  /** Board AI11 "Dừng": stop waiting for the assistant and keep the rule-based suggestion, silently. */
+  const stopWaiting = () => { cancel(); setPending(false); };
   const stop = () => { cancel(); setPending(false); setPractising(false); setStopped(true); };
-  const en = context.locale === "en-US";
+  const locale = context.locale as AppLocale;
+  const en = locale === "en-US";
+  const rule = useRuleSuggestion(p.context.regions, p.context.minutes);
   if (stopped || result?.status === "safety_stop") return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-practice-page"><h1>{en ? "You can stop here." : "Bạn có thể dừng tại đây."}</h1><p className="mcy-lead">{en ? "No need to continue or send another request." : "Bạn không cần tiếp tục hoặc gửi thêm yêu cầu."}</p><p>Hãy dừng nếu nội dung không phù hợp với bạn. Nếu có triệu chứng nghiêm trọng hoặc đột ngột, tìm trợ giúp chuyên môn phù hợp. Nội dung an toàn này luôn hiện được khi mất mạng.</p>{plan && <button className="mcy-action" onClick={() => p.onReflect(plan.title, true)}>Tôi đã thực hành một phần · ghi cảm nhận</button>}<button className="mcy-quiet-link" onClick={p.onAdjust}>Trở lại check-in</button></main></MobileScroll>;
-  return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-practice-page">
-    <div className="mcy-step-count">{en ? "TODAY'S PRACTICE" : "BUỔI HỌC HÔM NAY"}</div><h1>{practising ? plan?.title : en ? "A practice that fits today." : "Một buổi phù hợp với hôm nay."}</h1>
-    {p.notice}
-    {!practising && <><p className="mcy-lead">{en ? "Confirm your preferences. AI can only choose reviewed content." : "Xác nhận điều bạn muốn. AI chỉ chọn trong nội dung đã được duyệt."}</p>
-      <div className="mcy-practice-options"><fieldset><legend>{en ? "Pace" : "Nhịp buổi học"}</legend><div>{(["slow", "steady"] as const).map(v => <button key={v} aria-pressed={pace === v} onClick={() => setPace(v)}>{v === "slow" ? "Nhịp chậm" : "Nhịp vừa"}</button>)}</div></fieldset>
-        <fieldset><legend>{en ? "Guidance" : "Mức hướng dẫn"}</legend><div>{(["more", "less"] as const).map(v => <button key={v} aria-pressed={guidance === v} onClick={() => setGuidance(v)}>{v === "more" ? "Nhiều hướng dẫn" : "Ít lời"}</button>)}</div></fieldset>
-        <fieldset><legend>{en ? "Floor contact" : "Có muốn dùng sàn?"}</legend><div>{(["allowed", "avoid"] as const).map(v => <button key={v} aria-pressed={floor === v} onClick={() => setFloor(v)}>{v === "avoid" ? "Không nằm sàn" : "Có thể dùng sàn"}</button>)}</div></fieldset>
-      </div>{p.previousWasTooFast && <p>Lần trước bạn ghi nhịp hơi nhanh. <button className="mcy-quiet-link" onClick={() => setPace("slow")}>Chọn nhịp chậm hôm nay</button></p>}
-      <p className="mcy-ai-privacy-note">AI nhận các lựa chọn đang xác nhận: thời lượng, năng lượng, mục tiêu, mã vùng và sở thích ở trên. Không gửi hội thoại trước đó, tên/email, ghi chú tự do hoặc feedback lịch sử. Bạn có thể rút đồng ý AI trong Quyền riêng tư.</p>
-      {!p.consentCurrent ? <div className="mcy-account-panel"><p>Cần đồng ý AI hiện hành trước khi gửi lựa chọn.</p><button className="mcy-action" onClick={p.onConsent}>Xem Quyền riêng tư</button></div> : <button className="mcy-action" disabled={pending} onClick={() => { void invoke("select_plan"); }}>{pending ? "Đang kiểm tra lựa chọn…" : "Chọn buổi từ danh mục đã duyệt"}</button>}
-    </>}
-    {pending && <p role="status">Đang chờ máy chủ xác nhận. Bạn có thể dừng hoặc rời màn.</p>}
-    {result?.status === "clarification" && <p role="status">{result.question === "pace" ? "Bạn muốn nhịp chậm hay nhịp vừa?" : "Bạn muốn nhiều hướng dẫn hay ít lời?"}</p>}
-    {result?.status === "no_match" && <div className="mcy-account-panel" role="status"><strong>Chưa có buổi phù hợp với lựa chọn này.</strong><p>{context.bodyStatus === "reported" || context.bodyStatus === "uncertain" ? "Pilot này chưa chọn bài khi bạn báo khó chịu hoặc chưa rõ tình trạng cơ thể. Không cần thay câu trả lời để nhận gợi ý. Bạn có thể dừng và xem hướng dẫn chung." : "Bạn có thể điều chỉnh thời lượng, sở thích hoặc tự xem thư viện."} Không có nội dung mới nào được AI tự tạo thay thế.</p></div>}
-    {plan && !practising && <PlanCard plan={plan} reason={result?.status === "selected" ? result.reason : ""}><button className="mcy-action" disabled={pending} onClick={() => { void invoke("start_plan"); }}>{pending ? "Đang kiểm lại buổi học…" : "Xác nhận và mở buổi học"}</button></PlanCard>}
-    {plan && practising && <><p className="mcy-practice-source">{plan.durationSeconds / 60} phút · phiên bản {plan.version.slice(0, 8)} · {plan.review.reviewerLabel}</p><LessonReader sections={plan.sections} active={p.active && p.consentCurrent} /><button className="mcy-action" onClick={() => p.onReflect(plan.title, false)}>Tôi đã thực hành · ghi cảm nhận</button><p>MCY không tự xác nhận bạn đã hoàn thành bài học. Phản hồi là tùy chọn.</p></>}
+  if (practising && plan) return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-practice-page">
+    <h1>{plan.title}</h1>
+    <p className="mcy-practice-source">{plan.durationSeconds / 60} phút · phiên bản {plan.version.slice(0, 8)} · {plan.review.reviewerLabel}</p><LessonReader sections={plan.sections} active={p.active && p.consentCurrent} /><button className="mcy-action" onClick={() => p.onReflect(plan.title, false)}>Tôi đã thực hành · ghi cảm nhận</button><p>MCY không tự xác nhận bạn đã hoàn thành bài học. Phản hồi là tùy chọn.</p>
     {error && <p className="mcy-form-error" role="alert">{error}</p>}
-    <div className="mcy-practice-actions"><button className="mcy-quiet-link" onClick={stop}>Dừng tại đây</button>{!practising && <><button className="mcy-quiet-link" onClick={p.onAdjust}>Sửa check-in hôm nay</button><button className="mcy-quiet-link" onClick={p.onBrowse}>Tự chọn trong thư viện</button></>}</div>
+    <div className="mcy-practice-actions"><button className="mcy-quiet-link" onClick={stop}>Dừng tại đây</button></div>
+  </main></MobileScroll>;
+
+  const area = areaLabel(rule?.area ?? null, en);
+  const picked = [formatMessage(locale, "result.minutes", { minutes: p.context.minutes }), p.context.energy, area].filter(Boolean).join(" · ");
+  const ruleWhy = rule?.area ? formatMessage(locale, "result.whyArea", { area, minutes: p.context.minutes }) : formatMessage(locale, "result.whyMinutes", { minutes: p.context.minutes });
+  const top = !plan && rule?.matched ? rule.items[0] : null;
+  const list = rule ? rule.items.filter(item => item !== top) : [];
+  const open = (item: FoundLesson) => p.onOpenLesson(item.courseId, item.lesson.id);
+  const noMatch = result?.status === "no_match" || (rule !== null && !rule.matched);
+  return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-practice-page mcy-result-page" data-testid="practice-result">
+    <h1>{msg(locale, "result.title")}</h1>
+    <p className="mcy-result-picked">{formatMessage(locale, "result.picked", { summary: picked })}</p>
+    {p.notice}
+    {plan && <PlanCard plan={plan} reason={result?.status === "selected" ? result.reason : ""} locale={locale}>
+      <button className="mcy-action" disabled={pending} onClick={() => { void invoke("start_plan"); }}>{pending ? "Đang kiểm lại buổi học…" : msg(locale, "result.start")}</button>
+    </PlanCard>}
+    {top && <section className="mcy-result-card" aria-label={msg(locale, "result.tagRule")} data-testid="practice-rule-card">
+      <span className="mcy-tag">{msg(locale, "result.tagRule")}</span>
+      <h2>{top.lesson.title}</h2>
+      <div className="mcy-result-chips"><span>{top.lesson.duration}</span></div>
+      <div className="mcy-result-why"><p>{ruleWhy}</p><InfoButton locale={locale} label={msg(locale, "result.whyLabel")} title={msg(locale, "result.whyLabel")} testId="practice-rule-why"><p>{msg(locale, "result.whyRuleOnly")}</p></InfoButton></div>
+      <button className="mcy-action" onClick={() => open(top)}>{msg(locale, "result.start")}</button>
+    </section>}
+    {pending && <div className="mcy-result-wait" role="status" aria-live="polite"><span className="mcy-result-dots" aria-hidden="true"><i /><i /><i /></span><span>{msg(locale, "result.waiting")}</span>
+      <button type="button" aria-label={msg(locale, "result.stopWaitLabel")} onClick={stopWaiting}>{msg(locale, "result.stopWait")}</button></div>}
+    {noMatch && <p className="mcy-result-nomatch" role="status">{msg(locale, "result.noMatch")}</p>}
+    {result?.status === "clarification" && <fieldset className="mcy-result-ask"><legend>{result.question === "pace" ? "Bạn muốn nhịp chậm hay nhịp vừa?" : "Bạn muốn nhiều hướng dẫn hay ít lời?"}</legend><div>
+      {result.question === "pace"
+        ? (["slow", "steady"] as const).map(v => <button key={v} aria-pressed={pace === v} onClick={() => setPace(v)}>{v === "slow" ? "Nhịp chậm" : "Nhịp vừa"}</button>)
+        : (["more", "less"] as const).map(v => <button key={v} aria-pressed={guidance === v} onClick={() => setGuidance(v)}>{v === "more" ? "Nhiều hướng dẫn" : "Ít lời"}</button>)}
+    </div></fieldset>}
+    {list.length > 0 && <section className="mcy-result-list" aria-label={msg(locale, "result.ruleList")}>
+      <h2 className="mcy-result-head">{msg(locale, "result.ruleList")}</h2>
+      {list.map(item => <button type="button" key={`${item.courseId}:${item.lesson.id}`} className="mcy-result-row" onClick={() => open(item)}><strong>{item.lesson.title}</strong><small>{item.lesson.duration}</small></button>)}
+    </section>}
+    {!plan && <section className="mcy-result-ai">
+      <button type="button" className="mcy-result-floor" aria-pressed={floor === "avoid"} onClick={() => setFloor(floor === "avoid" ? "allowed" : "avoid")}>{msg(locale, "result.noFloor")}</button>
+      {p.previousWasTooFast && <p>Lần trước bạn ghi nhịp hơi nhanh. <button className="mcy-quiet-link" onClick={() => setPace("slow")}>Chọn nhịp chậm hôm nay</button></p>}
+      <div className="mcy-result-ai-row">
+        {!p.consentCurrent ? <div className="mcy-account-panel"><p>Cần đồng ý AI hiện hành trước khi gửi lựa chọn.</p><button className="mcy-action" onClick={p.onConsent}>Xem Quyền riêng tư</button></div>
+          : <button className="mcy-secondary-action" disabled={pending} onClick={() => { void invoke("select_plan"); }}>Chọn buổi từ danh mục đã duyệt</button>}
+        <InfoButton locale={locale} label={msg(locale, "result.aiInfoLabel")} title={msg(locale, "result.aiInfoLabel")} testId="practice-ai-info">
+          <p>{en ? "AI can only choose reviewed content." : "AI chỉ chọn trong nội dung đã được duyệt."}</p>
+          <p className="mcy-ai-privacy-note">AI nhận các lựa chọn đang xác nhận: thời lượng, năng lượng, mục tiêu, mã vùng và sở thích ở trên. Không gửi hội thoại trước đó, tên/email, ghi chú tự do hoặc feedback lịch sử. Bạn có thể rút đồng ý AI trong Quyền riêng tư.</p>
+          <p>{msg(locale, "result.whyPolicy")}</p>
+        </InfoButton>
+      </div>
+    </section>}
+    {error && <p className="mcy-form-error" role="alert">{error}</p>}
+    <button type="button" className="mcy-quiet-link mcy-result-pain" onClick={p.onPain}>{msg(locale, "result.painLink")}</button>
+    <div className="mcy-practice-actions"><button className="mcy-quiet-link" onClick={stop}>Dừng tại đây</button><button className="mcy-quiet-link" onClick={p.onAdjust}>Sửa check-in hôm nay</button><button className="mcy-quiet-link" onClick={p.onBrowse}>Tự chọn trong thư viện</button></div>
   </main></MobileScroll>;
 }
-function PlanCard({ plan, reason, children }: { plan: PracticeSession; reason: string; children: React.ReactNode }) {
-  return <section className="mcy-practice-summary" aria-label="Kế hoạch hôm nay"><span className="mcy-tag">KẾ HOẠCH HÔM NAY</span><h2>{plan.title}</h2><p>{reason}</p><p>{plan.preparation}</p><p className="mcy-practice-source">{plan.source === "ai_assisted" ? "AI hỗ trợ soạn · đã duyệt" : "Nội dung giảng viên · đã duyệt"}<br />{plan.review.reviewerLabel} · {plan.review.reviewedAt.slice(0, 10)} · phiên bản {plan.version.slice(0, 8)}</p>{children}</section>;
+function PlanCard({ plan, reason, locale, children }: { plan: PracticeSession; reason: string; locale: AppLocale; children: React.ReactNode }) {
+  return <section className="mcy-result-card mcy-practice-summary" aria-label="Kế hoạch hôm nay">
+    <span className="mcy-tag">{msg(locale, "result.tagAi")}</span>
+    <h2>{plan.title}</h2>
+    <div className="mcy-result-chips"><span>{formatMessage(locale, "result.minutes", { minutes: Number((plan.durationSeconds / 60).toFixed(1)) })}</span>{!plan.floorContact && <span>{msg(locale, "result.noFloor")}</span>}</div>
+    <div className="mcy-result-why"><p>{reason}</p><InfoButton locale={locale} label={msg(locale, "result.whyLabel")} title={msg(locale, "result.whyLabel")} testId="practice-ai-why">
+      <p>{msg(locale, "result.whyRule")}</p><p>{msg(locale, "result.whyPolicy")}</p>
+      <p>{plan.preparation}</p>
+      <p className="mcy-practice-source">{plan.source === "ai_assisted" ? "AI hỗ trợ soạn · đã duyệt" : "Nội dung giảng viên · đã duyệt"}<br />{plan.review.reviewerLabel} · {plan.review.reviewedAt.slice(0, 10)} · phiên bản {plan.version.slice(0, 8)}</p>
+    </InfoButton></div>
+    {children}
+  </section>;
 }

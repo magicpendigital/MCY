@@ -36,6 +36,8 @@ export function PracticeRoute() {
     notice={<><FreeTierResultLine allow={["granted", "declined"]} /><FreeTierEndedNote /></>}
     previousWasTooFast={Boolean(rememberedPace(state.history, state.saveFeedbackConsent && state.rememberPace))}
     onBrowse={() => flow.push(routes.discover)} onConsent={() => flow.push(routes.privacy)} onAdjust={() => flow.pop()}
+    onOpenLesson={(courseId, lessonId) => { update({ selectedCourseId: courseId, selectedLessonId: lessonId }); flow.push(routes.courseDetail); }}
+    onPain={() => flow.push(routes.chutPain)}
     onReflect={(title, endedEarly) => {
       update({ checkinBaselineReady: false, reflectionHasCheckinBaseline: state.checkinBaselineReady, reflectionBeforeStatus: state.checkinBaselineReady ? state.bodyStatus : null, reflectionBeforeObservations: state.checkinBaselineReady ? [...state.preObservations] : [], reflectionLessonTitle: title, postObservations: [], postBodyStatus: null, outcome: null, pace: null, note: "", endedEarly });
       flow.push(routes.reflection);

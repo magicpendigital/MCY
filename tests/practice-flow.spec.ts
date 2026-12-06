@@ -33,9 +33,8 @@ async function enterPractice(page: Page, query = "?mode=web") {
   await page.goto(`/${query}`);
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" }).click();
-  await expect(page.getByRole("heading", { name: "Một buổi phù hợp với hôm nay." })).toBeVisible();
-  await page.getByRole("button", { name: "Nhịp chậm", exact: true }).click();
-  await page.getByRole("button", { name: "Nhiều hướng dẫn", exact: true }).click();
+  // Board AI11: pace and guidance are asked only when the assistant needs them; the floor choice stays on the page.
+  await expect(page.getByRole("heading", { name: "Gợi ý cho bạn" })).toBeVisible();
   await page.getByRole("button", { name: "Không nằm sàn", exact: true }).click();
 }
 const choose = (page: Page) => page.getByRole("button", { name: "Chọn buổi từ danh mục đã duyệt" }).click();
@@ -51,7 +50,7 @@ for (const device of ["iphone", "pixel-10"]) test(`reviewed plan and explicit st
   await page.getByRole("region", { name: "Kế hoạch hôm nay" }).scrollIntoViewIfNeeded();
   await page.mouse.move(0, 0);
   await page.screenshot({ path: `test-results/screenshots/ux-ai/plan-fixture-${device}.png`, animations: "disabled" });
-  await page.getByRole("button", { name: "Xác nhận và mở buổi học" }).click();
+  await page.getByRole("region", { name: "Kế hoạch hôm nay" }).getByRole("button", { name: "Bắt đầu", exact: true }).click();
   await expect(page.getByRole("region", { name: "Nội dung buổi tập" })).toBeVisible();
   expect(calls).toHaveLength(2); expect(calls[1]).toMatchObject({ action: "start_plan", sessionId: SESSION.id, contentVersion: SESSION.version });
   await page.mouse.move(0, 0);
@@ -62,14 +61,49 @@ for (const device of ["iphone", "pixel-10"]) test(`reviewed plan and explicit st
   expect(calls).toHaveLength(2);
 });
 
+for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) test(`board AI11 result screen at ${size.width}px: rule suggestion first, Dừng keeps it silently, details behind i`, async ({ page }) => {
+  await page.setViewportSize(size);
+  let calls = 0; let release: () => void = () => {}; const delayed = new Promise<void>(resolve => { release = resolve; });
+  await learner(page, async (route, body) => { calls++; await delayed; await route.fulfill({ json: selected(body) }).catch(() => {}); });
+  await enterPractice(page);
+  // The rule-based suggestion is there before any assistant request.
+  const ruleCard = page.getByTestId("practice-rule-card");
+  await expect(ruleCard).toBeVisible();
+  expect(calls).toBe(0);
+  await expect(page.getByText("AI chỉ chọn trong nội dung đã được duyệt.")).toBeHidden();
+  await page.getByTestId("practice-ai-info").click();
+  const aiSheet = page.getByTestId("practice-ai-info-sheet");
+  await expect(aiSheet).toContainText("AI chỉ chọn trong nội dung đã được duyệt.");
+  await expect(aiSheet).toContainText("Không gửi hội thoại trước đó");
+  await page.waitForTimeout(500);   // screenshot only: let the sheet finish opening
+  await page.screenshot({ path: `test-results/screenshots/ux-ai/result-ai-info-${size.width}.png`, animations: "disabled" });
+  await aiSheet.getByRole("button", { name: "Đóng", exact: true }).click();
+  await expect(aiSheet).toBeHidden();
+  await choose(page); await expect.poll(() => calls).toBe(1);
+  const wait = page.locator(".mcy-result-wait");
+  await expect(wait).toContainText(/\S/);
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: `test-results/screenshots/ux-ai/result-waiting-${size.width}.png`, animations: "disabled" });
+  await wait.getByRole("button").click();
+  await expect(wait).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(ruleCard).toBeVisible();
+  release();
+  await expect(page.getByRole("region", { name: "Kế hoạch hôm nay" })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await page.locator(".mcy-result-page").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.screenshot({ path: `test-results/screenshots/ux-ai/result-rule-${size.width}.png`, animations: "disabled" });
+  expect(calls).toBe(1);
+});
+
 test("no match and quota failure keep preferences and permit manual browsing without automatic retry", async ({ page }) => {
   let calls = 0;
   await learner(page, async (route, body) => { calls++; if (calls === 1) await route.fulfill({ status: 429, json: { error: "ai_usage_limit_reached" } }); else await route.fulfill({ json: { status: "no_match", contextRevision: body.context.revision } }); });
   await enterPractice(page); await choose(page);
   await expect(page.getByRole("alert")).toContainText("giới hạn lượt");
-  await expect(page.getByRole("button", { name: "Nhịp chậm", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Không nằm sàn", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(calls).toBe(1); await choose(page);
-  await expect(page.getByRole("status")).toContainText("Chưa có buổi phù hợp"); expect(calls).toBe(2);
+  await expect(page.locator(".mcy-result-nomatch")).toContainText("Chưa có bài nào thật hợp"); expect(calls).toBe(2);
   await page.getByRole("button", { name: "Tự chọn trong thư viện", exact: true }).click();
   await expect(page.getByTestId("free-course-catalog")).toBeVisible(); expect(calls).toBe(2);
 });
@@ -80,8 +114,8 @@ test("late plan is discarded when current preferences change", async ({ page }) 
   let received = false;
   await learner(page, async (route, body) => { received = true; await delayed; await route.fulfill({ json: selected(body) }).catch(() => {}); });
   await enterPractice(page); await choose(page); await expect.poll(() => received).toBe(true);
-  await page.getByRole("button", { name: "Nhịp vừa", exact: true }).click(); release();
-  await expect(page.getByRole("button", { name: "Nhịp vừa", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Không nằm sàn", exact: true }).click(); release();
+  await expect(page.getByRole("button", { name: "Không nằm sàn", exact: true })).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByRole("region", { name: "Kế hoạch hôm nay" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Chọn buổi từ danh mục đã duyệt" })).toBeEnabled();
 });
@@ -91,9 +125,8 @@ test("account switch invalidates pending plan and clears previous account prefer
   await learner(page, async (route, body) => { received = true; await delayed; await route.fulfill({ json: selected(body) }).catch(() => {}); });
   await enterPractice(page); await choose(page); await expect.poll(() => received).toBe(true);
   await page.evaluate(() => { const key = "sb-mcy-playwright-auth-token"; const s = JSON.parse(localStorage.getItem(key)!); s.user.id = "77777777-7777-4777-8777-777777777777"; s.user.email = "b@example.test"; s.access_token = "fictional-b-token"; localStorage.setItem(key, JSON.stringify(s)); const channel = new BroadcastChannel(key); channel.postMessage({ event: "SIGNED_IN", session: s }); channel.close(); });
-  await expect(page.getByRole("button", { name: "Nhịp chậm", exact: true })).toHaveAttribute("aria-pressed", "false"); release();
+  await expect(page.getByRole("button", { name: "Không nằm sàn", exact: true })).toHaveAttribute("aria-pressed", "false"); release();
   await expect(page.getByRole("region", { name: "Kế hoạch hôm nay" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Nhiều hướng dẫn", exact: true })).toHaveAttribute("aria-pressed", "false");
 });
 
 test("consent withdrawal through privacy invalidates pending plan and blocks a new request", async ({ page }) => {
@@ -121,7 +154,7 @@ test("consent withdrawal through privacy invalidates pending plan and blocks a n
 test("stop remains available offline and cannot trigger another model request", async ({ page, context }) => {
   let calls = 0; await learner(page, async (route, body) => { calls++; await route.fulfill({ json: selected(body) }); });
   await enterPractice(page); await choose(page);
-  await page.getByRole("button", { name: "Xác nhận và mở buổi học" }).click();
+  await page.getByRole("region", { name: "Kế hoạch hôm nay" }).getByRole("button", { name: "Bắt đầu", exact: true }).click();
   await expect(page.getByRole("region", { name: "Nội dung buổi tập" })).toBeVisible();
   await context.setOffline(true); await page.getByRole("button", { name: "Dừng tại đây", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bạn có thể dừng tại đây." })).toBeVisible();
