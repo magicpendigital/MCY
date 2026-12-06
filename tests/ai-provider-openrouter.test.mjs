@@ -2,7 +2,7 @@
 // every call goes to a fake fetch; no network, no real key.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createOpenRouterProvider, OPENROUTER_CHAT_URL } from "../supabase/functions/_shared/aiProviders/openrouter.ts";
+import { createOpenRouterProvider, OPENROUTER_CHAT_URL, readOpenRouterModels } from "../supabase/functions/_shared/aiProviders/openrouter.ts";
 import { AiProviderError } from "../supabase/functions/_shared/aiProviders/errors.ts";
 import { AI_PROVIDER_IDS, createAiProvider, isAiProviderId } from "../supabase/functions/_shared/aiProviders/registry.ts";
 import * as legacy from "../supabase/functions/_shared/openRouter.ts";
@@ -133,7 +133,40 @@ test("OpenRouter adapter lists models through the injected reader and fails clos
   ]);
   assert.deepEqual(keys, [KEY]);
   const failing = createOpenRouterProvider({ apiKey: KEY, readModels: async () => { throw new Error(`upstream said ${KEY}`); } });
-  await rejectsWith(failing.listModels(), "models_unavailable");
+  assert.equal((await rejectsWith(failing.listModels(), "models_unavailable")).reason, "network");
+  const trimmed = [];
+  await createOpenRouterProvider({ apiKey: ` ${KEY}\n`, readModels: async key => { trimmed.push(key); return []; } }).listModels();
+  assert.deepEqual(trimmed, [KEY], "a pasted key is trimmed before it is used");
+});
+
+test("OpenRouter catalogue reader names one reason per failure and never the key or provider text", async () => {
+  const cases = [
+    ["key_rejected", () => Response.json({ error: { message: KEY } }, { status: 401 })],
+    ["key_rejected", () => Response.json({ error: { message: KEY } }, { status: 403 })],
+    ["request_rejected", () => Response.json({ error: {} }, { status: 404 })],
+    ["rate_limited", () => Response.json({ error: {} }, { status: 429 })],
+    ["provider_error", () => Response.json({ error: {} }, { status: 502 })],
+    ["bad_response", () => Response.json({ data: "x" })],
+    ["bad_response", () => new Response("not json")],
+    ["network", async () => { throw new TypeError("fetch failed"); }],
+    ["timeout", async () => { throw Object.assign(new Error("aborted"), { name: "TimeoutError" }); }],
+  ];
+  for (const [reason, respond] of cases) {
+    const error = await readOpenRouterModels(KEY, async () => respond()).then(() => assert.fail("expected a failure"), e => e);
+    assert.equal(error.message, "models_unavailable");
+    assert.equal(error.reason, reason, reason);
+    assert.ok(!JSON.stringify(error).includes(KEY) && !String(error.stack).includes(KEY));
+    const viaProvider = await createOpenRouterProvider({ apiKey: KEY, fetcher: async () => respond() }).listModels().then(() => assert.fail("expected"), e => e);
+    assert.ok(viaProvider instanceof AiProviderError);
+    assert.equal(viaProvider.reason, reason);
+  }
+  const calls = [];
+  const missing = await readOpenRouterModels("  ", async (...args) => { calls.push(args); return Response.json({ data: [] }); }).then(() => assert.fail("expected"), e => e);
+  assert.equal(missing.reason, "key_missing");
+  assert.equal(calls.length, 0);
+  const padded = [];
+  await readOpenRouterModels(`${KEY}\r\n`, async (url, init) => { padded.push(init.headers); return Response.json({ data: [] }); });
+  assert.ok(JSON.stringify(padded[0]).includes(`Bearer ${KEY}"`), "the Authorization header carries the trimmed key");
 });
 
 test("OpenRouter adapter default catalog reader uses the bounded /models/user reader", async () => {

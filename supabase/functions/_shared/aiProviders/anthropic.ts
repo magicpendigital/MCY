@@ -10,7 +10,9 @@
 // - Both 429 kinds and the monthly-cap 400 are told apart; nothing is retried.
 // - String lengths are not enforced by the provider: the caller's server checks (360 / 2 000 characters) stay.
 import { isRecord, readBoundedProviderJson, readProviderErrorBody } from "./boundedJson.ts";
-import { AiProviderError, bodyFailureCode, fetchFailureCode, tokenCount, usageFrom } from "./errors.ts";
+import {
+  AiProviderError, ModelListShapeError, bodyFailureCode, fetchFailureCode, modelListFailureReason, modelListStatusReason, tokenCount, usageFrom,
+} from "./errors.ts";
 import type { AiProviderErrorCode } from "./errors.ts";
 import type { AiCompletion, AiCompletionRequest, AiFetch, AiModelInfo, AiProvider, AiProviderDescriptor, AiReportedTokens } from "./types.ts";
 
@@ -110,9 +112,11 @@ export type AnthropicProviderOptions = {
 
 export function createAnthropicProvider(options: AnthropicProviderOptions): AiProvider {
   const fetcher: AiFetch = options.fetcher ?? ((input, init) => fetch(input, init));
+  // A secret pasted with a trailing newline or space is sent without it (6/12). Never logged.
+  const apiKey = options.apiKey.trim();
 
   async function listModels(): Promise<AiModelInfo[]> {
-    if (!options.apiKey.trim()) throw new AiProviderError("models_unavailable", { sentToProvider: false });
+    if (!apiKey) throw new AiProviderError("models_unavailable", { sentToProvider: false, reason: "key_missing" });
     try {
       const signal = AbortSignal.timeout(8000);
       const models: AiModelInfo[] = [];
@@ -120,13 +124,13 @@ export function createAnthropicProvider(options: AnthropicProviderOptions): AiPr
       let afterId: string | null = null;
       for (let page = 0; page < MODEL_LIST_PAGES; page += 1) {
         const url = `${ANTHROPIC_MODELS_URL}?limit=1000&lifecycle=active${afterId ? `&after_id=${encodeURIComponent(afterId)}` : ""}`;
-        const response = await fetcher(url, { method: "GET", redirect: "error", signal, headers: headers(options.apiKey) });
+        const response = await fetcher(url, { method: "GET", redirect: "error", signal, headers: headers(apiKey) });
         if (!response.ok) {
           void response.body?.cancel().catch(() => undefined);
-          throw new Error("models_unavailable");
+          throw new AiProviderError("models_unavailable", { sentToProvider: false, reason: modelListStatusReason(response.status) });
         }
         const body = await readBoundedProviderJson(response, MODEL_LIST_BYTES);
-        if (!isRecord(body) || !Array.isArray(body.data)) throw new Error("models_unavailable");
+        if (!isRecord(body) || !Array.isArray(body.data)) throw new ModelListShapeError();
         for (const item of body.data) {
           if (!isRecord(item) || !isAnthropicModelId(item.id) || seen.has(item.id) || !usableModel(item)) continue;
           seen.add(item.id);
@@ -135,12 +139,12 @@ export function createAnthropicProvider(options: AnthropicProviderOptions): AiPr
         }
         if (body.has_more !== true) return models;
         // The cursor is only ever a model id; anything else ends the listing as unavailable rather than being sent on.
-        if (!isAnthropicModelId(body.last_id)) throw new Error("models_unavailable");
+        if (!isAnthropicModelId(body.last_id)) throw new ModelListShapeError();
         afterId = body.last_id;
       }
-      throw new Error("models_unavailable");
-    } catch {
-      throw new AiProviderError("models_unavailable", { sentToProvider: false });
+      throw new ModelListShapeError();
+    } catch (error) {
+      throw new AiProviderError("models_unavailable", { sentToProvider: false, reason: modelListFailureReason(error) });
     }
   }
 
@@ -150,7 +154,7 @@ export function createAnthropicProvider(options: AnthropicProviderOptions): AiPr
     try {
       response = await fetcher(ANTHROPIC_MESSAGES_URL, {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(request.timeoutMs ?? 25000),
-        headers: headers(options.apiKey),
+        headers: headers(apiKey),
         // Never temperature/top_p/top_k, never a prefilled assistant turn: the last message is the user's.
         body: JSON.stringify({
           model: request.model,

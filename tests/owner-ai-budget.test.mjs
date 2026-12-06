@@ -42,10 +42,11 @@ function harness(options = {}) {
         return { data: { ok: true }, error: null };
       } },
     }),
-    readModels: async key => { modelsCalls.push(key); if (options.modelError) throw new Error("down"); return options.models ?? [{ id: "provider/model-a" }]; },
+    readModels: async key => { modelsCalls.push(key); if (options.modelError) throw options.modelError === true ? new Error("down") : options.modelError; return options.models ?? [{ id: "provider/model-a" }]; },
     fetchProvider: async (url, init) => {
       providerRequests.push({ url, method: init?.method, hasBody: Boolean(init?.body) });
       if (options.providerError) return new Response("{}", { status: 500 });
+      if (options.providerResponse) return await options.providerResponse(url);
       if (url.startsWith("https://api.anthropic.com/v1/models")) {
         return Response.json({ data: (options.anthropicModels ?? [CLAUDE]).map(id => ({ id, display_name: id, capabilities })), has_more: false });
       }
@@ -94,6 +95,7 @@ test("read_ai_budget returns the status and, per provider, key presence, fingerp
   const r = await send(h, { action: "read_ai_budget", actor_id: OTHER_ID });
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.budget, status(acks));
+  assert.deepEqual(r.body.gate, { stagingUrl: true, stagingFlag: false, spendControlFlag: false }, "booleans only; the key half is per provider");
   assert.deepEqual(r.body.providers, [
     { provider: "openrouter", keyConfigured: true, keyFingerprint: fp(OPENROUTER_KEY), ackTextVersion: AI_ACK_TEXT_VERSIONS.openrouter, freeTierAckTextVersion: null, acknowledgements: [{ kind: "privacy", current: true }], mode: "paid", acknowledgementsCurrent: true, freeTierExpiresAt: null, freeTierExpired: false },
     { provider: "anthropic", keyConfigured: false, keyFingerprint: null, ackTextVersion: AI_ACK_TEXT_VERSIONS.anthropic, freeTierAckTextVersion: null, acknowledgements: [{ kind: "privacy", current: false }], mode: "none", acknowledgementsCurrent: false, freeTierExpiresAt: null, freeTierExpired: false },
@@ -469,10 +471,10 @@ test("Model list (Owner 5/12): set_ai_priority refuses a new model id that is no
 
   // The list cannot be read: nothing is saved.
   const down = harness({ env: BOTH_KEYS, providerError: true });
-  assert.deepEqual(await send(down, priority([{ provider: "anthropic", modelId: CLAUDE }])), { status: 503, body: { error: "models_unavailable", provider: "anthropic" } });
+  assert.deepEqual(await send(down, priority([{ provider: "anthropic", modelId: CLAUDE }])), { status: 503, body: { error: "models_unavailable", provider: "anthropic", reason: "provider_error" } });
   assert.equal(down.calls.some(c => c.name === "mcy_ai_set_priority_order"), false);
   const openrouterDown = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, modelError: true });
-  assert.deepEqual(await send(openrouterDown, priority([{ provider: "openrouter", modelId: "provider/model-a" }])), { status: 503, body: { error: "models_unavailable", provider: "openrouter" } });
+  assert.deepEqual(await send(openrouterDown, priority([{ provider: "openrouter", modelId: "provider/model-a" }])), { status: 503, body: { error: "models_unavailable", provider: "openrouter", reason: "network" } });
 
   // OpenRouter: listed through readModels with its own key.
   const openrouter = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY } });
@@ -545,9 +547,9 @@ test("Model list (Owner 5/12): read_ai_models returns the live ids and names onl
   assert.deepEqual(await send(keyless, { action: "read_ai_models", provider: "gemini" }), { status: 409, body: { error: "ai_key_missing" } });
   assert.deepEqual(keyless.providerRequests, []);
   const down = harness({ env: BOTH_KEYS, providerError: true });
-  assert.deepEqual(await send(down, { action: "read_ai_models", provider: "anthropic" }), { status: 503, body: { error: "models_unavailable" } });
+  assert.deepEqual(await send(down, { action: "read_ai_models", provider: "anthropic" }), { status: 503, body: { error: "models_unavailable", reason: "provider_error" } });
   const openrouterDown = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, modelError: true });
-  assert.deepEqual(await send(openrouterDown, { action: "read_ai_models", provider: "openrouter" }), { status: 503, body: { error: "models_unavailable" } });
+  assert.deepEqual(await send(openrouterDown, { action: "read_ai_models", provider: "openrouter" }), { status: 503, body: { error: "models_unavailable", reason: "network" } });
 });
 
 test("Model list (R3): read_ai_models returns at most AI_MODEL_LIST_MAX (500) models with truncated set; names lose control and bidi characters", async () => {
@@ -593,7 +595,7 @@ test("Model list (Owner 5/12): a switched-off save naming a new model needs it i
   assert.equal((await send(listed, save({ model_id: CLAUDE }))).status, 200);
   assert.deepEqual(listed.calls.map(c => c.name), ["mcy_ai_get_owner_config", "mcy_ai_save_owner_config_v2"]);
   const down = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY }, providerError: true });
-  assert.deepEqual(await send(down, save({ model_id: CLAUDE })), { status: 503, body: { error: "model_catalog_unavailable" } });
+  assert.deepEqual(await send(down, save({ model_id: CLAUDE })), { status: 503, body: { error: "model_catalog_unavailable", provider: "anthropic", reason: "provider_error" } });
   // Same id under another provider counts as a new model.
   const moved = harness({ env: { GEMINI_API_KEY: GEMINI_KEY }, rpc: { mcy_ai_get_owner_config: { data: { ...CONFIG, provider: "anthropic", model_id: GEMINI }, error: null } } });
   assert.equal((await send(moved, save({ provider: "gemini", model_id: GEMINI }))).status, 200);
@@ -630,11 +632,18 @@ test("save_ai with a provider uses the v2 RPC; disabled saves need no key and ca
 test("enabling a provider needs that provider's key behind the staging gate, the current version and its live catalogue", async () => {
   // Only the OpenRouter key is set: enabling Anthropic stays closed.
   const otherKey = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY, ...OPEN_GATE } });
-  assert.deepEqual(await send(otherKey, save({ enabled: true, model_id: CLAUDE })), { status: 409, body: { error: "ai_staging_gate_closed" } });
+  assert.deepEqual(await send(otherKey, save({ enabled: true, model_id: CLAUDE })), { status: 409, body: { error: "ai_staging_gate_closed", provider: "anthropic",
+    gate: { stagingUrl: true, stagingFlag: true, spendControlFlag: true, providerKey: false } } });
   assert.deepEqual(otherKey.calls.map(c => c.name), ["mcy_ai_get_owner_config"], "the Owner is checked before the gate answer");
   assert.deepEqual(otherKey.providerRequests, []);
   const gateClosed = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY, MCY_AI_ENABLE_STAGING: "true" } });
-  assert.deepEqual(await send(gateClosed, save({ enabled: true, model_id: CLAUDE })), { status: 409, body: { error: "ai_staging_gate_closed" } });
+  assert.deepEqual(await send(gateClosed, save({ enabled: true, model_id: CLAUDE })), { status: 409, body: { error: "ai_staging_gate_closed", provider: "anthropic",
+    gate: { stagingUrl: true, stagingFlag: true, spendControlFlag: false, providerKey: true } } });
+  assert.deepEqual(gateClosed.providerRequests, []);
+  // A key that is only whitespace counts as missing; a padded flag is not "true".
+  const blankKey = harness({ env: { ANTHROPIC_API_KEY: "  \n", ...OPEN_GATE, MCY_AI_SPEND_CONTROL_APPROVED: "true " } });
+  assert.deepEqual((await send(blankKey, save({ enabled: true, model_id: CLAUDE }))).body.gate,
+    { stagingUrl: true, stagingFlag: true, spendControlFlag: false, providerKey: false });
 
   const ok = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY, ...OPEN_GATE } });
   assert.equal((await send(ok, save({ enabled: true, model_id: CLAUDE }))).status, 200);
@@ -660,7 +669,7 @@ test("enabling a provider needs that provider's key behind the staging gate, the
   assert.deepEqual(wrongShape.modelsCalls, []);
 
   const down = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY, ...OPEN_GATE }, providerError: true });
-  assert.deepEqual(await send(down, save({ enabled: true, model_id: CLAUDE })), { status: 503, body: { error: "model_catalog_unavailable" } });
+  assert.deepEqual(await send(down, save({ enabled: true, model_id: CLAUDE })), { status: 503, body: { error: "model_catalog_unavailable", provider: "anthropic", reason: "provider_error" } });
 
   const changed = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY, ...OPEN_GATE }, rpc: { mcy_ai_get_owner_config: { data: { ...CONFIG, version_no: 2 }, error: null } } });
   assert.deepEqual(await send(changed, save({ enabled: true, model_id: CLAUDE })), { status: 409, body: { error: "configuration_conflict" } });
@@ -711,4 +720,57 @@ test("budget code imports no money amount and sets no cap maximum", async () => 
   const source = await readFile(new URL("../supabase/functions/_shared/aiBudgetOwner.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /\$\s?\d|\bUSD\s?\d|max(?:imum)?_?cap|cap_?max/i);
   assert.doesNotMatch(source, /console\.|\.from\(/, "no logging and no direct table access");
+});
+
+test("Model list (6/12): models_unavailable names one reason from a closed set per failure, never provider text or the key", async () => {
+  const leak = "provider-secret-detail-never-echo";
+  const cases = [
+    ["key_rejected", () => Response.json({ error: { message: leak } }, { status: 401 })],
+    ["key_rejected", () => Response.json({ error: { message: leak } }, { status: 403 })],
+    ["request_rejected", () => Response.json({ error: { message: leak } }, { status: 400 })],
+    ["request_rejected", () => Response.json({ error: { message: leak } }, { status: 404 })],
+    ["rate_limited", () => Response.json({ error: { message: leak } }, { status: 429 })],
+    ["provider_error", () => Response.json({ error: { message: leak } }, { status: 529 })],
+    ["timeout", () => { throw Object.assign(new Error(leak), { name: "TimeoutError" }); }],
+    ["network", () => { throw new TypeError(leak); }],
+    ["bad_response", () => new Response(`not json ${leak}`, { status: 200 })],
+    ["bad_response", () => Response.json({ data: "not-a-list", note: leak })],
+  ];
+  for (const [reason, providerResponse] of cases) {
+    const h = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY }, providerResponse });
+    const read = await send(h, { action: "read_ai_models", provider: "anthropic" });
+    assert.deepEqual(read, { status: 503, body: { error: "models_unavailable", reason } }, reason);
+    assert.equal(JSON.stringify(read).includes(leak), false);
+    const listed = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY }, providerResponse });
+    assert.deepEqual(await send(listed, priority([{ provider: "anthropic", modelId: CLAUDE }])),
+      { status: 503, body: { error: "models_unavailable", provider: "anthropic", reason } }, reason);
+    assert.equal(listed.calls.some(c => c.name === "mcy_ai_set_priority_order"), false);
+  }
+  // Gemini answers an invalid key with 400 API_KEY_INVALID: that is the key, not the request.
+  const geminiKey = harness({ env: { GEMINI_API_KEY: GEMINI_KEY }, providerResponse: () => Response.json({
+    error: { code: 400, status: "INVALID_ARGUMENT", details: [{ reason: "API_KEY_INVALID" }] } }, { status: 400 }) });
+  assert.deepEqual(await send(geminiKey, { action: "read_ai_models", provider: "gemini" }), { status: 503, body: { error: "models_unavailable", reason: "key_rejected" } });
+  // OpenRouter carries its reason through readModels.
+  const openrouter = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, modelError: Object.assign(new Error("models_unavailable"), { reason: "rate_limited" }) });
+  assert.deepEqual(await send(openrouter, { action: "read_ai_models", provider: "openrouter" }), { status: 503, body: { error: "models_unavailable", reason: "rate_limited" } });
+  // An unknown reason value is never passed through.
+  const odd = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, modelError: Object.assign(new Error("x"), { reason: leak }) });
+  assert.deepEqual(await send(odd, { action: "read_ai_models", provider: "openrouter" }), { status: 503, body: { error: "models_unavailable", reason: "network" } });
+});
+
+test("Model list (6/12): a valid key whose list has no usable model is its own answer, not an empty list", async () => {
+  const noCapability = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY }, providerResponse: () => Response.json({
+    data: [{ id: CLAUDE, display_name: CLAUDE, capabilities: { structured_outputs: { supported: false } } }], has_more: false }) });
+  assert.deepEqual(await send(noCapability, { action: "read_ai_models", provider: "anthropic" }), { status: 503, body: { error: "models_unavailable", reason: "no_usable_models" } });
+  const unstorable = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, models: [{ id: "provider/model:free" }] });
+  assert.deepEqual(await send(unstorable, { action: "read_ai_models", provider: "openrouter" }), { status: 503, body: { error: "models_unavailable", reason: "no_usable_models" } });
+});
+
+test("Model list (6/12): a non-Owner gets 403 before any list reason or gate diagnostic", async () => {
+  const notOwner = { mcy_ai_get_owner_config: { data: null, error: { code: "42501", message: "owner_required" } } };
+  for (const body of [{ action: "read_ai_models", provider: "anthropic" }, save({ enabled: true, model_id: CLAUDE })]) {
+    const h = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY }, providerError: true, rpc: notOwner });
+    assert.deepEqual(await send(h, body), { status: 403, body: { error: "owner_access_required" } });
+    assert.deepEqual(h.providerRequests, []);
+  }
 });

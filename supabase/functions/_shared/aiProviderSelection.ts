@@ -135,10 +135,14 @@ export function providerMode(provider: AiProviderId, acknowledgements: readonly 
 
 type Env = (name: string) => string | undefined;
 
-/** The provider's key from its Edge secret, or null when the secret is unset or blank. Never logged or returned. */
+/**
+ * The provider's key from its Edge secret, trimmed, or null when the secret is unset or blank. Never logged or returned.
+ * Trimmed (6/12) so a secret pasted with a trailing newline or space is used, and fingerprinted, without it.
+ */
 export function providerKey(env: Env, provider: AiProviderId): string | null {
   const value = env(AI_PROVIDER_DESCRIPTORS[provider].apiKeyEnv);
-  return typeof value === "string" && value.trim() ? value : null;
+  const key = typeof value === "string" ? value.trim() : "";
+  return key ? key : null;
 }
 
 /** Any configured provider key, for the spend gate (staging, flags and at least one key). */
