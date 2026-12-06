@@ -63,23 +63,44 @@ const lessonSeconds = (duration: string) => /^\d{1,2}:\d{2}$/.test(duration) ? N
  * - Video lesson: the content id is either the catalogue lesson id or `video-<course>-<lesson>` (contentSnapshot keeps the short
  *   ids the device remembers); only a lesson the learner can see. The server already checked the approved, shown version.
  */
-export function resolveLayer2Choice(choice: Layer2Choice, courses: readonly FreeCourse[]): Layer2Target | null {
+export function resolveLayer2Choice(choice: Layer2Choice, courses: readonly FreeCourse[], maxSeconds = Infinity): Layer2Target | null {
+  // The card says "Hợp {minutes} phút bạn chọn."; that claim is checked here on the device, not only trusted from the server.
+  const fits = (seconds: number) => Number.isFinite(seconds) && seconds <= maxSeconds;
   if (choice.kind === "chut_sequence") {
     if (!Object.prototype.hasOwnProperty.call(CHUT_SEQUENCES, choice.id) || CHUT_SEQUENCES[choice.id].version !== choice.version) return null;
     const region = chutRegion(choice.id.startsWith("chut-") ? choice.id.slice(5) : "");
     if (!region) return null;
     const sequence = buildChutSequence(courses, region);
-    if (sequence.fallback || sequence.totalSeconds !== CHUT_SEQUENCES[choice.id].seconds) return null;
+    if (sequence.fallback || sequence.totalSeconds !== CHUT_SEQUENCES[choice.id].seconds || !fits(sequence.totalSeconds)) return null;
     // Same name as the Owner's "Cho AI chọn" list (src/staff/aiCatalog.ts): the approved Chút area label.
     return { kind: "chut", regionId: region.id, title: `Chút · ${region.label}`, seconds: sequence.totalSeconds, duration: formatSeconds(sequence.totalSeconds) };
   }
-  for (const course of courses) {
-    for (const lesson of course.lessons) {
-      if (!visible(lesson) || (choice.id !== lesson.id && choice.id !== `video-${course.id}-${lesson.id}`)) continue;
-      return { kind: "lesson", courseId: course.id, lessonId: lesson.id, lesson, title: lesson.title, seconds: lessonSeconds(lesson.duration), duration: lesson.duration };
-    }
-  }
-  return null;
+  const shown = courses.flatMap(course => course.lessons.filter(visible).map(lesson => ({ course, lesson })));
+  // The full content id names the course; a bare id (the snapshot keeps content ids as lesson ids) only when exactly one lesson has it.
+  const full = shown.filter(({ course, lesson }) => choice.id === `video-${course.id}-${lesson.id}`);
+  const bare = shown.filter(({ lesson }) => choice.id === lesson.id);
+  const found = full.length === 1 ? full[0] : full.length === 0 && bare.length === 1 ? bare[0] : null;
+  if (!found) return null;
+  const seconds = lessonSeconds(found.lesson.duration);
+  if (!fits(seconds)) return null;
+  return { kind: "lesson", courseId: found.course.id, lessonId: found.lesson.id, lesson: found.lesson, title: found.lesson.title, seconds, duration: found.lesson.duration };
+}
+
+export type Layer2Answer =
+  | { kind: "pick"; selected: Layer2Selected }
+  | { kind: "result"; result: { status: "no_match" | "safety_stop"; contextRevision: string } | { status: "clarification"; contextRevision: string; question: "pace" | "guidance" } }
+  | { kind: "silent" };
+
+/**
+ * How the screen treats a v2 select_plan answer (board AI11): a valid pick, one of the known non-pick answers for this
+ * revision (handled exactly as in v1), or silence for anything else (a wrong revision, an unknown status, a bad shape).
+ */
+export function readLayer2Answer(data: unknown, requestId: string, revision: string): Layer2Answer {
+  if (!object(data) || data.contextRevision !== revision) return { kind: "silent" };
+  if (data.status === "selected") { const selected = parseLayer2Selected(data, requestId, revision); return selected ? { kind: "pick", selected } : { kind: "silent" }; }
+  if (data.status === "no_match" || data.status === "safety_stop") return { kind: "result", result: { status: data.status, contextRevision: revision } };
+  if (data.status === "clarification" && (data.question === "pace" || data.question === "guidance")) return { kind: "result", result: { status: "clarification", contextRevision: revision, question: data.question } };
+  return { kind: "silent" };
 }
 
 /** v2 errors that mean "layer 2 has nothing now": the screen stays silent and keeps the rule suggestion (board AI11 stop 3). */

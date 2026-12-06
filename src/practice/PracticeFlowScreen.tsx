@@ -9,7 +9,7 @@ import { formatMessage, msg, type AppLocale, type MessageKey } from "../i18n";
 import { areasForRegions, findLessons, LESSON_AREAS, type FoundLesson } from "../courses/lessonFinder";
 import type { FreeCourse } from "../courses/freeCourses";
 import { CLIENT_TURN_TIMEOUT_MS, startTurnGuard } from "./turnGuard";
-import { LAYER2_SILENT_ERRORS, PRACTICE_CONTRACT_V2, parseLayer2Selected, resolveLayer2Choice, selectPlanBody, type Layer2Selected, type Layer2Target, type PracticeContractVersion } from "./layer2Client";
+import { LAYER2_SILENT_ERRORS, PRACTICE_CONTRACT_V2, readLayer2Answer, resolveLayer2Choice, selectPlanBody, type Layer2Selected, type Layer2Target, type PracticeContractVersion } from "./layer2Client";
 import type { ChutRegionId } from "../chut/sequences";
 
 export { CLIENT_TURN_TIMEOUT_MS };
@@ -123,13 +123,14 @@ export default function PracticeFlowScreen(p: Props) {
         if (layer2 && (!code || LAYER2_SILENT_ERRORS.includes(code))) return;
         throw new Error("Chưa nhận được xác nhận từ trợ lý. Không tự gửi lại; hãy kiểm tra lựa chọn hoặc tự chọn bài học.");
       }
-      if (!data || data.contextRevision !== context.revision) throw new Error("Kết quả không thuộc lựa chọn hiện tại.");
-      if (layer2 && data.status === "selected") {
-        // An answer that does not match the v2 shape exactly is dropped silently (the rule suggestion stays).
-        const selected = parseLayer2Selected(data, requestId, context.revision);
-        if (selected) { setResult(null); setPick(selected); }
+      if (layer2) {
+        // Board AI11: a v2 answer that is not a valid pick or a known answer for this revision is dropped silently.
+        const answer = readLayer2Answer(data, requestId, context.revision);
+        if (answer.kind === "pick") { setResult(null); setPick(answer.selected); }
+        else if (answer.kind === "result") setResult(answer.result as PracticeResult);
         return;
       }
+      if (!data || data.contextRevision !== context.revision) throw new Error("Kết quả không thuộc lựa chọn hiện tại.");
       if (data.status === "selected") {
         if (!isReviewedSession(data.plan) || !eligibleSessions([data.plan], context).length || typeof data.reason !== "string") throw new Error("Buổi học chưa có xác nhận hợp lệ.");
         if (action === "start_plan" && (data.plan.id !== plan?.id || data.plan.version !== plan?.version)) throw new Error("Phiên bản buổi học đã thay đổi.");
@@ -163,7 +164,9 @@ export default function PracticeFlowScreen(p: Props) {
   const picked = [formatMessage(locale, "result.minutes", { minutes: p.context.minutes }), p.context.energy, area].filter(Boolean).join(" · ");
   const ruleWhy = rule?.area ? formatMessage(locale, "result.whyArea", { area, minutes: p.context.minutes }) : formatMessage(locale, "result.whyMinutes", { minutes: p.context.minutes });
   // U4 (board AI11): a layer-2 pick takes the top slot only if it resolves to something this app can open.
-  const resolved = pick && courses ? resolveLayer2Choice(pick.choice, courses) : null;
+  // The duration is checked on the device, so the card's only claim ("Hợp {minutes} phút bạn chọn.") is true of the pick itself.
+  const resolved = pick && courses ? resolveLayer2Choice(pick.choice, courses, p.context.minutes * 60) : null;
+  const pickWhy = formatMessage(locale, "result.whyMinutes", { minutes: p.context.minutes });
   const target: Layer2Target | null = resolved && (resolved.kind === "lesson" || p.onOpenChut) ? resolved : null;
   const same = (item: FoundLesson) => target?.kind === "lesson" && item.courseId === target.courseId && item.lesson.id === target.lessonId;
   const top = !plan && !target && rule?.matched ? rule.items[0] : null;
@@ -183,7 +186,7 @@ export default function PracticeFlowScreen(p: Props) {
       <span className="mcy-tag">{msg(locale, pickTag)}</span>
       <h2>{target.title}</h2>
       <div className="mcy-result-chips"><span>{target.duration}</span>{floor === "avoid" && <span>{msg(locale, "result.noFloor")}</span>}</div>
-      <div className="mcy-result-why"><p>{ruleWhy}</p><InfoButton locale={locale} label={msg(locale, "result.whyLabel")} title={msg(locale, "result.whyLabel")} testId="practice-ai-pick-why">
+      <div className="mcy-result-why"><p>{pickWhy}</p><InfoButton locale={locale} label={msg(locale, "result.whyLabel")} title={msg(locale, "result.whyLabel")} testId="practice-ai-pick-why">
         {pick.ranker === "ai" ? <><p>{msg(locale, "result.whyRule")}</p><p>{msg(locale, "result.whyPolicy")}</p></> : <p>{msg(locale, "result.whyRuleOnly")}</p>}
       </InfoButton></div>
       <button className="mcy-action" onClick={() => openTarget(target)}>{msg(locale, "result.start")}</button>
