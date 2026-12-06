@@ -10,6 +10,7 @@ import { startChutRun } from "../../chut/chutRun";
 import type { OutcomeCode } from "../../chut/practiceSync";
 import { formatMessage, msg, type AppLocale } from "../../i18n";
 import type { ChutSuggestionView } from "./useChutSuggestion";
+import { ChutTextBox, useChutTextMode } from "./ChutTextBox";
 
 type Summaries = Partial<Record<ChutRegionId, string>>;
 /** CL1 (d): the real length of both versions of an area; missing when either one had to fall back. */
@@ -60,6 +61,9 @@ export function ChutCard({ suggestion }: { suggestion: ChutSuggestionView }) {
   const { state } = useDemo();
   const locale = state.locale;
   const summaries = useChutCatalogSummaries();
+  // U3 (boards AI7/AI8/AI9): the "Viết cho Chút" box only when the server offers it; "absent" leaves this card unchanged.
+  const textMode = useChutTextMode();
+  const withBox = textMode === "ready" || textMode === "ask" || textMode === "stale";
   const [whyOpen, setWhyOpen] = useState(false);
   const { rule, last } = suggestion;
   const suggested = rule === "R2" || rule === "R3" || rule === "R4" ? chutRegion(suggestion.regionId) : null;
@@ -94,7 +98,7 @@ export function ChutCard({ suggestion }: { suggestion: ChutSuggestionView }) {
         <button type="button" className="mcy-chut-secondary mcy-chut-pain-top" onClick={() => flow.push(routes.chutPain)}>Tôi đang đau hoặc khó chịu</button>
         <p className="mcy-chut-rest-pick">{msg(locale, "chut.restPick")}</p>
       </>
-      : <p className="mcy-chut-greeting">{rule === "R5" ? msg(locale, "chut.allAreasToday") : "Chào bạn. Hôm nay bạn muốn tập gì?"}</p>}
+      : <p className="mcy-chut-greeting">{rule === "R5" ? msg(locale, "chut.allAreasToday") : withBox ? msg(locale, "chut.text.greeting") : "Chào bạn. Hôm nay bạn muốn tập gì?"}</p>}
     {reason && <p className="mcy-chut-why-line" data-testid="chut-reason">{reason}</p>}
     <div className="mcy-chut-chips">
       {short && suggested && <button type="button" className="mcy-chut-chip mcy-chut-chip-suggested mcy-chut-chip-short" data-region={suggested.id} data-short="true" data-suggested="true" onClick={() => open(suggested.id, { short: true })}>
@@ -105,6 +109,8 @@ export function ChutCard({ suggestion }: { suggestion: ChutSuggestionView }) {
       {CHUT_REGIONS.map(region => chip(region, !short && region.id === suggested?.id))}
     </div>
     {reason && <button type="button" className="mcy-chut-why-link" data-testid="chut-why-link" onClick={openWhy}>{msg(locale, "chut.why.link")}</button>}
+    {withBox && <ChutTextBox mode={textMode} />}
+    {textMode === "declined" && <p className="mcy-chut-text-declined" data-testid="chut-text-declined">{msg(locale, "chut.text.declined")}</p>}
     <p className="mcy-chut-note">Một chạm là bắt đầu. Gợi ý theo vùng bạn chọn, chưa phải chỉ định. Bạn dừng bất cứ lúc nào.</p>
     {rule !== "R1" && painLink}
     <BottomSheet open={whyOpen} onOpenChange={setWhyOpen} title={msg(locale, "chut.why.title")} snap={0.72}>

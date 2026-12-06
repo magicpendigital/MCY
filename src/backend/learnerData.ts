@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "./database.types";
 import type { BodyRegionCode } from "../bodyRegions";
 import { AI_FREE_TIER_CONSENT_PURPOSE, AI_FREE_TIER_CONSENT_VERSION } from "../../supabase/functions/_shared/aiFreeTierConsent";
+import { AI_FREE_TEXT_CONSENT_PURPOSE, AI_FREE_TEXT_CONSENT_VERSION } from "../../supabase/functions/_shared/aiFreeTextConsent";
 
 export type LearnerClient = SupabaseClient<Database>;
 export type LearnerProfile = Database["public"]["Tables"]["profiles"]["Row"];
@@ -193,6 +194,30 @@ export async function saveAiFreeTierConsentEvent(
       p_purpose: AI_FREE_TIER_CONSENT_PURPOSE,
       p_action: granted ? "granted" : "revoked",
       p_policy_version: AI_FREE_TIER_CONSENT_VERSION,
+      p_source: "settings",
+      p_idempotency_key: idempotencyKey,
+      p_channel: channel,
+    }),
+  );
+}
+
+/**
+ * Slice U3 (board AI7): the separate, optional consent to send a sentence the learner wrote to the AI (Chút layer 3b).
+ * Purpose ai_free_text, text version ai-free-text-review-1.0. Kept out of ConsentPurpose so the all-purpose consent save
+ * never touches it; "Không, dùng gợi ý có sẵn" and the privacy switch record "revoked". No age is sent or stored: the
+ * "tôi từ 16 tuổi trở lên" line is a self-declaration that is part of the consent text, nothing else.
+ */
+export async function saveAiFreeTextConsentEvent(
+  client: LearnerClient,
+  granted: boolean,
+  idempotencyKey: string,
+  channel: "web" | "ios" | "android",
+) {
+  return unwrap(
+    await client.rpc("record_my_consent", {
+      p_purpose: AI_FREE_TEXT_CONSENT_PURPOSE,
+      p_action: granted ? "granted" : "revoked",
+      p_policy_version: AI_FREE_TEXT_CONSENT_VERSION,
       p_source: "settings",
       p_idempotency_key: idempotencyKey,
       p_channel: channel,
