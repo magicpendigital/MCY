@@ -138,14 +138,18 @@ export function formatSeconds(seconds: number | null | undefined): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** A reviewed lesson's "m:ss" (or "h:mm:ss") durationLabel -> seconds; null when it is missing or unreadable (duration_unknown). */
+/**
+ * A reviewed lesson's durationLabel -> seconds, in the server's format only (contentWorkspaceContract: "m:ss" / "mm:ss",
+ * read here as ^[0-9]{1,2}:[0-5][0-9]$). null when it is missing or unreadable (duration_unknown). A readable length outside
+ * 10 s – 60 min is returned as is so the dialog can say why it cannot be switched on (durationInRange).
+ */
 export function durationLabelSeconds(label: unknown): number | null {
-  if (typeof label !== "string" || !/^\d{1,3}(?::\d{2}){1,2}$/.test(label.trim())) return null;
-  const parts = label.trim().split(":").map(Number);
-  if (parts.slice(1).some(p => p > 59)) return null;
-  const total = parts.reduce((sum, part) => sum * 60 + part, 0);
-  return total > 0 ? total : null;
+  if (typeof label !== "string" || !/^[0-9]{1,2}:[0-5][0-9]$/.test(label)) return null;
+  const [minutes, seconds] = label.split(":").map(Number);
+  return minutes * 60 + seconds;
 }
+/** The length set_ai_catalog accepts (isLayer2Meta: 10 s – 3600 s, whole seconds). */
+export const durationInRange = (seconds: number) => Number.isInteger(seconds) && seconds >= AI_CATALOG_LIMITS.minSeconds && seconds <= AI_CATALOG_LIMITS.maxSeconds;
 
 export const shortVersion = (hash: string) => hash.length > 8 ? `${hash.slice(0, 4)}…${hash.slice(-4)}` : hash;
 
@@ -320,10 +324,28 @@ export function catalogMessage(code: string, durationSeconds?: number | null): C
     case "content_conflict": return { code, tone: "error", title: "Trang này đã cũ", body: "Có thay đổi từ một thẻ hoặc máy khác. Tải lại danh sách rồi làm lại; không ghi đè." };
     case "owner_access_required": return { code, tone: "error", title: "Chỉ Owner mở được trang này", body: "Giảng viên và tài khoản khác thấy câu này, không thấy danh sách, không thấy nút." };
     case "limit_50": return { code, tone: "error", title: "Đã đủ 50 mục", body: "Tắt một mục đang bật rồi mới bật được mục khác." };
-    default: return { code, tone: "error", title: "Chưa lưu được", body: "Công tắc quay về như cũ. Không có gì đổi cho học viên." };
+    case "duration_read_error": return { code, tone: "error", title: "Chưa đọc được độ dài", body: "Chưa gửi gì. Đóng hộp này rồi mở lại để đọc lại độ dài của bài." };
+    case "duration_out_of_range": return { code, tone: "error", title: "Độ dài ngoài khoảng cho phép", body: `AI chỉ chọn mục dài từ 10 giây đến 60 phút${durationSeconds ? `; bài này dài ${formatSeconds(durationSeconds)}` : ""}, nên chưa bật được.` };
+    default:
+      // No answer or an unclear one: the change may or may not have been saved, so never claim nothing changed.
+      if (UNCERTAIN_CODES.has(code)) return { code, tone: "error", title: "Chưa chắc đã lưu", body: "Chưa chắc đã lưu. Xem công tắc bên dưới: danh sách đã được đọc lại." };
+      return { code, tone: "error", title: "Chưa lưu được", body: "Công tắc quay về như cũ. Không có gì đổi cho học viên." };
   }
 }
+/** Codes after which the server's result is unknown: content_result_uncertain (503), no reply ("network") or a reply without a code. */
+export const UNCERTAIN_CODES: ReadonlySet<string> = new Set(["content_result_uncertain", "network", ""]);
 export const TRUNCATED_MESSAGE = { title: "Danh sách bị cắt ở 500 dòng", body: "Lọc “Đang bật” hoặc “Cần bật lại” để thấy mục cần xem." } as const;
+
+/**
+ * One set_ai_catalog at a time: a second tap while the first is in flight is refused ("busy") and never queued or resent.
+ * The guard lives in a ref, so a re-render between the two taps does not reset it.
+ */
+export type PendingGuard = { busy: boolean };
+export async function runOnce<R>(guard: PendingGuard, task: () => Promise<R>): Promise<R | "busy"> {
+  if (guard.busy) return "busy";
+  guard.busy = true;
+  try { return await task(); } finally { guard.busy = false; }
+}
 
 /** The exact set_ai_catalog body: seq only for a lesson, meta only when switching on. */
 export function setBody(entry: Pick<Entry, "kind" | "itemId" | "seq">, eligible: boolean, meta: Layer2Meta | null): Record<string, unknown> {

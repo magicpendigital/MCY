@@ -7,8 +7,8 @@ import {
   AI_CATALOG_LIMITS, AI_CATALOG_MAX_ENTRIES, ENERGY_LEVELS, FILTER_LABEL, GUIDANCE_LABEL, INTENTS, KIND_LABEL, LOCALE_LABEL, PACE_LABEL,
   PICKER_REGIONS, REGION_CODE_HINT, REGION_LABEL, SIDE_LABEL, TRUNCATED_MESSAGE, CHUT_NAMES,
   blankDraft, buildEntries, catalogCounts, catalogMessage, draftFromMeta, durationLabelSeconds, floorLabel, formatSeconds, isPaired,
-  learnerArea, matchesFilter, metaChips, metaFromDraft, metaLine, parseCatalogRead, regionCodesOf, setBody, shortVersion, versionWarning, wouldExceedLimit,
-  type CatalogFilter, type CatalogMessage, type CatalogRead, type DetailRegion, type Entry, type LabelDraft, type LessonRow, type Side,
+  durationInRange, learnerArea, matchesFilter, metaChips, metaFromDraft, metaLine, parseCatalogRead, regionCodesOf, runOnce, setBody, shortVersion, versionWarning, wouldExceedLimit,
+  type CatalogFilter, type CatalogMessage, type CatalogRead, type DetailRegion, type Entry, type LabelDraft, type LessonRow, type PendingGuard, type Side,
 } from "./aiCatalog";
 import "./owner-ai.css";
 import "./owner-ai-catalog.css";
@@ -35,7 +35,7 @@ export default function AiCatalogPanel({ userId }: { userId: string }) {
   const [emptyDismissed, setEmptyDismissed] = useState(false);
   const [message, setMessage] = useState<CatalogMessage | null>(null);
   const [busy, setBusy] = useState(false);
-  const pending = useRef(false);
+  const pending = useRef<PendingGuard>({ busy: false });
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const generation = useRef(0);
 
@@ -64,22 +64,25 @@ export default function AiCatalogPanel({ userId }: { userId: string }) {
   const warning = versionWarning(entries);
 
   const send = async (entry: Entry, eligible: boolean, meta: ReturnType<typeof metaFromDraft>, expectedSeconds: number | null): Promise<boolean> => {
-    if (pending.current) { setMessage({ code: "busy", tone: "info", title: "Đang lưu thao tác trước", body: "Chờ thao tác đó xong rồi bấm lại." }); return false; }
-    pending.current = true; setBusy(true); setMessage(null);
-    try {
-      const result = await invoke(setBody(entry, eligible, meta));
-      if (result.code === "stale") return false;
-      if (result.code) {
-        setMessage(catalogMessage(result.code === "owner_access_required" ? "owner_access_required" : result.code, expectedSeconds));
-        if (result.code === "owner_access_required") setLoad({ state: "denied" });
-        else await read(true);
-        return false;
-      }
-      const receipt = (result.data as { receipt?: { unchanged?: unknown } } | null)?.receipt;
-      if (receipt?.unchanged === true) setMessage(catalogMessage("unchanged"));
-      await read(true);
-      return true;
-    } finally { pending.current = false; setBusy(false); }
+    const outcome = await runOnce(pending.current, async () => {
+      setBusy(true); setMessage(null);
+      try {
+        const result = await invoke(setBody(entry, eligible, meta));
+        if (result.code === "stale") return false;
+        if (result.code) {
+          setMessage(catalogMessage(result.code, expectedSeconds));
+          if (result.code === "owner_access_required") setLoad({ state: "denied" });
+          else await read(true);
+          return false;
+        }
+        const receipt = (result.data as { receipt?: { unchanged?: unknown } } | null)?.receipt;
+        if (receipt?.unchanged === true) setMessage(catalogMessage("unchanged"));
+        await read(true);
+        return true;
+      } finally { setBusy(false); }
+    });
+    if (outcome === "busy") { setMessage({ code: "busy", tone: "info", title: "Đang lưu thao tác trước", body: "Chờ thao tác đó xong rồi bấm lại." }); return false; }
+    return outcome;
   };
 
   const openDialog = async (entry: Entry) => {
@@ -100,7 +103,9 @@ export default function AiCatalogPanel({ userId }: { userId: string }) {
       ? { entry, duration: result.code ? { state: "error" } : seconds ? { state: "known", seconds } : { state: "unknown" } } : current);
   };
 
+  // While a save runs the buttons stay focusable (aria-disabled, not disabled), so keyboard focus is not lost; a tap is ignored.
   const toggle = (entry: Entry) => {
+    if (busy || !entry.switchable) return;
     if (entry.on) { void send(entry, false, null, null); return; }
     void openDialog(entry);
   };
@@ -139,7 +144,8 @@ export default function AiCatalogPanel({ userId }: { userId: string }) {
   return <section className="owner-panel aic" aria-labelledby="aic-title">
     <div className="aic-head">
       <div className="aic-title"><h2 id="aic-title">Cho AI chọn</h2>
-        <InfoCard label="Cho AI chọn là gì" title="Cho AI chọn là gì"><p>Chỉ mục bật ở đây mới có thể được Trợ lý AI (lớp 2) chọn cho học viên. AI không thấy tên bài, mã bài hay chữ nào khác: chỉ thấy nhãn. Bật, tắt theo từng phiên bản; phiên bản mới bắt đầu ở Tắt.</p></InfoCard>
+        <InfoCard label="Cho AI chọn là gì" title="Cho AI chọn là gì"><p>Chỉ mục bật ở đây mới có thể được Trợ lý AI (lớp 2) chọn cho học viên. AI không thấy tên bài, mã bài hay chữ nào khác: chỉ thấy nhãn. Bật, tắt theo từng phiên bản; phiên bản mới bắt đầu ở Tắt.</p>
+          <p>Giới hạn {AI_CATALOG_MAX_ENTRIES} mục được kiểm ngay trên trang này. Nếu vì lý do nào đó có hơn {AI_CATALOG_MAX_ENTRIES} mục đang bật, máy chủ chỉ đưa {AI_CATALOG_MAX_ENTRIES} mục đầu cho AI theo một thứ tự cố định, các mục còn lại bị bỏ qua.</p></InfoCard>
       </div>
       <button type="button" onClick={() => { setMessage(null); setView("log"); }}>Nhật ký thay đổi</button>
     </div>
@@ -171,9 +177,9 @@ export default function AiCatalogPanel({ userId }: { userId: string }) {
               <td data-label="Nhãn cho AI" className="aic-labels">{entry.meta ? metaChips(entry.meta).map(c => <span key={c} className="aic-lb">{c}</span>) : entry.labelNote && (entry.labelNote.startsWith("Nhãn của") ? <span className="aic-lb">{entry.labelNote}</span> : <small>{entry.labelNote}</small>)}</td>
               <td data-label="Trạng thái"><span className={`aic-st is-${entry.tone}`}>{entry.status}</span></td>
               <td data-label="Cho AI chọn"><button type="button" role="switch" aria-checked={entry.on} className="ai-switch aic-switch"
-                aria-label={`Cho AI chọn: ${entry.name}${entry.dim ? ` (${entry.versionText})` : ""}`} disabled={!entry.switchable || busy} onClick={() => toggle(entry)}>
+                aria-label={`Cho AI chọn: ${entry.name}${entry.dim ? ` (${entry.versionText})` : ""}`} disabled={!entry.switchable} aria-disabled={busy || undefined} onClick={() => toggle(entry)}>
                 <span aria-hidden="true" /><b>{entry.on ? "Bật" : "Tắt"}</b></button></td>
-              <td data-label=""><button type="button" className="aic-edit" disabled={!entry.editable || busy} onClick={() => { void openDialog(entry); }}>Sửa nhãn</button></td>
+              <td data-label=""><button type="button" className="aic-edit" disabled={!entry.editable} aria-disabled={busy || undefined} onClick={() => { if (!busy) void openDialog(entry); }}>Sửa nhãn</button></td>
             </tr>)}</tbody>
           </table></div>}
           {warning && <p className="aic-note"><b>Vì sao phải bật lại?</b> Duyệt và “cho AI chọn” gắn với đúng một phiên bản. Bài hay chuỗi đổi nội dung hoặc độ dài là phiên bản mới, nên bắt đầu ở Tắt. Nếu ứng dụng quay về chuỗi cũ, dòng cũ dùng lại đúng như trước.</p>}
@@ -213,6 +219,8 @@ function LabelDialog({ state, busy, onCancel, onSave, message }: { state: Dialog
   const set = <K extends keyof LabelDraft>(key: K, value: LabelDraft[K]) => setDraft(d => ({ ...d, [key]: value }));
   const seconds = duration.state === "known" ? duration.seconds : null;
   const meta = seconds ? metaFromDraft(draft, seconds) : null;
+  // A readable length the server will not take: say so instead of leaving "Lưu và bật" silently disabled.
+  const outOfRange = seconds !== null && !durationInRange(seconds);
   const tooMany = regionCodesOf(draft.regions).length > AI_CATALOG_LIMITS.maxRegions;
   const toggleRegion = (region: DetailRegion) => setDraft(d => { const next = new Map(d.regions); if (next.has(region)) next.delete(region); else next.set(region, "unspecified"); return { ...d, regions: next }; });
   const setSide = (region: DetailRegion, side: Side) => setDraft(d => { const next = new Map(d.regions); next.set(region, side); return { ...d, regions: next }; });
@@ -238,7 +246,8 @@ function LabelDialog({ state, busy, onCancel, onSave, message }: { state: Dialog
       options={(["unspecified", "left", "right", "both"] as Side[]).map(s => ({ value: s, text: SIDE_LABEL[s] }))} />)}
     <p className="ai-small">Học viên thấy: <b>{learnerArea(regionCodesOf(draft.regions))}</b> (ánh xạ cố định từ vùng chi tiết sang 4 vùng: Cổ và vai, Lưng, Hông và chân, Toàn thân).</p>
     {duration.state === "unknown" && entry.kind === "video_lesson" && <Message message={catalogMessage("duration_unknown")} />}
-    {duration.state === "error" && <Message message={catalogMessage("network")} />}
+    {duration.state === "error" && <Message message={catalogMessage("duration_read_error")} />}
+    {outOfRange && <Message message={catalogMessage("duration_out_of_range", seconds)} />}
     {tooMany && <p className="ai-small is-bad" role="alert">Tối đa {AI_CATALOG_LIMITS.maxRegions} vùng mỗi mục.</p>}
     <p className="ai-aud">Lưu là một lượt đổi, ghi vào nhật ký.</p>
     <div className="ai-dialog-actions">

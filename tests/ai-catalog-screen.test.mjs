@@ -3,8 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  AI_CATALOG_MAX_ENTRIES, blankDraft, buildEntries, catalogCounts, catalogMessage, draftFromMeta, durationLabelSeconds, formatSeconds,
-  learnerArea, matchesFilter, metaChips, metaFromDraft, metaLine, parseCatalogRead, picksOf, regionChips, regionCodesOf, setBody,
+  AI_CATALOG_MAX_ENTRIES, blankDraft, buildEntries, catalogCounts, catalogMessage, draftFromMeta, durationInRange, durationLabelSeconds, formatSeconds,
+  learnerArea, matchesFilter, metaChips, metaFromDraft, metaLine, parseCatalogRead, picksOf, regionChips, regionCodesOf, runOnce, setBody,
   shortVersion, versionWarning, wouldExceedLimit,
 } from "../src/staff/aiCatalog.ts";
 import { AI_TURN_LIMITS, TIER_LABEL, failoverTiers } from "../src/staff/aiFailoverTiers.ts";
@@ -46,13 +46,22 @@ test("labels: chips and the log line in board order", () => {
   assert.equal(metaLine(null), "—");
 });
 
-test("durations: m:ss labels, formatting, short version", () => {
+test("durations: only the server's m:ss / mm:ss format, range checked separately, formatting, short version", () => {
   assert.equal(durationLabelSeconds("1:57"), 117);
-  assert.equal(durationLabelSeconds("1:02:03"), 3723);
+  assert.equal(durationLabelSeconds("59:59"), 3599);
+  assert.equal(durationLabelSeconds("1:02:03"), null, "h:mm:ss is not a server format");
+  assert.equal(durationLabelSeconds("123:00"), null);
   assert.equal(durationLabelSeconds("1:75"), null);
+  assert.equal(durationLabelSeconds(" 1:57"), null);
   assert.equal(durationLabelSeconds(""), null);
   assert.equal(durationLabelSeconds(undefined), null);
-  assert.equal(durationLabelSeconds("0:00"), null);
+  // Readable but outside 10 s – 60 min: returned, so the dialog can explain instead of silently disabling "Lưu và bật".
+  assert.equal(durationLabelSeconds("0:05"), 5);
+  assert.equal(durationInRange(5), false);
+  assert.equal(durationInRange(10), true);
+  assert.equal(durationInRange(3599), true);
+  assert.equal(durationInRange(3601), false);
+  assert.match(catalogMessage("duration_out_of_range", 5).body, /10 giây đến 60 phút; bài này dài 0:05/);
   assert.equal(formatSeconds(750), "12:30");
   assert.equal(formatSeconds(null), "—");
   assert.equal(shortVersion(NECK.version), "2050…54a2");
@@ -124,13 +133,43 @@ test("a lesson on but hidden from learners says so; without tracking it does not
   assert.equal(lessonWarn, "Thở chậm có bản 2 vừa được duyệt. Bản 1 đang bật sẽ thôi được AI chọn ngay khi bản 2 hiện cho học viên. Nhãn của bản 1 không tự chép sang: kiểm lại độ dài và nhãn rồi bật bản 2.");
 });
 
-test("messages map every server refusal; unknown codes say nothing changed", () => {
+test("messages map every server refusal; a definite refusal says nothing changed", () => {
   for (const code of ["content_not_approved", "duration_mismatch", "duration_unknown", "content_limit_reached", "content_conflict", "owner_access_required", "limit_50"]) {
     assert.equal(catalogMessage(code).tone, "error", code);
   }
   assert.equal(catalogMessage("unchanged").tone, "info");
   assert.match(catalogMessage("duration_mismatch", 117).body, /1:57/);
-  assert.equal(catalogMessage("content_result_uncertain").title, "Chưa lưu được");
+  const refused = catalogMessage("invalid_ai_catalog_entry");
+  assert.equal(refused.title, "Chưa lưu được");
+  assert.match(refused.body, /Không có gì đổi cho học viên/);
+});
+
+test("an uncertain result (503, no reply, no code) never claims nothing changed", () => {
+  for (const code of ["content_result_uncertain", "network", ""]) {
+    const message = catalogMessage(code);
+    assert.equal(message.title, "Chưa chắc đã lưu", code);
+    assert.match(message.body, /^Chưa chắc đã lưu\. Xem công tắc bên dưới/, code);
+    assert.doesNotMatch(message.body, /Không có gì đổi/, code);
+  }
+  assert.doesNotMatch(catalogMessage("duration_read_error").body, /Không có gì đổi/);
+});
+
+test("a rapid double toggle sends one request; the second tap is refused, not queued", async () => {
+  const guard = { busy: false };
+  let calls = 0, release;
+  const task = () => { calls += 1; return new Promise(resolve => { release = resolve; }); };
+  const first = runOnce(guard, task);
+  const second = runOnce(guard, task);
+  assert.equal(await second, "busy");
+  assert.equal(calls, 1);
+  release(true);
+  assert.equal(await first, true);
+  assert.equal(guard.busy, false);
+  // A failure also frees the guard, so the next tap works.
+  await assert.rejects(runOnce(guard, () => { calls += 1; return Promise.reject(new Error("x")); }));
+  assert.equal(guard.busy, false);
+  assert.equal(await runOnce(guard, async () => { calls += 1; return "ok"; }), "ok");
+  assert.equal(calls, 3);
 });
 
 test("parseCatalogRead keeps only well-formed rows and drops bad meta", () => {

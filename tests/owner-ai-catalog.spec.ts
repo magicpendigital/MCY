@@ -120,6 +120,34 @@ test('switching off sends no labels; the 100-a-day refusal shows the board messa
   await expect(page.getByRole('switch', {name:'Cho AI chọn: Chút · Cổ và vai'})).toHaveAttribute('aria-checked', 'true');
 });
 
+test('keyboard focus stays on the switch through the save; an uncertain result does not claim nothing changed', async ({page}) => {
+  const catalog: Catalog = {rows:[{kind:'chut_sequence', item_id:'chut-neck-shoulders', content_version:NECK, seq:null, ai_eligible:true, meta:meta(), updated_at:new Date().toISOString(), effective:true}],
+    events:[], lessons, durationLabel:'1:57', setReply:{status:503, body:{error:'content_result_uncertain'}}};
+  const state = withCatalog(catalog);
+  await installFake(page, state);
+  await openCatalog(page);
+  const sw = page.getByRole('switch', {name:'Cho AI chọn: Chút · Cổ và vai'});
+  await sw.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Chưa chắc đã lưu. Xem công tắc bên dưới');
+  await expect(page.getByRole('alert')).not.toContainText('Không có gì đổi');
+  await expect(sw).toBeFocused();
+  await expect(sw).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+test('a reviewed length outside 10 s – 60 min is explained, not a silently disabled button', async ({page}) => {
+  const state = withCatalog({rows:[], events:[], lessons, durationLabel:'0:05'});
+  await installFake(page, state);
+  await openCatalog(page);
+  await page.getByRole('button', {name:'Xem bài đã duyệt'}).click();
+  await page.getByRole('switch', {name:'Cho AI chọn: Thở chậm buổi sáng'}).click();
+  const dialog = page.getByRole('dialog', {name:/Thở chậm buổi sáng · bản 1/});
+  await expect(dialog.getByText('Độ dài ngoài khoảng cho phép')).toBeVisible();
+  await expect(dialog).toContainText('bài này dài 0:05');
+  await expect(dialog.getByRole('button', {name:'Lưu và bật'})).toBeDisabled();
+  expect(state.requests.some(r => r.action === 'set_ai_catalog')).toBe(false);
+});
+
 test('a changed Chút sequence asks to switch the new version on; the old one is shown dimmed', async ({page}) => {
   const state = withCatalog({rows:[{kind:'chut_sequence', item_id:'chut-neck-shoulders', content_version:OLD, seq:null, ai_eligible:true, meta:meta(), updated_at:new Date().toISOString(), effective:false}],
     events:[], lessons, durationLabel:'1:57'});
@@ -144,6 +172,17 @@ test('"i" card shows the policy limits and closes with Escape back to its button
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
   await expect(info).toBeFocused();
+  // The "Đóng" button is not inside the heading; a click outside closes the card.
+  await page.getByRole('button', {name:'Cho AI chọn là gì'}).click();
+  const what = page.getByRole('dialog', {name:'Cho AI chọn là gì'});
+  await expect(what.getByRole('heading')).toHaveText('Cho AI chọn là gì');
+  await expect(what).toContainText('Giới hạn 50 mục được kiểm ngay trên trang này');
+  await page.getByRole('heading', {name:'Cho AI chọn', exact:true}).click();
+  await expect(what).toHaveCount(0);
+  const box = await info.boundingBox();
+  expect(box && box.width).toBeLessThan(44);
+  const target = await info.evaluate(el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el, '::after'); return r.width - parseFloat(s.left) - parseFloat(s.right); });
+  expect(target).toBeGreaterThanOrEqual(44);
   await page.getByRole('button', {name:'Nhật ký thay đổi'}).click();
   await expect(page.getByRole('heading', {name:'Nhật ký · Cho AI chọn'})).toBeVisible();
   await expect(page.locator('tbody tr')).toHaveCount(1);
