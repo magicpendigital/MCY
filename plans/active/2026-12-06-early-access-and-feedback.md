@@ -79,8 +79,11 @@ Tạo chương trình 2 chỗ → đăng ký bằng 3 tài khoản thử → hai
 3. Đồng ý làm góp ý chung kế hoạch này (E4) hay tách riêng?
 4. Chốt trước khi vẽ: học viên có cần để lại email liên hệ không (đề xuất: không, trừ khi tự bật).
 
+## Quyết định của Owner 6/12 cho mục 12
+Câu 1–4: **Đồng ý** (chương trình thay danh sách nhập tay, giữ biến môi trường làm đường dự phòng; chỉ tài khoản đã xác nhận email; góp ý làm chung kế hoạch này; không thu email liên hệ trừ khi học viên tự bật). Đúng cổng thiết kế: chưa viết mã giao diện trước khi Owner duyệt bảng vẽ E0.
+
 ## Progress
-- [ ] E0 bảng thiết kế
+- [ ] E0 bảng thiết kế (được phép bắt đầu; chờ Owner duyệt trước E3)
 - [ ] E1 migration chương trình
 - [ ] E2 Edge và cổng AI
 - [ ] E3 giao diện
