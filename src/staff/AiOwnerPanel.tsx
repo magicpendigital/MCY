@@ -7,6 +7,7 @@ import {
   priorityPayload, samePriority, expiryState, feePercentLabel, usdInputError, type AiProviderId, type LiveModel, type ModelPair,
 } from "./aiOwnerHelpers";
 import type { AiConfig, Budget, ModelListState, ProviderStatus } from "./aiOwnerTypes";
+import { AI_TURN_LIMITS } from "./aiFailoverTiers";
 import {
   AckDialog, AddModelDialog, FreeTierDialog, FreeTierOffDialog, FreeTierRenewDialog, NoCapDialog, PriceDialog, WithdrawDialog,
   type AiDialogState, type PriceBody,
@@ -641,7 +642,7 @@ function FailoverRules() {
     </div>
     <div className="ai-two">
       <div className="ai-card"><h3>Tiền khi tự chuyển</h3><p>Mỗi lần thử giữ chỗ và tính tiền riêng. Lần thử đã gửi đi mà lỗi vẫn tính ở mức cao nhất có thể. Học viên chỉ bị trừ <b>một</b> lượt dù thử mấy cổng.</p></div>
-      <div className="ai-card"><h3>Giới hạn chờ</h3><p>Mã có số lần thử tối đa và tổng thời gian chờ cho một lượt. Quá hạn thì học viên nhận gợi ý cơ bản.</p><p className="ai-small">Trong mã (S4): tối đa 4 lần thử một lượt; tổng chờ tối đa 45 giây; mỗi lần thử tối đa 25 giây.</p></div>
+      <div className="ai-card"><h3>Giới hạn chờ</h3><p>Mã có số lần thử tối đa và tổng thời gian chờ cho một lượt. Quá hạn thì học viên nhận gợi ý cơ bản.</p><p className="ai-small">Trong mã (Owner 6/12): tối đa {AI_TURN_LIMITS.maxAttempts} lần thử một lượt; tổng chờ tối đa {AI_TURN_LIMITS.turnDeadlineMs / 1000} giây; mỗi lần thử tối đa {AI_TURN_LIMITS.attemptTimeoutMs / 1000} giây.</p></div>
     </div>
   </section>;
 }
