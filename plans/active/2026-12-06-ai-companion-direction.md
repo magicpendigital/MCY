@@ -114,11 +114,20 @@ Câu hỏi: có nên thêm bộ lọc để MCY gợi ý bài theo độ tuổi/
 - Lộ trình mở rộng, mỗi bước là một quyết định riêng của Owner: (a) bộ sưu tập "Dân văn phòng" (làm được ngay từ clip có sẵn); (b) "Nhẹ nhàng/tập trên ghế" khi có bài phù hợp; (c) yoga bầu, yoga trẻ em chỉ khi có giáo viên, nội dung và rà soát pháp lý riêng, là khóa/sản phẩm riêng, ngoài bộ lọc.
 - Nếu Owner vẫn muốn hỏi nhóm người: chỉ hỏi tùy chọn, lưu trên máy, dạng "hoàn cảnh của bạn" (văn phòng / người mới / nhẹ nhàng), không có "tuổi".
 
-**Cần Owner chọn:** (A) như đề xuất — nhãn hoàn cảnh ẩn, không lọc tuổi, nhóm đối tượng chỉ ở truyền thông; (B) thêm ô chọn "hoàn cảnh" tùy chọn trên máy (cần vẽ lại AI8 và qua cổng thiết kế); (C) khác. Trong lúc chờ không đổi mã hay bảng nào.
+**Owner chọn (6/12): phương án A** — nhãn hoàn cảnh ẩn, không lọc tuổi, nhóm đối tượng ở phía truyền thông. Owner cho biết đã có giảng viên dạy **yoga trẻ em** và **yoga bầu / sau sinh** sẵn sàng hợp tác. Điều này làm lộ trình (c) khả thi về nội dung, nhưng vẫn là sản phẩm/khóa riêng, ngoài 1.0 và ngoài bộ lọc: cần kế hoạch riêng ở `plans/backlog/` (xem dưới), không đổi gì ở phạm vi 1.0 và không đổi quy tắc dừng "mang thai" của lớp 3 cho đến khi có kế hoạch đó được Owner duyệt.
+
+**Việc phải làm trước khi nội dung yoga trẻ em / bầu / sau sinh vào app (chưa làm, chờ Owner):**
+- *Chung:* hợp đồng và hồ sơ giảng viên (chứng chỉ, bảo hiểm trách nhiệm), quy trình duyệt từng bài do Owner (phiên bản bất biến, Owner khai báo), nhãn "không thay lời khuyên y tế", đường vào rõ ràng không qua AI.
+- *Trẻ em:* người dùng là cha mẹ/người giám hộ (không để trẻ tự có tài khoản); cha mẹ đồng ý theo Nghị định 13/2023; không quảng cáo, không đo lường theo trẻ; kiểm lại chính sách Google Play cho nhóm trẻ em và "Data safety"; mã hiện từ chối câu nêu trẻ em ở lớp 3 vẫn đúng cho đến khi đổi có chủ đích.
+- *Bầu / sau sinh:* màn xác nhận đã hỏi bác sĩ/nữ hộ sinh, danh sách dấu hiệu dừng riêng cho nhóm này (khác lớp 3 hiện tại), giảng viên đánh dấu từng bài theo giai đoạn; lớp 3 vẫn dừng khi người dùng viết "mang thai" cho đến khi có luồng riêng được duyệt (không tự gợi ý bài thường cho họ).
+- Cả hai: chọn đường vào là **bộ sưu tập riêng** ("Yoga cho bé", "Yoga bầu & sau sinh") do Owner mở, không phải bộ lọc tuổi; AI chỉ nối sau cùng.
+
+(Phương án đã đề xuất trước đó, giữ để đối chiếu: (A) như đề xuất — nhãn hoàn cảnh ẩn, không lọc tuổi, nhóm đối tượng chỉ ở truyền thông; (B) thêm ô chọn "hoàn cảnh" tùy chọn trên máy (cần vẽ lại AI8 và qua cổng thiết kế); (C) khác. Trong lúc chờ không đổi mã hay bảng nào.
 
 ## Progress
 - [x] 1 Đọc phản hồi Owner, kiểm giới hạn Edge (tài liệu Supabase 6/12), kiểm mã dự phòng và hằng số
 - [x] 2 Viết phân tích và đề xuất (kế hoạch này)
 - [ ] 3 Sửa AI7–AI12, thêm AI10b, AI13, AI14 trên canvas bản `1796494759-d0cb` (bản nháp, chờ Owner duyệt): [AI13 trang bài học gọn](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-AI13-Trang-bai-hoc-gon), [AI14 bạn đồng hành — ý tưởng](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-AI14-Ban-dong-hanh-y-tuong), [AI10b dự phòng](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-AI10b-Owner-du-phong), [AI12 đánh giá](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#artboard-AI12-Danh-gia)
 - [x] 4 Owner trả lời mục 12: "Đồng ý 7 đề xuất" (6/12); câu hỏi bộ lọc nhóm tuổi (mục 13) đang chờ Owner chọn A/B/C
-- [ ] 5 Mã: hằng số thời gian/lượt, dừng + nút "Bài nhẹ", ô nhập, màn Owner, màn học viên (R3, theo bảng đã duyệt)
+- [x] 5a Hằng số `AI_TURN_LIMITS` 3 lượt / 120 giây / 40 giây mỗi lượt (6/12, commit riêng; test gateway 29/29 PASS; chưa deploy Edge, cần Owner yêu cầu)
+- [ ] 5 Mã còn lại: dừng + nút "Bài nhẹ", ô nhập, màn Owner, màn học viên, dừng + nút "Bài nhẹ", ô nhập, màn Owner, màn học viên (R3, theo bảng đã duyệt)
