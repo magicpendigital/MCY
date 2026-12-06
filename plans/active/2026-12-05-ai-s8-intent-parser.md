@@ -3,6 +3,8 @@
 
 Trạng thái: đang làm (2026-12-05), nhánh `claude/ai-s8-intent-parser`, gốc `9b3823d` (main). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-05-ai-s8-intent-parser.md`. Kế hoạch mẹ: [2026-12-05-ai-provider-gateway.md](2026-12-05-ai-provider-gateway.md) dòng S8.
 
+> Ghi chú 6/12: giới hạn câu nay là **1.000 ký tự** (`CHUT_INTENT_MAX_CHARS = 1000`, lát U3 của [2026-12-06-ai-ui-build.md](2026-12-06-ai-ui-build.md)); các chỗ "120" dưới đây là lịch sử. Migration đã áp không sửa.
+
 ## 1. Mục tiêu
 Làm bước 3a của thiết kế trợ lý ([ai-assistant-central-design.md](../backlog/ai-assistant-central-design.md) mục 8): một hàm thuần chạy trên máy, đọc một câu ngắn (≤ 120 ký tự) tiếng Việt/Anh và trả về **chỉ giá trị enum đóng**: vùng Chút, số phút, ý định tập; không hiểu thì "hỏi lại bằng chip" (`clarify`), gặp từ dừng thì dừng cứng (`stop`, tự hại ưu tiên hơn y tế), không bao giờ lặp lại chữ người dùng. Không gọi mạng, không lưu, không có giao diện ở bước này (ô nhập chữ đi cùng S9, sau cổng thiết kế và đồng ý mới). Đồng thời đóng GAP 5: nhật ký tập trên máy chỉ giữ 4 mã vùng Chút. Nguồn: kế hoạch mẹ, dòng S8 (Owner duyệt thứ tự bước 5/12); bộ kiểm [2026-12-04-chut-layer3-safety-gaps.md](../backlog/2026-12-04-chut-layer3-safety-gaps.md).
 

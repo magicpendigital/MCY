@@ -15,7 +15,7 @@ const AI_OFF: Capability = { contract: "chut-intent-1", available: false, reason
 type Interpret = (body: any, route: Route) => Promise<void> | void;
 const UNCLEAR = "hôm nay thế nào"; // the device parser asks again: only this kind of sentence is ever sent
 
-async function learner(page: Page, capability: Capability, options: { interpret?: Interpret; aiConsent?: boolean; signedIn?: boolean } = {}) {
+async function learner(page: Page, capability: Capability, options: { interpret?: Interpret; aiConsent?: boolean; signedIn?: boolean; ledgerFreeText?: boolean } = {}) {
   const calls = { interpret: [] as any[], consent: [] as any[], capability: 0 };
   if (options.signedIn !== false) {
     await page.addInitScript(({ actor }) => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify({ access_token: "fictional-ui-token", refresh_token: "fictional-ui-refresh", token_type: "bearer", expires_at: Math.floor(Date.now() / 1000) + 3600, expires_in: 3600, user: { id: actor, email: "learner@example.test", aud: "authenticated", role: "authenticated", email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: {}, user_metadata: {}, identities: [], created_at: "2026-01-01T00:00:00Z" } })), { actor });
@@ -43,8 +43,8 @@ async function learner(page: Page, capability: Capability, options: { interpret?
       return route.fulfill({ json: "99999999-9999-4999-8999-999999999999" });
     }
     if (path.endsWith("/profiles")) return route.fulfill({ json: { id: actor, display_name: "UI fixture", locale: "vi-VN", preferences: {} } });
-    if (path.endsWith("/get_my_consent_state")) return route.fulfill({ json: { terms: true, privacy: true, ai_processing: options.aiConsent !== false, wellbeing_data: false } });
-    if (path.endsWith("/get_my_consent_policy_versions")) return route.fulfill({ json: { terms: "terms-review-0.1", privacy: "privacy-review-0.1", ai_processing: "ai-processing-review-1.0" } });
+    if (path.endsWith("/get_my_consent_state")) return route.fulfill({ json: { terms: true, privacy: true, ai_processing: options.aiConsent !== false, wellbeing_data: false, ...(options.ledgerFreeText === undefined ? {} : { ai_free_text: options.ledgerFreeText }) } });
+    if (path.endsWith("/get_my_consent_policy_versions")) return route.fulfill({ json: { terms: "terms-review-0.1", privacy: "privacy-review-0.1", ai_processing: "ai-processing-review-1.0", ...(options.ledgerFreeText ? { ai_free_text: VERSION } : {}) } });
     if (path.endsWith("/checkins")) return route.fulfill({ json: [] });
     if (path.endsWith("/owner-control-plane")) return route.fulfill({ status: 403, json: { error: "content_review_access_required" } });
     if (path.endsWith("/reading-published/manifest.json") || path.endsWith("/content-published/manifest.json")) return route.fulfill({ status: 404, body: "" });
@@ -182,13 +182,15 @@ test.describe("Chút text box", () => {
     const sheet = page.getByTestId("chut-text-consent");
     await expect(sheet).toBeVisible();
     await expect(sheet).toContainText("Gửi câu bạn viết cho AI?");
-    await expect(sheet).toContainText("Chỉ câu bạn viết được gửi, sau khi kiểm trên máy.");
+    await expect(sheet).toContainText("Chỉ câu bạn viết được gửi. Máy kiểm trước một danh sách từ an toàn; câu có từ trong danh sách thì không gửi.");
+    await expect(sheet).toContainText("Danh sách không bắt được mọi cách nói. Đừng viết tên, số điện thoại, địa chỉ hay chuyện sức khỏe, riêng tư chi tiết.");
     await expect(sheet).toContainText("AI chỉ chọn bài đã duyệt. Không khuyên, không chẩn đoán.");
     await expect(sheet).toContainText("Không đồng ý vẫn dùng đủ gợi ý có sẵn.");
     await expect(sheet).toContainText("Khi bấm Đồng ý, bạn xác nhận: tôi từ 16 tuổi trở lên.");
     await expect(sheet.locator("input, select, textarea")).toHaveCount(0);
     await sheet.getByRole("button", { name: "AI làm gì và không làm gì" }).click();
-    await expect(sheet.getByTestId("chut-text-info")).toContainText("Tên, email, mã tài khoản, check-in, lịch sử tập.");
+    await expect(sheet.getByTestId("chut-text-info")).toContainText("Tên, email, mã tài khoản trong hồ sơ, check-in, lịch sử tập.");
+    await expect(sheet.getByTestId("chut-text-info")).toContainText("máy chủ của Chút từ chối câu có tên, số điện thoại, email ở những dạng thường gặp. Không bắt được mọi dạng.");
     await expect(sheet.getByTestId("chut-text-policy-placeholder")).toHaveText("[TODO-Owner: link chính sách]");
     await page.waitForTimeout(500);
     await page.screenshot({ path: "test-results/screenshots/chut-text/consent-390.png", animations: "disabled" });
@@ -243,6 +245,32 @@ test.describe("Chút text box", () => {
     await expect(page.locator(".mcy-toggle-row").filter({ hasText: "Dùng check-in với trợ lý AI" }).getByRole("button", { name: /Rút đồng ý/ })).toBeVisible();
   });
 
+  test("privacy: a free-text grant can be withdrawn even when AI is off and ai_processing is off", async ({ page }) => {
+    const calls = await learner(page, AI_OFF, { aiConsent: false, ledgerFreeText: true });
+    await page.goto("/?mode=web");
+    await openPrivacy(page);
+    const row = page.getByTestId("chut-text-privacy");
+    await expect(row).toContainText("Gửi câu bạn viết cho AI");
+    await expect(row).toContainText("Đã đồng ý · bản 1.0");
+    const toggle = row.locator(".mcy-toggle-row button");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(toggle).toBeEnabled();
+    await toggle.click();
+    await expect.poll(() => calls.consent.length).toBe(1);
+    expect(calls.consent[0]).toMatchObject({ p_purpose: "ai_free_text", p_action: "revoked", p_policy_version: VERSION });
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("chut-text-privacy-result")).toHaveText("Đã tắt. Câu bạn viết không được gửi nữa.");
+    await expect(page.getByTestId("chut-text-consent")).toHaveCount(0);
+  });
+
+  test("privacy: no row when there is no free-text grant and AI is off", async ({ page }) => {
+    await learner(page, AI_OFF, { aiConsent: false });
+    await page.goto("/?mode=web");
+    await openPrivacy(page);
+    await expect(page.getByRole("heading", { name: /Quyền riêng tư/ }).or(page.locator(".mcy-toggle-row").first())).toBeVisible();
+    await expect(page.getByTestId("chut-text-privacy")).toHaveCount(0);
+  });
+
   test("stop routing on the device: medical and self-harm open the stop screen, nothing is sent", async ({ page }) => {
     const calls = await learner(page, cap("granted"));
     await openToday(page);
@@ -276,17 +304,58 @@ test.describe("Chút text box", () => {
     });
     await openToday(page);
     await write(page, UNCLEAR);
-    await expect(box(page).getByTestId("chut-text-notice")).toHaveText("Câu có tên, số điện thoại hoặc email nên chưa gửi. Bỏ phần đó rồi gửi lại nhé.");
+    await expect(box(page).getByTestId("chut-text-notice")).toHaveText("Máy chủ của Chút thấy câu có tên, số điện thoại hoặc email nên không gửi cho AI. Bỏ phần đó rồi gửi lại nhé.");
     await expect(input(page)).toHaveValue(UNCLEAR);
     await box(page).getByTestId("chut-text-send").click();
+    // A failed send is never labelled "understood on the device": the sentence did leave the device.
     const ask = box(page).getByTestId("chut-text-ask");
-    await expect(ask).toHaveAttribute("data-source", "device");
+    await expect(ask).toHaveAttribute("data-source", "fallback");
+    await expect(ask.getByTestId("chut-text-tag")).toHaveText("Chưa có trả lời từ AI · bạn chọn giúp");
+    await expect(ask).not.toContainText("Hiểu trên máy");
     await expect(ask).toContainText("Bạn muốn tập vùng nào?");
     await ask.getByRole("button", { name: "Lưng", exact: true }).click();
-    await expect(box(page).getByTestId("chut-text-result").getByTestId("chut-text-chip-region")).toContainText("Lưng");
+    const result = box(page).getByTestId("chut-text-result");
+    await expect(result.getByTestId("chut-text-chip-region")).toContainText("Lưng");
+    await expect(result).toHaveAttribute("data-source", "fallback");
+    await expect(result.getByTestId("chut-text-tag")).toHaveText("Chưa có trả lời từ AI · bạn chọn giúp");
   });
 
-  test("waiting: 'Chút vẫn đang đọc…' after 10 s, Dừng keeps the sentence, and 125 s falls back to the device", async ({ page }) => {
+  test("a 409 is not resent: one call, then the neutral fallback", async ({ page }) => {
+    const calls = await learner(page, cap("granted"), {
+      interpret: (_body, route) => route.fulfill({ status: 409, json: { error: "ai_context_changed" } }),
+    });
+    await openToday(page);
+    await write(page, UNCLEAR);
+    const ask = box(page).getByTestId("chut-text-ask");
+    await expect(ask).toHaveAttribute("data-source", "fallback");
+    await expect(ask.getByTestId("chut-text-tag")).toHaveText("Chưa có trả lời từ AI · bạn chọn giúp");
+    await page.waitForTimeout(500);
+    expect(calls.interpret).toHaveLength(1);
+  });
+
+  test("over the limit, a stop phrase still opens the stop screen at once; nothing is sent", async ({ page }) => {
+    const calls = await learner(page, cap("granted"));
+    await openToday(page);
+    const tail = " tôi muốn tự tử";
+    const text = "a".repeat(1200 - tail.length) + tail;
+    expect(text.length).toBe(1200);
+    await input(page).fill(text);
+    await expect(current(page).getByTestId("chut-pain")).toHaveAttribute("data-stop-kind", "self_harm");
+    await expect(current(page).getByTestId("chut-stop-urgent")).toBeVisible();
+    expect(calls.interpret).toHaveLength(0);
+  });
+
+  test("invisible characters alone count as empty: send stays disabled", async ({ page }) => {
+    const calls = await learner(page, cap("granted"));
+    await openToday(page);
+    await input(page).fill("​​﻿");
+    await expect(box(page).getByTestId("chut-text-send")).toBeDisabled();
+    await input(page).press("Enter").catch(() => undefined);
+    await expect(box(page)).toHaveAttribute("data-phase", "edit");
+    expect(calls.interpret).toHaveLength(0);
+  });
+
+  test("waiting: 'Chút vẫn đang đọc…' after 10 s, Dừng keeps the sentence, and 125 s falls back to the neutral state", async ({ page }) => {
     await page.clock.install();
     const pending: Route[] = [];
     await learner(page, cap("granted"), { interpret: (_body, route) => { pending.push(route); } });
@@ -308,7 +377,8 @@ test.describe("Chút text box", () => {
     await box(page).getByTestId("chut-text-send").click();
     await expect(box(page).getByTestId("chut-text-reading")).toBeVisible();
     await page.clock.fastForward(125_500);
-    await expect(box(page).getByTestId("chut-text-ask")).toHaveAttribute("data-source", "device");
+    await expect(box(page).getByTestId("chut-text-ask")).toHaveAttribute("data-source", "fallback");
+    await expect(box(page).getByTestId("chut-text-ask").getByTestId("chut-text-tag")).toHaveText("Chưa có trả lời từ AI · bạn chọn giúp");
     for (const route of pending.slice(1)) await route.abort().catch(() => undefined);
   });
 });
