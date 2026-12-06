@@ -75,6 +75,6 @@ App học viên hiện chỉ hỏi máy chủ hợp đồng `reviewed-practice-1
 
 ## Progress
 - [x] 1 kế hoạch
-- [ ] 2 hàm thuần + test
-- [ ] 3 màn + route + observer
-- [ ] 4 spec + cổng
+- [x] 2 hàm thuần + test (ea88e00; `test:practice-layer2-client` 7/7 PASS)
+- [x] 3 màn + route + observer (eaa3e87)
+- [x] 4 spec + cổng (a11f970): check:quick, test:unit, check:ios15 PASS; Playwright msedge `practice-flow` 25/25, `ai-free-tier-consent` + `chut-text-box` 26/26 PASS. Chờ Owner duyệt gộp `main`.
