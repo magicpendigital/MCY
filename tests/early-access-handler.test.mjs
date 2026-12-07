@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { createEarlyAccessLearnerHandler, EARLY_ACCESS_MAX_BYTES } from "../supabase/functions/_shared/earlyAccessLearner.ts";
 import { handleEarlyAccessOwner } from "../supabase/functions/_shared/earlyAccessOwner.ts";
-import { EARLY_ACCESS_ERRORS, EARLY_ACCESS_OWNER_ACTIONS, EARLY_ACCESS_REMOVE_REASONS, earlyAccessFailure } from "../supabase/functions/_shared/earlyAccessContract.ts";
+import { EARLY_ACCESS_ERRORS, EARLY_ACCESS_LEARNER_ACTIONS, EARLY_ACCESS_OWNER_ACTIONS, EARLY_ACCESS_REMOVE_REASONS, earlyAccessFailure } from "../supabase/functions/_shared/earlyAccessContract.ts";
 import { createOwnerControlPlaneHandler } from "../supabase/functions/_shared/ownerControlPlane.ts";
 import { readBoundedJson, RequestBodyTimeoutError, RequestBodyTooLargeError } from "../supabase/functions/_shared/boundedRequest.ts";
 
@@ -67,7 +67,10 @@ test("learner: each action maps to exactly one RPC with the token's actor; withd
       { p_actor: ACTOR, p_program_id: PROGRAM, p_consent_version: "dts-1", p_allow_contact: true, p_request_id: REQUEST_ID }],
     [{ action: "withdraw", programId: PROGRAM }, "mcy_program_leave", { p_actor: ACTOR, p_program_id: PROGRAM, p_from: "active" }],
     [{ action: "leave_waitlist", programId: PROGRAM }, "mcy_program_leave", { p_actor: ACTOR, p_program_id: PROGRAM, p_from: "waitlist" }],
+    [{ action: "set_contact", programId: PROGRAM.toUpperCase(), allowContact: false }, "mcy_program_set_contact", { p_actor: ACTOR, p_program_id: PROGRAM, p_allow_contact: false }],
+    [{ action: "set_contact", programId: PROGRAM, allowContact: true }, "mcy_program_set_contact", { p_actor: ACTOR, p_program_id: PROGRAM, p_allow_contact: true }],
   ];
+  assert.deepEqual([...new Set(cases.map(c => c[0].action))].sort(), [...EARLY_ACCESS_LEARNER_ACTIONS].filter(a => a !== "status").sort());
   for (const [body, name, args] of cases) {
     const h = learner();
     const r = await h.run(body);
@@ -84,6 +87,9 @@ test("learner: off-contract bodies are refused before any RPC", async () => {
     (() => { const { requestId, ...rest } = join(); return rest; })(),
     (() => { const { allowContact, ...rest } = join(); return rest; })(),
     { action: "withdraw" }, { action: "withdraw", programId: PROGRAM, from: "waitlist" }, { action: "leave_waitlist", programId: 7 },
+    { action: "set_contact", programId: PROGRAM }, { action: "set_contact", programId: PROGRAM, allowContact: "false" },
+    { action: "set_contact", programId: PROGRAM, allowContact: null }, { action: "set_contact", programId: "x", allowContact: true },
+    { action: "set_contact", programId: PROGRAM, allowContact: true, memberId: PROGRAM },
   ];
   for (const body of bad) {
     const h = learner();
@@ -104,6 +110,8 @@ test("learner: database errors map to named codes; SQL text never leaves; a lost
     [{ code: "PT409", message: "program_not_open" }, 409, "program_not_open"],
     [{ code: "PT409", message: "membership_changed" }, 409, "membership_changed"],
     [{ code: "PT409", message: "idempotency_key_reused" }, 409, "idempotency_key_reused"],
+    [{ code: "PT409", message: "member_not_live" }, 409, "member_not_live"],
+    [{ code: "22023", message: "member_not_found" }, 404, "member_not_found"],
     [{ code: "PT409", message: "duplicate key value violates unique constraint" }, 409, "early_access_conflict"],
     [{ code: "42501", message: "email_not_confirmed" }, 403, "email_not_confirmed"],
     [{ code: "42501", message: "account_blocked" }, 403, "account_blocked"],
@@ -198,6 +206,8 @@ test("owner: errors map to named codes, unknown ones to early_access_unavailable
     [{ code: "PT409", message: "stale_revision" }, 409, "stale_revision"],
     [{ code: "PT409", message: "capacity_below_active" }, 409, "capacity_below_active"],
     [{ code: "PT409", message: "program_ended_create_new_wave" }, 409, "program_ended_create_new_wave"],
+    [{ code: "PT409", message: "program_already_opened" }, 409, "program_already_opened"],
+    [{ code: "PT409", message: "program_has_members" }, 409, "program_has_members"],
     [{ code: "PT409", message: "capacity_max" }, 409, "capacity_max"],
     [{ code: "22023", message: "capacity_out_of_range" }, 400, "capacity_out_of_range"],
     [{ code: "22023", message: "program_window_too_long" }, 400, "program_window_too_long"],

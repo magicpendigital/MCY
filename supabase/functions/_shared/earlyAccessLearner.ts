@@ -60,6 +60,10 @@ export function earlyAccessLearnerCall(payload: Record<string, unknown>): { rpc:
       if (!exactKeys(payload, ["action", "programId"]) || !uuid(payload.programId)) return null;
       return { rpc: "mcy_program_leave", args: { p_program_id: payload.programId.toLowerCase(),
         p_from: payload.action === "withdraw" ? "active" : "waitlist" } };
+    case "set_contact":
+      if (!exactKeys(payload, ["action", "programId", "allowContact"]) || !uuid(payload.programId)
+        || typeof payload.allowContact !== "boolean") return null;
+      return { rpc: "mcy_program_set_contact", args: { p_program_id: payload.programId.toLowerCase(), p_allow_contact: payload.allowContact } };
     default:
       return null;
   }

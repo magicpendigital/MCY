@@ -13,10 +13,16 @@
 --  * private.mcy_program_members: ONE row per (programme, person). status active | waitlist | withdrawn | removed. A re-join
 --    after withdraw (or after an Owner removal without block) reuses that row and goes to the back of the queue (joined_at = now);
 --    the history lives in the audit table. Allocation runs under the programme row lock: active < capacity -> active, otherwise
---    waitlist; capacity is never exceeded. Whenever a seat frees (withdraw, removal, capacity increase, account deletion) the head
+--    waitlist; capacity is never exceeded. Whenever a seat frees through an RPC (withdraw, removal, capacity increase) the head
 --    of the waitlist (joined_at, then id) is promoted in the same transaction. blocked_reenroll (Owner removal with block, tied to
 --    the account id) makes a later join answer the stable result 'blocked' with no reason. The account id cascades: deleting the
---    account deletes the row at once (and promotes the head of the waitlist when the row held a seat).
+--    account deletes the row at once; the delete trigger only writes the audit row and takes NO programme lock (lock order), so
+--    the freed seat goes to the waitlist head at the next settle (private.mcy_program_settle), which runs at the start of
+--    status, join, leave, add_capacity and the Owner's list / get. Every allocation counts under the programme lock, so the
+--    capacity stays exact; only the moment of that promotion moves.
+--    Once a wave has opened (status open and opens_at reached) its opens_at is fixed and it can no longer go back to draft, so its
+--    window can never be rolled forward (closes_at stays <= that opens_at + 90 days); an ended wave is never edited (create a new
+--    one); its consent text version cannot change while anyone is active or waiting.
 --    Retention (Claude proposal (d), Owner 8/12): member rows of a programme whose closes_at is more than 12 months past are
 --    purged lazily when the Owner's list is read, with the audit rows that concern a member of that programme.
 --  * private.mcy_program_audit: append-only (who, what, when, before, after). No update except actor_id / subject_user_id -> null
@@ -30,7 +36,11 @@
 -- Tables live in private with RLS on, no policy, and every privilege revoked from public, anon, authenticated and service_role.
 -- RPCs are public.mcy_program_* (PostgREST exposes only public), security definer with an empty search_path and qualified objects,
 -- EXECUTE for service_role only; the actor id (from the caller's verified JWT, passed by Edge) is re-checked inside every function.
--- Lock order (never taken the other way round): join request id -> programme row -> member rows.
+-- Lock order (never taken the other way round): join request id -> programme row -> member rows. The programme row is locked
+-- FOR NO KEY UPDATE, never FOR UPDATE: it still serialises every RPC on one wave (the mode conflicts with itself), but it does not
+-- conflict with the FOR KEY SHARE that the foreign-key check of an audit insert takes on the programme row. The account-deletion
+-- cascade holds member rows and then inserts its audit row; with FOR UPDATE that insert would wait for a programme lock held by an
+-- RPC that waits for the same member rows (40P01).
 do $guard$
 begin
   if to_regclass('private.role_assignments') is null or to_regclass('public.profiles') is null
@@ -118,7 +128,7 @@ create table private.mcy_program_audit (
   subject_user_id uuid references auth.users(id) on delete set null,
   action text not null check (action in ('program.create', 'program.update', 'program.capacity', 'program.close', 'program.reopen',
     'program.purge', 'member.join', 'member.withdraw', 'member.leave_waitlist', 'member.promote', 'member.remove',
-    'member.drop_waitlist', 'member.owner_admit', 'member.account_deleted')),
+    'member.drop_waitlist', 'member.owner_admit', 'member.account_deleted', 'member.contact')),
   before jsonb,
   after jsonb,
   created_at timestamptz not null default pg_catalog.clock_timestamp()
@@ -187,25 +197,27 @@ create function private.mcy_program_json(p private.mcy_programs) returns jsonb l
       'waitlist', private.mcy_program_count(p.id, 'waitlist'),
       'left', private.mcy_program_count(p.id, 'withdrawn') + private.mcy_program_count(p.id, 'removed')))
 $$;
--- The Owner's view of one member: no user id; the email only while the member allowed contact (draft terms dts-1).
+-- The Owner's view of one member: no user id; the display name and the email only while the member allows contact (draft terms
+-- dts-1 §3 lists nothing else).
 create function private.mcy_program_member_json(m private.mcy_program_members) returns jsonb language sql stable set search_path = '' as $$
   select pg_catalog.jsonb_build_object('member_id', m.id, 'status', m.status,
-    'display_name', (select pr.display_name from public.profiles pr where pr.user_id = m.user_id),
+    'display_name', case when m.allow_contact then (select pr.display_name from public.profiles pr where pr.user_id = m.user_id) end,
     'email', case when m.allow_contact then (select u.email from auth.users u where u.id = m.user_id) end,
     'allow_contact', m.allow_contact, 'consent_version', m.consent_version, 'consented_at', m.consented_at, 'joined_at', m.joined_at,
     'admitted_at', m.admitted_at, 'admit_source', m.admit_source, 'ended_at', m.ended_at, 'removed_reason', m.removed_reason,
     'blocked_reenroll', m.blocked_reenroll, 'waitlist_position', private.mcy_program_position(m))
 $$;
--- Lock a programme row; unknown -> 22023 program_not_found.
+-- Lock a programme row (FOR NO KEY UPDATE, see the lock-order note above); unknown -> 22023 program_not_found.
 create function private.mcy_program_lock(p_program uuid) returns private.mcy_programs language plpgsql set search_path = '' as $$
 declare
   p private.mcy_programs;
 begin
-  select * into p from private.mcy_programs x where x.id = p_program for update;
+  select * into p from private.mcy_programs x where x.id = p_program for no key update;
   if not found then raise exception using errcode = '22023', message = 'program_not_found'; end if;
   return p;
 end $$;
--- Promote heads of the waitlist (joined_at, id) while a seat is free. The caller holds the programme row lock.
+-- Promote heads of the waitlist (joined_at, id) while a seat is free. Takes (or re-takes) the programme row lock itself before it
+-- counts, so a seat is never given on a count read outside the lock.
 create function private.mcy_program_promote(p_program uuid, p_source text, p_actor uuid, p_kind text) returns integer
 language plpgsql set search_path = '' as $$
 declare
@@ -214,7 +226,8 @@ declare
   v_done integer := 0;
   m private.mcy_program_members;
 begin
-  select p.capacity into v_capacity from private.mcy_programs p where p.id = p_program;
+  select p.capacity into v_capacity from private.mcy_programs p where p.id = p_program for no key update;
+  if not found then return 0; end if;
   v_active := private.mcy_program_count(p_program, 'active');
   while v_active < v_capacity loop
     select * into m from private.mcy_program_members w where w.program_id = p_program and w.status = 'waitlist'
@@ -229,21 +242,33 @@ begin
   end loop;
   return v_done;
 end $$;
--- A member row deleted by the account cascade frees its seat: promote in the same transaction. Not during the retention purge.
-create function private.mcy_program_member_deleted() returns trigger language plpgsql set search_path = '' as $$
+-- A member row deleted by the account cascade: write the audit row and nothing else. No programme lock and no promotion here
+-- (the cascade already holds member rows; locking the programme after them would invert the lock order). The freed seat goes to
+-- the waitlist head at the next settle. Security definer (precedent: 20261129161719 teacher_certificates_queue_file) because the
+-- cascade runs as the role that deletes the account, which has no right on the audit table. Not during the retention purge.
+create function private.mcy_program_member_deleted() returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if pg_catalog.current_setting('mcy.program_purge', true) = 'on' or old.status not in ('active', 'waitlist') then return old; end if;
-  perform 1 from private.mcy_programs p where p.id = old.program_id for update;
-  if not found then return old; end if;
+  if not exists (select 1 from private.mcy_programs p where p.id = old.program_id) then return old; end if;
   perform private.mcy_program_audit_write(old.program_id, old.id, null, 'system', null, 'member.account_deleted',
     pg_catalog.jsonb_build_object('status', old.status), null);
-  if old.status = 'active' then
-    perform private.mcy_program_promote(old.program_id, 'auto_waitlist_withdraw', null, 'system');
-  end if;
   return old;
 end $$;
 create trigger mcy_program_member_deleted after delete on private.mcy_program_members
   for each row execute function private.mcy_program_member_deleted();
+-- Settle one programme: when a seat is free while people wait (only an account deletion can leave it so), lock the programme and
+-- promote the waitlist head(s) in order. The unlocked first look only skips the lock when there is nothing to do; the promotion
+-- itself recounts under the lock.
+create function private.mcy_program_settle(p_program uuid) returns integer language plpgsql set search_path = '' as $$
+begin
+  if p_program is null or not exists (select 1 from private.mcy_programs x where x.id = p_program
+      and private.mcy_program_count(x.id, 'active') < x.capacity
+      and exists (select 1 from private.mcy_program_members w where w.program_id = x.id and w.status = 'waitlist')) then
+    return 0;
+  end if;
+  perform 1 from private.mcy_programs x where x.id = p_program for no key update;
+  return private.mcy_program_promote(p_program, 'auto_waitlist_withdraw', null, 'system');
+end $$;
 -- Retention: member rows (and the audit rows that concern a member) of programmes that closed more than 12 months ago.
 create function private.mcy_program_purge(p_actor uuid) returns integer language plpgsql set search_path = '' as $$
 declare
@@ -252,7 +277,7 @@ declare
   v_n integer;
 begin
   for v_program in select p.id from private.mcy_programs p where p.closes_at < pg_catalog.now() - interval '12 months'
-      and exists (select 1 from private.mcy_program_members m where m.program_id = p.id) order by p.id for update of p loop
+      and exists (select 1 from private.mcy_program_members m where m.program_id = p.id) order by p.id for no key update of p loop
     perform pg_catalog.set_config('mcy.program_purge', 'on', true);
     delete from private.mcy_program_members m where m.program_id = v_program;
     get diagnostics v_n = row_count;
@@ -309,7 +334,10 @@ begin
   return private.mcy_program_json(p);
 end $$;
 
--- Title, dates, status (draft <-> open) and consent version. Capacity has its own RPC; key and feature are fixed.
+-- Title, dates, status (draft <-> open, only before the wave has opened) and consent version. Capacity has its own RPC; key and
+-- feature are fixed. A wave is never a long-term free door (Owner decision 6): an ended wave is not edited (create a new one);
+-- once opened, opens_at is fixed and it cannot return to draft, so closes_at stays <= that opens_at + 90 days; the consent text
+-- version cannot change while anyone is active or waiting (they agreed to the old one).
 create function public.mcy_program_update(p_actor uuid, p_program_id uuid, p_expected_revision integer, p_title text,
   p_opens_at timestamptz, p_closes_at timestamptz, p_status text, p_consent_text_version text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -322,12 +350,20 @@ begin
   if p_program_id is null or p_expected_revision is null or p_status is null or p_status not in ('draft', 'open') then
     raise exception using errcode = '22023', message = 'invalid_request';
   end if;
-  perform private.mcy_program_check_window(p_opens_at, p_closes_at);
   p := private.mcy_program_lock(p_program_id);
   if p.revision <> p_expected_revision then raise exception using errcode = 'PT409', message = 'stale_revision'; end if;
   if p.status = 'closed' then raise exception using errcode = 'PT409', message = 'program_closed'; end if;
+  if private.mcy_program_state(p) = 'ended' then raise exception using errcode = 'PT409', message = 'program_ended_create_new_wave'; end if;
+  perform private.mcy_program_check_window(p_opens_at, p_closes_at);
   if p.status = 'open' and p_status = 'draft' and exists (select 1 from private.mcy_program_members m where m.program_id = p.id) then
     raise exception using errcode = 'PT409', message = 'program_has_members';
+  end if;
+  if p_consent_text_version is distinct from p.consent_text_version and exists (select 1 from private.mcy_program_members m
+      where m.program_id = p.id and m.status in ('active', 'waitlist')) then
+    raise exception using errcode = 'PT409', message = 'program_has_members';
+  end if;
+  if private.mcy_program_state(p) = 'open' and (p_opens_at is distinct from p.opens_at or p_status = 'draft') then
+    raise exception using errcode = 'PT409', message = 'program_already_opened';
   end if;
   v_before := private.mcy_program_fields(p);
   update private.mcy_programs set title = p_title, opens_at = p_opens_at, closes_at = p_closes_at, status = p_status,
@@ -351,6 +387,7 @@ begin
   end if;
   p := private.mcy_program_lock(p_program_id);
   if p.revision <> p_expected_revision then raise exception using errcode = 'PT409', message = 'stale_revision'; end if;
+  perform private.mcy_program_settle(p.id);
   v_new := p.capacity + p_delta;
   if v_new not between 1 and 500 then raise exception using errcode = '22023', message = 'capacity_out_of_range'; end if;
   if v_new < private.mcy_program_count(p.id, 'active') then
@@ -406,9 +443,14 @@ create function public.mcy_program_owner_list(p_actor uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_purged integer;
+  v_program uuid;
 begin
   perform private.mcy_live_require_owner(p_actor);
   v_purged := private.mcy_program_purge(p_actor);
+  for v_program in select x.id from private.mcy_programs x where x.status <> 'draft'
+      and exists (select 1 from private.mcy_program_members w where w.program_id = x.id and w.status = 'waitlist') order by x.id loop
+    perform private.mcy_program_settle(v_program);
+  end loop;
   return pg_catalog.jsonb_build_object('purged_members', v_purged, 'programs', coalesce((select pg_catalog.jsonb_agg(s.j
     order by s.created_at desc, s.id) from (select private.mcy_program_json(x) as j, x.created_at, x.id from private.mcy_programs x
     order by x.created_at desc, x.id limit 200) s), '[]'::jsonb));
@@ -423,6 +465,7 @@ declare
 begin
   perform private.mcy_live_require_owner(p_actor);
   if p_program_id is null or v_limit not between 1 and 200 then raise exception using errcode = '22023', message = 'invalid_request'; end if;
+  perform private.mcy_program_settle(p_program_id);
   select * into p from private.mcy_programs x where x.id = p_program_id;
   if not found then raise exception using errcode = '22023', message = 'program_not_found'; end if;
   return pg_catalog.jsonb_build_object('program', private.mcy_program_json(p),
@@ -525,8 +568,14 @@ create function public.mcy_program_status(p_actor uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_confirmed boolean;
+  v_program uuid;
 begin
   perform private.mcy_live_actor(p_actor);
+  -- Settle the caller's own programmes first (a seat freed by an account deletion goes to the waitlist head, in order).
+  for v_program in select m.program_id from private.mcy_program_members m where m.user_id = p_actor and m.status in ('active', 'waitlist')
+      order by m.program_id loop
+    perform private.mcy_program_settle(v_program);
+  end loop;
   select u.email_confirmed_at is not null into v_confirmed from auth.users u where u.id = p_actor;
   return pg_catalog.jsonb_build_object('email_confirmed', v_confirmed, 'programs', coalesce((select pg_catalog.jsonb_agg(
       pg_catalog.jsonb_build_object('id', p.id, 'key', p.key, 'title', p.title, 'feature_key', p.feature_key, 'state', private.mcy_program_state(p),
@@ -564,8 +613,9 @@ begin
       and (x.user_id <> p_actor or x.program_id <> p_program_id)) then
     raise exception using errcode = 'PT409', message = 'idempotency_key_reused';
   end if;
-  select * into p from private.mcy_programs x where x.id = p_program_id for update;
+  select * into p from private.mcy_programs x where x.id = p_program_id for no key update;
   if not found or p.status = 'draft' then raise exception using errcode = '22023', message = 'program_not_found'; end if;
+  perform private.mcy_program_settle(p.id);
   select * into m from private.mcy_program_members x where x.program_id = p.id and x.user_id = p_actor for update;
   v_found := found;
   -- A repeat of this request, or already in: answer the current state, change nothing.
@@ -621,8 +671,9 @@ begin
   if p_program_id is null or p_from is null or p_from not in ('active', 'waitlist') then
     raise exception using errcode = '22023', message = 'invalid_request';
   end if;
-  select * into p from private.mcy_programs x where x.id = p_program_id for update;
+  select * into p from private.mcy_programs x where x.id = p_program_id for no key update;
   if not found or p.status = 'draft' then raise exception using errcode = '22023', message = 'program_not_found'; end if;
+  perform private.mcy_program_settle(p.id);
   select * into m from private.mcy_program_members x where x.program_id = p.id and x.user_id = p_actor for update;
   if not found then return pg_catalog.jsonb_build_object('result', 'none', 'repeat', true, 'program_id', p.id); end if;
   if m.status in ('withdrawn', 'removed') then
@@ -635,6 +686,30 @@ begin
     pg_catalog.jsonb_build_object('status', p_from), pg_catalog.jsonb_build_object('status', 'withdrawn'));
   if p_from = 'active' then perform private.mcy_program_promote(p.id, 'auto_waitlist_withdraw', null, 'system'); end if;
   return pg_catalog.jsonb_build_object('result', 'withdrawn', 'repeat', false, 'program_id', p.id);
+end $$;
+
+-- Change the contact consent of one's own active or waiting membership without leaving the seat (consent stays editable).
+-- Same value: a no-op answer, no audit row. No seat moves, so no settle.
+create function public.mcy_program_set_contact(p_actor uuid, p_program_id uuid, p_allow_contact boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  p private.mcy_programs;
+  m private.mcy_program_members;
+begin
+  perform private.mcy_live_actor(p_actor);
+  if p_program_id is null or p_allow_contact is null then raise exception using errcode = '22023', message = 'invalid_request'; end if;
+  select * into p from private.mcy_programs x where x.id = p_program_id for no key update;
+  if not found or p.status = 'draft' then raise exception using errcode = '22023', message = 'program_not_found'; end if;
+  select * into m from private.mcy_program_members x where x.program_id = p.id and x.user_id = p_actor for update;
+  if not found then raise exception using errcode = '22023', message = 'member_not_found'; end if;
+  if m.status not in ('active', 'waitlist') then raise exception using errcode = 'PT409', message = 'member_not_live'; end if;
+  if m.allow_contact = p_allow_contact then
+    return pg_catalog.jsonb_build_object('result', 'unchanged', 'program_id', p.id, 'allow_contact', m.allow_contact);
+  end if;
+  update private.mcy_program_members set allow_contact = p_allow_contact, updated_at = pg_catalog.now() where id = m.id;
+  perform private.mcy_program_audit_write(p.id, m.id, p_actor, 'learner', p_actor, 'member.contact',
+    pg_catalog.jsonb_build_object('allow_contact', m.allow_contact), pg_catalog.jsonb_build_object('allow_contact', p_allow_contact));
+  return pg_catalog.jsonb_build_object('result', 'updated', 'program_id', p.id, 'allow_contact', p_allow_contact);
 end $$;
 
 -- 6. AI gate source (step E2): ONE indexed query, no write, no raise for an unknown actor (answers false).
@@ -654,7 +729,8 @@ revoke all on function private.mcy_program_no_truncate(), private.mcy_program_au
   private.mcy_program_count(uuid, text), private.mcy_program_position(private.mcy_program_members),
   private.mcy_program_audit_write(uuid, uuid, uuid, text, uuid, text, jsonb, jsonb), private.mcy_program_fields(private.mcy_programs),
   private.mcy_program_json(private.mcy_programs), private.mcy_program_member_json(private.mcy_program_members), private.mcy_program_lock(uuid),
-  private.mcy_program_promote(uuid, text, uuid, text), private.mcy_program_member_deleted(), private.mcy_program_purge(uuid),
+  private.mcy_program_promote(uuid, text, uuid, text), private.mcy_program_member_deleted(), private.mcy_program_settle(uuid),
+  private.mcy_program_purge(uuid),
   private.mcy_program_check_window(timestamptz, timestamptz), private.mcy_program_check_text(text, text)
   from public, anon, authenticated, service_role;
 revoke all on function public.mcy_program_create(uuid, text, text, text, integer, timestamptz, timestamptz, text, text),
@@ -664,7 +740,7 @@ revoke all on function public.mcy_program_create(uuid, text, text, text, integer
   public.mcy_program_remove_member(uuid, uuid, text, boolean), public.mcy_program_drop_from_waitlist(uuid, uuid),
   public.mcy_program_admit_from_waitlist(uuid, uuid, integer), public.mcy_program_status(uuid),
   public.mcy_program_join(uuid, uuid, text, boolean, uuid), public.mcy_program_leave(uuid, uuid, text),
-  public.mcy_program_feature_member(uuid, text)
+  public.mcy_program_set_contact(uuid, uuid, boolean), public.mcy_program_feature_member(uuid, text)
   from public, anon, authenticated;
 grant execute on function public.mcy_program_create(uuid, text, text, text, integer, timestamptz, timestamptz, text, text),
   public.mcy_program_update(uuid, uuid, integer, text, timestamptz, timestamptz, text, text),
@@ -673,5 +749,5 @@ grant execute on function public.mcy_program_create(uuid, text, text, text, inte
   public.mcy_program_remove_member(uuid, uuid, text, boolean), public.mcy_program_drop_from_waitlist(uuid, uuid),
   public.mcy_program_admit_from_waitlist(uuid, uuid, integer), public.mcy_program_status(uuid),
   public.mcy_program_join(uuid, uuid, text, boolean, uuid), public.mcy_program_leave(uuid, uuid, text),
-  public.mcy_program_feature_member(uuid, text)
+  public.mcy_program_set_contact(uuid, uuid, boolean), public.mcy_program_feature_member(uuid, text)
   to service_role;

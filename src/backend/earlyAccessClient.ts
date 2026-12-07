@@ -39,6 +39,7 @@ export type EarlyAccessJoinResult = {
   seatsLeft: number | null;
 };
 export type EarlyAccessLeaveResult = { result: "none" | "withdrawn" | "removed"; repeat: boolean; programId: string };
+export type EarlyAccessContactResult = { result: "updated" | "unchanged"; programId: string; allowContact: boolean };
 
 export type EarlyAccessAnswer<T> = { ok: true; value: T } | { ok: false; error: EarlyAccessError; status: number };
 /** status 0 = no answer (offline, timeout); body is the parsed JSON body or null. */
@@ -103,6 +104,12 @@ export function parseEarlyAccessLeave(v: unknown): EarlyAccessLeaveResult | null
   return { result: v.result, repeat: v.repeat, programId: v.program_id };
 }
 
+const CONTACT_RESULTS = ["updated", "unchanged"] as const;
+export function parseEarlyAccessContact(v: unknown): EarlyAccessContactResult | null {
+  if (!plain(v) || !oneOf(v.result, CONTACT_RESULTS) || !isUuid(v.program_id) || typeof v.allow_contact !== "boolean") return null;
+  return { result: v.result, programId: v.program_id, allowContact: v.allow_contact };
+}
+
 /** A named error code from a failed answer; anything unnamed is "unavailable". */
 export function earlyAccessErrorOf(body: unknown): EarlyAccessError {
   const code = plain(body) ? body.error : undefined;
@@ -133,6 +140,8 @@ export function createEarlyAccessClient(invoke: EarlyAccessInvoke) {
     join: (request: EarlyAccessJoinRequest) => call({ ...request }, parseEarlyAccessJoin),
     withdraw: (programId: string) => call({ action: "withdraw", programId }, parseEarlyAccessLeave),
     leaveWaitlist: (programId: string) => call({ action: "leave_waitlist", programId }, parseEarlyAccessLeave),
+    /** Change the contact consent of one's own active or waiting membership; the seat is kept. */
+    setContact: (programId: string, allowContact: boolean) => call({ action: "set_contact", programId, allowContact }, parseEarlyAccessContact),
   };
 }
 
@@ -169,6 +178,7 @@ export const EARLY_ACCESS_MESSAGES_VI_DRAFT: Partial<Record<EarlyAccessError, st
   program_not_found: "Không tìm thấy đợt dùng thử này.",
   consent_version_mismatch: "Điều khoản tham gia vừa được cập nhật. Bạn xem lại rồi đăng ký nhé.",
   membership_changed: "Trạng thái của bạn vừa thay đổi. Bạn tải lại để xem nhé.",
+  member_not_live: "Bạn không còn trong đợt dùng thử này.",
   authentication_required: "Bạn cần đăng nhập để tiếp tục.",
   account_blocked: "Tài khoản này hiện không dùng được tính năng này.",
   unavailable: "Chưa kết nối được. Bạn thử lại sau nhé.",

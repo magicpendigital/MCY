@@ -62,8 +62,11 @@ Dựng phần máy chủ cho "chương trình trải nghiệm sớm" (đợt 1a 
 - `MCY_PGLITE_MODULE_PATH=<pglite> npm run test:early-access-rehearsal`
 
 ## 11. Rủi ro còn lại
-- PGlite là một kết nối nên không chứng minh được tranh chấp thật của hai lượt đăng ký cùng lúc; chỉ chứng minh khoá dòng và thứ tự tuần tự.
+- PGlite là một kết nối nên không chứng minh được tranh chấp thật của hai lượt đăng ký cùng lúc; chỉ chứng minh khoá dòng và thứ tự tuần tự. Test tĩnh `tests/early-access-sql-static.test.mjs` giữ các khoá không bị gỡ.
 - Chưa áp lên staging, chưa kiểm quyền hiệu lực trên máy chủ thật.
+- Xoá tài khoản trả chỗ nhưng người chờ đầu chỉ lên chỗ ở lần "settle" kế tiếp (status, join, leave, add_capacity, danh sách/chi tiết của Owner); trong lúc đó cổng AI chưa thấy người ấy. Số chỗ vẫn đúng.
+- Còn một thế đảo khoá khác chưa sửa: RPC khoá dòng thành viên rồi ghi nhật ký có `subject_user_id` (kiểm khoá ngoại lấy KEY SHARE trên `auth.users`), còn xoá tài khoản khoá dòng `auth.users` trước rồi mới tới dòng thành viên. Nếu đúng lúc người chờ đầu xoá tài khoản mà RPC đang đưa người ấy lên, Postgres phát hiện deadlock (40P01) và huỷ một bên: RPC trả 503 `unavailable`, không bao giờ thành 409; thử lại là xong. Cần thử trên staging.
+- Bỏ qua theo điều phối viên (review 8/12): lên chỗ vẫn chạy ở đợt đã đóng/kết thúc (ồn trong nhật ký, không mở quyền vì cổng AI đòi đợt đang mở); dùng lại một request id cũ của chính mình sau khi đã rời rồi đăng ký lại chỉ trả trạng thái hiện tại.
 
 ## 12. Cần duyệt
 - Áp migration và deploy Edge lên staging: cần Owner yêu cầu riêng (không làm trong đợt này).
@@ -73,7 +76,10 @@ Dựng phần máy chủ cho "chương trình trải nghiệm sớm" (đợt 1a 
 - RPC gọi được nằm ở `public.mcy_program_*` (PostgREST chỉ mở `public`); bảng và hàm phụ ở `private`.
 - Mỗi (đợt, người) một dòng thành viên; đăng ký lại dùng lại dòng đó và xếp cuối hàng chờ; lịch sử nằm trong nhật ký.
 - Thêm chỗ nhận số có dấu (±499, ≠ 0); sửa đợt không đổi số chỗ, khoá đợt, tính năng.
-- Xoá tài khoản: cascade đủ, không vá `delete_my_account`; trigger sau xoá trả chỗ và đưa người chờ đầu lên.
+- Xoá tài khoản: cascade đủ, không vá `delete_my_account`. Sau review 8/12: trigger sau xoá (security definer, `search_path=''`) chỉ ghi nhật ký, không khoá đợt; bước `private.mcy_program_settle` đưa người chờ đầu lên ở lần gọi kế tiếp.
+- Khoá dòng đợt dùng `FOR NO KEY UPDATE` (không phải `FOR UPDATE`): vẫn tuần tự hoá mọi RPC trên một đợt, nhưng không chặn KEY SHARE mà kiểm khoá ngoại của dòng nhật ký (trong cascade xoá tài khoản) lấy trên dòng đợt. Dùng `FOR UPDATE` thì trigger chỉ ghi nhật ký vẫn có thể deadlock với RPC.
+- Sửa đợt (review 8/12): đợt đã kết thúc → PT409 `program_ended_create_new_wave`; đổi phiên bản điều khoản khi còn người đang dùng/chờ → PT409 `program_has_members`; đợt đã mở (trạng thái open và đã tới `opens_at`) không đổi `opens_at` và không về nháp được → PT409 `program_already_opened` (mã mới), nên `closes_at` luôn ≤ `opens_at` gốc + 90 ngày.
+- Học viên đổi đồng ý liên hệ mà không rời chỗ: RPC `mcy_program_set_contact`, action Edge `set_contact`, `client.setContact`; cùng giá trị trả `unchanged`, không ghi nhật ký; nhật ký `member.contact`. Owner chỉ thấy tên hiển thị và email khi học viên cho phép liên hệ.
 - Giáo viên và tài khoản có vai Owner đã hết hạn vẫn được đăng ký như học viên.
 - Gỡ người dùng được cho cả người đang chờ; "bỏ khỏi hàng chờ" ghi lý do `waitlist_dropped` (chỉ hệ thống đặt).
 - Rời đợt gửi kèm `p_from` (active/waitlist) để bấm "rời hàng chờ" ngay lúc vừa được lên chỗ không làm mất chỗ (PT409 `membership_changed`).
@@ -90,3 +96,4 @@ Dựng phần máy chủ cho "chương trình trải nghiệm sớm" (đợt 1a 
 - [x] 4 Cổng AI (b46f050)
 - [x] 5 Client (b46f050)
 - [x] 6 Cổng kiểm + báo cáo — test:early-access 21/21, test:unit PASS (lần 1 trượt 1 test đo thời gian chut-intent-parser khi máy bận, không do nhánh này; chạy lại PASS hết), check:quick, check:plan, check:ios15 PASS (tĩnh); iPhone iOS 15 thật CHƯA CHẠY
+- [x] 7 Sửa theo review 8/12 (mục 1–5; mục 6 ghi ở rủi ro) — diễn tập 14/14 PASS, test:early-access 28/28 PASS (có test tĩnh khoá dòng `tests/early-access-sql-static.test.mjs`)

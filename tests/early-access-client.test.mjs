@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
   createEarlyAccessClient, EARLY_ACCESS_FUNCTION, EARLY_ACCESS_MESSAGES_VI_DRAFT, earlyAccessErrorOf, newEarlyAccessJoin, parseEarlyAccessJoin,
-  parseEarlyAccessLeave, parseEarlyAccessStatus, supabaseEarlyAccessInvoke,
+  parseEarlyAccessContact, parseEarlyAccessLeave, parseEarlyAccessStatus, supabaseEarlyAccessInvoke,
 } from "../src/backend/earlyAccessClient.ts";
 import { EARLY_ACCESS_ERRORS } from "../supabase/functions/_shared/earlyAccessContract.ts";
 
@@ -64,6 +64,20 @@ test("client: a join keeps one request id across retries; bodies match the Edge 
   assert.equal((await other.withdraw(PROGRAM)).ok, true);
   assert.equal((await other.leaveWaitlist(PROGRAM)).ok, true);
   assert.deepEqual(bodies, [{ action: "withdraw", programId: PROGRAM }, { action: "leave_waitlist", programId: PROGRAM }]);
+});
+
+test("client: setContact sends exactly {action, programId, allowContact} and parses the contract answer only", async () => {
+  const bodies = [];
+  const client = createEarlyAccessClient(async body => { bodies.push(body); return { status: 200, body: { result: { result: "updated", program_id: PROGRAM, allow_contact: false } } }; });
+  assert.deepEqual(await client.setContact(PROGRAM, false), { ok: true, value: { result: "updated", programId: PROGRAM, allowContact: false } });
+  assert.deepEqual(bodies, [{ action: "set_contact", programId: PROGRAM, allowContact: false }]);
+  assert.deepEqual(parseEarlyAccessContact({ result: "unchanged", program_id: PROGRAM, allow_contact: true }), { result: "unchanged", programId: PROGRAM, allowContact: true });
+  for (const bad of [null, { result: "done", program_id: PROGRAM, allow_contact: true }, { result: "updated", program_id: "x", allow_contact: true },
+    { result: "updated", program_id: PROGRAM, allow_contact: "true" }, { result: "updated", program_id: PROGRAM }]) {
+    assert.equal(parseEarlyAccessContact(bad), null, JSON.stringify(bad));
+  }
+  const refused = createEarlyAccessClient(async () => ({ status: 409, body: { error: "member_not_live" } }));
+  assert.deepEqual(await refused.setContact(PROGRAM, true), { ok: false, error: "member_not_live", status: 409 });
 });
 
 test("client: named errors pass through, everything else is unavailable; an off-contract 200 is never ok", async () => {

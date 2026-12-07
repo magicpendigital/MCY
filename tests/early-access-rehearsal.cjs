@@ -33,17 +33,21 @@ const id = n => `e1000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const O = id(1), T = id(2), L = [3, 4, 5, 6, 7, 8, 9, 10].map(id), N = id(11), B = id(12), D = id(13), E = id(14), R = id(15), F = id(16), Z = id(99);
 const newPublic = ['mcy_program_create', 'mcy_program_update', 'mcy_program_add_capacity', 'mcy_program_close', 'mcy_program_reopen',
   'mcy_program_owner_list', 'mcy_program_owner_get', 'mcy_program_remove_member', 'mcy_program_drop_from_waitlist',
-  'mcy_program_admit_from_waitlist', 'mcy_program_status', 'mcy_program_join', 'mcy_program_leave', 'mcy_program_feature_member'];
+  'mcy_program_admit_from_waitlist', 'mcy_program_status', 'mcy_program_join', 'mcy_program_leave', 'mcy_program_set_contact',
+  'mcy_program_feature_member'];
 const services = ['public.mcy_program_create(uuid,text,text,text,integer,timestamp with time zone,timestamp with time zone,text,text)',
   'public.mcy_program_update(uuid,uuid,integer,text,timestamp with time zone,timestamp with time zone,text,text)',
   'public.mcy_program_add_capacity(uuid,uuid,integer,integer)', 'public.mcy_program_close(uuid,uuid,integer)',
   'public.mcy_program_reopen(uuid,uuid,integer)', 'public.mcy_program_owner_list(uuid)', 'public.mcy_program_owner_get(uuid,uuid,integer)',
   'public.mcy_program_remove_member(uuid,uuid,text,boolean)', 'public.mcy_program_drop_from_waitlist(uuid,uuid)',
   'public.mcy_program_admit_from_waitlist(uuid,uuid,integer)', 'public.mcy_program_status(uuid)',
-  'public.mcy_program_join(uuid,uuid,text,boolean,uuid)', 'public.mcy_program_leave(uuid,uuid,text)', 'public.mcy_program_feature_member(uuid,text)'];
+  'public.mcy_program_join(uuid,uuid,text,boolean,uuid)', 'public.mcy_program_leave(uuid,uuid,text)',
+  'public.mcy_program_set_contact(uuid,uuid,boolean)', 'public.mcy_program_feature_member(uuid,text)'];
 const newPrivate = ['mcy_program_no_truncate', 'mcy_program_audit_guard', 'mcy_program_state', 'mcy_program_count', 'mcy_program_position',
   'mcy_program_audit_write', 'mcy_program_fields', 'mcy_program_json', 'mcy_program_member_json', 'mcy_program_lock', 'mcy_program_promote',
-  'mcy_program_member_deleted', 'mcy_program_purge', 'mcy_program_check_window', 'mcy_program_check_text'];
+  'mcy_program_member_deleted', 'mcy_program_settle', 'mcy_program_purge', 'mcy_program_check_window', 'mcy_program_check_text'];
+// The one definer helper: the account-deletion trigger runs as the role deleting the account (precedent 20261129161719).
+const definerHelpers = ['private.mcy_program_member_deleted()'];
 const newTables = ['mcy_programs', 'mcy_program_members', 'mcy_program_audit'];
 
 const q = (db, sql, args) => one(db, sql, args).then(r => r.v);
@@ -69,6 +73,7 @@ const status = (db, a) => q(db, 'select public.mcy_program_status($1::uuid) as v
 const join = (db, a, p, o = {}) => q(db, 'select public.mcy_program_join($1::uuid,$2::uuid,$3,$4::boolean,$5::uuid) as v',
   [a, p.id, o.consent ?? CONSENT, o.contact ?? false, o.request ?? randomUUID()]);
 const leave = (db, a, p, from) => q(db, 'select public.mcy_program_leave($1::uuid,$2::uuid,$3) as v', [a, p.id, from]);
+const setContact = (db, a, p, allow) => q(db, 'select public.mcy_program_set_contact($1::uuid,$2::uuid,$3::boolean) as v', [a, p.id, allow]);
 const member = (db, a, feature = 'chut_assistant') => q(db, 'select public.mcy_program_feature_member($1::uuid,$2) as v', [a, feature]);
 const rows = (db, p) => asAdmin(db, () => db.query(`select user_id, status, admit_source, removed_reason, blocked_reenroll from private.mcy_program_members
   where program_id = $1 order by joined_at, id`, [p.id]).then(r => r.rows));
@@ -120,7 +125,7 @@ async function fixture(options) {
   return { db, before, after };
 }
 
-test('the draft adds three locked tables and fourteen service-only definer RPCs and changes nothing else', async () => {
+test('the draft adds three locked tables and fifteen service-only definer RPCs and changes nothing else', async () => {
   const { db, before, after } = await fixture();
   try {
     assert.deepEqual(strip(after), strip(before), 'existing tables, functions (body md5) and policies keep their ACL, definer flag and search_path');
@@ -155,7 +160,7 @@ test('the draft adds three locked tables and fourteen service-only definer RPCs 
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname = any($1)`, [newPrivate]);
     assert.equal(helpers.rows.length, newPrivate.length);
     for (const { f, d, c, o } of helpers.rows) {
-      assert.deepEqual([d, c, o], [false, 'search_path=""', owner], f);
+      assert.deepEqual([d, c, o], [definerHelpers.includes(f), 'search_path=""', owner], f);
       for (const role of ['public', 'anon', 'authenticated', 'service_role']) {
         const r = role === 'public' ? await one(db, `select exists(select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = $1::regprocedure and a.grantee = 0) as v`, [f])
           : await one(db, `select has_function_privilege($1,$2,'EXECUTE') as v`, [role, f]);
@@ -231,11 +236,11 @@ test('happy path: the Owner opens a wave, a confirmed learner joins with consent
     assert.equal(await member(db, L[0], 'other_feature'), false, 'only the closed list feature');
     assert.equal(await member(db, L[2]), false, 'not a member');
     assert.equal(await member(db, Z), false, 'an unknown id answers false, no raise');
-    // The Owner sees both, the email only where contact was allowed, and no user id anywhere.
+    // The Owner sees both, the name and email only where contact was allowed (dts-1 §3), and no user id anywhere.
     const g = await get(db, O, p);
     assert.equal(g.active.length, 2);
     assert.deepEqual(g.active.map(m => [m.display_name, m.email, m.allow_contact]),
-      [['Học viên 1', 'learner1.fictional@example.test', true], ['Học viên 2', null, false]]);
+      [['Học viên 1', 'learner1.fictional@example.test', true], [null, null, false]]);
     const text = JSON.stringify(g);
     for (const u of [L[0], L[1]]) assert.equal(text.includes(u), false, 'no user id in the Owner view');
     assert.deepEqual(g.audit.map(a => a.action).reverse(), ['program.create', 'program.update', 'member.join', 'member.join']);
@@ -367,12 +372,12 @@ test('Owner removal: with block the learner gets a stable blocked answer and no 
     const a = await admit(db, O, p);
     assert.deepEqual([a.program.capacity, a.program.counts.active, a.member.admit_source, a.program.revision], [3, 3, 'owner', p.revision + 1]);
     await refused(() => admit(db, O, a.program), 'PT409', 'waitlist_empty');
-    // A free seat with someone waiting cannot arise through the RPCs; prove the "free seat" branch by adding a seat then a waiter.
-    let p2 = await create(db, O, { capacity: 1 });
+    // A free seat with someone waiting arises only from an account deletion (settled at the next status / list / get); prove the
+    // "free seat" branch of admit by adding a seat directly (no revision change) and admitting before anything settles.
+    const p2 = await create(db, O, { capacity: 1 });
     await join(db, L[5], p2);
     await join(db, L[6], p2);
     await asAdmin(db, () => db.query('update private.mcy_programs set capacity = 2 where id = $1', [p2.id]));
-    p2 = (await get(db, O, p2)).program;
     const a2 = await admit(db, O, p2);
     assert.deepEqual([a2.program.capacity, a2.program.revision, a2.member.status], [2, p2.revision, 'active'], 'a free seat: no capacity change');
     for (const row of await audit(db, p)) assert.equal(JSON.stringify([row.before, row.after]).includes(L[1]), false, 'the id lives only in the subject column');
@@ -416,6 +421,7 @@ test('rules: wrong consent version, closed or ended wave, upcoming wave, window 
     assert.equal(p.state, 'ended');
     assert.equal(await member(db, L[0]), false, 'the close date ends the feature');
     await refused(() => join(db, L[1], p), 'PT409', 'program_not_open');
+    await refused(() => update(db, O, p, { closes: hours(24) }), 'PT409', 'program_ended_create_new_wave');
     p = await close(db, O, p);
     await refused(() => reopen(db, O, p), 'PT409', 'program_ended_create_new_wave');
     // Upcoming: visible, not joinable yet, and not a feature member even if a row existed.
@@ -427,6 +433,67 @@ test('rules: wrong consent version, closed or ended wave, upcoming wave, window 
     await setDates(db, p, hours(-24 * 50), hours(-24 * 40));
     await asAdmin(db, () => db.query(`update private.mcy_programs set closed_at = now() - interval '45 days' where id = $1`, [p.id]));
     assert.equal((await status(db, L[2])).programs.some(x => x.id === p.id), false);
+  } finally { await db.close(); }
+});
+
+test('update: once opened, opens_at is fixed and no return to draft; closes_at stays within opens_at + 90 days; consent fixed while members are live; an ended wave is never edited', async () => {
+  const { db } = await fixture();
+  try {
+    // Upcoming (open, not started yet): dates may still move, and it may go back to draft.
+    let u = await create(db, O, { opens: hours(24), closes: hours(48) });
+    u = await update(db, O, u, { opens: hours(12), closes: hours(72) });
+    u = await update(db, O, u, { status: 'draft' });
+    assert.equal(u.status, 'draft');
+    // Opened: opens_at fixed, no return to draft even with no member, closes_at only within the original opens_at + 90 days.
+    let p = await create(db, O, { opens: hours(-24), closes: hours(24 * 30) });
+    await refused(() => update(db, O, p, { opens: hours(-1) }), 'PT409', 'program_already_opened');
+    await refused(() => update(db, O, p, { opens: hours(24 * 10), closes: hours(24 * 95) }), 'PT409', 'program_already_opened');
+    await refused(() => update(db, O, p, { status: 'draft' }), 'PT409', 'program_already_opened');
+    await refused(() => update(db, O, p, { closes: hours(24 * 90) }), '22023', 'program_window_too_long');
+    p = await update(db, O, p, { closes: hours(24 * 88) });
+    assert.equal(p.state, 'open');
+    // Consent text version: changeable while nobody is active or waiting, refused once someone is.
+    p = await update(db, O, p, { consent: 'dts-2' });
+    await join(db, L[0], p, { consent: 'dts-2' });
+    await refused(() => update(db, O, p, { consent: 'dts-3' }), 'PT409', 'program_has_members');
+    p = await update(db, O, p, { title: 'Đợt thử nghiệm mới' });
+    assert.equal(p.consent_text_version, 'dts-2');
+    await leave(db, L[0], p, 'active');
+    p = await update(db, O, p, { consent: 'dts-3' });
+    assert.equal(p.consent_text_version, 'dts-3', 'only people who left: allowed');
+    // Ended: never edited, whatever the dates sent (create a new wave).
+    await setDates(db, p, hours(-24 * 10), hours(-1));
+    p = (await get(db, O, p)).program;
+    await refused(() => update(db, O, p, { closes: hours(24) }), 'PT409', 'program_ended_create_new_wave');
+    await refused(() => update(db, O, p, { title: 'Đợt khác' }), 'PT409', 'program_ended_create_new_wave');
+    assert.equal((await audit(db, p)).filter(r => r.action === 'program.update').length, 4, 'refused edits write nothing');
+  } finally { await db.close(); }
+});
+
+test('contact consent is editable without leaving the seat: own live row only, audited, a repeat changes nothing', async () => {
+  const { db } = await fixture();
+  try {
+    const p = await create(db, O, { capacity: 1 });
+    await join(db, L[0], p, { contact: true });
+    await join(db, L[1], p);
+    assert.deepEqual(await setContact(db, L[0], p, false), { result: 'updated', program_id: p.id, allow_contact: false });
+    assert.deepEqual(await setContact(db, L[0], p, false), { result: 'unchanged', program_id: p.id, allow_contact: false });
+    assert.equal(await statusOf(db, p, L[0]), 'active', 'the seat is kept');
+    assert.equal((await setContact(db, L[1], p, true)).result, 'updated');
+    const g = await get(db, O, p);
+    assert.deepEqual([g.active[0].display_name, g.active[0].email, g.active[0].allow_contact], [null, null, false]);
+    assert.deepEqual([g.waitlist[0].display_name, g.waitlist[0].email], ['Học viên 2', 'learner2.fictional@example.test']);
+    assert.equal((await status(db, L[1])).programs[0].membership.allow_contact, true);
+    await refused(() => setContact(db, L[2], p, true), '22023', 'member_not_found');
+    await refused(() => setContact(db, D, p, true), '42501', 'account_blocked');
+    await refused(() => setContact(db, Z, p, true), '42501', 'actor_required');
+    await leave(db, L[1], p, 'waitlist');
+    await refused(() => setContact(db, L[1], p, false), 'PT409', 'member_not_live');
+    const draft = await create(db, O, { status: 'draft' });
+    await refused(() => setContact(db, L[0], draft, true), '22023', 'program_not_found');
+    const contact = (await audit(db, p)).filter(r => r.action === 'member.contact');
+    assert.deepEqual(contact.map(r => [r.actor_kind, r.before, r.after]),
+      [['learner', { allow_contact: true }, { allow_contact: false }], ['learner', { allow_contact: false }, { allow_contact: true }]]);
   } finally { await db.close(); }
 });
 
@@ -469,21 +536,51 @@ test('audit is append-only: no update, delete or truncate, even for the table ow
   } finally { await db.close(); }
 });
 
-test('account deletion: the member row cascades at once, the seat goes to the waitlist head, audit keeps no link to the person', async () => {
+test('account deletion: the member row cascades at once and frees the seat; the next status or Owner list settles it to the waitlist head in order; audit keeps no link', async () => {
   const { db } = await fixture();
+  const deleteAccount = async u => {
+    await db.exec('reset role;');
+    await identity(db, u);
+    await db.query(`select public.delete_my_account('DELETE_MY_ACCOUNT')`);
+    await db.exec('reset role; set role service_role;');
+  };
   try {
     const p = await create(db, O, { capacity: 1 });
     await join(db, L[0], p, { contact: true });
     await join(db, L[1], p);
-    await db.exec('reset role;');
-    await identity(db, L[0]);
-    await db.query(`select public.delete_my_account('DELETE_MY_ACCOUNT')`);
-    await db.exec('reset role; set role service_role;');
-    assert.deepEqual((await rows(db, p)).map(r => [r.user_id, r.status, r.admit_source]), [[L[1], 'active', 'auto_waitlist_withdraw']]);
+    await join(db, L[2], p);
+    await deleteAccount(L[0]);
+    // The trigger wrote only its audit row (no programme lock, no promotion): the seat is free, both still wait.
+    assert.deepEqual((await rows(db, p)).map(r => [r.user_id, r.status]), [[L[1], 'waitlist'], [L[2], 'waitlist']]);
+    assert.deepEqual((await audit(db, p)).slice(-1).map(r => [r.action, r.actor_kind, r.before]), [['member.account_deleted', 'system', { status: 'active' }]]);
+    assert.equal(await member(db, L[1]), false);
+    // The second in line asks for status: the programme is settled and the head (not the caller) gets the seat.
+    const s = (await status(db, L[2])).programs[0];
+    assert.deepEqual([s.membership.status, s.membership.waitlist_position, s.seats_left], ['waitlist', 1, 0]);
+    assert.deepEqual((await rows(db, p)).map(r => [r.user_id, r.status, r.admit_source]),
+      [[L[1], 'active', 'auto_waitlist_withdraw'], [L[2], 'waitlist', null]]);
+    assert.equal(await member(db, L[1]), true);
+    await status(db, L[2]);
     const trail = await audit(db, p);
     assert.equal(JSON.stringify(trail).includes(L[0]), false, 'no actor, subject or payload keeps the deleted id');
-    assert.deepEqual(trail.slice(-2).map(r => [r.action, r.actor_kind]), [['member.account_deleted', 'system'], ['member.promote', 'system']]);
-    assert.equal(await member(db, L[1]), true);
+    assert.deepEqual(trail.slice(-2).map(r => [r.action, r.actor_kind]), [['member.account_deleted', 'system'], ['member.promote', 'system']],
+      'a second settle with no free seat writes nothing');
+    // Same through the Owner's list, on another wave.
+    const p2 = await create(db, O, { capacity: 1 });
+    await join(db, L[3], p2);
+    await join(db, L[4], p2);
+    await join(db, L[5], p2);
+    await deleteAccount(L[3]);
+    assert.equal((await list(db, O)).programs.find(x => x.id === p2.id).counts.active, 1);
+    assert.deepEqual((await rows(db, p2)).map(r => [r.user_id, r.status]), [[L[4], 'active'], [L[5], 'waitlist']]);
+    // And a join on a wave with a free seat and a queue: the queue is served first, the newcomer waits at the back.
+    const p3 = await create(db, O, { capacity: 1 });
+    await join(db, L[6], p3);
+    await join(db, L[7], p3);
+    await deleteAccount(L[6]);
+    const j = await join(db, T, p3);
+    assert.deepEqual([j.result, j.waitlist_position], ['waitlist', 1]);
+    assert.deepEqual((await rows(db, p3)).map(r => [r.user_id, r.status]), [[L[7], 'active'], [T, 'waitlist']]);
   } finally { await db.close(); }
 });
 

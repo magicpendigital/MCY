@@ -8,7 +8,7 @@ export const EARLY_ACCESS_FEATURES = ["chut_assistant"] as const;
 export type EarlyAccessFeature = typeof EARLY_ACCESS_FEATURES[number];
 
 /** Learner actions of the Edge function `mcy-early-access` (body {action, ...}). */
-export const EARLY_ACCESS_LEARNER_ACTIONS = ["status", "join", "withdraw", "leave_waitlist"] as const;
+export const EARLY_ACCESS_LEARNER_ACTIONS = ["status", "join", "withdraw", "leave_waitlist", "set_contact"] as const;
 export type EarlyAccessLearnerAction = typeof EARLY_ACCESS_LEARNER_ACTIONS[number];
 
 /** Owner actions of owner-control-plane (body {action, ...camelCase fields}). */
@@ -30,6 +30,7 @@ export const EARLY_ACCESS_PROGRAM_STATES = ["upcoming", "open", "ended", "closed
 export type EarlyAccessProgramState = typeof EARLY_ACCESS_PROGRAM_STATES[number];
 export const EARLY_ACCESS_JOIN_RESULTS = ["active", "waitlist", "blocked", "withdrawn", "removed"] as const;
 export const EARLY_ACCESS_LEAVE_RESULTS = ["none", "withdrawn", "removed"] as const;
+export const EARLY_ACCESS_CONTACT_RESULTS = ["updated", "unchanged"] as const;
 
 /** Limits repeated by the database (CHECKs and RPC guards). */
 export const EARLY_ACCESS_LIMITS = {
@@ -51,7 +52,7 @@ export const EARLY_ACCESS_ERRORS = {
   stale_revision: 409, program_key_taken: 409, program_closed: 409, program_has_members: 409, capacity_below_active: 409,
   program_not_open: 409, program_not_closed: 409, program_ended_create_new_wave: 409, member_not_live: 409,
   member_not_waitlisted: 409, waitlist_empty: 409, capacity_max: 409, idempotency_key_reused: 409, consent_version_mismatch: 409,
-  membership_changed: 409, early_access_conflict: 409,
+  membership_changed: 409, program_already_opened: 409, early_access_conflict: 409,
   // 413 / 408 / 503
   request_too_large: 413, request_timeout: 408, unavailable: 503, early_access_unavailable: 503,
 } as const;
@@ -66,7 +67,7 @@ export type EarlyAccessResult = { status: number; body: Record<string, unknown> 
 const named = (message: string | undefined, accepted: readonly string[]) => message !== undefined && accepted.includes(message);
 const CONFLICTS = ["stale_revision", "program_key_taken", "program_closed", "program_has_members", "capacity_below_active", "program_not_open",
   "program_not_closed", "program_ended_create_new_wave", "member_not_live", "member_not_waitlisted", "waitlist_empty", "capacity_max",
-  "idempotency_key_reused", "consent_version_mismatch", "membership_changed"];
+  "idempotency_key_reused", "consent_version_mismatch", "membership_changed", "program_already_opened"];
 const NOT_FOUND = ["program_not_found", "member_not_found"];
 const INVALID = ["invalid_request", "capacity_out_of_range", "program_window_invalid", "program_window_too_long", "closes_at_past", "reason_invalid"];
 const FORBIDDEN = ["email_not_confirmed", "owner_required", "account_blocked", "actor_required"];
