@@ -15,7 +15,7 @@ import { AI_PROVIDER_IDS, createAiProvider, isAiProviderId } from "./aiProviders
 import type { AiFetch, AiModelInfo, AiProviderId } from "./aiProviders/types.ts";
 import {
   AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, ackCurrent, ackKindForDb, ackTextVersionFor, freeTierTestWindow, ownerAckKinds,
-  parsePriorityOrder, providerKey, providerMode, type AiOwnerAckKind,
+  parsePriorityOrder, providerKey, providerMode, providerWorkspaceId, type AiOwnerAckKind,
 } from "./aiProviderSelection.ts";
 
 type RpcError = { code?: string; message?: string } | null;
@@ -92,7 +92,9 @@ async function call(server: Server, name: string, args: Record<string, unknown>)
  */
 type LiveModels = { models: AiModelInfo[]; reason?: undefined } | { models: null; reason: AiModelListReason };
 async function liveModels(provider: AiProviderId, key: string, deps: AiBudgetOwnerDependencies): Promise<LiveModels> {
-  const adapter = createAiProvider(provider, { apiKey: key, fetcher: deps.fetchProvider, readModels: deps.readModels });
+  const adapter = createAiProvider(provider, {
+    apiKey: key, fetcher: deps.fetchProvider, readModels: deps.readModels, workspaceId: providerWorkspaceId(deps.env, provider),
+  });
   try {
     const listed = await adapter.listModels();
     return Array.isArray(listed)
@@ -211,6 +213,9 @@ async function readBudget(actorId: string, server: Server, env: Env): Promise<Ai
       acknowledgementsCurrent: mode !== "none",
       freeTierExpiresAt: freeWindow.expiresAt,
       freeTierExpired: freeWindow.expired,
+      // Anthropic only (7/12): whether a well-formed ANTHROPIC_WORKSPACE_ID is set (an organization-scoped key needs it).
+      // A boolean only; the id is never returned and never changes the fingerprint or any acknowledgement.
+      ...(id === "anthropic" ? { workspaceConfigured: providerWorkspaceId(env, id) !== null } : {}),
     };
   });
   // Staging spend-gate conditions (Owner only: mcy_ai_get_budget_status re-checks the actor above). Booleans only; each

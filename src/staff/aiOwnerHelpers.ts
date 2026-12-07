@@ -366,8 +366,15 @@ function gateClosedMessage(gate: AiGateStatus | null, provider: unknown): string
   return `Chưa bật được, không có gì thay đổi. Thiếu: ${parts.join("; ")}.${steps}`;
 }
 
-function modelListMessage(reason: unknown, providerName: string, known: boolean): string {
+/**
+ * Anthropic answers 400 to a key created for the whole organization when no workspace is named (docs: API keys > "Select a
+ * workspace"). The fix is in Console or in one optional Edge secret; the value itself never reaches this screen.
+ */
+const ANTHROPIC_REQUEST_REJECTED = "Anthropic từ chối yêu cầu đọc danh sách model. Thường gặp nhất: khóa được tạo cho cả tổ chức (không gắn với một workspace), nên mỗi yêu cầu phải nói rõ workspace. Sửa một trong hai cách: (1) ở Anthropic Console tạo khóa mới thuộc một workspace rồi thay secret ANTHROPIC_API_KEY (dấu khóa đổi, cần xác nhận lại); hoặc (2) thêm secret ANTHROPIC_WORKSPACE_ID ở Supabase → Edge Functions → Secrets, giá trị là cột ID ở Console → Settings > Workspaces (bắt đầu bằng wrkspc_). Nếu đã đặt rồi, kiểm ID đúng workspace của khóa. Xong bấm Tải lại.";
+
+function modelListMessage(reason: unknown, providerName: string, known: boolean, provider?: unknown): string {
   const of = known ? ` của ${providerName}` : "";
+  if (reason === "request_rejected" && provider === "anthropic") return ANTHROPIC_REQUEST_REJECTED;
   switch (reason) {
     case "key_rejected":
       return `${known ? providerName : "Nhà cung cấp"} từ chối khóa: kiểm tra khóa còn hiệu lực, là khóa API thường (không phải khóa Admin), dán không thừa dấu cách/xuống dòng. Sửa ở Supabase → Edge Functions → Secrets rồi bấm Tải lại.`;
@@ -409,7 +416,7 @@ export function aiErrorMessage(code: string, extra: { provider?: unknown; modelI
       return `${isProviderId(extra.provider) ? providerName : "Cổng này"} chưa có khóa nên chưa tải được danh sách. Khóa được đặt ở Supabase (bí mật Edge); màn này không nhận khóa.`;
     case "models_unavailable":
     case "model_catalog_unavailable":
-      return modelListMessage(extra.reason, providerName, isProviderId(extra.provider));
+      return modelListMessage(extra.reason, providerName, isProviderId(extra.provider), extra.provider);
     case "ack_text_outdated":
       return "Bản chữ xác nhận vừa đổi ở máy chủ. Tải lại để đọc bản mới rồi xác nhận lại; xác nhận này chưa được ghi.";
     case "owner_access_required":

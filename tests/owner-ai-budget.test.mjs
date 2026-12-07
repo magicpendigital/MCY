@@ -28,7 +28,7 @@ const capabilities = { structured_outputs: { supported: true }, thinking: { type
 
 function harness(options = {}) {
   const env = new Map(Object.entries({ SUPABASE_URL: STAGING_URL, ...options.env }));
-  const calls = [], providerRequests = [], modelsCalls = [];
+  const calls = [], providerRequests = [], modelsCalls = [], providerHeaders = [];
   const handler = createOwnerControlPlaneHandler({
     env: name => env.get(name),
     clients: () => ({
@@ -45,6 +45,7 @@ function harness(options = {}) {
     readModels: async key => { modelsCalls.push(key); if (options.modelError) throw options.modelError === true ? new Error("down") : options.modelError; return options.models ?? [{ id: "provider/model-a" }]; },
     fetchProvider: async (url, init) => {
       providerRequests.push({ url, method: init?.method, hasBody: Boolean(init?.body) });
+      providerHeaders.push(init?.headers ?? {});
       if (options.providerError) return new Response("{}", { status: 500 });
       if (options.providerResponse) return await options.providerResponse(url);
       if (url.startsWith("https://api.anthropic.com/v1/models")) {
@@ -59,7 +60,7 @@ function harness(options = {}) {
     isBodyTooLarge: error => error instanceof RequestBodyTooLargeError,
     isBodyTimeout: error => error instanceof RequestBodyTimeoutError,
   });
-  return { handler, calls, providerRequests, modelsCalls };
+  return { handler, calls, providerRequests, modelsCalls, providerHeaders };
 }
 
 function request(body) {
@@ -98,7 +99,7 @@ test("read_ai_budget returns the status and, per provider, key presence, fingerp
   assert.deepEqual(r.body.gate, { stagingUrl: true, stagingFlag: false, spendControlFlag: false }, "booleans only; the key half is per provider");
   assert.deepEqual(r.body.providers, [
     { provider: "openrouter", keyConfigured: true, keyFingerprint: fp(OPENROUTER_KEY), ackTextVersion: AI_ACK_TEXT_VERSIONS.openrouter, freeTierAckTextVersion: null, acknowledgements: [{ kind: "privacy", current: true }], mode: "paid", acknowledgementsCurrent: true, freeTierExpiresAt: null, freeTierExpired: false },
-    { provider: "anthropic", keyConfigured: false, keyFingerprint: null, ackTextVersion: AI_ACK_TEXT_VERSIONS.anthropic, freeTierAckTextVersion: null, acknowledgements: [{ kind: "privacy", current: false }], mode: "none", acknowledgementsCurrent: false, freeTierExpiresAt: null, freeTierExpired: false },
+    { provider: "anthropic", keyConfigured: false, keyFingerprint: null, ackTextVersion: AI_ACK_TEXT_VERSIONS.anthropic, freeTierAckTextVersion: null, acknowledgements: [{ kind: "privacy", current: false }], mode: "none", acknowledgementsCurrent: false, freeTierExpiresAt: null, freeTierExpired: false, workspaceConfigured: false },
     { provider: "gemini", keyConfigured: true, keyFingerprint: fp(GEMINI_KEY), ackTextVersion: AI_ACK_TEXT_VERSIONS.gemini, freeTierAckTextVersion: AI_FREE_TIER_ACK_TEXT_VERSION, acknowledgements: [{ kind: "privacy", current: true }, { kind: "paid_tier_no_logs", current: false }, { kind: "free_tier_test", current: false }], mode: "none", acknowledgementsCurrent: false, freeTierExpiresAt: null, freeTierExpired: false },
   ]);
   assert.deepEqual(h.calls, [{ name: "mcy_ai_get_budget_status", args: { p_actor_id: OWNER_ID } }], "actor from the JWT only");
@@ -773,4 +774,50 @@ test("Model list (6/12): a non-Owner gets 403 before any list reason or gate dia
     assert.deepEqual(await send(h, body), { status: 403, body: { error: "owner_access_required" } });
     assert.deepEqual(h.providerRequests, []);
   }
+});
+// W (plans/active/2026-12-07-ai-anthropic-workspace.md): optional ANTHROPIC_WORKSPACE_ID for an organization-scoped key.
+const WORKSPACE = "wrkspc_01FixtureWorkspace0007";
+
+test("W: read_ai_budget says whether the Anthropic workspace is set (boolean only); the fingerprint and acknowledgement stay the same", async () => {
+  const acks = [{ provider: "anthropic", ack_kind: "privacy", text_version: AI_ACK_TEXT_VERSIONS.anthropic, key_fingerprint: fp(ANTHROPIC_KEY) }];
+  const read = async env => {
+    const h = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY, ...env }, rpc: { mcy_ai_get_budget_status: { data: status(acks), error: null } } });
+    const response = await h.handler(request({ action: "read_ai_budget" }));
+    const text = await response.text();
+    assert.equal(text.includes(WORKSPACE) || text.includes("wrkspc_"), false, "the workspace id never leaves Edge");
+    return JSON.parse(text).providers;
+  };
+  const withWorkspace = await read({ ANTHROPIC_WORKSPACE_ID: WORKSPACE });
+  const without = await read({});
+  const invalid = await read({ ANTHROPIC_WORKSPACE_ID: "wrkspc_bad-value" });
+  const anthropic = list => list.find(p => p.provider === "anthropic");
+  assert.equal(anthropic(withWorkspace).workspaceConfigured, true);
+  assert.equal(anthropic(without).workspaceConfigured, false);
+  assert.equal(anthropic(invalid).workspaceConfigured, false, "an invalid value counts as absent");
+  const { workspaceConfigured: _a, ...rest } = anthropic(withWorkspace);
+  const { workspaceConfigured: _b, ...restWithout } = anthropic(without);
+  assert.deepEqual(rest, restWithout, "fingerprint, mode and acknowledgements do not depend on the workspace id");
+  assert.equal(rest.keyFingerprint, fp(ANTHROPIC_KEY));
+  assert.equal(rest.mode, "paid");
+  for (const list of [withWorkspace, without]) {
+    for (const p of list.filter(p => p.provider !== "anthropic")) assert.equal("workspaceConfigured" in p, false, "Anthropic only");
+  }
+});
+
+test("W: read_ai_models sends the configured workspace header to Anthropic only; none when unset or invalid; never echoed", async () => {
+  for (const [value, expected] of [[WORKSPACE, WORKSPACE], [` ${WORKSPACE}\n`, WORKSPACE], [undefined, undefined], ["wrkspc_bad-value", undefined]]) {
+    const env = { ANTHROPIC_API_KEY: ANTHROPIC_KEY, GEMINI_API_KEY: GEMINI_KEY };
+    if (value !== undefined) env.ANTHROPIC_WORKSPACE_ID = value;
+    const h = harness({ env });
+    const anthropicRead = await h.handler(request({ action: "read_ai_models", provider: "anthropic" }));
+    const text = await anthropicRead.text();
+    assert.equal(anthropicRead.status, 200);
+    assert.equal(text.includes("wrkspc_"), false);
+    assert.equal(h.providerHeaders[0]["anthropic-workspace-id"], expected);
+    await h.handler(request({ action: "read_ai_models", provider: "gemini" }));
+    assert.equal(JSON.stringify(h.providerHeaders.slice(1)).includes("wrkspc_"), false, "never sent to another provider");
+  }
+  // An organization-scoped key without the header: Anthropic answers 400; the Owner gets the closed reason only.
+  const rejected = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY }, providerResponse: async () => Response.json({ type: "error", error: { type: "invalid_request_error", message: "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header" } }, { status: 400 }) });
+  assert.deepEqual(await send(rejected, { action: "read_ai_models", provider: "anthropic" }), { status: 503, body: { error: "models_unavailable", reason: "request_rejected" } });
 });

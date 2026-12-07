@@ -60,6 +60,8 @@ export type ProviderStatus = {
   acknowledgementsCurrent: boolean;
   freeTierExpiresAt: string | null;
   freeTierExpired: boolean;
+  /** Anthropic only (7/12): whether a well-formed ANTHROPIC_WORKSPACE_ID is set on the server. Never its value. */
+  workspaceConfigured?: boolean;
 };
 
 export type ModelListState =

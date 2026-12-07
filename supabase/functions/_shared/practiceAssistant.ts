@@ -4,7 +4,7 @@ import { AI_PROVIDER_DESCRIPTORS, createAiProvider, isAiProviderId } from "./aiP
 import { isAiProviderError } from "./aiProviders/errors.ts";
 import { keyFingerprint } from "./aiProviders/fingerprint.ts";
 import type { AiCompletion, AiProvider, AiProviderId, AiUsage } from "./aiProviders/types.ts";
-import { AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, anyProviderKey, freeTierAckVersionFor, parsePriorityOrder, providerKey, providerRoutes, settleTokens, usageTokens, utf8Bytes } from "./aiProviderSelection.ts";
+import { AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, anyProviderKey, freeTierAckVersionFor, parsePriorityOrder, providerKey, providerRoutes, providerWorkspaceId, settleTokens, usageTokens, utf8Bytes } from "./aiProviderSelection.ts";
 import { AiDeadlineError, failoverStep, turnLimits, withDeadline, type AiFailoverStep, type AiTurnLimits } from "./aiFailover.ts";
 import { parseFreeTierTestRow, type FreeTierTestState } from "./aiFreeTierConsent.ts";
 import { CHUT_SEQUENCE_VERSIONS, layer2BodyStatusAllowed, layer2Candidates, layer2Choice, layer2Fits, layer2Prompt, layer2Rotation, LAYER2_SCHEMA_NAME, parseLayer2Catalog, parseLayer2Choice, PRACTICE_CONTRACT_V2, type Layer2Entry } from "./layer2Catalog.ts";
@@ -193,7 +193,7 @@ export type AiAttemptsResult<T> = { answer: T | null; contextChanged: boolean };
  */
 export async function runAiAttempts<T>(x: AiAttemptsInput<T>): Promise<AiAttemptsResult<T>> {
   const { d, server, turn, config, limits, remaining, aborted } = x;
-  const adapter = (provider: AiProviderId) => createAiProvider(provider, { apiKey: providerKey(d.env, provider) ?? "", fetcher: d.fetchProvider, readModels: d.readModels });
+  const adapter = (provider: AiProviderId) => createAiProvider(provider, { apiKey: providerKey(d.env, provider) ?? "", fetcher: d.fetchProvider, readModels: d.readModels, workspaceId: providerWorkspaceId(d.env, provider) });
   // Before S3 is applied the row has no provider column: it is OpenRouter, as it always was.
   const configProvider = (config.provider === undefined ? "openrouter" : config.provider) as AiProviderId;
   // The Owner's order is the order this turn tries gateways in, and their models in order (automatic failover, Owner 5/12).

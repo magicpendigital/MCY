@@ -3,6 +3,9 @@
 //
 // Rules this file keeps:
 // - `anthropic-version` is pinned; the key goes in `x-api-key`, never in a URL, error, log or response.
+// - An organization-scoped key must name its workspace in `anthropic-workspace-id` on every request, or the API answers
+//   400 invalid_request_error (Anthropic docs, API keys > "Select a workspace", read 7/12). The id comes from the optional
+//   Edge secret ANTHROPIC_WORKSPACE_ID, is sent only when it has the documented shape, and is never echoed or logged.
 // - No `temperature`, `top_p` or `top_k` (400 on every model at this version), no assistant prefill.
 // - Thinking disabled and effort low, so a 64-512 token budget is not spent before any text appears.
 // - Text is taken from blocks of `type:"text"`, never from the first block.
@@ -32,6 +35,7 @@ const USAGE_LIMIT_MESSAGES = [
 export const ANTHROPIC_DESCRIPTOR: AiProviderDescriptor = {
   id: "anthropic",
   apiKeyEnv: "ANTHROPIC_API_KEY",
+  workspaceIdEnv: "ANTHROPIC_WORKSPACE_ID",
   priceSource: "owner_table",
   requiredAcknowledgements: ["privacy"],
   acceptsTemperature: false,
@@ -45,8 +49,20 @@ function isRequestId(value: unknown): value is string {
   return typeof value === "string" && /^req_[A-Za-z0-9]{1,100}$/.test(value);
 }
 
-function headers(apiKey: string): Record<string, string> {
-  return { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" };
+/** Shape of a Console workspace id (`wrkspc_` + letters/digits). Anything else is never sent. */
+const WORKSPACE_ID_PATTERN = /^wrkspc_[A-Za-z0-9]{10,64}$/;
+
+/** The workspace id, trimmed, when it has the documented shape; otherwise null (treated as not configured). */
+export function anthropicWorkspaceId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const id = value.trim();
+  return WORKSPACE_ID_PATTERN.test(id) ? id : null;
+}
+
+function headers(apiKey: string, workspaceId: string | null): Record<string, string> {
+  const sent: Record<string, string> = { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" };
+  if (workspaceId) sent["anthropic-workspace-id"] = workspaceId;
+  return sent;
 }
 
 function requestIdFrom(response: Response, body?: unknown): string | null {
@@ -108,12 +124,15 @@ function sameModel(echoed: unknown, requested: string): boolean {
 export type AnthropicProviderOptions = {
   apiKey: string;
   fetcher?: AiFetch;
+  /** Optional workspace for an organization-scoped key; re-validated here, an invalid value is not sent. */
+  workspaceId?: string | null;
 };
 
 export function createAnthropicProvider(options: AnthropicProviderOptions): AiProvider {
   const fetcher: AiFetch = options.fetcher ?? ((input, init) => fetch(input, init));
   // A secret pasted with a trailing newline or space is sent without it (6/12). Never logged.
   const apiKey = options.apiKey.trim();
+  const workspaceId = anthropicWorkspaceId(options.workspaceId);
 
   async function listModels(): Promise<AiModelInfo[]> {
     if (!apiKey) throw new AiProviderError("models_unavailable", { sentToProvider: false, reason: "key_missing" });
@@ -124,7 +143,7 @@ export function createAnthropicProvider(options: AnthropicProviderOptions): AiPr
       let afterId: string | null = null;
       for (let page = 0; page < MODEL_LIST_PAGES; page += 1) {
         const url = `${ANTHROPIC_MODELS_URL}?limit=1000&lifecycle=active${afterId ? `&after_id=${encodeURIComponent(afterId)}` : ""}`;
-        const response = await fetcher(url, { method: "GET", redirect: "error", signal, headers: headers(apiKey) });
+        const response = await fetcher(url, { method: "GET", redirect: "error", signal, headers: headers(apiKey, workspaceId) });
         if (!response.ok) {
           void response.body?.cancel().catch(() => undefined);
           throw new AiProviderError("models_unavailable", { sentToProvider: false, reason: modelListStatusReason(response.status) });
@@ -154,7 +173,7 @@ export function createAnthropicProvider(options: AnthropicProviderOptions): AiPr
     try {
       response = await fetcher(ANTHROPIC_MESSAGES_URL, {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(request.timeoutMs ?? 25000),
-        headers: headers(apiKey),
+        headers: headers(apiKey, workspaceId),
         // Never temperature/top_p/top_k, never a prefilled assistant turn: the last message is the user's.
         body: JSON.stringify({
           model: request.model,

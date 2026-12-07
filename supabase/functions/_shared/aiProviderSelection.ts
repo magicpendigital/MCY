@@ -2,6 +2,7 @@
 // the budget RPCs need about it. Pure helpers: no network, no database, no key ever returned (only a fingerprint).
 // The Owner's priority order is the order a learner turn tries gateways in, and inside each gateway the Owner's models in
 // order (Owner 5/12 follow-up, automatic failover). Where to go after a failed attempt is decided by aiFailover.ts.
+import { anthropicWorkspaceId } from "./aiProviders/anthropic.ts";
 import { AI_PROVIDER_DESCRIPTORS, AI_PROVIDER_IDS, isAiProviderId } from "./aiProviders/registry.ts";
 import type { AiAcknowledgementKind, AiProviderId } from "./aiProviders/types.ts";
 
@@ -143,6 +144,16 @@ export function providerKey(env: Env, provider: AiProviderId): string | null {
   const value = env(AI_PROVIDER_DESCRIPTORS[provider].apiKeyEnv);
   const key = typeof value === "string" ? value.trim() : "";
   return key ? key : null;
+}
+
+/**
+ * The provider's optional workspace id from its Edge secret (Anthropic's ANTHROPIC_WORKSPACE_ID, 7/12), trimmed and
+ * validated; null when the provider has none, the secret is unset, or its value has the wrong shape. Never logged or
+ * returned (the Owner screen gets a boolean), and never part of the key fingerprint.
+ */
+export function providerWorkspaceId(env: Env, provider: AiProviderId): string | null {
+  const name = AI_PROVIDER_DESCRIPTORS[provider]?.workspaceIdEnv;
+  return name ? anthropicWorkspaceId(env(name)) : null;
 }
 
 /** Any configured provider key, for the spend gate (staging, flags and at least one key). */

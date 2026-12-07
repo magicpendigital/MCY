@@ -20,6 +20,8 @@ export function isAiProviderId(value: unknown): value is AiProviderId {
 export type AiProviderDependencies = {
   apiKey: string;
   fetcher?: AiFetch;
+  /** Anthropic only: the validated ANTHROPIC_WORKSPACE_ID (aiProviderSelection.providerWorkspaceId), or null. */
+  workspaceId?: string | null;
   /** OpenRouter only: injected model catalog reader. */
   readModels?: (apiKey: string) => Promise<ReadonlyArray<{ id: string }>>;
 };
@@ -28,7 +30,7 @@ export function createAiProvider(id: AiProviderId, dependencies: AiProviderDepen
   if (!isAiProviderId(id)) throw new Error("unknown_ai_provider");
   switch (id) {
     case "openrouter": return createOpenRouterProvider(dependencies);
-    case "anthropic": return createAnthropicProvider({ apiKey: dependencies.apiKey, fetcher: dependencies.fetcher });
+    case "anthropic": return createAnthropicProvider({ apiKey: dependencies.apiKey, fetcher: dependencies.fetcher, workspaceId: dependencies.workspaceId });
     case "gemini": return createGeminiProvider({ apiKey: dependencies.apiKey, fetcher: dependencies.fetcher });
     default: throw new Error("unknown_ai_provider");
   }

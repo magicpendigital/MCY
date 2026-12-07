@@ -1,6 +1,6 @@
 import { aiSpendGateOpen, aiSpendGateStatus } from "./aiGates.ts";
 import { handleAiBudgetOwner, saveAiWithProvider } from "./aiBudgetOwner.ts";
-import { providerKey as providerKeyFor } from "./aiProviderSelection.ts";
+import { providerKey as providerKeyFor, providerWorkspaceId } from "./aiProviderSelection.ts";
 import { AI_PROVIDER_IDS } from "./aiProviders/registry.ts";
 import type { AiFetch } from "./aiProviders/types.ts";
 import { handleContentReview } from "./contentReview.ts";
@@ -155,7 +155,11 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
           enableGateOpen,
           // Owner diagnostics (6/12), after the Owner read above: booleans only, never a secret's value.
           stagingFlag: dependencies.env("MCY_AI_ENABLE_STAGING") === "true",
-          providers: AI_PROVIDER_IDS.map(id => ({ provider: id, keyConfigured: providerKeyFor(dependencies.env, id) !== null })),
+          // Anthropic also says whether a well-formed ANTHROPIC_WORKSPACE_ID is set (7/12), as a boolean only.
+          providers: AI_PROVIDER_IDS.map(id => ({
+            provider: id, keyConfigured: providerKeyFor(dependencies.env, id) !== null,
+            ...(id === "anthropic" ? { workspaceConfigured: providerWorkspaceId(dependencies.env, id) !== null } : {}),
+          })),
           environment: "staging",
         });
       }

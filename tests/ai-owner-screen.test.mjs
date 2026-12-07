@@ -225,6 +225,22 @@ test("error messages (6/12): each model-list reason names its cause and next ste
   const anthropic = reason => aiErrorMessage("models_unavailable", { provider: "anthropic", reason });
   assert.equal(anthropic("key_rejected").startsWith("Anthropic từ chối khóa: kiểm tra khóa còn hiệu lực, là khóa API thường (không phải khóa Admin), dán không thừa dấu cách/xuống dòng"), true);
   assert.match(anthropic("request_rejected"), /từ chối yêu cầu đọc danh sách model/);
+  // W (7/12): an organization-scoped Anthropic key needs a workspace; the message names both fixes and no secret value.
+  const rejected = anthropic("request_rejected");
+  assert.match(rejected, /khóa được tạo cho cả tổ chức/);
+  assert.match(rejected, /tạo khóa mới thuộc một workspace/);
+  assert.match(rejected, /thêm secret ANTHROPIC_WORKSPACE_ID/);
+  assert.match(rejected, /Settings > Workspaces/);
+  assert.match(rejected, /bắt đầu bằng wrkspc_/);
+  assert.match(rejected, /Tải lại/);
+  assert.equal(rejected.includes("OPENROUTER_API_KEY"), false);
+  assert.equal(aiErrorMessage("model_catalog_unavailable", { provider: "anthropic", reason: "request_rejected" }), rejected);
+  // Other providers keep the generic text (no workspace advice).
+  for (const provider of ["gemini", "openrouter"]) {
+    const other = aiErrorMessage("models_unavailable", { provider, reason: "request_rejected" });
+    assert.match(other, /từ chối yêu cầu đọc danh sách model/);
+    assert.equal(other.includes("ANTHROPIC_WORKSPACE_ID"), false);
+  }
   assert.match(anthropic("rate_limited"), /giới hạn số lần gọi/);
   assert.match(anthropic("provider_error"), /lỗi phía họ/);
   assert.match(anthropic("timeout"), /quá chậm/);

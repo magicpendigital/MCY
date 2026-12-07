@@ -123,11 +123,18 @@ test("Owner reads require server RPC authorization and never return the OpenRout
     stagingFlag: false,
     providers: [
       { provider: "openrouter", keyConfigured: true },
-      { provider: "anthropic", keyConfigured: false },
+      { provider: "anthropic", keyConfigured: false, workspaceConfigured: false },
       { provider: "gemini", keyConfigured: false },
     ],
     environment: "staging",
   });
+  // W (7/12): a well-formed ANTHROPIC_WORKSPACE_ID is reported as a boolean only; the id itself never leaves Edge.
+  for (const [value, expected] of [["wrkspc_01FixtureWorkspace0007", true], ["  wrkspc_01FixtureWorkspace0007\n", true], ["wrkspc_bad-value", false], ["", false]]) {
+    const workspace = harness({ env: { OPENROUTER_API_KEY: secret, ANTHROPIC_API_KEY: "test-only-anthropic", ANTHROPIC_WORKSPACE_ID: value } });
+    const workspaceText = await (await workspace.handler(request({ action: "read_ai" }))).text();
+    assert.equal(workspaceText.includes("wrkspc_"), false);
+    assert.deepEqual(JSON.parse(workspaceText).providers[1], { provider: "anthropic", keyConfigured: true, workspaceConfigured: expected });
+  }
   assert.deepEqual(allowed.calls, [{ name: "mcy_ai_get_owner_config", args: { p_actor_id: OWNER_ID } }]);
   assert.deepEqual(allowed.modelsCalls, [secret], "Owner can inspect readiness while inference remains off");
 
