@@ -74,7 +74,7 @@ U4 ([kế hoạch](2026-12-06-ai-u4-client-layer2.md), đã gộp `main` cục b
 - Deploy `mcy-ai-assistant` (dòng bỏ hỏi lại nhịp ở v2): chờ Owner yêu cầu, theo `mcy-supabase-rollout`.
 - Có bỏ nút "Chọn buổi từ danh mục đã duyệt" ở lớp 2 cho đúng AI11 không: Owner quyết.
 - Gộp `main`, push: chờ Owner yêu cầu.
-- Bàn giao (chữ đã chốt, **không sửa**): `src/screens/account/AccountDetailScreen.tsx:179`, câu chi tiết đồng ý AI "Chỉ gửi lựa chọn khi bạn đồng ý AI hiện hành và chủ động xác nhận." không còn đúng nguyên văn khi lớp 2 tự gửi lúc mở màn. Đây là chữ Owner đã duyệt nên agent không đổi; Owner quyết: sửa câu này, hoặc bỏ tự chạy, trước khi bật AI cho người dùng.
+- Bàn giao: câu chi tiết đồng ý AI ở `AccountDetailScreen.tsx:179` đã được sửa theo lời Owner 7/12 ("Đồng ý sửa lại câu đồng ý AI") cho đúng với yêu cầu tự động; bản nháp, Owner đọc lại.
 
 ## Progress
 - [x] 1 kế hoạch
