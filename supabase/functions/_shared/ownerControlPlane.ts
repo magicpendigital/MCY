@@ -10,6 +10,7 @@ import { handleTeacherCertificates } from "./teacherCertificates.ts";
 import { handleTeacherCertificatesPublic } from "./teacherCertificatesPublic.ts";
 import { handleTeacherPortraits } from "./teacherPortraits.ts";
 import { handleLiveStaff } from "./liveClasses.ts";
+import { handleFeedbackOwner } from "./feedbackOwner.ts";
 
 export type OwnerControlPlaneClients = {
   user: {
@@ -122,6 +123,10 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       // MCY_LIVE_CLASSES_ENABLED is "true"; roles, the DB switch and quotas are re-checked inside the RPCs.
       const live = await handleLiveStaff(payload, identity.user.id, server, dependencies.env);
       if (live) return json(live.status, live.body);
+
+      // E4 user feedback inbox (draft migration 20261208100000, not applied): Owner only, re-checked inside the RPCs.
+      const feedback = await handleFeedbackOwner(payload, identity.user.id, server);
+      if (feedback) return json(feedback.status, feedback.body);
 
       const review = await handleContentReview(payload, identity.user.id, server);
       if (review) return json(review.status, review.body);
