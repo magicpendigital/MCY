@@ -75,6 +75,6 @@ U4 ([kế hoạch](2026-12-06-ai-u4-client-layer2.md), đã gộp `main` cục b
 
 ## Progress
 - [x] 1 kế hoạch
-- [ ] 2 hàm thuần + test
-- [ ] 3 màn + route + i18n + máy chủ
-- [ ] 4 spec + cổng
+- [x] 2 hàm thuần + test (458ca9d)
+- [x] 3 màn + route + i18n + máy chủ (458ca9d; Edge chưa deploy)
+- [x] 4 spec + cổng (check:quick, test:unit, check:ios15 PASS; Playwright practice-flow + ai-free-tier-consent + chut-text-box 59/59 PASS, msedge, workers=1). Edge deploy, thiết bị iOS 15, TalkBack, QC độc lập: CHƯA CHẠY.

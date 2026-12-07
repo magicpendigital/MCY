@@ -315,25 +315,34 @@ const CHUT_BACK = { id: "chut-back", version: "175c123ea1f8dfe03a4fd74c1fdbbda87
 const LESSON_VERSION = "a".repeat(64);
 const pick = (body: any, choice: { kind: string; id: string; version: string }, ranker: "ai" | "rule" = "ai") => ({ status: "selected", requestId: body.requestId, contextRevision: body.context.revision, choice, ranker });
 const flowCurrent = (page: Page) => page.locator("[data-testid=flow-current][data-flow-current=true]");
+// U5 (plans/active/2026-12-07-ai-u5-three-parts.md, board AI11 stop 1): with a ready v2 capability the result screen asks layer 2
+// on its own, once; no tap and no floor toggle before it (the floor toggle is a context change of its own, tested below).
+async function enterLayer2(page: Page) {
+  await page.goto("/?mode=web");
+  await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
+  await page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" }).click();
+  await expect(page.getByRole("heading", { name: "Gợi ý cho bạn" })).toBeVisible();
+}
 
-test("layer 2: v2 capability and request, an AI lesson pick replaces the rule card and Bắt đầu opens that lesson", async ({ page }) => {
+test("layer 2: v2 capability and an automatic request on open; an AI lesson pick replaces the rule card and Bắt đầu opens that lesson", async ({ page }) => {
   const calls: any[] = []; const capabilities: any[] = [];
   await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ json: pick(body, { kind: "video_lesson", id: "video-gentle-02", version: LESSON_VERSION }) }); }, true, V2, capabilities);
-  await enterPractice(page);
+  await enterLayer2(page);
   // The practice capability names v2 (the Chút text box asks separately under its own contract).
   expect(capabilities.some(c => c.contract === V2)).toBe(true);
   expect(capabilities.every(c => typeof c.contract === "string")).toBe(true);
-  await expect(page.getByTestId("practice-rule-card")).toBeVisible();
-  await choose(page);
   const card = page.getByTestId("practice-ai-pick-card");
   await expect(card).toBeVisible();
   expect(calls).toHaveLength(1);
   expect(calls[0]).toMatchObject({ action: "select_plan", contract: V2 });
-  expect(calls[0]).not.toHaveProperty("sessionId"); expect(calls[0]).not.toHaveProperty("contentVersion");
+  expect(Object.keys(calls[0]).sort()).toEqual(["action", "context", "contract", "requestId"]);
+  // Pace and guidance are hidden labels in layer 2: the automatic request leaves them empty, nothing asks for them.
+  expect([calls[0].context.pace, calls[0].context.guidance]).toEqual([null, null]);
   await expect(card).toContainText("Gợi ý bởi AI · trong bài đã duyệt");
   await expect(card).toContainText("02 · Kéo giãn gân kheo nhẹ");
   await expect(card).toContainText("1:04");
-  await expect(card).toContainText("Không nằm sàn");
+  await expect(card).toContainText(/Hợp \d+ phút bạn chọn\./);
+  await expect(card).not.toContainText("động tác");
   await expect(page.getByTestId("practice-rule-card")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Chọn buổi từ danh mục đã duyệt" })).toHaveCount(0);
   await expect(page.locator(".mcy-result-list")).not.toContainText("02 · Kéo giãn gân kheo nhẹ");
@@ -350,13 +359,15 @@ test("layer 2: v2 capability and request, an AI lesson pick replaces the rule ca
 
 test("layer 2: a rule-ranked Chút pick shows the rule tag and Bắt đầu opens the Chút sequence", async ({ page }) => {
   await learner(page, async (route, body) => { await route.fulfill({ json: pick(body, { kind: "chut_sequence", ...CHUT_BACK }, "rule") }); }, true, V2);
-  await enterPractice(page);
-  await choose(page);
+  await enterLayer2(page);
   const card = page.getByTestId("practice-ai-pick-card");
   await expect(card).toContainText("Gợi ý theo quy tắc");
   await expect(card).not.toContainText("Gợi ý bởi AI");
   await expect(card).toContainText("Chút ·");
   await expect(card).toContainText("2:29");
+  // U5 (board AI11 stops 4 and 5): the move count chip and the single-fit reason, both draft copy from the board.
+  await expect(card).toContainText("4 động tác");
+  await expect(card).toContainText("Bài duy nhất hợp lựa chọn của bạn.");
   await card.getByRole("button", { name: "Bắt đầu", exact: true }).click();
   await expect(flowCurrent(page).getByTestId("chut-sequence")).toBeVisible();
 });
@@ -382,29 +393,111 @@ for (const [name, reply] of SILENT) test(`layer 2 stays silent on ${name}: the r
       : { ...pick(body, { kind: "chut_sequence", ...CHUT_BACK }), reason: "free text" };
     await route.fulfill({ json });
   }, true, V2);
-  await enterPractice(page);
-  await choose(page);
+  await enterLayer2(page);
   await expect.poll(() => calls).toBe(1);
   await expect(page.locator(".mcy-result-wait")).toHaveCount(0);
   await expect(page.getByTestId("practice-ai-pick-card")).toHaveCount(0);
   await expect(page.getByTestId("practice-rule-card")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
+  // No retry: a failed automatic request is not sent again for the same context.
+  await page.waitForTimeout(1500);
+  expect(calls).toBe(1);
 });
 
-test("layer 2: clarification and no_match keep today's behaviour under v2", async ({ page }) => {
+test("layer 2 (U5): a v2 clarification is silent; nothing asks for pace or guidance and nothing is sent again", async ({ page }) => {
   const calls: any[] = [];
-  await learner(page, async (route, body) => {
-    calls.push(body);
-    await route.fulfill({ json: calls.length === 1 ? clarify("pace")(body) : { status: "no_match", contextRevision: body.context.revision } });
-  }, true, V2);
-  await enterPractice(page);
-  await choose(page);
-  await page.getByRole("button", { name: "Nhịp chậm", exact: true }).click();
-  await expect.poll(() => calls.length).toBe(2);
-  expect(calls.every(c => c.contract === V2)).toBe(true);
+  await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ json: clarify("pace")(body) }); }, true, V2);
+  await enterLayer2(page);
+  await expect.poll(() => calls.length).toBe(1);
+  await page.waitForTimeout(1500);
+  expect(calls).toHaveLength(1);
+  await expect(page.getByRole("button", { name: "Nhịp chậm", exact: true })).toHaveCount(0);
+  await expect(page.locator(".mcy-result-ask")).toHaveCount(0);
+  await expect(page.getByTestId("practice-rule-card")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("layer 2: no_match under v2 keeps the nearest rule suggestion line", async ({ page }) => {
+  const calls: any[] = [];
+  await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ json: { status: "no_match", contextRevision: body.context.revision } }); }, true, V2);
+  await enterLayer2(page);
   await expect(page.getByText("Chưa có bài nào thật hợp. Đây là gợi ý gần nhất.")).toBeVisible();
+  expect(calls.every(c => c.contract === V2)).toBe(true);
   await expect(page.getByTestId("practice-ai-pick-card")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.waitForTimeout(1200);
+  expect(calls).toHaveLength(1);
+});
+
+test("layer 2 (U5): re-renders do not send a second automatic request", async ({ page }) => {
+  let calls = 0;
+  await learner(page, async route => { calls++; await route.fulfill({ status: 503, json: { error: "ai_layer2_unavailable" } }); }, true, V2);
+  await enterLayer2(page);
+  await expect.poll(() => calls).toBe(1);
+  // Opening and closing a sheet re-renders the screen several times without changing the context.
+  for (let i = 0; i < 2; i++) {
+    await page.getByTestId("practice-ai-info").click();
+    await page.getByTestId("practice-ai-info-sheet").getByRole("button", { name: "Đóng", exact: true }).click();
+    await expect(page.getByTestId("practice-ai-info-sheet")).toBeHidden();
+  }
+  await page.waitForTimeout(1500);
+  expect(calls).toBe(1);
+});
+
+test("layer 2 (U5): a quick floor change sends only for the latest context, once per context", async ({ page }) => {
+  const calls: any[] = [];
+  await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ status: 503, json: { error: "ai_layer2_unavailable" } }); }, true, V2);
+  await enterLayer2(page);
+  await page.getByRole("button", { name: "Không nằm sàn", exact: true }).click();
+  await expect.poll(() => calls.length).toBeGreaterThan(0);
+  await page.waitForTimeout(1500);
+  // Normally one request (the 600 ms pause absorbs the tap); a slow runner may also have sent the first context. Never more.
+  expect(calls.length).toBeLessThanOrEqual(2);
+  expect(new Set(calls.map(c => c.context.revision)).size).toBe(calls.length);
+  expect(calls[calls.length - 1].context.floor).toBe("avoid");
+});
+
+test("layer 2 (U5): Dừng while the automatic request waits keeps the rule card and sends nothing more", async ({ page }) => {
+  let calls = 0; let release: () => void = () => {}; const held = new Promise<void>(resolve => { release = resolve; });
+  await learner(page, async (route, body) => { calls++; await held; await route.fulfill({ json: pick(body, { kind: "video_lesson", id: "video-gentle-02", version: LESSON_VERSION }) }).catch(() => {}); }, true, V2);
+  await enterLayer2(page);
+  await expect(page.locator(".mcy-result-wait")).toBeVisible();
+  await page.getByRole("button", { name: "Dừng tìm, giữ gợi ý này" }).click();
+  await expect(page.locator(".mcy-result-wait")).toHaveCount(0);
+  release();
+  await page.waitForTimeout(1500);
+  expect(calls).toBe(1);
+  await expect(page.getByTestId("practice-rule-card")).toBeVisible();
+  await expect(page.getByTestId("practice-ai-pick-card")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("layer 2 (U5): offline at open sends no automatic request and the rule card stays", async ({ page, context }) => {
+  let calls = 0;
+  await learner(page, async route => { calls++; await route.fulfill({ status: 503, json: { error: "ai_layer2_unavailable" } }); }, true, V2);
+  // First open online, so the screen's code is loaded (the dev server cannot serve a lazy chunk offline); it asks once.
+  await enterLayer2(page);
+  await expect.poll(() => calls).toBe(1);
+  await page.getByRole("button", { name: "Quay lại" }).first().click();
+  await context.setOffline(true);
+  // A new open while offline: no automatic request at all.
+  await page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" }).click();
+  // The back transition may still hold the previous screen in the DOM for a moment: look at the newest copy.
+  await expect(page.locator("main h1", { hasText: "Gợi ý cho bạn" }).last()).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(calls).toBe(1);
+  await expect(page.getByTestId("practice-rule-card").last()).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a v1 server gets no automatic request; only the button asks", async ({ page }) => {
+  const calls: any[] = [];
+  await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ json: selected(body) }); });
+  await enterPractice(page);
+  await page.waitForTimeout(1500);
+  expect(calls).toHaveLength(0);
+  await choose(page);
+  await expect.poll(() => calls.length).toBe(1);
 });
 
 test("a v1 server keeps the v1 request body (no contract field)", async ({ page }) => {
