@@ -89,4 +89,4 @@ Dựng phần máy chủ cho "chương trình trải nghiệm sớm" (đợt 1a 
 - [x] 3 Edge (b46f050)
 - [x] 4 Cổng AI (b46f050)
 - [x] 5 Client (b46f050)
-- [ ] 6 Cổng kiểm + báo cáo
+- [x] 6 Cổng kiểm + báo cáo — test:early-access 21/21, test:unit PASS (lần 1 trượt 1 test đo thời gian chut-intent-parser khi máy bận, không do nhánh này; chạy lại PASS hết), check:quick, check:plan, check:ios15 PASS (tĩnh); iPhone iOS 15 thật CHƯA CHẠY
