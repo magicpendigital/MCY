@@ -271,6 +271,12 @@ test('lazy retention: old salts and buckets go on submit, rows older than 12 mon
   assert.equal(page.items.some(i => i.id === expire.id), false);
   assert.equal(page.items.some(i => i.id === keep.id), true);
   assert.equal((await rows('id = $1', [expire.id])).length, 0);
+  // A day without submissions: the Owner's read also clears past salts and old counters.
+  await admin(() => db.exec(`insert into private.mcy_feedback_daily_salt(day, salt) values (${today} - 2, repeat('c', 64));
+    insert into private.mcy_feedback_guest_buckets(bucket, day, count) values ('unknown', ${today} - 4, 1);`));
+  await list(O);
+  assert.equal(await admin(() => q(db, `select count(*)::int as v from private.mcy_feedback_daily_salt where day < ${today}`)), 0);
+  assert.equal(await admin(() => q(db, `select count(*)::int as v from private.mcy_feedback_guest_buckets where day < ${today} - 1`)), 0);
 });
 
 test('Owner inbox: filters, 25 per page with the filter total, get, update with revision (PT409 when stale), delete; Owner only', async () => {

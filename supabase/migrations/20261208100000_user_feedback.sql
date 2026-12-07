@@ -11,8 +11,8 @@
 --  * private.mcy_feedback_guest_buckets: per Vietnamese calendar day, how many guest submissions each hashed-IP bucket made
 --    (3 per day), the shared 'unknown' bucket for requests without an IP (same cap) and the 'all' row (200 guest rows per day in
 --    total, a circuit breaker). Rows older than 48 hours are deleted lazily on submit.
---  * private.mcy_feedback_daily_salt: a random salt per day, generated lazily, deleted on the first submit of a later day (kept no
---    longer than its own day, Owner 8/12 "giữ ≤ 24 giờ"). The Edge sends sha256 of the IP; the bucket is sha256(salt || that), so no
+--  * private.mcy_feedback_daily_salt: a random salt per day, generated lazily, deleted on the first submit or Owner inbox read of a
+--    later day (Owner 8/12 "giữ ≤ 24 giờ"; with no traffic at all a past salt waits for that next call). The Edge sends sha256 of the IP; the bucket is sha256(salt || that), so no
 --    raw IP reaches the database and yesterday's buckets cannot be linked to an address once the salt is gone. No server secret.
 -- Limits: an account 5 submissions per rolling 24 hours. Repeating the same client request id never creates a second row
 -- (unique per actor: (user_id, client_request_id) for accounts, client_request_id among guests). Retention 12 months: older rows are
@@ -68,7 +68,7 @@ revoke all on table private.mcy_feedback, private.mcy_feedback_guest_buckets, pr
   from public, anon, authenticated, service_role;
 comment on table private.mcy_feedback is 'Learner feedback (idea, dislike, bug). Plain text, never to AI or analytics. Cascades with the account; 12-month retention.';
 comment on table private.mcy_feedback_guest_buckets is 'Guest feedback counts per day: salted hashed-IP buckets, the shared unknown bucket and the all-guests row. No raw IP.';
-comment on table private.mcy_feedback_daily_salt is 'Random salt of the current day for guest IP buckets; deleted on the first submit of a later day.';
+comment on table private.mcy_feedback_daily_salt is 'Random salt of the current day for guest IP buckets; deleted on the first submit or Owner inbox read of a later day.';
 
 -- 2. Private helpers (no role may execute them directly).
 -- The same cleaning as cleanFeedbackText in supabase/functions/_shared/feedbackContract.ts (except Unicode NFC, done at the Edge).
@@ -90,6 +90,9 @@ declare
 begin
   delete from private.mcy_feedback f where f.created_at < pg_catalog.now() - interval '12 months';
   get diagnostics v_count = row_count;
+  -- Past salts and old guest counters also go here, so an Owner read clears them even on a day without submissions.
+  delete from private.mcy_feedback_daily_salt s where s.day < (pg_catalog.now() at time zone 'Asia/Ho_Chi_Minh')::date;
+  delete from private.mcy_feedback_guest_buckets b where b.day < (pg_catalog.now() at time zone 'Asia/Ho_Chi_Minh')::date - 1;
   return v_count;
 end $$;
 
