@@ -1,6 +1,6 @@
-# Điều khoản dùng thử sớm — phiên bản dts-1 (BẢN NHÁP)
+# Điều khoản dùng thử sớm — phiên bản dts-1 (Owner đã duyệt nội dung 8/12; chưa duyệt pháp lý)
 
-Trạng thái: **nháp do Claude viết ngày 8/12/2026, chưa được Owner duyệt, chưa phải văn bản pháp lý.** Owner đọc, sửa và duyệt trước khi hiện cho học viên. Cần người có chuyên môn pháp lý xem lại trước bản rộng. Mã phiên bản `dts-1` chỉ gọi tên bản chữ này; đổi chữ thì đổi mã phiên bản.
+Trạng thái: **Owner đã duyệt nội dung trong chat ngày 8/12/2026** (không sửa chữ; mục 2, 3, 8, 9 đã được xác nhận). Đây vẫn **không phải văn bản pháp lý**: cần người có chuyên môn pháp lý xem lại trước bản rộng. Bản viết ban đầu do Claude soạn ngày 8/12/2026. Cần người có chuyên môn pháp lý xem lại trước bản rộng. Mã phiên bản `dts-1` chỉ gọi tên bản chữ này; đổi chữ thì đổi mã phiên bản.
 
 ## Bản đầy đủ (hiện khi bấm "Đọc điều khoản")
 
@@ -30,7 +30,7 @@ Trạng thái: **nháp do Claude viết ngày 8/12/2026, chưa được Owner du
 
 Dòng đồng ý trước nút: "Bấm “Tham gia” là bạn đồng ý Điều khoản dùng thử sớm, phiên bản dts-1." (và "Bấm “Vào hàng chờ” …" ở màn hết chỗ).
 
-## Điểm Owner cần chốt khi đọc
+## Điểm Owner đã chốt khi đọc (8/12: đồng ý cả ba)
 
 1. Mục 2: "có thể trở thành tính năng trả phí" có đúng ý Owner không (khớp quy tắc AI chỉ cho người trả phí 7/12).
 2. Mục 8: 12 tháng có hợp lý không.

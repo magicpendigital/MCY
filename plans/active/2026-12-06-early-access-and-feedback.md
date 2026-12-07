@@ -96,20 +96,20 @@ Owner duyệt bảng E0a–E0e và trả 8 mục cho 14 câu hỏi. Cách ghép 
 |---|---|---|---|
 | 1 | Lối vào | Cá nhân › "Dùng thử sớm" và "Góp ý", **thêm một thẻ ở Hôm nay** khi có chương trình mở | Owner |
 | 2 | Bấm là đồng ý | **Bấm "Tham gia" / "Vào hàng chờ" là đồng ý** dts-1. Điều kiện giữ: chữ và liên kết điều khoản hiện trước nút; máy chủ nhận mã phiên bản và từ chối nếu khác phiên bản hiện hành; ghi thời điểm | Owner + điều kiện của Claude |
-| 3 | Văn bản dts-1 | Claude viết bản nháp ở [EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md](../../docs/product/EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md); Owner duyệt trước khi hiện cho học viên | Owner giao |
+| 3 | Văn bản dts-1 | **Owner duyệt nội dung 8/12** ([EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md](../../docs/product/EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md)): mục 2 (có thể thành tính năng trả phí), mục 8 (giữ 12 tháng), mục 3 và 9 (đơn vị, kênh hỗ trợ) đồng ý. Chưa có duyệt pháp lý | Owner |
 | 4 | Số chỗ | Trần **500** là hợp lý (kiểm tra 1–500). Số chỗ thật của từng đợt do Owner đặt; ngân sách AI vẫn là cổng riêng | Owner |
 | 5 | Thêm chỗ có tự nhận hàng chờ | Tự nhận theo thứ tự đăng ký, cùng giao dịch | Theo đề xuất |
 | 6 | Mở lại chương trình đã đóng | Owner đóng tay thì mở lại được (có nhật ký); đã quá ngày đóng thì tạo đợt mới ("Tạo đợt mới từ chương trình này") | Theo đề xuất |
 | 7 | Hiện vị trí hàng chờ | Có | Theo đề xuất |
 | 8 | Báo được nhận | Chỉ trong app ở lần mở sau; không đẩy, không email | Theo đề xuất |
-| 9 | Rút lui có tắt đồng ý AI | Không tự tắt; đồng ý AI là mục riêng ở Tài khoản (không có chỗ thì AI cũng không chạy) | Theo đề xuất (suy ra) |
-| 10 | Người bị Owner rút ra đăng ký lại | **Được**, trừ khi Owner tick "Không cho đăng ký lại" lúc rút: khi đó bị chặn đăng ký lại **trong chương trình đó**. Học viên thấy câu trung tính, không thấy lý do | Owner (hiểu "người dùng tick" là Owner tick; Owner sửa nếu khác) |
+| 9 | Rút lui có tắt đồng ý AI | Không tự tắt; đồng ý AI là mục riêng ở Tài khoản (không có chỗ thì AI cũng không chạy) | Owner xác nhận cách hiểu 8/12 |
+| 10 | Người bị Owner rút ra đăng ký lại | **Được**, trừ khi Owner tick "Không cho đăng ký lại" lúc rút: khi đó bị chặn đăng ký lại **trong chương trình đó**. Học viên thấy câu trung tính, không thấy lý do | Owner (xác nhận cách hiểu 8/12) |
 | 11 | Công tắc "gửi kèm phiên bản và tên màn" | Bật sẵn, có xem trước giá trị thật | Theo đề xuất |
 | 12 | Khách gửi góp ý | Được; 3 lần/24 giờ mỗi nhóm IP băm (muối đổi mỗi ngày, giữ ≤ 24 giờ) và trần chung 200 góp ý khách/ngày; tài khoản 5 lần/24 giờ | Theo đề xuất (con số do Claude chọn) |
 | 13 | Hạn lưu góp ý | 12 tháng, rồi xóa; xóa ngay khi xóa tài khoản | Theo đề xuất |
 | 14 | Ngoại tuyến | Giữ bản nháp trên máy, không tự gửi khi có mạng lại | Theo đề xuất |
 
-**Đề xuất bổ sung của Claude (Owner nói không thì đổi), để chương trình không thành cửa miễn phí lâu dài (quy tắc trả phí 7/12):** (a) **ngày đóng bắt buộc** và không quá 90 ngày sau ngày mở (bảng E0a đang cho để trống); (b) ngày đóng là ngày hết đăng ký **và** hết quyền dùng tính năng của thành viên; (c) cổng AI kiểm thành viên bằng một truy vấn có chỉ mục, **lỗi thì đóng** (không có quyền); (d) giữ dòng thành viên 12 tháng sau khi chương trình kết thúc rồi xóa (xóa lười theo lần Owner mở danh sách, không cần tác vụ nền), xóa ngay theo tài khoản; (e) chặn đăng ký lại gắn mã tài khoản, nên tài khoản mới vẫn vào được: nói thẳng với Owner, không hứa chặn tuyệt đối.
+**Đề xuất bổ sung của Claude (Owner đồng ý ngày đóng bắt buộc ≤ 90 ngày 8/12; các ý còn lại chưa phản đối), để chương trình không thành cửa miễn phí lâu dài (quy tắc trả phí 7/12):** (a) **ngày đóng bắt buộc** và không quá 90 ngày sau ngày mở (bảng E0a đang cho để trống); (b) ngày đóng là ngày hết đăng ký **và** hết quyền dùng tính năng của thành viên; (c) cổng AI kiểm thành viên bằng một truy vấn có chỉ mục, **lỗi thì đóng** (không có quyền); (d) giữ dòng thành viên 12 tháng sau khi chương trình kết thúc rồi xóa (xóa lười theo lần Owner mở danh sách, không cần tác vụ nền), xóa ngay theo tài khoản; (e) chặn đăng ký lại gắn mã tài khoản, nên tài khoản mới vẫn vào được: nói thẳng với Owner, không hứa chặn tuyệt đối.
 
 **Bảng cần vẽ bổ sung trước E3 (giao diện):** E0a, hộp rút người thêm ô tick "Không cho đăng ký lại", nhãn "Đã bị chặn đăng ký lại", ngày đóng bắt buộc; E0b màn 9, biến thể bị chặn. Phần backend (E1, E2, E4 không có giao diện) không phụ thuộc các bảng này.
 
@@ -129,6 +129,6 @@ Lý do: tách 1a/1b vì khác bảng, khác hàm, khác kiểm thử; UI chờ h
 - [x] E0 bảng thiết kế: Owner duyệt 8/12 (cần vẽ bổ sung E0a/E0b cho ô chặn đăng ký lại và ngày đóng bắt buộc)
 - [ ] E1 migration chương trình (đợt 1a)
 - [ ] E2 Edge và cổng AI (đợt 1a)
-- [ ] E3 giao diện (đợt 2; chờ duyệt chữ dts-1)
+- [ ] E3 giao diện (đợt 2; chữ dts-1 đã duyệt 8/12, chờ hợp đồng backend đợt 1)
 - [ ] E4 góp ý (backend đợt 1b, giao diện đợt 2)
 - [ ] E5 áp staging
