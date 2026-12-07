@@ -413,7 +413,8 @@ export function createPracticeAssistantHandler(d: Dependencies) {
       if (!count) return json(200, { status: "no_match", contextRevision: context.revision });
       // Structured preferences are confirmed on every turn; no free text or history
       // is accepted, forwarded, inferred or stored by this endpoint.
-      if (context.pace === null || context.guidance === null) return json(200, { status: "clarification", question: context.pace === null ? "pace" : "guidance", contextRevision: context.revision });
+      // v2 (U5, board AI11 "bỏ màn hỏi lại nhịp"): pace and guidance are hidden labels; empty means "any" (layer2Fits), never a re-ask.
+      if (!v2 && (context.pace === null || context.guidance === null)) return json(200, { status: "clarification", question: context.pace === null ? "pace" : "guidance", contextRevision: context.revision });
       if (typeof body.requestId !== "string" || !uuid.test(body.requestId)) return json(400, { error: "invalid_request" });
       const requestId = body.requestId;
       turn.requestId = requestId;
