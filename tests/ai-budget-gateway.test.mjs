@@ -704,3 +704,21 @@ test("S4 selection helpers: acknowledgement kinds, required kinds, key presence 
   const many = parsePriorityOrder({ providers: ["anthropic"], models: [{ provider: "anthropic", model_id: "claude-b" }, { provider: "anthropic", model_id: "claude-a" }, { provider: "anthropic", model_id: "claude-b" }] });
   assert.deepEqual(providerRoutes({ order: many, configProvider: "anthropic", configModel: "claude-a", hasKey: all, isModelId: valid }), [{ provider: "anthropic", models: ["claude-b", "claude-a"] }]);
 });
+
+test("W: a learner turn on Anthropic sends ANTHROPIC_WORKSPACE_ID as anthropic-workspace-id (list and message); none when unset or invalid", async () => {
+  const workspace = "wrkspc_01FixtureWorkspace0007";
+  const anthropicConfig = { data: { enabled: true, version_no: 1, provider: "anthropic", model_id: CLAUDE, temperature: .3, max_output_tokens: 320 }, error: null };
+  for (const [value, expected] of [[workspace, workspace], [undefined, undefined], ["wrkspc_bad-value", undefined]]) {
+    const seen = [];
+    const net = providerNet();
+    const env = { OPENROUTER_API_KEY: "", ANTHROPIC_API_KEY: ANTHROPIC_KEY };
+    if (value !== undefined) env.ANTHROPIC_WORKSPACE_ID = value;
+    const h = harness({ env, fetchProvider: async (url, init) => { seen.push({ url, header: init?.headers?.["anthropic-workspace-id"] }); return net(url, init); }, rpc: rpcs({ mcy_ai_begin_request: anthropicConfig }) });
+    const response = await h.handler(request());
+    assert.equal(response.status, 200);
+    assert.equal((await response.text()).includes("wrkspc_"), false, "never in the learner's answer");
+    assert.ok(seen.some(s => s.url === "https://api.anthropic.com/v1/messages"));
+    for (const s of seen) assert.equal(s.header, expected, `${s.url} ${value}`);
+    assert.equal(JSON.stringify(h.calls).includes("wrkspc_"), false, "never in an RPC argument (audit rows)");
+  }
+});

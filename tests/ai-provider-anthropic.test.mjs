@@ -3,7 +3,9 @@
 // no real key. Real provider calls stay CHƯA CHẠY.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ANTHROPIC_MESSAGES_URL, ANTHROPIC_VERSION, createAnthropicProvider, isAnthropicModelId } from "../supabase/functions/_shared/aiProviders/anthropic.ts";
+import { ANTHROPIC_MESSAGES_URL, ANTHROPIC_MODELS_URL, ANTHROPIC_VERSION, anthropicWorkspaceId, createAnthropicProvider, isAnthropicModelId } from "../supabase/functions/_shared/aiProviders/anthropic.ts";
+import { keyFingerprint } from "../supabase/functions/_shared/aiProviders/fingerprint.ts";
+import { providerKey, providerWorkspaceId } from "../supabase/functions/_shared/aiProviderSelection.ts";
 import { AiProviderError } from "../supabase/functions/_shared/aiProviders/errors.ts";
 import { AI_PROVIDER_DESCRIPTORS, AI_PROVIDER_IDS, createAiProvider } from "../supabase/functions/_shared/aiProviders/registry.ts";
 
@@ -312,11 +314,87 @@ test("the Anthropic adapter never logs, whatever the outcome", async () => {
 
 test("the registry builds the Anthropic adapter with its descriptor", async () => {
   assert.ok(AI_PROVIDER_IDS.includes("anthropic"));
-  assert.deepEqual(AI_PROVIDER_DESCRIPTORS.anthropic, { id: "anthropic", apiKeyEnv: "ANTHROPIC_API_KEY", priceSource: "owner_table", requiredAcknowledgements: ["privacy"], acceptsTemperature: false });
+  assert.deepEqual(AI_PROVIDER_DESCRIPTORS.anthropic, { id: "anthropic", apiKeyEnv: "ANTHROPIC_API_KEY", workspaceIdEnv: "ANTHROPIC_WORKSPACE_ID", priceSource: "owner_table", requiredAcknowledgements: ["privacy"], acceptsTemperature: false });
   const { calls, fetcher } = fakeFetch(() => Response.json(OK_BODY));
   const anthropic = createAiProvider("anthropic", { apiKey: KEY, fetcher });
   assert.equal(anthropic.descriptor.id, "anthropic");
   assert.equal((await anthropic.complete(REQUEST)).provider, "anthropic");
   assert.equal(calls[0].url, ANTHROPIC_MESSAGES_URL);
   assert.ok(!JSON.stringify(anthropic.descriptor).includes(KEY));
+});
+
+// W (plans/active/2026-12-07-ai-anthropic-workspace.md): an organization-scoped key must name its workspace in
+// `anthropic-workspace-id` on every request (Anthropic docs, API keys > "Select a workspace"). Optional secret
+// ANTHROPIC_WORKSPACE_ID; an invalid value is treated as absent; the id never appears in an error or a response.
+const WORKSPACE = "wrkspc_01FixtureWorkspace0007";
+
+test("W: a configured workspace id is sent as anthropic-workspace-id on the model list (every page) and on messages", async () => {
+  const listed = fakeFetch((url, init, n) => Response.json(n === 1
+    ? { data: [modelEntry("claude-a")], has_more: true, last_id: "claude-a" }
+    : { data: [modelEntry("claude-b")], has_more: false }));
+  await createAnthropicProvider({ apiKey: KEY, fetcher: listed.fetcher, workspaceId: WORKSPACE }).listModels();
+  assert.equal(listed.calls.length, 2);
+  for (const call of listed.calls) {
+    assert.ok(call.url.startsWith(ANTHROPIC_MODELS_URL));
+    assert.ok(!call.url.includes(WORKSPACE), "never in the URL");
+    assert.deepEqual(call.init.headers, { "x-api-key": KEY, "anthropic-version": "2026-10-21", "content-type": "application/json", "anthropic-workspace-id": WORKSPACE });
+  }
+  const replied = fakeFetch(() => Response.json(OK_BODY));
+  await createAnthropicProvider({ apiKey: KEY, fetcher: replied.fetcher, workspaceId: ` ${WORKSPACE}\r\n` }).complete(REQUEST);
+  assert.equal(replied.calls[0].init.headers["anthropic-workspace-id"], WORKSPACE, "trimmed before it is sent");
+  assert.ok(!replied.calls[0].init.body.includes(WORKSPACE), "never in the body");
+  // Through the registry, as the Owner list and the learner turn build it.
+  const viaRegistry = fakeFetch(() => Response.json(OK_BODY));
+  await createAiProvider("anthropic", { apiKey: KEY, fetcher: viaRegistry.fetcher, workspaceId: WORKSPACE }).complete(REQUEST);
+  assert.equal(viaRegistry.calls[0].init.headers["anthropic-workspace-id"], WORKSPACE);
+});
+
+test("W: no workspace id, or one with the wrong shape, sends no workspace header at all", async () => {
+  const invalid = [undefined, null, "", "   ", "wrkspc_", "wrkspc_short", "WRKSPC_01FixtureWorkspace0007", "wrkspc_01Fixture-Workspace0007",
+    "wrkspc_01FixtureWorkspace0007\nx-evil: 1", `wrkspc_${"a".repeat(65)}`, "org_01FixtureWorkspace0007", 42, {}];
+  for (const workspaceId of invalid) {
+    assert.equal(anthropicWorkspaceId(workspaceId), null, String(workspaceId));
+    const listed = fakeFetch(() => Response.json({ data: [modelEntry("claude-a")], has_more: false }));
+    await createAnthropicProvider({ apiKey: KEY, fetcher: listed.fetcher, workspaceId }).listModels();
+    assert.ok(!("anthropic-workspace-id" in listed.calls[0].init.headers));
+    const replied = fakeFetch(() => Response.json(OK_BODY));
+    await createAnthropicProvider({ apiKey: KEY, fetcher: replied.fetcher, workspaceId }).complete(REQUEST);
+    assert.deepEqual(replied.calls[0].init.headers, { "x-api-key": KEY, "anthropic-version": "2026-10-21", "content-type": "application/json" });
+  }
+  assert.equal(anthropicWorkspaceId(`wrkspc_${"a".repeat(10)}`), `wrkspc_${"a".repeat(10)}`);
+  assert.equal(anthropicWorkspaceId(`wrkspc_${"a".repeat(64)}`), `wrkspc_${"a".repeat(64)}`);
+});
+
+test("W: the secret is read from ANTHROPIC_WORKSPACE_ID for Anthropic only and never changes the key or its fingerprint", async () => {
+  const env = values => name => values[name];
+  assert.equal(providerWorkspaceId(env({ ANTHROPIC_WORKSPACE_ID: ` ${WORKSPACE}\n` }), "anthropic"), WORKSPACE);
+  assert.equal(providerWorkspaceId(env({ ANTHROPIC_WORKSPACE_ID: "not-a-workspace" }), "anthropic"), null);
+  assert.equal(providerWorkspaceId(env({}), "anthropic"), null);
+  for (const other of ["openrouter", "gemini"]) assert.equal(providerWorkspaceId(env({ ANTHROPIC_WORKSPACE_ID: WORKSPACE }), other), null);
+  const withWorkspace = env({ ANTHROPIC_API_KEY: KEY, ANTHROPIC_WORKSPACE_ID: WORKSPACE });
+  const without = env({ ANTHROPIC_API_KEY: KEY });
+  assert.equal(providerKey(withWorkspace, "anthropic"), providerKey(without, "anthropic"));
+  assert.equal(await keyFingerprint(providerKey(withWorkspace, "anthropic")), await keyFingerprint(providerKey(without, "anthropic")));
+});
+
+test("W: the workspace id never reaches an error, whatever the provider answers", async () => {
+  const answers = [
+    () => Response.json(errorBody("invalid_request_error", `This API key is not scoped to a workspace ${WORKSPACE}`), { status: 400 }),
+    () => Response.json(errorBody("not_found_error", WORKSPACE), { status: 404 }),
+    () => Response.json(errorBody("authentication_error", WORKSPACE), { status: 401 }),
+    () => Response.json(errorBody("rate_limit_error", WORKSPACE), { status: 429 }),
+    () => Response.json({ ...OK_BODY, stop_reason: "refusal", content: [{ type: "text", text: WORKSPACE }] }),
+    async () => { throw new TypeError(WORKSPACE); },
+  ];
+  for (const respond of answers) {
+    for (const run of [p => p.listModels(), p => p.complete(REQUEST)]) {
+      const error = await run(createAnthropicProvider({ apiKey: KEY, fetcher: fakeFetch(respond).fetcher, workspaceId: WORKSPACE })).then(() => null, e => e);
+      if (!error) continue;
+      assert.ok(error instanceof AiProviderError);
+      assert.ok(!JSON.stringify(error).includes(WORKSPACE) && !String(error.stack).includes(WORKSPACE) && !error.message.includes(WORKSPACE));
+    }
+  }
+  // The 400 a missing header causes stays the closed reason request_rejected (the Owner screen explains the fix).
+  const rejected = await createAnthropicProvider({ apiKey: KEY, fetcher: fakeFetch(answers[0]).fetcher }).listModels().then(() => null, e => e);
+  assert.equal(rejected.reason, "request_rejected");
 });

@@ -171,8 +171,10 @@ export async function runOwnerActorMatrix({ env = process.env, fetcher = fetch, 
     const allowedKeys = ["config", "models", "modelCatalogAvailable", "gatewayKeyConfigured", "provider", "providerKeyConfigured", "spendControlApproved", "enableGateOpen", "environment", "stagingFlag", "providers"];
     const diagnosticsValid = body && (body.stagingFlag === undefined || typeof body.stagingFlag === "boolean")
       && (body.providers === undefined || (Array.isArray(body.providers) && body.providers.every(item => item && typeof item === "object"
-        && Object.keys(item).every(key => key === "provider" || key === "keyConfigured")
-        && typeof item.provider === "string" && typeof item.keyConfigured === "boolean")));
+        // workspaceConfigured (7/12): Anthropic only, a boolean saying ANTHROPIC_WORKSPACE_ID is set; never its value.
+        && Object.keys(item).every(key => key === "provider" || key === "keyConfigured" || (key === "workspaceConfigured" && item.provider === "anthropic"))
+        && typeof item.provider === "string" && typeof item.keyConfigured === "boolean"
+        && (item.workspaceConfigured === undefined || typeof item.workspaceConfigured === "boolean"))));
     const providerFieldsValid = body && (body.provider === "openrouter"
       ? body.providerKeyConfigured === false
       : body.provider === undefined && body.providerKeyConfigured === undefined);

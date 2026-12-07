@@ -61,6 +61,12 @@ export type AiProviderDescriptor = {
   id: AiProviderId;
   /** Name of the Edge secret holding the key. The key itself never appears in code, logs or responses. */
   apiKeyEnv: "OPENROUTER_API_KEY" | "ANTHROPIC_API_KEY" | "GEMINI_API_KEY";
+  /**
+   * Anthropic only (7/12): name of the OPTIONAL Edge secret naming the workspace an organization-scoped key acts in. Not a
+   * key, but server-only configuration: never returned, logged or put in an error; the Owner screen learns a boolean only.
+   * It never changes the key fingerprint or any acknowledgement.
+   */
+  workspaceIdEnv?: "ANTHROPIC_WORKSPACE_ID";
   priceSource: AiPriceSource;
   requiredAcknowledgements: readonly AiAcknowledgementKind[];
   /** Whether the adapter sends a sampling temperature at all. */
