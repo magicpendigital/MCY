@@ -23,14 +23,18 @@ function Test-AnthropicModels([string]$WorkspaceId) {
   }
 }
 
-# Bien the 1: khong co header workspace (dung nhu may chu MCY hien nay).
-Test-AnthropicModels
+try {
+  # Bien the 1: khong co header workspace (dung nhu may chu MCY hien nay).
+  Test-AnthropicModels
 
-# Bien the 2: them header workspace (thay bang ID that, bat dau bang wrkspc_).
-Test-AnthropicModels 'wrkspc_DAN_ID_O_DAY'
-
-# Xoa khoa khoi phien khi xong.
-Remove-Item Env:ANTHROPIC_API_KEY; Remove-Variable s
+  # Bien the 2: them header workspace (thay bang ID that, bat dau bang wrkspc_).
+  $ws = 'wrkspc_DAN_ID_O_DAY'
+  if ($ws -like '*DAN_ID*') { 'Chua thay ID workspace that: bo qua bien the 2' } else { Test-AnthropicModels $ws }
+} finally {
+  # Luon xoa khoa khoi phien, ke ca khi bam Ctrl+C.
+  Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue
+  Remove-Variable s -ErrorAction SilentlyContinue
+}
 ```
 
 Đọc kết quả: `HTTP 200` = khóa và (nếu có) workspace đúng; `HTTP 400 invalid_request_error: This API key is not scoped to a workspace...` = khóa thuộc cả tổ chức, cần biến thể 2; `HTTP 400`/`403`/`404` khi đã có header = ID không phải workspace của khóa hoặc khóa không có quyền ở đó; `HTTP 401 authentication_error` = khóa sai hoặc đã thu hồi. Nếu biến thể 1 ra 400 với một câu **khác**, ghi lại đúng loại lỗi (không ghi khóa) và báo kỹ thuật. Máy chủ MCY chỉ gửi header khi secret có dạng `wrkspc_` + 10 đến 64 chữ/số; màn Cấu hình AI chỉ biết "đã đặt / chưa đặt", không bao giờ thấy giá trị. Bản Edge có header này **chưa deploy** lên staging (cần Owner yêu cầu riêng).
