@@ -5,6 +5,8 @@
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
 const { test, before, after } = require('node:test');
 const { createHash, randomUUID } = require('node:crypto');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { assert, read, one, newDb, identity, stagingConsentAcl, aiChainFirst } = require('./support/pglite-chain.cjs');
 
 const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_publication.sql', '20261102173513_add_glute_body_region.sql',
@@ -23,13 +25,13 @@ const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20
 const candidate = '20261208100000_user_feedback.sql';
 
 const id = n => `fb000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-// Owner, teacher, content reviewer, learners A/B/C, unconfirmed, banned, soft-deleted, unknown.
-const O = id(1), T = id(2), R = id(3), A = id(4), B = id(5), C = id(6), U = id(7), X = id(8), D = id(9), Z = id(99);
+// Owner, teacher, content reviewer, learners A/B/C, unconfirmed, banned, soft-deleted, anonymous (Supabase anonymous sign-in), unknown.
+const O = id(1), T = id(2), R = id(3), A = id(4), B = id(5), C = id(6), U = id(7), X = id(8), D = id(9), N = id(10), Z = id(99);
 const tables = ['private.mcy_feedback', 'private.mcy_feedback_guest_buckets', 'private.mcy_feedback_daily_salt'];
 const services = ['public.mcy_feedback_submit(uuid,uuid,text,text,boolean,text,text,text,boolean,text)',
   'public.mcy_owner_feedback_list(uuid,text,text,integer)', 'public.mcy_owner_feedback_get(uuid,uuid)',
   'public.mcy_owner_feedback_update(uuid,uuid,text,text,integer)', 'public.mcy_owner_feedback_delete(uuid,uuid,integer)'];
-const helpers = ['private.mcy_feedback_clean(text)', 'private.mcy_feedback_json(private.mcy_feedback)', 'private.mcy_feedback_purge_expired()'];
+const helpers = ['private.mcy_feedback_clean(text)', 'private.mcy_feedback_json(private.mcy_feedback)', 'private.mcy_feedback_purge_expired(integer)'];
 const roles = ['public', 'anon', 'authenticated', 'service_role'];
 
 const ipDigest = ip => createHash('sha256').update(`mcy-feedback-ip:${ip}`).digest('hex');
@@ -59,13 +61,15 @@ before(async () => {
   }
   await stagingConsentAcl(db);
   for (const f of aiChain) await db.exec(read(f));
+  // GoTrue's auth.users has is_anonymous (boolean not null default false); the fictional scaffolding gains it here.
+  await db.exec('alter table auth.users add column if not exists is_anonymous boolean not null default false;');
   await db.exec(read(candidate));
-  await db.query(`insert into auth.users(id,email,email_confirmed_at,banned_until,deleted_at) values
-    ($1,'owner.fictional@example.test',now(),null,null),($2,'teacher.fictional@example.test',now(),null,null),
-    ($3,'reviewer.fictional@example.test',now(),null,null),($4,'learner.a@example.test',now(),null,null),
-    ($5,'learner.b@example.test',now(),null,null),($6,'learner.c@example.test',now(),null,null),
-    ($7,'unconfirmed@example.test',null,null,null),($8,'banned@example.test',now(),now() + interval '1 day',null),
-    ($9,'deleted@example.test',now(),null,now())`, [O, T, R, A, B, C, U, X, D]);
+  await db.query(`insert into auth.users(id,email,email_confirmed_at,banned_until,deleted_at,is_anonymous) values
+    ($1,'owner.fictional@example.test',now(),null,null,false),($2,'teacher.fictional@example.test',now(),null,null,false),
+    ($3,'reviewer.fictional@example.test',now(),null,null,false),($4,'learner.a@example.test',now(),null,null,false),
+    ($5,'learner.b@example.test',now(),null,null,false),($6,'learner.c@example.test',now(),null,null,false),
+    ($7,'unconfirmed@example.test',null,null,null,false),($8,'banned@example.test',now(),now() + interval '1 day',null,false),
+    ($9,'deleted@example.test',now(),null,now(),false),($10,null,null,null,null,true)`, [O, T, R, A, B, C, U, X, D, N]);
   await db.query(`insert into private.role_assignments(user_id,role,scope_type,reason) values($1,'owner','global','Fictional fixture'),
     ($2,'teacher','global','Fictional fixture'),($3,'content_reviewer','global','Fictional fixture')`, [O, T, R]);
   await db.query(`insert into public.teachers(user_id,public_name,active) values($1,'Fictional Teacher T',true)`, [T]);
@@ -130,8 +134,11 @@ test('signed-in learner: stored with context and the verified email only when ea
   assert.deepEqual([first.duplicate, first.contact_stored, first.context_stored], [false, true, true]);
   const plain = await submit({ actor: B, kind: 'dislike', body: 'Chữ hơi nhỏ', context: false, screen: 'today', version: '1.0.0', locale: 'vi', contact: false });
   assert.deepEqual([plain.contact_stored, plain.context_stored], [false, false]);
+  // An unconfirmed email still sends as an account (account limits and the all-accounts cap), but its address is never stored.
+  const accountsBefore = await admin(() => q(db, `select coalesce((select count from private.mcy_feedback_guest_buckets where bucket = 'accounts' and day = ${today}), 0) as v`));
   const unconfirmed = await submit({ actor: U, body: 'Ý tưởng', contact: true, context: true });
   assert.deepEqual([unconfirmed.contact_stored, unconfirmed.context_stored], [false, false], 'no confirmed email, no context values');
+  assert.equal(await admin(() => q(db, `select count as v from private.mcy_feedback_guest_buckets where bucket = 'accounts' and day = ${today}`)), accountsBefore + 1);
   const [a, b, u] = [(await rows('id = $1', [first.id]))[0], (await rows('id = $1', [plain.id]))[0], (await rows('id = $1', [unconfirmed.id]))[0]];
   assert.deepEqual([a.user_id, a.kind, a.body, a.screen_hint, a.app_version, a.locale, a.contact_email, a.status, a.revision, a.owner_note],
     [A, 'bug', 'Video không chạy ở bài 3', 'practice.player', '1.0.0+42', 'vi-VN', 'learner.a@example.test', 'new', 1, null]);
@@ -232,7 +239,8 @@ test('limits: a guest 3 per day per salted IP bucket, a shared unknown bucket, 2
   await refused(() => submit({ actor: null, ip: null }), 'PT429', 'feedback_rate_limited');
   assert.equal((await submit({ actor: A })).duplicate, false, 'accounts are not in the guest buckets');
   const buckets = await admin(() => db.query(`select bucket, count from private.mcy_feedback_guest_buckets order by bucket`).then(r => r.rows));
-  assert.equal(buckets.length, 4);
+  assert.equal(buckets.length, 5, 'two address buckets, unknown, all, accounts');
+  assert.equal(buckets.find(b => b.bucket === 'accounts').count, 1);
   assert.deepEqual(buckets.find(b => b.bucket === 'all').count, 9);
   assert.deepEqual(buckets.find(b => b.bucket === 'unknown').count, 3);
   const salt = await admin(() => q(db, `select salt as v from private.mcy_feedback_daily_salt where day = ${today}`));
@@ -249,6 +257,58 @@ test('limits: a guest 3 per day per salted IP bucket, a shared unknown bucket, 2
     [`${salt}:${ipDigest('192.0.2.2')}`])), 0, 'the refused guest bucket was rolled back');
   assert.equal(await admin(() => q(db, `select count as v from private.mcy_feedback_guest_buckets where bucket = 'all'`)), 200);
   assert.equal((await submit({ actor: B })).duplicate, false, 'accounts still submit');
+});
+
+test('anonymous Supabase user: limited as a guest by its address bucket, never stores a contact email, keeps its user id', async () => {
+  await clear();
+  const ip = ipDigest('2001:db8:7:7::/64');
+  await refused(() => submit({ actor: N, contact: true, ip }), '22023', 'contact_requires_account');
+  for (let i = 0; i < 3; i++) await submit({ actor: N, ip });
+  await refused(() => submit({ actor: N, ip }), 'PT429', 'feedback_rate_limited');
+  // The same address bucket is shared with plain guests, and anonymous rows count in the all-guests row, not the accounts row.
+  await refused(() => submit({ actor: null, ip }), 'PT429', 'feedback_rate_limited');
+  const counters = await admin(() => db.query(`select bucket, count from private.mcy_feedback_guest_buckets where day = ${today}`).then(r => r.rows));
+  assert.equal(counters.find(c => c.bucket === 'all').count, 3);
+  assert.equal(counters.some(c => c.bucket === 'accounts'), false);
+  // Without an address: the shared unknown bucket, as for guests.
+  for (let i = 0; i < 3; i++) await submit({ actor: N, ip: null });
+  await refused(() => submit({ actor: N, ip: null }), 'PT429', 'feedback_rate_limited');
+  const mine = await rows('user_id = $1', [N]);
+  assert.equal(mine.length, 6);
+  assert.ok(mine.every(r => r.contact_email === null));
+  // Idempotency is per user id, as for accounts.
+  await clear();
+  const request = randomUUID();
+  const first = await submit({ actor: N, request, ip });
+  assert.equal((await submit({ actor: N, request, ip })).id, first.id);
+  // Removing the anonymous user removes its feedback (cascade).
+  await admin(() => db.query('delete from auth.users where id = $1', [N]));
+  assert.equal((await rows('user_id = $1', [N])).length, 0);
+  await admin(() => db.query(`insert into auth.users(id,is_anonymous) values ($1,true)`, [N]));
+});
+
+test('limits: every signed-in account together 1000 per day (same public code, nothing else changes); guests are not affected', async () => {
+  await clear();
+  await admin(() => db.exec(`insert into private.mcy_feedback_guest_buckets(bucket, day, count) values ('accounts', ${today}, 998)`));
+  await submit({ actor: A });
+  await submit({ actor: B });
+  const before = await rows();
+  await refused(() => submit({ actor: C }), 'PT429', 'feedback_account_daily_cap');
+  await refused(() => submit({ actor: U }), 'PT429', 'feedback_account_daily_cap');
+  assert.equal((await rows()).length, before.length, 'nothing stored');
+  assert.equal(await admin(() => q(db, `select count as v from private.mcy_feedback_guest_buckets where bucket = 'accounts' and day = ${today}`)), 1000);
+  assert.equal((await submit({ actor: null })).duplicate, false, 'guests still submit');
+  assert.equal((await submit({ actor: N })).duplicate, false, 'anonymous users count as guests');
+  // The personal limit is checked first, so a refused account does not use the shared count.
+  await admin(() => db.exec(`update private.mcy_feedback_guest_buckets set count = 10 where bucket = 'accounts'`));
+  for (let i = 0; i < 4; i++) await submit({ actor: A });
+  await refused(() => submit({ actor: A }), 'PT429', 'feedback_rate_limited');
+  assert.equal(await admin(() => q(db, `select count as v from private.mcy_feedback_guest_buckets where bucket = 'accounts'`)), 14);
+  // The table refuses an accounts count above 1000 and a guest bucket above 200.
+  await admin(async () => {
+    await refused(() => db.exec(`update private.mcy_feedback_guest_buckets set count = 1001 where bucket = 'accounts'`), '23514');
+    await refused(() => db.exec(`update private.mcy_feedback_guest_buckets set count = 201 where bucket = 'all'`), '23514');
+  });
 });
 
 test('lazy retention: old salts and buckets go on submit, rows older than 12 months on the Owner list read', async () => {
@@ -277,6 +337,40 @@ test('lazy retention: old salts and buckets go on submit, rows older than 12 mon
   await list(O);
   assert.equal(await admin(() => q(db, `select count(*)::int as v from private.mcy_feedback_daily_salt where day < ${today}`)), 0);
   assert.equal(await admin(() => q(db, `select count(*)::int as v from private.mcy_feedback_guest_buckets where day < ${today} - 1`)), 0);
+});
+
+test('lazy retention on submit: an accepted submit deletes up to 100 expired rows, oldest first; a refused one deletes nothing', async () => {
+  await clear();
+  await admin(() => db.query(`insert into private.mcy_feedback(user_id, client_request_id, kind, body, created_at)
+    select $1::uuid, gen_random_uuid(), 'idea', 'Cũ ' || g, now() - interval '12 months' - make_interval(days => g) from generate_series(1, 150) g`, [B]));
+  const fresh = await submit({ actor: A, body: 'Mới' });
+  const left = await rows("body like 'Cũ %'");
+  assert.equal(left.length, 50, '100 of 150 deleted by one submit');
+  assert.ok(left.every(r => Number(r.body.slice(3)) <= 50), 'the oldest went first');
+  // A refused submit rolls its deletion back: still lazy, never on time by itself.
+  for (let i = 0; i < 4; i++) await submit({ actor: A });
+  await refused(() => submit({ actor: A }), 'PT429', 'feedback_rate_limited');
+  assert.equal((await rows("body like 'Cũ %'")).length, 0, 'the four accepted submits finished the rest');
+  await admin(() => db.query(`insert into private.mcy_feedback(user_id, client_request_id, kind, body, created_at)
+    values ($1::uuid, gen_random_uuid(), 'idea', 'Cũ 0', now() - interval '13 months')`, [B]));
+  await refused(() => submit({ actor: A }), 'PT429', 'feedback_rate_limited');
+  assert.equal((await rows("body like 'Cũ %'")).length, 1, 'refused: rolled back with the rest of the call');
+  assert.equal((await rows('id = $1', [fresh.id])).length, 1, 'rows younger than 12 months stay');
+});
+
+test('cleaning parity: private.mcy_feedback_clean and cleanFeedbackText change exactly the same code points (U+0001..U+FFFD)', async () => {
+  const { cleanFeedbackText } = await import(pathToFileURL(path.join(__dirname, '../supabase/functions/_shared/feedbackContract.ts')).href);
+  const changedInDatabase = await admin(() => q(db, `select coalesce(jsonb_agg(c order by c), '[]') as v from generate_series(1, 65533) c
+    where (c < 55296 or c > 57343) and private.mcy_feedback_clean('a' || chr(c) || 'b') <> 'a' || chr(c) || 'b'`));
+  const changedAtEdge = [];
+  for (let c = 1; c <= 0xfffd; c++) {
+    if (c >= 0xd800 && c <= 0xdfff) continue;
+    // Unicode NFC happens only at the Edge, so compare against the composed text.
+    const raw = `a${String.fromCharCode(c)}b`;
+    if (cleanFeedbackText(raw) !== raw.normalize('NFC')) changedAtEdge.push(c);
+  }
+  assert.deepEqual(changedInDatabase, changedAtEdge);
+  assert.ok(changedAtEdge.includes(0x2028) && changedAtEdge.includes(0x00ad) && changedAtEdge.includes(0x061c) && changedAtEdge.includes(0x2064));
 });
 
 test('Owner inbox: filters, 25 per page with the filter total, get, update with revision (PT409 when stale), delete; Owner only', async () => {
@@ -316,6 +410,16 @@ test('Owner inbox: filters, 25 per page with the filter total, get, update with 
   assert.deepEqual(await remove(O, item.id, 4), { id: item.id, deleted: true });
   await refused(() => get(O, item.id), '22023', 'feedback_not_found');
   await refused(() => remove(O, item.id, 4), '22023', 'feedback_not_found');
+  // Every accepted Owner change is audited like other Owner actions: ids, kind, status change, revision; no body or note text.
+  const audit = await admin(() => db.query(`select actor_id, actor_type, action, object_schema, object_table, object_id, outcome, metadata
+    from private.audit_events where object_table = 'mcy_feedback' order by occurred_at, created_at, action desc`).then(r => r.rows));
+  assert.deepEqual(audit.map(a => [a.action, a.actor_id, a.actor_type, a.object_schema, a.object_id, a.outcome]), [
+    ['feedback.updated', O, 'user', 'private', item.id, 'success'], ['feedback.updated', O, 'user', 'private', item.id, 'success'],
+    ['feedback.updated', O, 'user', 'private', item.id, 'success'], ['feedback.deleted', O, 'user', 'private', item.id, 'success']]);
+  assert.deepEqual(audit[0].metadata, { kind: item.kind, status_from: item.status, status_to: 'triaged', note_changed: true, revision: item.revision + 1 });
+  assert.deepEqual(audit[3].metadata, { kind: item.kind, status: 'done', revision: 4, from_account: item.from_account });
+  const auditText = JSON.stringify(audit);
+  for (const secret of [item.body, 'Đã xem', 'sẽ sửa', 'x'.repeat(50)]) assert.equal(auditText.includes(secret), false, `audit has no ${secret}`);
 
   // Teacher, reviewer, learner, unknown, banned and deleted actors: refused before anything is read or written.
   const other = first.items[5];
