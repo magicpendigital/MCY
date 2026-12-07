@@ -11,6 +11,7 @@ import { handleTeacherCertificatesPublic } from "./teacherCertificatesPublic.ts"
 import { handleTeacherPortraits } from "./teacherPortraits.ts";
 import { handleLiveStaff } from "./liveClasses.ts";
 import { handleFeedbackOwner } from "./feedbackOwner.ts";
+import { handleEarlyAccessOwner } from "./earlyAccessOwner.ts";
 
 export type OwnerControlPlaneClients = {
   user: {
@@ -127,6 +128,10 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       // E4 user feedback inbox (draft migration 20261208100000, not applied): Owner only, re-checked inside the RPCs.
       const feedback = await handleFeedbackOwner(payload, identity.user.id, server);
       if (feedback) return json(feedback.status, feedback.body);
+
+      // Early access programmes (draft migration 20261208090000, not applied): Owner only, re-checked inside every RPC.
+      const earlyAccess = await handleEarlyAccessOwner(payload, identity.user.id, server);
+      if (earlyAccess) return json(earlyAccess.status, earlyAccess.body);
 
       const review = await handleContentReview(payload, identity.user.id, server);
       if (review) return json(review.status, review.body);
