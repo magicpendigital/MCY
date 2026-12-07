@@ -69,10 +69,24 @@ Dựng phần máy chủ cho "chương trình trải nghiệm sớm" (đợt 1a 
 - Áp migration và deploy Edge lên staging: cần Owner yêu cầu riêng (không làm trong đợt này).
 - Chuỗi tiếng Việt nháp cho mã lỗi: tác tử giao diện và Owner duyệt.
 
+## Quyết định khi làm (kế hoạch chưa nói; điều phối viên/Owner xem lại)
+- RPC gọi được nằm ở `public.mcy_program_*` (PostgREST chỉ mở `public`); bảng và hàm phụ ở `private`.
+- Mỗi (đợt, người) một dòng thành viên; đăng ký lại dùng lại dòng đó và xếp cuối hàng chờ; lịch sử nằm trong nhật ký.
+- Thêm chỗ nhận số có dấu (±499, ≠ 0); sửa đợt không đổi số chỗ, khoá đợt, tính năng.
+- Xoá tài khoản: cascade đủ, không vá `delete_my_account`; trigger sau xoá trả chỗ và đưa người chờ đầu lên.
+- Giáo viên và tài khoản có vai Owner đã hết hạn vẫn được đăng ký như học viên.
+- Gỡ người dùng được cho cả người đang chờ; "bỏ khỏi hàng chờ" ghi lý do `waitlist_dropped` (chỉ hệ thống đặt).
+- Rời đợt gửi kèm `p_from` (active/waitlist) để bấm "rời hàng chờ" ngay lúc vừa được lên chỗ không làm mất chỗ (PT409 `membership_changed`).
+- Màn Owner thấy `member_id`, không thấy `user_id`; email chỉ hiện khi học viên cho phép liên hệ.
+- Dọn sau 12 tháng xoá cả dòng nhật ký cấp thành viên.
+- Chặn lệch hàm (md5 của `pg_get_functiondef`) cho 4 hàm `private.mcy_live_*`; giá trị md5 lấy từ PGlite, điều phối viên phải đọc lại trên staging (chỉ đọc) trước khi áp.
+- Nguồn thứ hai của cổng AI có công tắc env riêng `MCY_AI_EARLY_ACCESS_SOURCE` (mặc định tắt): deploy Edge trước khi áp migration không đổi gì; chỉ hỏi DB khi danh sách env không khớp và cổng chi tiêu đang mở.
+- Edge học viên không có công tắc env riêng: chưa có đợt nào thì không ai đăng ký được.
+
 ## Progress
-- [x] 1 Kế hoạch
-- [ ] 2 Migration + diễn tập
-- [ ] 3 Edge
-- [ ] 4 Cổng AI
-- [ ] 5 Client
+- [x] 1 Kế hoạch (10448c7)
+- [x] 2 Migration + diễn tập — diễn tập 12/12 PASS (d674dd2)
+- [x] 3 Edge (b46f050)
+- [x] 4 Cổng AI (b46f050)
+- [x] 5 Client (b46f050)
 - [ ] 6 Cổng kiểm + báo cáo
