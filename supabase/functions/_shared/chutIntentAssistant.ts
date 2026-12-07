@@ -4,6 +4,7 @@ import { CHUT_INTENT_MAX_CHARS, canonicalChutText, scanChutStop, stripChutInvisi
 import { CHUT_INTENT_CONTRACT, CHUT_INTENT_SCHEMA, CHUT_INTENT_SCHEMA_NAME, CHUT_INTENT_SYSTEM, coerceChutIntentOutput, type ChutIntentOutput } from "./chutIntentOutput.ts";
 import { parseFreeTextConsentRow, type FreeTextConsent } from "./aiFreeTextConsent.ts";
 import { turnLimits, type AiTurnLimits } from "./aiFailover.ts";
+import { earlyAccessAiMember } from "./earlyAccessGate.ts";
 import { AI_CONSENT_VERSION, AI_STAGING_SUPABASE_URL, AI_UUID, aiGateOpen, aiJson as json, aiPreflight, beginAiTurn, closeAiTurn, cohortContains, finishAiTurn, newAiTurn, readAiAdmissionState, runAiAttempts, type AiAssistantClients, type AiAssistantDependencies } from "./practiceAssistant.ts";
 
 // Chút layer 3b (plans/active/2026-12-05-ai-s9-layer3b.md): ONE short sentence, sent only when the device's layer 3a asked
@@ -92,7 +93,7 @@ export function createChutIntentHandler(d: Dependencies) {
       const actor = identity.data.user.id;
       turn.actor = actor;
       const gate = () => aiGateOpen(d.env);
-      if (!cohortContains(d.env("MCY_AI_PILOT_ACTORS"), actor) || !gate()) return interpret ? json(404, { error: "ai_temporarily_unavailable" }) : json(200, { contract: CHUT_INTENT_CONTRACT, available: false, reason: "disabled" });
+      if (!gate() || !(cohortContains(d.env("MCY_AI_PILOT_ACTORS"), actor) || await earlyAccessAiMember(d.env, clients.server, actor))) return interpret ? json(404, { error: "ai_temporarily_unavailable" }) : json(200, { contract: CHUT_INTENT_CONTRACT, available: false, reason: "disabled" });
 
       if (!interpret) {
         // Available only when the switch is on AND this learner's free-text consent state is knowable (the draft migration

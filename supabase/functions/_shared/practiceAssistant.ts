@@ -7,6 +7,7 @@ import type { AiCompletion, AiProvider, AiProviderId, AiUsage } from "./aiProvid
 import { AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, anyProviderKey, freeTierAckVersionFor, parsePriorityOrder, providerKey, providerRoutes, providerWorkspaceId, settleTokens, usageTokens, utf8Bytes } from "./aiProviderSelection.ts";
 import { AiDeadlineError, failoverStep, turnLimits, withDeadline, type AiFailoverStep, type AiTurnLimits } from "./aiFailover.ts";
 import { parseFreeTierTestRow, type FreeTierTestState } from "./aiFreeTierConsent.ts";
+import { earlyAccessAiMember } from "./earlyAccessGate.ts";
 import { CHUT_SEQUENCE_VERSIONS, layer2BodyStatusAllowed, layer2Candidates, layer2Choice, layer2Fits, layer2Prompt, layer2Rotation, LAYER2_SCHEMA_NAME, parseLayer2Catalog, parseLayer2Choice, PRACTICE_CONTRACT_V2, type Layer2Entry } from "./layer2Catalog.ts";
 
 // The practice route (contracts v1 and v2) and the turn machinery it shares with the Chút layer-3b route
@@ -373,7 +374,8 @@ export function createPracticeAssistantHandler(d: Dependencies) {
       const contractVersion = v2 ? PRACTICE_CONTRACT_V2 : PRACTICE_CONTRACT_VERSION;
       if (action !== "capability" && !isPracticeContext(body.context)) return json(400, { error: "invalid_request" });
       const gate = () => aiGateOpen(d.env);
-      if (!inCohort || !gate()) return action === "capability" ? json(200, { available: false, reason: "disabled", contractVersion }) : json(404, { error: "ai_temporarily_unavailable" });
+      // Cohort = the env list, or (only when that did not match and the gate is open) an early access member (earlyAccessGate.ts).
+      if (!gate() || !(inCohort || await earlyAccessAiMember(d.env, clients.server, actor))) return action === "capability" ? json(200, { available: false, reason: "disabled", contractVersion }) : json(404, { error: "ai_temporarily_unavailable" });
       const readState = () => readAiAdmissionState(clients.server, actor);
       const readFreeTierTest = () => readAiFreeTierTest(d.env, clients.server, actor);
       // v2: the Owner-approved catalog, read on the server every time it is needed. null = unreadable (before the migration is

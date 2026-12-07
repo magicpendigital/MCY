@@ -10,6 +10,7 @@ import { handleTeacherCertificates } from "./teacherCertificates.ts";
 import { handleTeacherCertificatesPublic } from "./teacherCertificatesPublic.ts";
 import { handleTeacherPortraits } from "./teacherPortraits.ts";
 import { handleLiveStaff } from "./liveClasses.ts";
+import { handleEarlyAccessOwner } from "./earlyAccessOwner.ts";
 
 export type OwnerControlPlaneClients = {
   user: {
@@ -122,6 +123,10 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       // MCY_LIVE_CLASSES_ENABLED is "true"; roles, the DB switch and quotas are re-checked inside the RPCs.
       const live = await handleLiveStaff(payload, identity.user.id, server, dependencies.env);
       if (live) return json(live.status, live.body);
+
+      // Early access programmes (draft migration 20261208090000, not applied): Owner only, re-checked inside every RPC.
+      const earlyAccess = await handleEarlyAccessOwner(payload, identity.user.id, server);
+      if (earlyAccess) return json(earlyAccess.status, earlyAccess.body);
 
       const review = await handleContentReview(payload, identity.user.id, server);
       if (review) return json(review.status, review.body);

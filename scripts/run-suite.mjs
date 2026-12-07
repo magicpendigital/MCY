@@ -40,6 +40,7 @@ export const suites = {
     "test:teacher-portraits",
     "test:invite-open",
     "test:learner-practice",
+    "test:early-access",
     "test:content-publication",
     "check:video-catalog",
     "test:owner-conflict-migration-contract",

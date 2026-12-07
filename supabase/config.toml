@@ -23,6 +23,10 @@ verify_jwt = false
 [functions.learner-practice]
 verify_jwt = true
 
+# Early access programme, learner side (draft, not deployed): status, join, withdraw, leave the waitlist.
+[functions.mcy-early-access]
+verify_jwt = true
+
 # MCY managed Auth email templates — VI/EN; notification enablement is separate.
 [auth.email.template.confirmation]
 subject = "{{- $saved := printf \"%v\" .Data.locale -}}{{- $en := or (eq $saved \"en-US\") (eq $saved \"en\") -}}{{- $redirect := printf \"%v\" .RedirectTo -}}{{- if eq $redirect \"https://motchutyoga.magicpendigital.com/auth/callback?email_locale=en-US\" \"https://motchutyoga.magicpendigital.com/auth/callback?workspace=owner&email_locale=en-US\" \"https://motchutyoga.magicpendigital.com/auth/callback?workspace=teacher&email_locale=en-US\" \"http://localhost:5174/auth/callback?email_locale=en-US\" \"http://localhost:5174/auth/callback?workspace=owner&email_locale=en-US\" \"http://localhost:5174/auth/callback?workspace=teacher&email_locale=en-US\" \"http://127.0.0.1:5174/auth/callback?email_locale=en-US\" \"http://127.0.0.1:5174/auth/callback?workspace=owner&email_locale=en-US\" \"http://127.0.0.1:5174/auth/callback?workspace=teacher&email_locale=en-US\" -}}{{- $en = true -}}{{- else if eq $redirect \"https://motchutyoga.magicpendigital.com/auth/callback?email_locale=vi-VN\" \"https://motchutyoga.magicpendigital.com/auth/callback?workspace=owner&email_locale=vi-VN\" \"https://motchutyoga.magicpendigital.com/auth/callback?workspace=teacher&email_locale=vi-VN\" \"http://localhost:5174/auth/callback?email_locale=vi-VN\" \"http://localhost:5174/auth/callback?workspace=owner&email_locale=vi-VN\" \"http://localhost:5174/auth/callback?workspace=teacher&email_locale=vi-VN\" \"http://127.0.0.1:5174/auth/callback?email_locale=vi-VN\" \"http://127.0.0.1:5174/auth/callback?workspace=owner&email_locale=vi-VN\" \"http://127.0.0.1:5174/auth/callback?workspace=teacher&email_locale=vi-VN\" -}}{{- $en = false -}}{{- end -}}{{ if $en }}Confirm your email · A Little Yoga{{ else }}Xác minh email của bạn · Một chút yoga{{ end }}"
