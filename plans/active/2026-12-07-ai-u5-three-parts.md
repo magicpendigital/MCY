@@ -66,12 +66,15 @@ U4 ([kế hoạch](2026-12-06-ai-u4-client-layer2.md), đã gộp `main` cục b
 ## 11. Rủi ro còn lại
 - Edge chưa deploy: cho tới khi deploy, lần tự động trên staging nhận `clarification` và im lặng (không có thẻ AI).
 - Chưa gọi Edge thật / nhà cung cấp thật; chỉ fixture. iPhone iOS 15 thật, TalkBack: CHƯA CHẠY.
-- Rà soát độc lập (R3): cần người rà ngoài agent này.
+- Rà soát độc lập (R3): đã có một lượt rà (điều phối viên, 7/12) "đạt, kèm sửa"; các sửa ở dưới.
+- Hành vi cố ý (rà soát U5): học viên mở một bài hoặc thư viện rồi quay lại (`active` false rồi true) ⇒ thẻ AI bị xoá (chữ ký màn đổi), chỉ còn thẻ quy tắc và nút bấm tay; **không** tự hỏi lại, vì phiên bản ngữ cảnh đó đã được hỏi trong lần mở này (giữ an toàn ngân sách).
+- Đổi tài khoản (A sang B) trong 600 ms chờ: khóa tự chạy gồm cả tài khoản (`autoSelectKey(userId, revision)`) và effect phụ thuộc `p.userId`, nên hẹn giờ của A bị huỷ, không có yêu cầu nào rời đi bằng closure của A; B được xét theo cổng của B (test thuần "U5 review: an account switch…").
 
 ## 12. Cần duyệt
 - Deploy `mcy-ai-assistant` (dòng bỏ hỏi lại nhịp ở v2): chờ Owner yêu cầu, theo `mcy-supabase-rollout`.
 - Có bỏ nút "Chọn buổi từ danh mục đã duyệt" ở lớp 2 cho đúng AI11 không: Owner quyết.
 - Gộp `main`, push: chờ Owner yêu cầu.
+- Bàn giao (chữ đã chốt, **không sửa**): `src/screens/account/AccountDetailScreen.tsx:179`, câu chi tiết đồng ý AI "Chỉ gửi lựa chọn khi bạn đồng ý AI hiện hành và chủ động xác nhận." không còn đúng nguyên văn khi lớp 2 tự gửi lúc mở màn. Đây là chữ Owner đã duyệt nên agent không đổi; Owner quyết: sửa câu này, hoặc bỏ tự chạy, trước khi bật AI cho người dùng.
 
 ## Progress
 - [x] 1 kế hoạch

@@ -130,6 +130,8 @@ export function autoSelectAllowed(g: AutoSelectGate): boolean {
 export const AUTO_SELECT_DELAY_MS = 600;
 /** Every automatic request may spend the Owner's AI budget: at most this many per screen open, whatever the learner toggles. */
 export const AUTO_SELECT_MAX_PER_OPEN = 3;
+/** One automatic request belongs to one account and one context revision; a change of either is a new key. */
+export const autoSelectKey = (userId: string | null | undefined, revision: string) => `${userId ?? ""}:${revision}`;
 export type AutoSelectTimers = { set(run: () => void, ms: number): unknown; clear(handle: unknown): void };
 const browserTimers: AutoSelectTimers = { set: (run, ms) => setTimeout(run, ms), clear: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) };
 

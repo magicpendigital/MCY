@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  AUTO_SELECT_DELAY_MS, AUTO_SELECT_MAX_PER_OPEN, autoSelectAllowed, createAutoSelect, LAYER2_SILENT_ERRORS, PRACTICE_CAPABILITY_BODY, PRACTICE_CONTRACT_V1, PRACTICE_CONTRACT_V2, formatSeconds, parseLayer2Selected,
+  AUTO_SELECT_DELAY_MS, AUTO_SELECT_MAX_PER_OPEN, autoSelectAllowed, autoSelectKey, createAutoSelect, LAYER2_SILENT_ERRORS, PRACTICE_CAPABILITY_BODY, PRACTICE_CONTRACT_V1, PRACTICE_CONTRACT_V2, formatSeconds, parseLayer2Selected,
   readLayer2Answer, readPracticeCapability, resolveLayer2Choice, selectPlanBody,
 } from "../src/practice/layer2Client.ts";
 import { readFileSync } from "node:fs";
@@ -185,10 +185,24 @@ test("U5: at most AUTO_SELECT_MAX_PER_OPEN automatic requests per screen open, h
   const again = createAutoSelect(t.timers); again.sync("rev-0", true, () => { sent++; }); t.flush(); assert.equal(sent, AUTO_SELECT_MAX_PER_OPEN + 1);
 });
 
+test("U5 review: an account switch inside the pause sends nothing for the old account; the new account is judged on its own", () => {
+  const t = fakeTimers(); const auto = createAutoSelect(t.timers); const sent = [];
+  const A = "11111111-1111-4111-8111-111111111111"; const B = "77777777-7777-4777-8777-777777777777";
+  assert.notEqual(autoSelectKey(A, "rev-1"), autoSelectKey(B, "rev-1"));
+  // Account A opens the screen; the pause starts.
+  auto.sync(autoSelectKey(A, "rev-1"), true, () => { sent.push(A); });
+  // Within 600 ms the account becomes B with the same context revision: the effect cleanup runs, then sync again.
+  auto.cancel(); auto.sync(autoSelectKey(B, "rev-1"), false, () => { sent.push(B); });
+  t.flush(); assert.deepEqual(sent, [], "B's gate is closed (e.g. consent not yet read): nothing leaves, and never for A");
+  auto.cancel(); auto.sync(autoSelectKey(B, "rev-1"), true, () => { sent.push(B); });
+  t.flush(); assert.deepEqual(sent, [B], "only B's own request, after B's gate opens");
+});
+
 test("U5 is wired in: the screen asks through createAutoSelect with an in-flight guard, silent automatic failures, and the gate", () => {
   const screen = readFileSync(new URL("../src/practice/PracticeFlowScreen.tsx", import.meta.url), "utf8");
   for (const wired of [
-    'controller?.sync(context.revision, autoAllowed, () => { void invoke("select_plan", true); });',
+    'controller?.sync(autoSelectKey(p.userId, context.revision), autoAllowed, () => { void invoke("select_plan", true); });',
+    "}, [autoAllowed, context.revision, p.userId]);",
     "return () => controller?.cancel();",
     "if (busy.current || pending",
     "navigator.onLine === false) return;",

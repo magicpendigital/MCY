@@ -9,7 +9,7 @@ import { formatMessage, msg, type AppLocale, type MessageKey } from "../i18n";
 import { areasForRegions, findLessons, LESSON_AREAS, type FoundLesson } from "../courses/lessonFinder";
 import type { FreeCourse } from "../courses/freeCourses";
 import { CLIENT_TURN_TIMEOUT_MS, startTurnGuard } from "./turnGuard";
-import { autoSelectAllowed, createAutoSelect, LAYER2_SILENT_ERRORS, PRACTICE_CONTRACT_V2, readLayer2Answer, resolveLayer2Choice, selectPlanBody, type Layer2Selected, type Layer2Target, type PracticeContractVersion } from "./layer2Client";
+import { autoSelectAllowed, autoSelectKey, createAutoSelect, LAYER2_SILENT_ERRORS, PRACTICE_CONTRACT_V2, readLayer2Answer, resolveLayer2Choice, selectPlanBody, type Layer2Selected, type Layer2Target, type PracticeContractVersion } from "./layer2Client";
 import type { ChutRegionId } from "../chut/sequences";
 
 export { CLIENT_TURN_TIMEOUT_MS };
@@ -161,11 +161,13 @@ export default function PracticeFlowScreen(p: Props) {
     contract: p.contract, capabilityReady: Boolean(p.capabilityReady), signedIn: Boolean(p.userId), consentCurrent: p.consentCurrent, active: p.active,
     online: typeof navigator === "undefined" || navigator.onLine !== false, stopped, answered: Boolean(result || pick),
   });
+  // The key names the account as well: an account switch inside the pause cancels the timer (the cleanup runs) and the
+  // old account's closure never sends; the new account is evaluated on its own gate (review of U5).
   useEffect(() => {
     const controller = auto.current;
-    controller?.sync(context.revision, autoAllowed, () => { void invoke("select_plan", true); });
+    controller?.sync(autoSelectKey(p.userId, context.revision), autoAllowed, () => { void invoke("select_plan", true); });
     return () => controller?.cancel();
-  }, [autoAllowed, context.revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [autoAllowed, context.revision, p.userId]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Board AI11 "Dừng": stop waiting for the assistant and keep the rule-based suggestion, silently. */
   const stopWaiting = () => { cancel(); setPending(null); };
   const stop = () => { cancel(); setPending(null); setPractising(false); setStopped(true); };
