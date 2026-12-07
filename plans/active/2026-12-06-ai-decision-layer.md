@@ -101,6 +101,7 @@ Thêm ngôn ngữ mới: bật AI cho ngôn ngữ đó **chỉ khi** bộ thử 
    | Secret | Dùng để |
    |---|---|
    | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | khóa từng nhà cung cấp (mỗi hãng một khóa; chỉ cần đặt hãng nào định dùng) |
+   | `ANTHROPIC_WORKSPACE_ID` (tùy chọn, 7/12) | chỉ cần khi khóa Anthropic được tạo cho **cả tổ chức** (khi đó Anthropic trả 400 và màn Owner báo `request_rejected`): ID workspace ở Console → Settings > Workspaces, cột ID, bắt đầu bằng `wrkspc_`. Khóa thuộc một workspace thì bỏ trống. Không phải khóa, không đổi dấu khóa hay xác nhận; màn Owner chỉ thấy đã đặt/chưa đặt; giá trị sai dạng bị bỏ qua. Tự kiểm: [công thức PowerShell](../../docs/status/2026-12-07-anthropic-workspace-diagnostic.md). Cần bản Edge mới (chưa deploy) |
    | `MCY_AI_ENABLE_STAGING` | phải đúng chữ `true` thì cổng chi tiêu mới mở (chỉ trên URL staging) |
    | `MCY_AI_SPEND_CONTROL_APPROVED` | `true` = Owner xác nhận đã đặt hạn mức chi tiêu ở hãng |
    | `MCY_AI_PILOT_ACTORS` | danh sách thử nghiệm: mảng JSON các UUID người dùng, tối đa 20, ví dụ `["uuid-1","uuid-2"]`; người không có trong danh sách không thấy AI |
