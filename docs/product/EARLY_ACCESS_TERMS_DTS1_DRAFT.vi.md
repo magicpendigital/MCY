@@ -1,6 +1,6 @@
 # Điều khoản dùng thử sớm — phiên bản dts-1 (Owner đã duyệt nội dung 8/12; chưa duyệt pháp lý)
 
-Trạng thái: **Owner đã duyệt nội dung trong chat ngày 8/12/2026** (không sửa chữ; mục 2, 3, 8, 9 đã được xác nhận). Đây vẫn **không phải văn bản pháp lý**: cần người có chuyên môn pháp lý xem lại trước bản rộng. Bản viết ban đầu do Claude soạn ngày 8/12/2026. Cần người có chuyên môn pháp lý xem lại trước bản rộng. Mã phiên bản `dts-1` chỉ gọi tên bản chữ này; đổi chữ thì đổi mã phiên bản.
+Trạng thái: **Owner đã duyệt nội dung trong chat ngày 8/12/2026** (không sửa chữ; mục 2, 3, 8, 9 đã được xác nhận). Đây vẫn **không phải văn bản pháp lý**: cần người có chuyên môn pháp lý xem lại trước bản rộng. Bản viết ban đầu do Claude soạn ngày 8/12/2026. Mã phiên bản `dts-1` chỉ gọi tên bản chữ này; đổi chữ thì đổi mã phiên bản.
 
 ## Bản đầy đủ (hiện khi bấm "Đọc điều khoản")
 
