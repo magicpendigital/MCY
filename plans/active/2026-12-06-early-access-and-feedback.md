@@ -82,6 +82,13 @@ Tạo chương trình 2 chỗ → đăng ký bằng 3 tài khoản thử → hai
 ## Quyết định của Owner 6/12 cho mục 12
 Câu 1–4: **Đồng ý** (chương trình thay danh sách nhập tay, giữ biến môi trường làm đường dự phòng; chỉ tài khoản đã xác nhận email; góp ý làm chung kế hoạch này; không thu email liên hệ trừ khi học viên tự bật). Đúng cổng thiết kế: chưa viết mã giao diện trước khi Owner duyệt bảng vẽ E0.
 
+## Quyền dùng AI: chỉ người trả phí (Owner 7/12, nhắc lại quyết định 18/11)
+- Tính năng AI chỉ dành cho **người dùng trả phí**; người dùng miễn phí và khách chỉ có Gợi ý theo luật (lớp 1). Nội dung an toàn không bao giờ bị khóa sau trả phí.
+- Hiện chưa có thanh toán (ngoài phạm vi 1.0) nên **chưa có ai trả phí**: máy chủ chỉ mở AI cho danh sách thử nghiệm (`MCY_AI_PILOT_ACTORS`, sau này là thành viên chương trình dùng thử sớm). Người dùng miễn phí ngoài danh sách đó đã không dùng được AI.
+- Nguồn quyền dùng AI sau này (tách bạch, kiểm ở máy chủ): (1) quyền trả phí "có AI" trong bảng quyền (giai đoạn F); (2) thành viên chương trình dùng thử sớm do Owner mở, có hạn và giới hạn chỗ, là **ngoại lệ thử nghiệm trước khi bán**. Chương trình không được trở thành cửa miễn phí lâu dài: mỗi chương trình có ngày đóng và sức chứa.
+- Cần Owner xác nhận: thành viên chương trình dùng thử sớm có được dùng AI như ngoại lệ thử nghiệm không (mặc định kế hoạch này: có, vì đó là mục đích của chương trình).
+- Câu đồng ý AI ở màn Tài khoản đã được sửa theo lời Owner 7/12 cho đúng với AI tự chạy khi mở màn Gợi ý (nội dung nháp, Owner đọc lại).
+
 ## Progress
 - [ ] E0 bảng thiết kế (được phép bắt đầu; chờ Owner duyệt trước E3)
 - [ ] E1 migration chương trình
