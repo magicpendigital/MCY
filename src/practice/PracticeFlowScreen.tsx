@@ -9,7 +9,7 @@ import { formatMessage, msg, type AppLocale, type MessageKey } from "../i18n";
 import { areasForRegions, findLessons, LESSON_AREAS, type FoundLesson } from "../courses/lessonFinder";
 import type { FreeCourse } from "../courses/freeCourses";
 import { CLIENT_TURN_TIMEOUT_MS, startTurnGuard } from "./turnGuard";
-import { LAYER2_SILENT_ERRORS, PRACTICE_CONTRACT_V2, readLayer2Answer, resolveLayer2Choice, selectPlanBody, type Layer2Selected, type Layer2Target, type PracticeContractVersion } from "./layer2Client";
+import { autoSelectAllowed, autoSelectKey, createAutoSelect, LAYER2_SILENT_ERRORS, PRACTICE_CONTRACT_V2, readLayer2Answer, resolveLayer2Choice, selectPlanBody, type Layer2Selected, type Layer2Target, type PracticeContractVersion } from "./layer2Client";
 import type { ChutRegionId } from "../chut/sequences";
 
 export { CLIENT_TURN_TIMEOUT_MS };
@@ -34,6 +34,8 @@ type Props = {
   contract?: PracticeContractVersion | null;
   /** U4 (board AI11): "Bắt đầu" on a layer-2 Chút pick opens the existing Chút flow for that area. */
   onOpenChut?(regionId: ChutRegionId): void;
+  /** U5 (board AI11 stop 1): the practice capability answered "ready"; with a v2 contract the screen asks layer 2 on its own once. */
+  capabilityReady?: boolean;
 };
 
 type RuleSuggestion = { items: FoundLesson[]; area: string | null; matched: boolean };
@@ -87,12 +89,17 @@ export default function PracticeFlowScreen(p: Props) {
   const current = useRef(signature); current.current = signature;
   const generation = useRef(0);
   const abort = useRef<AbortController | null>(null);
-  const cancel = () => { generation.current++; abort.current?.abort(); };
+  /** U5: the in-flight guard; a second request (automatic or tapped) never leaves while one is open. */
+  const busy = useRef(false);
+  const cancel = () => { generation.current++; abort.current?.abort(); busy.current = false; };
   useEffect(() => { cancel(); setPace(null); setGuidance(null); setFloor("allowed"); setStopped(false); }, [p.userId]);
   useEffect(() => { cancel(); setPending(null); setResult(null); setPick(null); setPractising(false); setError(""); return cancel; }, [signature]);
   const plan = result?.status === "selected" && result.contextRevision === context.revision ? result.plan : null;
-  const invoke = async (action: "select_plan" | "start_plan") => {
-    if (pending || stopped || !p.userId || !p.consentCurrent || !p.active) return;
+  /** `auto` (U5): the request the screen sends on its own; every failure of it is silent and the rule suggestion stays. */
+  const invoke = async (action: "select_plan" | "start_plan", auto = false) => {
+    if (busy.current || pending || stopped || !p.userId || !p.consentCurrent || !p.active) return;
+    if (auto && typeof navigator !== "undefined" && navigator.onLine === false) return;
+    busy.current = true;
     const requestSignature = signature;
     const token = ++generation.current;
     const controller = new AbortController(); abort.current = controller;
@@ -120,7 +127,7 @@ export default function PracticeFlowScreen(p: Props) {
         if (code === "ai_usage_limit_reached") throw new Error("Đã chạm giới hạn lượt trong ngày. Bạn vẫn có thể tự chọn bài học.");
         if (code === "plan_no_longer_available" || code === "ai_context_changed") { setResult(null); throw new Error("Lựa chọn hoặc cấu hình đã thay đổi. Hãy xem lại trước khi chọn buổi mới."); }
         // Board AI11: layer 2 unavailable or unreachable is silent; the rule-based suggestion stays as it is.
-        if (layer2 && (!code || LAYER2_SILENT_ERRORS.includes(code))) return;
+        if (layer2 && (auto || !code || LAYER2_SILENT_ERRORS.includes(code))) return;
         throw new Error("Chưa nhận được xác nhận từ trợ lý. Không tự gửi lại; hãy kiểm tra lựa chọn hoặc tự chọn bài học.");
       }
       if (layer2) {
@@ -138,14 +145,29 @@ export default function PracticeFlowScreen(p: Props) {
         if (action === "start_plan") setPractising(true);
       } else if (action === "select_plan" && (data.status === "no_match" || data.status === "safety_stop" || (data.status === "clarification" && ["pace", "guidance"].includes(data.question)))) setResult(data as PracticeResult);
       else throw new Error("Chưa có kế hoạch hợp lệ.");
-    } catch (cause) { if (valid()) setError(cause instanceof Error ? cause.message : "Chưa mở được trợ lý."); }
-    finally { stopGuard(); if (valid()) setPending(null); }
+    } catch (cause) { if (valid() && !auto) setError(cause instanceof Error ? cause.message : "Chưa mở được trợ lý."); }
+    finally { stopGuard(); if (valid()) setPending(null); if (token === generation.current) busy.current = false; }
   };
   // A clarification answer changes the context revision, and the reset effect above clears the question. Ask again
   // once with the answer so the flow continues (pace, then guidance if the assistant still needs it). The question
   // disappears on the first answer, so one answer can only start one request. Declared after the reset effect.
   useEffect(() => { if (reask) void invoke("select_plan"); }, [reask]); // eslint-disable-line react-hooks/exhaustive-deps
   const answer = (apply: () => void) => { apply(); setReask(n => n + 1); };
+  // U5 (board AI11 stop 1): the rule suggestion shows at once and layer 2 runs on its own, once per screen open and context
+  // revision (createAutoSelect). Declared after the reset effect, so a new revision is cleared before it is asked.
+  const auto = useRef<ReturnType<typeof createAutoSelect> | null>(null);
+  if (!auto.current) auto.current = createAutoSelect();
+  const autoAllowed = autoSelectAllowed({
+    contract: p.contract, capabilityReady: Boolean(p.capabilityReady), signedIn: Boolean(p.userId), consentCurrent: p.consentCurrent, active: p.active,
+    online: typeof navigator === "undefined" || navigator.onLine !== false, stopped, answered: Boolean(result || pick),
+  });
+  // The key names the account as well: an account switch inside the pause cancels the timer (the cleanup runs) and the
+  // old account's closure never sends; the new account is evaluated on its own gate (review of U5).
+  useEffect(() => {
+    const controller = auto.current;
+    controller?.sync(autoSelectKey(p.userId, context.revision), autoAllowed, () => { void invoke("select_plan", true); });
+    return () => controller?.cancel();
+  }, [autoAllowed, context.revision, p.userId]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Board AI11 "Dừng": stop waiting for the assistant and keep the rule-based suggestion, silently. */
   const stopWaiting = () => { cancel(); setPending(null); };
   const stop = () => { cancel(); setPending(null); setPractising(false); setStopped(true); };
@@ -166,7 +188,8 @@ export default function PracticeFlowScreen(p: Props) {
   // U4 (board AI11): a layer-2 pick takes the top slot only if it resolves to something this app can open.
   // The duration is checked on the device, so the card's only claim ("Hợp {minutes} phút bạn chọn.") is true of the pick itself.
   const resolved = pick && courses ? resolveLayer2Choice(pick.choice, courses, p.context.minutes * 60) : null;
-  const pickWhy = formatMessage(locale, "result.whyMinutes", { minutes: p.context.minutes });
+  // U5 (board AI11 stop 5): the server ranks by rule only when exactly one approved entry fits, and says so.
+  const pickWhy = pick?.ranker === "rule" ? msg(locale, "result.whyOnlyOne") : formatMessage(locale, "result.whyMinutes", { minutes: p.context.minutes });
   const target: Layer2Target | null = resolved && (resolved.kind === "lesson" || p.onOpenChut) ? resolved : null;
   const same = (item: FoundLesson) => target?.kind === "lesson" && item.courseId === target.courseId && item.lesson.id === target.lessonId;
   const top = !plan && !target && rule?.matched ? rule.items[0] : null;
@@ -185,7 +208,7 @@ export default function PracticeFlowScreen(p: Props) {
     {target && pick && <section className="mcy-result-card" aria-label={msg(locale, pickTag)} data-testid="practice-ai-pick-card">
       <span className="mcy-tag">{msg(locale, pickTag)}</span>
       <h2>{target.title}</h2>
-      <div className="mcy-result-chips"><span>{target.duration}</span>{floor === "avoid" && <span>{msg(locale, "result.noFloor")}</span>}</div>
+      <div className="mcy-result-chips"><span>{target.duration}</span>{target.kind === "chut" && <span>{formatMessage(locale, "result.moves", { count: target.moves })}</span>}{floor === "avoid" && <span>{msg(locale, "result.noFloor")}</span>}</div>
       <div className="mcy-result-why"><p>{pickWhy}</p><InfoButton locale={locale} label={msg(locale, "result.whyLabel")} title={msg(locale, "result.whyLabel")} testId="practice-ai-pick-why">
         {pick.ranker === "ai" ? <><p>{msg(locale, "result.whyRule")}</p><p>{msg(locale, "result.whyPolicy")}</p></> : <p>{msg(locale, "result.whyRuleOnly")}</p>}
       </InfoButton></div>

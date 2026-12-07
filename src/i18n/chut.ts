@@ -62,6 +62,9 @@ export const viChut = {
   "result.noFloor": "Không nằm sàn",
   "result.whyArea": "Hợp vùng {area}, {minutes} phút bạn chọn.",
   "result.whyMinutes": "Hợp {minutes} phút bạn chọn.",
+  // U5 (board AI11 stops 5 and 4; draft copy the Owner had built 7/12, wording unchanged).
+  "result.whyOnlyOne": "Bài duy nhất hợp lựa chọn của bạn.",
+  "result.moves": "{count} động tác",
   "result.whyRuleOnly": "Lý do ghép từ nhãn đã gắn cho bài và lựa chọn của bạn, không phải chữ AI viết.",
   "result.minutes": "{minutes} phút",
   "result.aiInfoLabel": "Về dữ liệu gửi cho trợ lý",
@@ -204,6 +207,8 @@ export const enChut: Record<keyof typeof viChut, string> = {
   "result.noFloor": "No lying on the floor",
   "result.whyArea": "Fits the {area} area and the {minutes} minutes you chose.",
   "result.whyMinutes": "Fits the {minutes} minutes you chose.",
+  "result.whyOnlyOne": "The only one that fits your choices.",
+  "result.moves": "{count} moves",
   "result.whyRuleOnly": "The reason is built from labels on the lesson and your choices, not text written by AI.",
   "result.minutes": "{minutes} min",
   "result.aiInfoLabel": "About the data sent to the assistant",

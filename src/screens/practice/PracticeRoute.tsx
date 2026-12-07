@@ -38,7 +38,7 @@ export function PracticeRoute() {
     previousWasTooFast={Boolean(rememberedPace(state.history, state.saveFeedbackConsent && state.rememberPace))}
     onBrowse={() => flow.push(routes.discover)} onConsent={() => flow.push(routes.privacy)} onAdjust={() => flow.pop()}
     onOpenLesson={(courseId, lessonId) => { update({ selectedCourseId: courseId, selectedLessonId: lessonId }); flow.push(routes.courseDetail); }}
-    contract={state.aiPracticeContract}
+    contract={state.aiPracticeContract} capabilityReady={state.aiCapability === "ready"}
     onOpenChut={regionId => { startChutRun(regionId); flow.push(routes.chutSequence); }}
     onPain={() => flow.push(routes.chutPain)}
     onReflect={(title, endedEarly) => {

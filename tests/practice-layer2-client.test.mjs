@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  LAYER2_SILENT_ERRORS, PRACTICE_CAPABILITY_BODY, PRACTICE_CONTRACT_V1, PRACTICE_CONTRACT_V2, formatSeconds, parseLayer2Selected,
+  AUTO_SELECT_DELAY_MS, AUTO_SELECT_MAX_PER_OPEN, autoSelectAllowed, autoSelectKey, createAutoSelect, LAYER2_SILENT_ERRORS, PRACTICE_CAPABILITY_BODY, PRACTICE_CONTRACT_V1, PRACTICE_CONTRACT_V2, formatSeconds, parseLayer2Selected,
   readLayer2Answer, readPracticeCapability, resolveLayer2Choice, selectPlanBody,
 } from "../src/practice/layer2Client.ts";
 import { readFileSync } from "node:fs";
@@ -63,7 +63,9 @@ test("a v2 selected answer is accepted only with exactly the contract keys, this
 test("a Chút choice opens only the sequence this app plays, at the approved version and length", () => {
   const id = "chut-neck-shoulders";
   const target = resolveLayer2Choice({ kind: "chut_sequence", id, version: CHUT_SEQUENCES[id].version }, FREE_COURSES);
-  assert.deepEqual(target, { kind: "chut", regionId: "neck-shoulders", title: "Chút · Cổ và vai", seconds: CHUT_SEQUENCES[id].seconds, duration: formatSeconds(CHUT_SEQUENCES[id].seconds) });
+  assert.deepEqual(target, { kind: "chut", regionId: "neck-shoulders", title: "Chút · Cổ và vai", seconds: CHUT_SEQUENCES[id].seconds, duration: formatSeconds(CHUT_SEQUENCES[id].seconds), moves: 4 });
+  // U5 (board AI11 stop 4, "{count} động tác"): the chip counts the clips the learner will play; "Hông và chân" has 3.
+  assert.equal(resolveLayer2Choice({ kind: "chut_sequence", id: "chut-hips-legs", version: CHUT_SEQUENCES["chut-hips-legs"].version }, FREE_COURSES)?.moves, 3);
   for (const region of Object.keys(CHUT_SEQUENCES)) assert.ok(resolveLayer2Choice({ kind: "chut_sequence", id: region, version: CHUT_SEQUENCES[region].version }, FREE_COURSES), region);
   assert.equal(resolveLayer2Choice({ kind: "chut_sequence", id, version: HASH }, FREE_COURSES), null, "an older or other version");
   assert.equal(resolveLayer2Choice({ kind: "chut_sequence", id: "chut-arms", version: HASH }, FREE_COURSES), null);
@@ -123,7 +125,92 @@ test("review fix 1: a v2 answer for another revision, an unknown status or a bad
   assert.deepEqual(readLayer2Answer(null, REQ, REV), { kind: "silent" });
   assert.deepEqual(readLayer2Answer({ status: "no_match", contextRevision: REV, extra: 1 }, REQ, REV), { kind: "result", result: { status: "no_match", contextRevision: REV } });
   assert.deepEqual(readLayer2Answer({ status: "safety_stop", contextRevision: REV }, REQ, REV), { kind: "result", result: { status: "safety_stop", contextRevision: REV } });
-  assert.deepEqual(readLayer2Answer({ status: "clarification", contextRevision: REV, question: "guidance" }, REQ, REV), { kind: "result", result: { status: "clarification", contextRevision: REV, question: "guidance" } });
+  // U5 (board AI11 stop 6): layer 2 never asks pace or guidance again; a clarification from an older Edge is silent.
+  assert.deepEqual(readLayer2Answer({ status: "clarification", contextRevision: REV, question: "guidance" }, REQ, REV), { kind: "silent" });
+  assert.deepEqual(readLayer2Answer({ status: "clarification", contextRevision: REV, question: "pace" }, REQ, REV), { kind: "silent" });
+});
+
+// U5 (board AI11 stop 1): the automatic layer-2 request. Each call may spend the Owner's AI budget, so these cases count sends.
+const GATE = { contract: PRACTICE_CONTRACT_V2, capabilityReady: true, signedIn: true, consentCurrent: true, active: true, online: true, stopped: false, answered: false };
+function fakeTimers() {
+  const queue = new Map(); let next = 1;
+  return {
+    timers: { set: (run, ms) => { const id = next++; queue.set(id, { run, ms }); return id; }, clear: id => { queue.delete(id); } },
+    pending: () => queue.size,
+    flush() { const runs = [...queue.values()]; queue.clear(); for (const { run } of runs) run(); },
+    delays: () => [...queue.values()].map(t => t.ms),
+  };
+}
+
+test("U5: the automatic request needs v2, a ready capability, an account, current consent, the screen in front, a network and no answer yet", () => {
+  assert.equal(autoSelectAllowed(GATE), true);
+  for (const [key, value] of [["contract", PRACTICE_CONTRACT_V1], ["contract", null], ["contract", undefined], ["capabilityReady", false], ["signedIn", false], ["consentCurrent", false], ["active", false], ["online", false], ["stopped", true], ["answered", true]]) {
+    assert.equal(autoSelectAllowed({ ...GATE, [key]: value }), false, `${key}=${String(value)}`);
+  }
+});
+
+test("U5: re-renders with the same context send exactly one automatic request; StrictMode's mount, cleanup, mount sends one", () => {
+  const t = fakeTimers(); const auto = createAutoSelect(t.timers); let sent = 0; const send = () => { sent++; };
+  // StrictMode: effect, cleanup, effect again before the pause ends.
+  auto.sync("rev-1", true, send); auto.cancel(); auto.sync("rev-1", true, send);
+  assert.equal(t.pending(), 1); assert.deepEqual(t.delays(), [AUTO_SELECT_DELAY_MS]);
+  t.flush(); assert.equal(sent, 1);
+  // Ten re-renders (the effect runs again with the same revision): nothing more leaves.
+  for (let i = 0; i < 10; i++) { auto.sync("rev-1", true, send); t.flush(); }
+  assert.equal(sent, 1); assert.equal(auto.attempts(), 1);
+});
+
+test("U5: a context that changes before the pause ends sends only for the last revision; an unmount sends nothing", () => {
+  const t = fakeTimers(); const auto = createAutoSelect(t.timers); const sent = []; const send = rev => () => { sent.push(rev); };
+  auto.sync("rev-1", true, send("rev-1")); auto.sync("rev-2", true, send("rev-2"));
+  assert.equal(t.pending(), 1); t.flush(); assert.deepEqual(sent, ["rev-2"]);
+  const gone = createAutoSelect(t.timers); let left = 0;
+  gone.sync("rev-9", true, () => { left++; }); gone.cancel(); t.flush();
+  assert.equal(left, 0, "unmount before the pause: no request");
+});
+
+test("U5: nothing is sent while a gate is closed, and nothing is retried after a failure", () => {
+  const t = fakeTimers(); const auto = createAutoSelect(t.timers); let sent = 0; const send = () => { sent++; };
+  auto.sync("rev-1", false, send); t.flush(); assert.equal(sent, 0);
+  auto.sync("rev-1", true, send); t.flush(); assert.equal(sent, 1);
+  // The request failed silently; the gate opens again (answered stays false): still no second request for this revision.
+  auto.sync("rev-1", false, send); auto.sync("rev-1", true, send); t.flush(); assert.equal(sent, 1);
+});
+
+test("U5: at most AUTO_SELECT_MAX_PER_OPEN automatic requests per screen open, however often the context changes", () => {
+  const t = fakeTimers(); const auto = createAutoSelect(t.timers); let sent = 0;
+  for (let i = 0; i < 20; i++) { auto.sync(`rev-${i}`, true, () => { sent++; }); t.flush(); }
+  assert.equal(AUTO_SELECT_MAX_PER_OPEN, 3); assert.equal(sent, AUTO_SELECT_MAX_PER_OPEN);
+  // A new screen open (a new controller) may ask again.
+  const again = createAutoSelect(t.timers); again.sync("rev-0", true, () => { sent++; }); t.flush(); assert.equal(sent, AUTO_SELECT_MAX_PER_OPEN + 1);
+});
+
+test("U5 review: an account switch inside the pause sends nothing for the old account; the new account is judged on its own", () => {
+  const t = fakeTimers(); const auto = createAutoSelect(t.timers); const sent = [];
+  const A = "11111111-1111-4111-8111-111111111111"; const B = "77777777-7777-4777-8777-777777777777";
+  assert.notEqual(autoSelectKey(A, "rev-1"), autoSelectKey(B, "rev-1"));
+  // Account A opens the screen; the pause starts.
+  auto.sync(autoSelectKey(A, "rev-1"), true, () => { sent.push(A); });
+  // Within 600 ms the account becomes B with the same context revision: the effect cleanup runs, then sync again.
+  auto.cancel(); auto.sync(autoSelectKey(B, "rev-1"), false, () => { sent.push(B); });
+  t.flush(); assert.deepEqual(sent, [], "B's gate is closed (e.g. consent not yet read): nothing leaves, and never for A");
+  auto.cancel(); auto.sync(autoSelectKey(B, "rev-1"), true, () => { sent.push(B); });
+  t.flush(); assert.deepEqual(sent, [B], "only B's own request, after B's gate opens");
+});
+
+test("U5 is wired in: the screen asks through createAutoSelect with an in-flight guard, silent automatic failures, and the gate", () => {
+  const screen = readFileSync(new URL("../src/practice/PracticeFlowScreen.tsx", import.meta.url), "utf8");
+  for (const wired of [
+    'controller?.sync(autoSelectKey(p.userId, context.revision), autoAllowed, () => { void invoke("select_plan", true); });',
+    "}, [autoAllowed, context.revision, p.userId]);",
+    "return () => controller?.cancel();",
+    "if (busy.current || pending",
+    "navigator.onLine === false) return;",
+    "if (valid() && !auto) setError",
+    "layer2 && (auto ||",
+  ]) assert.ok(screen.includes(wired), wired);
+  const route = readFileSync(new URL("../src/screens/practice/PracticeRoute.tsx", import.meta.url), "utf8");
+  assert.ok(route.includes('capabilityReady={state.aiCapability === "ready"}'));
 });
 
 test("review fix 1 and 3 are wired in: the screen reads v2 answers before the visible revision error; a re-check keeps the contract", () => {
