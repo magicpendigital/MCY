@@ -1,0 +1,78 @@
+<!-- plan-template v1 -->
+# Kế hoạch — Chương trình trải nghiệm sớm, backend đợt 1a (E1 + E2)
+
+Trạng thái: đã duyệt (8/12/2026, quyết định Owner ghi trong [kế hoạch chính](2026-12-06-early-access-and-feedback.md)). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-08-early-access-backend-1a.md`. Khi xong, cập nhật `PLAN.md` (điều phối viên làm khi gộp).
+
+## 1. Mục tiêu
+Dựng phần máy chủ cho "chương trình trải nghiệm sớm" (đợt 1a = bước E1 + E2 của kế hoạch chính): Owner tạo đợt có số chỗ và ngày đóng bắt buộc (≤ 90 ngày); học viên đã xác nhận email tự đăng ký, được chỗ ngay hoặc vào hàng chờ, tự rút; Owner thêm chỗ, đóng, mở lại, gỡ người (có thể chặn đăng ký lại). Thành viên `active` của đợt đang mở có `feature_key = 'chut_assistant'` được tính là nguồn thứ hai của danh sách thí điểm AI (bên cạnh `MCY_AI_PILOT_ACTORS`), không bật AI và không thay cổng nào khác. Nguồn: quyết định Owner 8/12 trong kế hoạch chính; điều khoản nháp `dts-1`.
+
+## 2. Tiêu chí xong
+- Một migration chỉ-mở-rộng `supabase/migrations/20261208090000_early_access_programs.sql` (tên tệp do điều phối viên đổi khi áp): 3 bảng `private`, RLS bật, mọi quyền bảng thu hồi khỏi public/anon/authenticated/service_role; RPC `security definer`, `search_path = ''`, EXECUTE chỉ cho `service_role`; xung đột nghiệp vụ trả `PT409`.
+- Diễn tập PGlite `tests/early-access-rehearsal.cjs` PASS: đường chính, mọi vai, chỗ cuối, thêm chỗ đưa người chờ lên đúng thứ tự, rút đưa người chờ lên, gỡ có/không chặn, email chưa xác nhận bị từ chối, sai phiên bản đồng ý bị từ chối, ngày đóng > 90 ngày bị từ chối, nhật ký không sửa/xoá được, kiểm quyền hiệu lực (gồm TRUNCATE và PUBLIC), xoá tài khoản xoá dòng thành viên.
+- Edge `mcy-early-access` (verify_jwt) + đăng ký tối thiểu trong `owner-control-plane`; client `src/backend/earlyAccessClient.ts`; test handler, test cổng AI, test client trong danh sách `unit`.
+- `npm run check:quick`, `npm run test:unit`, `npm run check:ios15` xanh.
+
+## 3. Phạm vi sửa
+- Backend: `supabase/migrations/20261208090000_early_access_programs.sql`, `supabase/functions/mcy-early-access/`, `supabase/functions/_shared/earlyAccess*.ts`, một đăng ký trong `supabase/functions/_shared/ownerControlPlane.ts`, nguồn thứ hai trong `practiceAssistant.ts` và `chutIntentAssistant.ts`, mục `[functions.mcy-early-access]` trong `supabase/config.toml`.
+- Client ↔ backend: `src/backend/earlyAccessClient.ts` (chưa có giao diện nào gọi).
+- Tests/Tooling: `tests/early-access-*.{cjs,mjs}`, `tests/account-deletion-rehearsal.cjs` (nếu cần), `scripts/run-suite.mjs`, `package.json` (script npm).
+- Mức rủi ro cao nhất: R3 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì có migration với bảng riêng tư, RPC security definer và một nguồn mới cho cổng AI.
+- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): miễn: đợt này không có giao diện; chuỗi tiếng Việt mới (mã lỗi → câu) chỉ là nháp trong hằng số để tác tử giao diện duyệt.
+- Hiện trạng: commit e761a22, tệp đang dở của người khác: không (worktree riêng); hành vi đang chạy phải giữ: `MCY_AI_PILOT_ACTORS` vẫn là đường khẩn cấp của Owner, mọi cổng AI khác giữ nguyên.
+
+## 4. Cố ý không đụng
+- `src/Prototype.tsx`, `src/staff/`, runtime bảo vệ — giao diện là đợt sau (E3/E4).
+- `private.mcy_feedback` — tác tử khác tạo; chỉ chừa chỗ bằng `to_regclass` nếu phải vá `delete_my_account`.
+- Không áp migration, không deploy, không push, không gọi dịch vụ thật.
+
+## 5. Ảnh hưởng
+| Lối vào / phụ thuộc | Thứ thay đổi | Ai dùng / hành vi kề cần giữ | Bằng chứng hoặc lý do loại trừ |
+|---|---|---|---|
+| Cổng AI (`mcy-ai-assistant`) | thêm nguồn thứ hai cho danh sách thí điểm | Owner (env), học viên thí điểm | test cổng: env khớp thì không gọi RPC; lỗi RPC → đóng |
+| `owner-control-plane` | thêm một handler | Owner | test handler; các action cũ không đổi |
+| Xoá tài khoản | dòng thành viên cascade | mọi tài khoản | diễn tập xoá tài khoản |
+| Schema `private` | 3 bảng mới | không ai đọc trực tiếp | kiểm quyền hiệu lực trong diễn tập |
+| iOS 15 (INC-001) | client mới trong `src/backend` | learner bundle (chưa import) | `check:ios15` |
+
+## 6. Bảo mật
+- Bảng riêng tư không cho client đọc; RPC kiểm lại danh tính bên trong (Owner qua `role_assignments`, học viên qua `auth.users` còn sống, email đã xác nhận do máy chủ đọc).
+- Nhật ký chỉ ghi thêm; không lưu email; nhật ký không chứa id người dùng trong before/after.
+- Đầu vào Edge kiểm chặt, giới hạn kích thước, không trả chi tiết lỗi DB. Không bí mật nào trong mã.
+
+## 7. Hoàn tác
+- Chưa áp lên đâu; hoàn tác = bỏ commit. Sau khi áp: Owner đóng đợt (thành viên mất quyền AI ngay); nguồn thứ hai lỗi thì đóng (fail closed). Migration chỉ thêm, gỡ bằng một migration xoá 3 bảng và các hàm.
+
+## 8. Các bước
+| Bước | Nội dung | Ai làm (agent/mca) | Cỡ |
+|---|---|---|---|
+| 1 | Kế hoạch này | agent 1a | S |
+| 2 | Migration + diễn tập PGlite | agent 1a | L |
+| 3 | Hợp đồng, Edge học viên, handler Owner | agent 1a | M |
+| 4 | Nguồn thứ hai cho cổng AI + test | agent 1a | M |
+| 5 | Client typed + test | agent 1a | S |
+| 6 | Chạy cổng, báo điều phối viên | agent 1a | S |
+
+## 9. Cách thử
+1. Chưa có màn hình nên Owner chưa tự thử được; bằng chứng là diễn tập PGlite và test offline. Sau khi áp lên staging (cần Owner yêu cầu), thử qua giao diện đợt E3/E4.
+
+## 10. Lệnh kiểm
+- `npm run check:quick`
+- `npm run test:unit`
+- `npm run check:ios15`
+- `MCY_PGLITE_MODULE_PATH=<pglite> npm run test:early-access-rehearsal`
+
+## 11. Rủi ro còn lại
+- PGlite là một kết nối nên không chứng minh được tranh chấp thật của hai lượt đăng ký cùng lúc; chỉ chứng minh khoá dòng và thứ tự tuần tự.
+- Chưa áp lên staging, chưa kiểm quyền hiệu lực trên máy chủ thật.
+
+## 12. Cần duyệt
+- Áp migration và deploy Edge lên staging: cần Owner yêu cầu riêng (không làm trong đợt này).
+- Chuỗi tiếng Việt nháp cho mã lỗi: tác tử giao diện và Owner duyệt.
+
+## Progress
+- [x] 1 Kế hoạch
+- [ ] 2 Migration + diễn tập
+- [ ] 3 Edge
+- [ ] 4 Cổng AI
+- [ ] 5 Client
+- [ ] 6 Cổng kiểm + báo cáo
