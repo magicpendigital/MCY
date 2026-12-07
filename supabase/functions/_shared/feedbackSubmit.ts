@@ -3,11 +3,16 @@
 // - Signed in or guest is decided by the Authorization header alone. A Bearer token is verified with the auth server; a token that
 //   does not verify is refused (401), never quietly treated as a guest. The account id always comes from the verified token.
 // - Strict body shape (unknown fields refused), small bounded body, app origins only (same list as invite-open).
-// - The caller's IP is hashed here (sha256 of a fixed prefix and the address) and only that digest goes to the database, which
-//   hashes it again with a salt that is deleted after its day. The raw address is never logged, stored or returned.
+// - The caller's IP is reduced to a limit key (an IPv4 address as is, an IPv6 address by its /64 prefix, since one subscriber usually
+//   holds a whole /64) and hashed here (sha256 of a fixed prefix and the key); only that digest goes to the database, which hashes it
+//   again with a salt that is deleted after its day. The raw address is never logged, stored or returned.
+// - Supabase anonymous users (user.is_anonymous) are limited like guests (address digest, no contact email); the database checks
+//   auth.users.is_anonymous itself.
 // - Limits, cleaning and the contact/context switches are enforced again in the database (public.mcy_feedback_submit).
-// Behind Supabase the client address is the first entry of X-Forwarded-For (the platform's edge sets it); with no usable address the
-// request falls into one shared "unknown" bucket with the strict guest cap.
+// Which X-Forwarded-For entry is the caller is decided in forwardedClientEntry alone. It reads the FIRST entry today; whether the
+// Supabase platform appends the real address after a client-supplied (forgeable) header is NOT verified: an E5 staging precondition
+// (plan section 11) sends a forged X-Forwarded-For and reads what the function receives, and if the platform appends, that function
+// changes to the platform-added entry. With no usable address the request falls into one shared "unknown" bucket with the guest cap.
 
 import {
   checkFeedbackBody, FEEDBACK_APP_VERSION, FEEDBACK_CONTEXT_KEYS, FEEDBACK_LIMITS, FEEDBACK_LOCALE, FEEDBACK_SCREEN_HINT,
@@ -17,7 +22,10 @@ import {
 export type FeedbackServer = {
   rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
   auth: {
-    getUser(token: string): PromiseLike<{ data: { user: { id?: string | null } | null }; error: unknown | null }>;
+    getUser(token: string): PromiseLike<{
+      data: { user: { id?: string | null; is_anonymous?: boolean | null } | null } | null;
+      error: { status?: number; name?: string; message?: string } | null;
+    }>;
   };
 };
 
@@ -55,18 +63,68 @@ function headers(origin: string | null): Record<string, string> {
 }
 
 const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
-const IPV6 = /^[0-9a-f:.]{2,45}$/;
+const HEXTET = /^[0-9a-f]{1,4}$/;
 
-/** The caller's address: the first X-Forwarded-For entry when it is a plain IPv4 or IPv6 address, otherwise null ("unknown"). */
-export function clientIpFrom(requestHeaders: Headers): string | null {
-  const first = (requestHeaders.get("X-Forwarded-For") ?? "").split(",")[0].trim().toLowerCase();
-  if (!first || first.length > 45) return null;
-  if (IPV4.test(first)) return first;
-  if (first.indexOf(":") !== -1 && IPV6.test(first) && (first.match(/:/g) ?? []).length >= 2) return first;
-  return null;
+/**
+ * THE one place that says which X-Forwarded-For entry is the caller. Today: the first entry. If the E5 staging check shows that the
+ * platform appends the real address after a client-supplied header, return the platform-added entry here instead (for an appended
+ * address: the last entry, `entries[entries.length - 1]`).
+ */
+export function forwardedClientEntry(forwardedFor: string): string {
+  const entries = forwardedFor.split(",");
+  return entries[0].trim();
 }
 
-/** Hex sha256 of "mcy-feedback-ip:" and the address; the database salts and hashes this again. */
+/** Eight 16-bit groups of an IPv6 address ("::" expanded, a trailing dotted IPv4 allowed), or null when it is not one. */
+function ipv6Groups(address: string): number[] | null {
+  let text = address;
+  const lastColon = text.lastIndexOf(":");
+  if (lastColon === -1) return null;
+  const tail = text.slice(lastColon + 1);
+  if (tail.indexOf(".") !== -1) {
+    if (!IPV4.test(tail)) return null;
+    const o = tail.split(".").map(Number);
+    text = `${text.slice(0, lastColon + 1)}${((o[0] << 8) | o[1]).toString(16)}:${((o[2] << 8) | o[3]).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const read = (part: string): number[] | null => {
+    if (part === "") return [];
+    const groups: number[] = [];
+    for (const group of part.split(":")) {
+      if (!HEXTET.test(group)) return null;
+      groups.push(parseInt(group, 16));
+    }
+    return groups;
+  };
+  const left = read(halves[0]);
+  const right = halves.length === 2 ? read(halves[1]) : [];
+  if (!left || !right) return null;
+  if (halves.length === 1) return left.length === 8 ? left : null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 1) return null;
+  const zeros: number[] = [];
+  for (let i = 0; i < missing; i++) zeros.push(0);
+  return left.concat(zeros, right);
+}
+
+/**
+ * The limit key of the caller, or null ("unknown" bucket): an IPv4 address as written; an IPv6 address as its /64 prefix
+ * ("2001:db8:1:2::/64"), so the addresses one subscriber rotates through share one bucket; an IPv4-mapped IPv6 address as its IPv4.
+ */
+export function clientAddressKey(requestHeaders: Headers): string | null {
+  const entry = forwardedClientEntry(requestHeaders.get("X-Forwarded-For") ?? "").toLowerCase();
+  if (!entry || entry.length > 45) return null;
+  if (IPV4.test(entry)) return entry;
+  const groups = ipv6Groups(entry);
+  if (!groups) return null;
+  if (groups[0] === 0 && groups[1] === 0 && groups[2] === 0 && groups[3] === 0 && groups[4] === 0 && groups[5] === 0xffff) {
+    return [groups[6] >> 8, groups[6] & 255, groups[7] >> 8, groups[7] & 255].join(".");
+  }
+  return `${groups.slice(0, 4).map(group => group.toString(16)).join(":")}::/64`;
+}
+
+/** Hex sha256 of "mcy-feedback-ip:" and the limit key; the database salts and hashes this again. */
 export async function digestIp(ip: string): Promise<string> {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`mcy-feedback-ip:${ip}`));
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -106,12 +164,36 @@ const forwarded = new Set(["feedback_body_empty", "feedback_body_too_long", "con
 /** Database error to a stable public code; nothing else of the database answer is echoed. */
 export function feedbackSubmitFailure(error: { code?: string; message?: string } | null): { status: number; error: FeedbackSubmitError } {
   const code = error?.code, message = error?.message ?? "";
-  // The guest-wide daily cap answers like a personal limit, so the reply never says how busy the service is.
+  // The guest-wide and account-wide daily caps answer like a personal limit, so the reply never says how busy the service is.
   if (code === "PT429") return { status: 429, error: "feedback_rate_limited" };
   if (code === "PT409") return { status: 409, error: "feedback_request_conflict" };
   if (code === "42501") return message === "account_blocked" ? { status: 403, error: "account_blocked" } : { status: 401, error: "authentication_invalid" };
   if (code === "22023") return { status: 400, error: forwarded.has(message) ? message as FeedbackSubmitError : "invalid_request" };
   return { status: 503, error: "unavailable" };
+}
+
+/**
+ * The token's account, "invalid" (the auth server refused it: a 4xx answer, or no usable user) or "unavailable" (the auth server
+ * could not be asked: a thrown call, a retryable fetch error, status 0 or 5xx). Only "invalid" becomes 401; the client retries the
+ * other.
+ */
+export async function verifyToken(server: FeedbackServer, token: string): Promise<{ id: string; anonymous: boolean } | "invalid" | "unavailable"> {
+  let answer: Awaited<ReturnType<FeedbackServer["auth"]["getUser"]>>;
+  try {
+    answer = await server.auth.getUser(token);
+  } catch {
+    return "unavailable";
+  }
+  const error = answer?.error;
+  if (error) {
+    const status = typeof error.status === "number" ? error.status : 0;
+    if (error.name === "AuthRetryableFetchError" || status < 400 || status >= 500) return "unavailable";
+    return "invalid";
+  }
+  const user = answer?.data?.user;
+  const id = user?.id;
+  if (typeof id !== "string" || !FEEDBACK_UUID.test(id)) return "invalid";
+  return { id, anonymous: user?.is_anonymous === true };
 }
 
 export function createFeedbackHandler(dependencies: FeedbackDependencies) {
@@ -151,16 +233,19 @@ export function createFeedbackHandler(dependencies: FeedbackDependencies) {
     try {
       const server = dependencies.server();
       let actor: string | null = null;
+      let anonymous = false;
       if (token !== null) {
-        const { data, error } = await server.auth.getUser(token);
-        const id = data?.user?.id;
-        if (error || typeof id !== "string" || !FEEDBACK_UUID.test(id)) return json(401, { error: "authentication_invalid" });
-        actor = id;
+        const verified = await verifyToken(server, token);
+        if (verified === "unavailable") return json(503, { error: "unavailable" });
+        if (verified === "invalid") return json(401, { error: "authentication_invalid" });
+        actor = verified.id;
+        anonymous = verified.anonymous;
       }
-      if (!actor && submission.allowContact) return json(400, { error: "contact_requires_account" });
-      // Accounts are limited per account; only guests need the address digest.
-      const ip = actor ? null : clientIpFrom(request.headers);
-      const ipDigest = ip ? await digestIp(ip) : null;
+      const guestLimited = actor === null || anonymous;
+      if (guestLimited && submission.allowContact) return json(400, { error: "contact_requires_account" });
+      // Accounts are limited per account; guests and anonymous users by the address digest.
+      const key = guestLimited ? clientAddressKey(request.headers) : null;
+      const ipDigest = key ? await digestIp(key) : null;
       const { data, error } = await server.rpc("mcy_feedback_submit", {
         p_actor: actor,
         p_request_id: submission.requestId,

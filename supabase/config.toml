@@ -15,7 +15,7 @@ verify_jwt = true
 [functions.teacher-collaboration]
 verify_jwt = true
 
-# X2b (Owner exception 30/11): the only public function. Write-only anonymous invite-link count; the handler checks
+# X2b (Owner exception 30/11): a public function (verify_jwt = false; mcy-feedback below is the other one). Write-only anonymous invite-link count; the handler checks
 # origin, shape and size, and the service-only RPC keeps its own limits.
 [functions.invite-open]
 verify_jwt = false

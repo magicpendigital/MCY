@@ -7,9 +7,11 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { readBoundedJson, RequestBodyTimeoutError, RequestBodyTooLargeError } from '../supabase/functions/_shared/boundedRequest.ts';
 import {
-  cleanFeedbackText, countFeedbackChars, FEEDBACK_COPY_DRAFT_VI, FEEDBACK_LIMITS, FEEDBACK_SUBMIT_ERRORS, readFeedbackPage,
+  cleanFeedbackText, countFeedbackChars, FEEDBACK_COPY_DRAFT_VI, FEEDBACK_LIMITS, FEEDBACK_STRIPPED_RANGES, FEEDBACK_SUBMIT_ERRORS, readFeedbackPage,
 } from '../supabase/functions/_shared/feedbackContract.ts';
-import { clientIpFrom, createFeedbackHandler, digestIp, feedbackSubmitFailure } from '../supabase/functions/_shared/feedbackSubmit.ts';
+import {
+  clientAddressKey, createFeedbackHandler, digestIp, feedbackSubmitFailure, forwardedClientEntry,
+} from '../supabase/functions/_shared/feedbackSubmit.ts';
 import { feedbackOwnerFailure, handleFeedbackOwner } from '../supabase/functions/_shared/feedbackOwner.ts';
 import { createOwnerControlPlaneHandler } from '../supabase/functions/_shared/ownerControlPlane.ts';
 import {
@@ -28,13 +30,20 @@ const item = { id: FID, kind: 'bug', body: 'Video dừng', status: 'new', owner_
 const page = { items: [item], total: 1, page: 1, page_size: 25, status_counts: { new: 1, triaged: 0, done: 0 }, purged: 0 };
 const submission = { requestId: REQ, kind: 'idea', body: 'Thêm bài ngắn 5 phút', includeContext: false, allowContact: false };
 
-function harness({ rpc, users = { 'token.learner': LEARNER } } = {}) {
+// users: token -> account id, or a full user object; an unknown token gets the auth server's 403 refusal (AuthApiError).
+function harness({ rpc, users = { 'token.learner': LEARNER }, getUser } = {}) {
   const calls = [];
   const tokens = [];
   const handler = createFeedbackHandler({
     server: () => ({
       rpc: async (name, args) => { calls.push({ name, args }); return rpc ? rpc(name, args) : { data: receipt, error: null }; },
-      auth: { getUser: async token => { tokens.push(token); return users[token] ? { data: { user: { id: users[token] } }, error: null } : { data: { user: null }, error: { message: 'invalid JWT' } }; } },
+      auth: { getUser: async token => {
+        tokens.push(token);
+        if (getUser) return getUser(token);
+        const user = users[token];
+        if (!user) return { data: { user: null }, error: { name: 'AuthApiError', status: 403, message: 'invalid JWT' } };
+        return { data: { user: typeof user === 'string' ? { id: user } : user }, error: null };
+      } },
     }),
     readJson: readBoundedJson,
     isBodyTooLarge: error => error instanceof RequestBodyTooLargeError,
@@ -56,9 +65,40 @@ test('contract: the cleaning matches the database rules and counts code points',
   assert.equal(cleanFeedbackText('  \u0007Lỗi‮ ở\tmàn\r\nHôm nay​﻿ \n\n '), 'Lỗi ở màn\nHôm nay');
   assert.equal(cleanFeedbackText('Lè'), 'Lè', 'NFC');
   assert.equal(cleanFeedbackText('a\u0000b\u0085c'), 'abc');
+  // Invisible format characters added after review (L4): soft hyphen, Arabic letter mark, line/paragraph separators, word joiner and
+  // invisible operators.
+  assert.equal(cleanFeedbackText('a\u00adb\u061cc\u2028d\u2029e\u2060f\u2061g\u2064h'), 'abcdefgh');
+  assert.equal(cleanFeedbackText('\u2065\u206a'), '\u2065\u206a', 'the neighbours of the ranges stay');
+  // Lone surrogates (L3) become U+FFFD; a valid pair stays; the result encodes as UTF-8 without loss.
+  assert.equal(cleanFeedbackText('a\ud83d'), 'a\ufffd');
+  assert.equal(cleanFeedbackText('\ude42b'), '\ufffdb');
+  assert.equal(cleanFeedbackText('x\ude42\ud83d y'), 'x\ufffd\ufffd y');
+  assert.equal(cleanFeedbackText('🙂\ud83d🙂'), '🙂\ufffd🙂');
+  assert.equal(cleanFeedbackText('Lỗi 🙂'), 'Lỗi 🙂');
+  const lone = cleanFeedbackText('\ud800􏰀');
+  assert.equal(Buffer.from(lone, 'utf8').toString('utf8'), lone);
   assert.equal(countFeedbackChars('🙂'.repeat(3)), 3);
   assert.equal(FEEDBACK_COPY_DRAFT_VI.feedback_rate_limited, 'Đã đạt giới hạn góp ý trong 24 giờ. Thử lại sau.');
   for (const code of FEEDBACK_SUBMIT_ERRORS) assert.equal(typeof FEEDBACK_COPY_DRAFT_VI[code], 'string', code);
+});
+
+test('parity: the Edge and the database strip the same characters (all three SQL classes equal FEEDBACK_STRIPPED_RANGES)', async () => {
+  const sql = await readFile(new URL('../supabase/migrations/20261208100000_user_feedback.sql', import.meta.url), 'utf8');
+  const classes = [...sql.matchAll(/'(\[\\x01[^']*\])'/g)].map(m => m[1]);
+  assert.equal(classes.length, 3, 'mcy_feedback_clean, the body check and the owner_note check');
+  const expected = FEEDBACK_STRIPPED_RANGES.map(([from, to], i) => [i === 0 && from === 0 ? 1 : from, to]);
+  for (const cls of classes) {
+    // Escapes only: a literal invisible character in the file could not be reviewed.
+    assert.equal(cls.replace(/\\x[0-9A-Fa-f]{2}|\\u[0-9A-Fa-f]{4}|-/g, ''), '[]', cls);
+    const ranges = [];
+    let pendingRange = false;
+    for (const [token, x, u] of cls.matchAll(/\\x([0-9A-Fa-f]{2})|\\u([0-9A-Fa-f]{4})|-/g)) {
+      if (token === '-') { pendingRange = true; continue; }
+      const code = parseInt(x ?? u, 16);
+      if (pendingRange) { ranges[ranges.length - 1][1] = code; pendingRange = false; } else ranges.push([code, code]);
+    }
+    assert.deepEqual(ranges, expected, cls);
+  }
 });
 
 test('guest: sends the cleaned body and a digest of the first forwarded address, never the address', async () => {
@@ -86,9 +126,41 @@ test('guest without a usable address: the shared unknown bucket (null digest)', 
     assert.equal((await run({ ip })).status, 201, String(ip));
     assert.equal(calls[0].args.p_ip_digest, null, String(ip));
   }
-  assert.equal(clientIpFrom(new Headers({ 'x-forwarded-for': '2001:DB8::1, 10.0.0.1' })), '2001:db8::1');
-  assert.equal(clientIpFrom(new Headers({ 'x-forwarded-for': ' 198.51.100.4 ' })), '198.51.100.4');
-  assert.equal(clientIpFrom(new Headers({ 'x-real-ip': '198.51.100.4' })), null, 'only X-Forwarded-For is read');
+  const key = xff => clientAddressKey(new Headers(xff === null ? {} : { 'x-forwarded-for': xff }));
+  assert.equal(key(' 198.51.100.4 '), '198.51.100.4');
+  assert.equal(clientAddressKey(new Headers({ 'x-real-ip': '198.51.100.4' })), null, 'only X-Forwarded-For is read');
+  for (const bad of [null, '', 'unknown', ':::', '1::2::3', '2001:db8::1%eth0', 'g::1', '1:2:3:4:5:6:7:8:9', '1:2:3:4:5:6:7', '12345::1',
+    '::ffff:999.1.1.1', '[2001:db8::1]', '2001:db8::1/64']) {
+    assert.equal(key(bad), null, String(bad));
+  }
+});
+
+test('IPv6 callers are limited by their /64 prefix; IPv4 is unchanged; the forwarded entry is chosen in one function', async () => {
+  const key = xff => clientAddressKey(new Headers({ 'x-forwarded-for': xff }));
+  // One subscriber's /64: every interface id, any spelling, lands in one bucket.
+  const same = ['2001:DB8:1:2::1, 10.0.0.1', '2001:db8:1:2:aaaa:bbbb:cccc:dddd', '2001:0db8:0001:0002:0:0:0:ffff', '2001:db8:1:2::'];
+  for (const xff of same) assert.equal(key(xff), '2001:db8:1:2::/64', xff);
+  assert.equal(key('2001:db8:1:3::1'), '2001:db8:1:3::/64', 'the next /64 is another bucket');
+  assert.equal(key('::1'), '0:0:0:0::/64');
+  assert.equal(key('fe80::1:2:3:4'), 'fe80:0:0:0::/64');
+  assert.equal(key('64:ff9b::192.0.2.33'), '64:ff9b:0:0::/64', 'a trailing dotted IPv4 is part of the interface id');
+  assert.equal(key('::ffff:198.51.100.4'), '198.51.100.4', 'an IPv4-mapped address is the IPv4 caller');
+  assert.equal(key('198.51.100.4'), '198.51.100.4');
+  assert.equal(key('198.51.100.5'), '198.51.100.5', 'IPv4 is not grouped');
+  // The handler digests the key, so two addresses of one /64 send the same digest and another /64 a different one.
+  const digests = [];
+  for (const ip of ['2001:db8:1:2::1', '2001:db8:1:2::ffff', '2001:db8:1:3::1']) {
+    const { calls, run } = harness();
+    assert.equal((await run({ ip })).status, 201);
+    digests.push(calls[0].args.p_ip_digest);
+    assert.equal(JSON.stringify(calls[0].args).includes('2001:db8'), false, 'no address in the call');
+  }
+  assert.equal(digests[0], digests[1]);
+  assert.notEqual(digests[0], digests[2]);
+  assert.equal(digests[0], await digestIp('2001:db8:1:2::/64'));
+  // Today the first entry; E5 decides whether the platform-added entry must be read instead (plan section 11).
+  assert.equal(forwardedClientEntry(' 203.0.113.9 , 198.51.100.1'), '203.0.113.9');
+  assert.equal(forwardedClientEntry(''), '');
 });
 
 test('signed in: the actor comes from the verified token; context and contact are passed only as the switches say', async () => {
@@ -116,6 +188,48 @@ test('an invalid, expired or malformed token is refused, never treated as a gues
   const { calls, run } = harness({ users: { 'token.odd': 'not-a-uuid' } });
   assert.equal((await run({ authorization: 'Bearer token.odd' })).status, 401);
   assert.equal(calls.length, 0);
+  // Expired or refused by the auth server: any 4xx answer is 401.
+  for (const status of [400, 401, 403, 404, 422]) {
+    const refusedToken = harness({ getUser: () => ({ data: { user: null }, error: { name: 'AuthApiError', status, message: 'bad_jwt' } }) });
+    assert.deepEqual((await refusedToken.run({ authorization: 'Bearer token.learner' })).body, { error: 'authentication_invalid' }, String(status));
+  }
+});
+
+test('the auth server cannot be asked (network, 5xx, retryable fetch error, thrown): 503 retryable, never 401 and never a guest', async () => {
+  const failures = [
+    () => { throw new TypeError('fetch failed'); },
+    () => Promise.reject(new Error('connection reset')),
+    () => ({ data: { user: null }, error: { name: 'AuthRetryableFetchError', status: 0, message: 'fetch failed' } }),
+    () => ({ data: { user: null }, error: { name: 'AuthRetryableFetchError', status: 502, message: 'bad gateway' } }),
+    () => ({ data: { user: null }, error: { name: 'AuthApiError', status: 500, message: 'internal' } }),
+    () => ({ data: { user: null }, error: { name: 'AuthUnknownError', message: 'unexpected answer' } }),
+  ];
+  for (const getUser of failures) {
+    const { calls, run } = harness({ getUser });
+    const answer = await run({ authorization: 'Bearer token.learner' });
+    assert.deepEqual([answer.status, answer.body], [503, { error: 'unavailable' }], getUser.toString());
+    assert.equal(calls.length, 0);
+  }
+  const sent = [];
+  const retried = await submitFeedback({ endpoint: 'e', accessToken: 'tok', submission,
+    fetcher: async () => { sent.push(1); return { status: 503, json: async () => ({ error: 'unavailable' }) }; } });
+  assert.deepEqual(retried, { ok: false, error: 'unavailable', retryable: true }, 'the client offers a retry');
+});
+
+test('anonymous Supabase user: limited as a guest (address digest), keeps its user id, cannot leave a contact email', async () => {
+  const ANON = '33333333-3333-4333-8333-333333333333';
+  const { calls, run } = harness({ users: { 'token.anon': { id: ANON, is_anonymous: true } } });
+  const answer = await run({ authorization: 'Bearer token.anon', ip: '2001:db8:9:9::5' });
+  assert.equal(answer.status, 201);
+  assert.deepEqual([calls[0].args.p_actor, calls[0].args.p_allow_contact, calls[0].args.p_ip_digest],
+    [ANON, false, await digestIp('2001:db8:9:9::/64')]);
+  const contact = await run({ authorization: 'Bearer token.anon', body: { ...submission, allowContact: true } });
+  assert.deepEqual([contact.status, contact.body], [400, { error: 'contact_requires_account' }]);
+  assert.equal(calls.length, 1, 'refused before the database');
+  // A real account with is_anonymous false is an account: no digest.
+  const real = harness({ users: { 'token.real': { id: LEARNER, is_anonymous: false } } });
+  await real.run({ authorization: 'Bearer token.real' });
+  assert.equal(real.calls[0].args.p_ip_digest, null);
 });
 
 test('strict shape: unknown fields, wrong types, context without its switch, guest contact', async () => {
@@ -165,6 +279,7 @@ test('database answers map to stable codes and never echo the database', async (
   const map = [
     [{ code: 'PT429', message: 'feedback_rate_limited' }, 429, 'feedback_rate_limited'],
     [{ code: 'PT429', message: 'feedback_guest_daily_cap' }, 429, 'feedback_rate_limited'],
+    [{ code: 'PT429', message: 'feedback_account_daily_cap' }, 429, 'feedback_rate_limited'],
     [{ code: 'PT409', message: 'feedback_request_conflict' }, 409, 'feedback_request_conflict'],
     [{ code: '42501', message: 'account_blocked' }, 403, 'account_blocked'],
     [{ code: '42501', message: 'actor_required' }, 401, 'authentication_invalid'],

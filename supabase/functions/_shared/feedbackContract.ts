@@ -16,6 +16,8 @@ export const FEEDBACK_LIMITS = {
   accountPer24h: 5,
   guestPerDayPerBucket: 3,
   guestPerDayTotal: 200,
+  /** Every signed-in (non-anonymous) account together, per Asia/Ho_Chi_Minh calendar day; refused with feedback_rate_limited. */
+  accountPerDayTotal: 1000,
   pageSize: 25,
   maxPage: 10000,
   retentionMonths: 12,
@@ -31,14 +33,42 @@ export const FEEDBACK_APP_VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/;
 export const FEEDBACK_LOCALE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 export const FEEDBACK_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-// Control characters (C0 except line feed, DEL, C1), zero-width space, direction marks and overrides, and the byte order mark.
-// The database (private.mcy_feedback_clean) strips the same set; NUL is listed here because Postgres text cannot hold it at all.
-const STRIPPED = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F​‎‏‪-‮⁦-⁩﻿]/g;
+/**
+ * Code point ranges removed from feedback text: control characters (C0 except line feed, DEL, C1), soft hyphen, Arabic letter mark,
+ * zero-width space, direction marks, line and paragraph separators, direction embeddings and overrides, word joiner and invisible
+ * operators, direction isolates, byte order mark. The database (private.mcy_feedback_clean and the body/owner_note checks in
+ * 20261208100000_user_feedback.sql) uses the same list, written as \x and \u escapes; tests/feedback-handler.test.mjs compares the
+ * two. NUL is listed here only: Postgres text cannot hold it, so the database list starts at U+0001.
+ */
+export const FEEDBACK_STRIPPED_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x0000, 0x0009], [0x000b, 0x001f], [0x007f, 0x009f], [0x00ad, 0x00ad], [0x061c, 0x061c], [0x200b, 0x200b], [0x200e, 0x200f],
+  [0x2028, 0x202e], [0x2060, 0x2064], [0x2066, 0x2069], [0xfeff, 0xfeff],
+];
+const hex4 = (code: number) => `\\u${(code + 0x10000).toString(16).slice(1)}`;
+const STRIPPED = new RegExp(`[${FEEDBACK_STRIPPED_RANGES.map(([from, to]) => from === to ? hex4(from) : `${hex4(from)}-${hex4(to)}`).join("")}]`, "g");
 const EDGES = /^[ \n]+|[ \n]+$/g;
 
-/** Unicode NFC, CRLF/CR to LF, tab to space, the characters above removed, spaces and line feeds trimmed at both ends. */
+/** Lone UTF-16 surrogates (which no database or JSON parser accepts as text) become U+FFFD; valid pairs stay. No lookbehind. */
+function replaceLoneSurrogates(value: string): string {
+  let out = "";
+  let changed = false;
+  for (let i = 0; i < value.length; i++) {
+    const unit = value.charCodeAt(i);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = i + 1 < value.length ? value.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) { out += value[i] + value[i + 1]; i++; continue; }
+      out += "\ufffd"; changed = true; continue;
+    }
+    if (unit >= 0xdc00 && unit <= 0xdfff) { out += "\ufffd"; changed = true; continue; }
+    out += value[i];
+  }
+  return changed ? out : value;
+}
+
+/** Lone surrogates to U+FFFD, Unicode NFC, CRLF/CR to LF, tab to space, the ranges above removed, spaces and line feeds trimmed. */
 export function cleanFeedbackText(value: string): string {
-  const composed = typeof value.normalize === "function" ? value.normalize("NFC") : value;
+  const whole = replaceLoneSurrogates(value);
+  const composed = typeof whole.normalize === "function" ? whole.normalize("NFC") : whole;
   return composed.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(STRIPPED, "").replace(EDGES, "");
 }
 
