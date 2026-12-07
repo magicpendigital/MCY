@@ -89,10 +89,46 @@ Câu 1–4: **Đồng ý** (chương trình thay danh sách nhập tay, giữ bi
 - Cần Owner xác nhận: thành viên chương trình dùng thử sớm có được dùng AI như ngoại lệ thử nghiệm không (mặc định kế hoạch này: có, vì đó là mục đích của chương trình).
 - Câu đồng ý AI ở màn Tài khoản đã được sửa theo lời Owner 7/12 cho đúng với AI tự chạy khi mở màn Gợi ý (nội dung nháp, Owner đọc lại).
 
+## Quyết định của Owner 8/12 cho bảng E0 (từ chat; "Duyệt bảng E0")
+Owner duyệt bảng E0a–E0e và trả 8 mục cho 14 câu hỏi. Cách ghép mục với câu hỏi dưới đây là suy ra từ thứ tự trả lời; Owner sửa nếu sai.
+
+| # | Câu hỏi | Quyết định | Nguồn |
+|---|---|---|---|
+| 1 | Lối vào | Cá nhân › "Dùng thử sớm" và "Góp ý", **thêm một thẻ ở Hôm nay** khi có chương trình mở | Owner |
+| 2 | Bấm là đồng ý | **Bấm "Tham gia" / "Vào hàng chờ" là đồng ý** dts-1. Điều kiện giữ: chữ và liên kết điều khoản hiện trước nút; máy chủ nhận mã phiên bản và từ chối nếu khác phiên bản hiện hành; ghi thời điểm | Owner + điều kiện của Claude |
+| 3 | Văn bản dts-1 | Claude viết bản nháp ở [EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md](../../docs/product/EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md); Owner duyệt trước khi hiện cho học viên | Owner giao |
+| 4 | Số chỗ | Trần **500** là hợp lý (kiểm tra 1–500). Số chỗ thật của từng đợt do Owner đặt; ngân sách AI vẫn là cổng riêng | Owner |
+| 5 | Thêm chỗ có tự nhận hàng chờ | Tự nhận theo thứ tự đăng ký, cùng giao dịch | Theo đề xuất |
+| 6 | Mở lại chương trình đã đóng | Owner đóng tay thì mở lại được (có nhật ký); đã quá ngày đóng thì tạo đợt mới ("Tạo đợt mới từ chương trình này") | Theo đề xuất |
+| 7 | Hiện vị trí hàng chờ | Có | Theo đề xuất |
+| 8 | Báo được nhận | Chỉ trong app ở lần mở sau; không đẩy, không email | Theo đề xuất |
+| 9 | Rút lui có tắt đồng ý AI | Không tự tắt; đồng ý AI là mục riêng ở Tài khoản (không có chỗ thì AI cũng không chạy) | Theo đề xuất (suy ra) |
+| 10 | Người bị Owner rút ra đăng ký lại | **Được**, trừ khi Owner tick "Không cho đăng ký lại" lúc rút: khi đó bị chặn đăng ký lại **trong chương trình đó**. Học viên thấy câu trung tính, không thấy lý do | Owner (hiểu "người dùng tick" là Owner tick; Owner sửa nếu khác) |
+| 11 | Công tắc "gửi kèm phiên bản và tên màn" | Bật sẵn, có xem trước giá trị thật | Theo đề xuất |
+| 12 | Khách gửi góp ý | Được; 3 lần/24 giờ mỗi nhóm IP băm (muối đổi mỗi ngày, giữ ≤ 24 giờ) và trần chung 200 góp ý khách/ngày; tài khoản 5 lần/24 giờ | Theo đề xuất (con số do Claude chọn) |
+| 13 | Hạn lưu góp ý | 12 tháng, rồi xóa; xóa ngay khi xóa tài khoản | Theo đề xuất |
+| 14 | Ngoại tuyến | Giữ bản nháp trên máy, không tự gửi khi có mạng lại | Theo đề xuất |
+
+**Đề xuất bổ sung của Claude (Owner nói không thì đổi), để chương trình không thành cửa miễn phí lâu dài (quy tắc trả phí 7/12):** (a) **ngày đóng bắt buộc** và không quá 90 ngày sau ngày mở (bảng E0a đang cho để trống); (b) ngày đóng là ngày hết đăng ký **và** hết quyền dùng tính năng của thành viên; (c) cổng AI kiểm thành viên bằng một truy vấn có chỉ mục, **lỗi thì đóng** (không có quyền); (d) giữ dòng thành viên 12 tháng sau khi chương trình kết thúc rồi xóa (xóa lười theo lần Owner mở danh sách, không cần tác vụ nền), xóa ngay theo tài khoản; (e) chặn đăng ký lại gắn mã tài khoản, nên tài khoản mới vẫn vào được: nói thẳng với Owner, không hứa chặn tuyệt đối.
+
+**Bảng cần vẽ bổ sung trước E3 (giao diện):** E0a, hộp rút người thêm ô tick "Không cho đăng ký lại", nhãn "Đã bị chặn đăng ký lại", ngày đóng bắt buộc; E0b màn 9, biến thể bị chặn. Phần backend (E1, E2, E4 không có giao diện) không phụ thuộc các bảng này.
+
+## Phương án triển khai tối ưu (đề xuất 8/12)
+Chia theo vùng tệp để chạy song song, mỗi việc một nhánh riêng, Opus 5.5 (effort high):
+| Đợt | Việc | Vùng tệp | Phụ thuộc |
+|---|---|---|---|
+| 1a | E1+E2: migration chương trình/thành viên (kèm rehearsal PGlite, đồng thời, ACL, xóa tài khoản), Edge học viên (trạng thái, tham gia, rút lui), hành động Owner, cổng AI đọc chương trình | `supabase/migrations/` (một tệp), `supabase/functions/_shared/earlyAccess*.ts`, `mcy-ai-assistant` (cổng), hợp đồng ở `supabase/functions/_shared/earlyAccessContract.ts` | Không |
+| 1b | E4 backend: migration góp ý, hàm gửi góp ý (khách và tài khoản, giới hạn, trùng), hành động Owner đọc/lọc/ghi chú, rehearsal | `supabase/migrations/` (tệp thứ hai), `supabase/functions/_shared/feedback*.ts`, hàm mới `mcy-feedback` | Không (chung `owner-control-plane` với 1a: Claude gộp tay) |
+| 2a | E3 màn học viên: Cá nhân + thẻ Hôm nay + màn đăng ký + màn góp ý | `src/earlyAccess/`, `src/feedback/`, điểm gắn tối thiểu ở `Prototype.tsx`/Cá nhân (một người viết) | 1a, 1b (hợp đồng); bảng bổ sung; Owner duyệt chữ dts-1 |
+| 2b | E3 màn Owner: tab "Dùng thử sớm", "Góp ý" | `src/staff/` | 1a, 1b |
+| 3 | Rà soát độc lập, cổng đầy đủ (`npm test`, `check:ios15`, Playwright), gộp vào `main` | | 2a, 2b |
+| 4 | E5 áp staging + deploy Edge | | Owner yêu cầu riêng |
+Lý do: tách 1a/1b vì khác bảng, khác hàm, khác kiểm thử; UI chờ hợp đồng máy chủ để không viết hai lần; `Prototype.tsx` là tệp nóng nên chỉ một người sửa; áp staging và đẩy lên chỉ khi Owner yêu cầu.
+
 ## Progress
-- [ ] E0 bảng thiết kế (được phép bắt đầu; chờ Owner duyệt trước E3)
-- [ ] E1 migration chương trình
-- [ ] E2 Edge và cổng AI
-- [ ] E3 giao diện
-- [ ] E4 góp ý
+- [x] E0 bảng thiết kế: Owner duyệt 8/12 (cần vẽ bổ sung E0a/E0b cho ô chặn đăng ký lại và ngày đóng bắt buộc)
+- [ ] E1 migration chương trình (đợt 1a)
+- [ ] E2 Edge và cổng AI (đợt 1a)
+- [ ] E3 giao diện (đợt 2; chờ duyệt chữ dts-1)
+- [ ] E4 góp ý (backend đợt 1b, giao diện đợt 2)
 - [ ] E5 áp staging
