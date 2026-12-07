@@ -74,9 +74,8 @@ Xét: giao diện (chỉ chữ một lời báo), dữ liệu/API (trường boo
 - Owner tự đặt secret `ANTHROPIC_WORKSPACE_ID` (hoặc đổi sang khóa thuộc một workspace).
 
 ## Progress
-- [x] 1 Kế hoạch
-- [ ] 2 Adapter
-- [ ] 3 Owner diagnostics
-- [ ] 4 Lời nhắn
-- [ ] 5 Tài liệu
-- [ ] 6 Cổng kiểm
+- [x] 1 Kế hoạch (`d0a52bf`)
+- [x] 2 Adapter + 3 Owner diagnostics (`9645300`): header ở danh sách model (mọi trang) và tin nhắn; `workspaceConfigured` chỉ ở anthropic trong `read_ai`/`read_ai_budget`; matrix chấp nhận trường mới; lượt học viên cũng gửi header.
+- [x] 4 Lời nhắn (`0287ad0`)
+- [x] 5 Tài liệu (`c3ee571`)
+- [x] 6 Cổng kiểm 7/12 trên worktree: `check:quick` PASS, `test:unit` PASS (exit 0), `check:ios15` PASS (quét bundle 85 tệp), `test:owner-actor-matrix-offline` 20/20 PASS. Gọi thật Anthropic, deploy Edge, iPhone iOS 15 thật: CHƯA CHẠY.
