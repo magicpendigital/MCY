@@ -76,7 +76,9 @@ Xét: không đổi giao diện/điều hướng/ngôn ngữ; dữ liệu/API/sc
 - Giới hạn khách tính theo ngày lịch Việt Nam (giờ Hồ Chí Minh), tài khoản theo 24 giờ cuộn.
 
 ## Progress
-- [ ] 1 Migration + rehearsal
-- [ ] 2 Edge + Owner + test handler
-- [ ] 3 Client + test
-- [ ] 4 Cổng kiểm + báo cáo
+- [x] 1 Migration + rehearsal (commit `433e680`, `396041c`: lần đọc hộp thư của Owner cũng xóa muối/bộ đếm cũ, để muối không nằm lại qua ngày không có lượt gửi)
+- [x] 2 Edge + Owner + test handler (commit `6dab092`)
+- [x] 3 Client + test (commit `6dab092`)
+- [x] 4 Cổng kiểm ở máy 8/12: `check:quick`, `test:unit`, `check:ios15`, `test:feedback-rehearsal` (10/10) PASS; báo điều phối viên. Chưa áp staging, chưa deploy; `PLAN.md` để điều phối viên cập nhật khi gộp (tránh xung đột với đợt 1a).
+
+Quyết định khi làm (kế hoạch chưa nói): IP khách đọc từ giá trị đầu của `X-Forwarded-For` (chỉ nhận IPv4/IPv6 hợp lệ, còn lại vào nhóm "unknown"); tài khoản không gửi băm IP. Lượt gửi lại cùng mã trả 200 + `duplicate: true` (lượt đầu 201) và không tốn hạn mức; cùng mã mà khác nội dung → 409. Trần chung 200 khách/ngày trả cùng mã `feedback_rate_limited` như giới hạn cá nhân (không lộ tải). Danh sách Owner trả `from_account` (đúng/sai), không trả id tài khoản. Nhân viên (Owner, giảng viên) cũng gửi được góp ý như học viên. Thân yêu cầu tối đa 8.192 byte.

@@ -130,5 +130,5 @@ Lý do: tách 1a/1b vì khác bảng, khác hàm, khác kiểm thử; UI chờ h
 - [ ] E1 migration chương trình (đợt 1a)
 - [ ] E2 Edge và cổng AI (đợt 1a)
 - [ ] E3 giao diện (đợt 2; chờ duyệt chữ dts-1)
-- [ ] E4 góp ý (backend đợt 1b, giao diện đợt 2)
+- [ ] E4 góp ý (backend đợt 1b, giao diện đợt 2): backend xong ở máy 8/12 trên nhánh đợt 1b, chưa áp/deploy ([kế hoạch 1b](2026-12-08-feedback-backend-1b.md)); giao diện chưa làm
 - [ ] E5 áp staging
