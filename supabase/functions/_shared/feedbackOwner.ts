@@ -7,6 +7,7 @@ import type { OwnerControlPlaneDependencies } from "./ownerControlPlane.ts";
 import {
   FEEDBACK_LIMITS, FEEDBACK_UUID, type FeedbackOwnerError, isFeedbackKind, isFeedbackStatus, readFeedbackItem, readFeedbackPage,
 } from "./feedbackContract.ts";
+import { readContactCopy } from "./ownerContactCopy.ts";
 
 type Server = ReturnType<OwnerControlPlaneDependencies["clients"]>["server"];
 type Result = { status: number; body: Record<string, unknown> };
@@ -16,6 +17,7 @@ const allowedKeys: Record<string, string[]> = {
   owner_feedback_get: ["action", "feedbackId"],
   owner_feedback_update: ["action", "feedbackId", "status", "ownerNote", "expectedRevision"],
   owner_feedback_delete: ["action", "feedbackId", "expectedRevision"],
+  owner_feedback_copy_contact: ["action", "feedbackId"],
 };
 const invalid: Result = { status: 400, body: { error: "invalid_request" } };
 const named = new Set(["invalid_filter", "invalid_feedback_update", "owner_note_too_long"]);
@@ -31,6 +33,17 @@ export function feedbackOwnerFailure(error: { code?: string; message?: string } 
     return fail(400, named.has(message) ? message as FeedbackOwnerError : "invalid_request");
   }
   return fail(503, "feedback_unavailable");
+}
+
+/**
+ * "Chép email" answers: the database refuses with PT409 contact_not_allowed (no consent left on the row) or PT429
+ * contact_copy_rate_limited; neither may turn into feedback_changed. Everything else maps like the other Owner actions.
+ */
+export function feedbackCopyFailure(error: { code?: string; message?: string } | null): Result {
+  if (error?.code === "PT409" && error.message === "contact_not_allowed") return { status: 409, body: { error: "contact_not_allowed" } };
+  if (error?.code === "PT429" && error.message === "contact_copy_rate_limited") return { status: 429, body: { error: "contact_copy_rate_limited" } };
+  if (error?.code === "PT409" || error?.code === "PT429") return feedbackOwnerFailure(null);
+  return feedbackOwnerFailure(error);
 }
 
 const revision = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 2147483647;
@@ -62,6 +75,14 @@ export async function handleFeedbackOwner(payload: Record<string, unknown>, acto
       if (error) return feedbackOwnerFailure(error);
       const item = readFeedbackItem(data);
       return item ? { status: 200, body: { item } } : feedbackOwnerFailure(null);
+    }
+
+    if (action === "owner_feedback_copy_contact") {
+      // The stored contact email of one feedback; the database writes the audit row in the same transaction.
+      const { data, error } = await server.rpc("mcy_owner_copy_feedback_contact", { p_actor: actor, p_feedback_id: id });
+      if (error) return feedbackCopyFailure(error);
+      const copy = readContactCopy(data, "feedback", id);
+      return copy ? { status: 200, body: copy } : feedbackOwnerFailure(null);
     }
 
     if (!revision(payload.expectedRevision)) return invalid;

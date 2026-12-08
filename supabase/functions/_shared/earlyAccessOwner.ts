@@ -6,6 +6,7 @@ import {
   EARLY_ACCESS_FEATURES, EARLY_ACCESS_LIMITS, EARLY_ACCESS_REMOVE_REASONS, EARLY_ACCESS_UUID, earlyAccessFailure,
   type EarlyAccessResult, type EarlyAccessServer,
 } from "./earlyAccessContract.ts";
+import { readContactCopy } from "./ownerContactCopy.ts";
 
 class Invalid extends Error {}
 const fail = (): never => { throw new Invalid(); };
@@ -24,7 +25,11 @@ function pick<T extends string>(v: unknown, list: readonly T[]): T {
   return typeof v === "string" && (list as readonly string[]).includes(v) ? v as T : fail();
 }
 
-type Operation = { keys: string[]; optional?: string[]; rpc: string; args(p: Record<string, unknown>): Record<string, unknown> };
+// `read`, when present, is the strict reader of the RPC answer: anything it refuses becomes 503, never a partial answer.
+type Operation = {
+  keys: string[]; optional?: string[]; rpc: string; args(p: Record<string, unknown>): Record<string, unknown>;
+  read?(data: unknown, args: Record<string, unknown>): Record<string, unknown> | null;
+};
 
 const operations: Record<string, Operation> = {
   early_access_list: { keys: [], rpc: "mcy_program_owner_list", args: () => ({}) },
@@ -80,6 +85,11 @@ const operations: Record<string, Operation> = {
     keys: ["programId", "expectedRevision"], rpc: "mcy_program_admit_from_waitlist",
     args: p => ({ p_program_id: id(p.programId), p_expected_revision: revision(p.expectedRevision) }),
   },
+  // "Chép email": the email of one member who allows contact; the database writes the audit row in the same transaction.
+  early_access_copy_contact: {
+    keys: ["memberId"], rpc: "mcy_owner_copy_member_contact", args: p => ({ p_member_id: id(p.memberId) }),
+    read: (data, args) => readContactCopy(data, "program_member", args.p_member_id as string),
+  },
 };
 
 const invalid: EarlyAccessResult = { status: 400, body: { error: "invalid_request" } };
@@ -102,5 +112,9 @@ export async function handleEarlyAccessOwner(payload: Record<string, unknown>, a
   }
   const { data, error } = await server.rpc(operation.rpc, { p_actor: actor, ...args });
   if (error) return earlyAccessFailure(error, "early_access_unavailable");
+  if (operation.read) {
+    const body = operation.read(data, args);
+    return body ? { status: 200, body } : earlyAccessFailure(null, "early_access_unavailable");
+  }
   return plain(data) ? { status: 200, body: data } : earlyAccessFailure(null, "early_access_unavailable");
 }
