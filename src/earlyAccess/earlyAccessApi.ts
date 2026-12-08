@@ -110,6 +110,12 @@ export function markAdmissionsSeen(userId: string, keys: readonly string[]) {
   }
 }
 
+/** Account deletion on this device: forget the cached status and the "already told" admission keys of that account. */
+export function forgetEarlyAccessLocal(userId: string) {
+  try { window.localStorage.removeItem(`${SEEN_KEY}:${userId}`); } catch { /* storage unavailable */ }
+  if (snapshot?.userId === userId) { readTicket += 1; inflight = null; set(null); }
+}
+
 /** navigator.onLine with the online/offline events. */
 export function useOnline(): boolean {
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);

@@ -3,6 +3,7 @@
 // a kept draft is never sent again on its own, the learner taps Gửi.
 import { newFeedbackRequestId, feedbackMessageDraftVi, type FeedbackKind, type FeedbackSubmitResult } from "../backend/feedbackClient.ts";
 import type { FeedbackContext } from "../../supabase/functions/_shared/feedbackContract.ts";
+import { feedbackDraftKey } from "./draftKey.ts";
 
 export type FeedbackDraftState = {
   kind: FeedbackKind | null;
@@ -18,13 +19,8 @@ export const EMPTY_FEEDBACK_DRAFT: FeedbackDraftState = {
   kind: null, body: "", includeContext: true, allowContact: false, requestId: null, requestFingerprint: null,
 };
 
-const DRAFT_KEY = "mcy.feedback.draft.v1";
 const KINDS: readonly FeedbackKind[] = ["bug", "dislike", "idea"];
-
-/** One draft per account (or "guest") on this device, so a different account never sees another's text. */
-export function feedbackDraftKey(userId: string | null): string {
-  return `${DRAFT_KEY}:${userId ?? "guest"}`;
-}
+export { feedbackDraftKey };
 
 export function parseFeedbackDraft(raw: string | null): FeedbackDraftState {
   if (!raw) return EMPTY_FEEDBACK_DRAFT;

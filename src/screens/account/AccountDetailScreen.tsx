@@ -15,6 +15,8 @@ import { deleteAccountData, forgetAccountSync } from "../../sync/accountSync";
 import { getSavedScope, setSavedLessons, setSavedScope } from "../../courses/lessonMemory";
 import { sendLearnerPractice } from "../../backend/learnerPractice";
 import { clearShareData } from "../../share/sharePhoto";
+import { forgetEarlyAccessLocal } from "../../earlyAccess/earlyAccessApi";
+import { clearFeedbackDraft } from "../../feedback/draftKey";
 import type { DemoState } from "../../app/model";
 import { useDemo } from "../../app/state";
 import { useLearnerContinuation } from "../../app/useLearnerContinuation";
@@ -153,6 +155,8 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       forgetAccountSync(expectedUserId, practiceStorage());
       setSavedScope(null);
       clearShareData();
+      forgetEarlyAccessLocal(expectedUserId);
+      clearFeedbackDraft(expectedUserId);
       setDeleteNotice("Đã xóa tài khoản và dữ liệu của bạn trên máy chủ. Bạn đang ở chế độ khách.");
     } catch {
       setError("Chưa xóa được tài khoản. Hãy kiểm tra kết nối rồi thử lại; nếu vẫn lỗi, dùng trang yêu cầu xóa trên web.");
