@@ -61,6 +61,6 @@ Gỡ điểm gắn ở Cá nhân/Hôm nay/`owner.tsx`; backend chưa áp staging
 
 ## Progress
 - [ ] 2a màn học viên
-- [ ] 2b màn Owner
+- [x] 2b màn Owner (08/12, nhánh worktree-agent-a000eeb4694d8113b: tab "Dùng thử sớm" + "Góp ý", test đơn vị + Playwright giả lập; chưa gộp main, chưa thử backend thật)
 - [ ] rà soát độc lập
 - [ ] gộp và cổng đầy đủ
