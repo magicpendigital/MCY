@@ -1,4 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import {
+  feedbackItem, installFake as installOwnerFake, makeState as makeOwnerState, member as ownerMember, openOwnerTab, program as ownerProgram,
+} from "./support/earlyAccessOwnerFake";
 
 // iOS Safari zooms the page when a text field with a font size under 16px gets focus, and keeps it zoomed until the user pinches back.
 // Chromium never does that, so this spec checks the cause instead: every visible text control the learner can focus must compute to
@@ -69,6 +72,26 @@ test("the sign-in and account fields are at least 16px and fit the screen", asyn
   await page.goto("/?mode=web");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).tap();
   await expect(page.getByRole("textbox", { name: "Địa chỉ email" })).toBeVisible();
+  await noSmallFields(page, 1);
+});
+
+test("the Owner early-access dialogs and the feedback note are at least 16px and fit the screen", async ({ page }) => {
+  const state = makeOwnerState({ programs: [ownerProgram(1)], members: [ownerMember(1, 1)], feedback: [feedbackItem(1)] });
+  await installOwnerFake(page, state);
+  await openOwnerTab(page, "Dùng thử sớm");
+  await page.getByRole("button", { name: "Tạo chương trình" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await noSmallFields(page, 4);
+  await page.getByRole("dialog").getByRole("button", { name: "Hủy" }).click();
+  await page.getByRole("button", { name: "Thêm chỗ" }).click();
+  await noSmallFields(page, 1);
+  await page.getByRole("dialog").getByRole("button", { name: "Hủy" }).click();
+  await page.getByRole("button", { name: "Rút khỏi chương trình…" }).click();
+  await noSmallFields(page, 1);
+  await page.getByRole("dialog").getByRole("button", { name: "Hủy" }).click();
+  await page.getByRole("button", { name: "Góp ý", exact: true }).click();
+  await page.getByRole("list", { name: "Góp ý" }).getByRole("button").first().click();
+  await expect(page.getByLabel("Ghi chú của Owner (học viên không thấy)")).toBeVisible();
   await noSmallFields(page, 1);
 });
 

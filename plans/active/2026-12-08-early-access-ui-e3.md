@@ -58,9 +58,10 @@ Gỡ điểm gắn ở Cá nhân/Hôm nay/`owner.tsx`; backend chưa áp staging
 
 ## 12. Cần duyệt
 - Không có quyết định mới; push, áp staging và deploy cần yêu cầu riêng của Owner.
+- Nút "Chép email" (bảng E0a, E0d): hoãn: cần hành động ghi nhật ký ở backend, chờ Owner quyết. Hiện email chỉ là chữ chọn được.
 
 ## Progress
 - [ ] 2a màn học viên
-- [ ] 2b màn Owner
+- [x] 2b màn Owner (08/12, nhánh worktree-agent-a000eeb4694d8113b: tab "Dùng thử sớm" + "Góp ý", test đơn vị + Playwright giả lập; chưa gộp main, chưa thử backend thật)
 - [ ] rà soát độc lập
 - [ ] gộp và cổng đầy đủ
