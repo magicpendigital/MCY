@@ -210,6 +210,7 @@ async function browserBackend(page: Page, handle: (route: Route, path: string) =
     // The Profile screen asks once whether this account has reading units to preview; a learner has none.
     if (path.endsWith('/owner-control-plane')) return route.fulfill({ status: 403, json: { error: 'content_review_access_required' } });
     if (path.endsWith('/teacher-collaboration')) return route.fulfill({ status: 404, json: { error: 'collaboration_unavailable' } });
+    if (path.endsWith('/mcy-early-access')) return route.fulfill({ status: 404, json: { error: 'unavailable' } });
     if (path.endsWith('/reading-published/manifest.json') || path.endsWith('/content-published/manifest.json')) return route.fulfill({ status: 404, body: '' });
     // X3/R3 practice sync (wellbeing consent on, no explicit "Lưu vào tài khoản" choice): an empty account copy. Writes stay unexpected.
     if (path.endsWith('/learner-practice')) {
