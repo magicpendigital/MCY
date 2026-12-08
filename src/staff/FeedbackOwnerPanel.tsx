@@ -32,20 +32,30 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
   const [list, setList] = useState<ListState>({ kind: "loading" });
   const [reload, setReload] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  // The selected item lives apart from the list: after a status change it may leave the filtered list, but the Owner keeps
+  // reading it until they pick another one.
+  const [selected, setSelected] = useState<FeedbackItem | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dialogError, setDialogError] = useState("");
   const busyRef = useRef(false);
+  // Every list request carries the generation it was sent in; a filter change, a reload or a refresh starts a new one, so a
+  // late answer for old filters (or an old offset) is dropped instead of being merged into the current list.
+  const generation = useRef(0);
+  const filters = useRef({ kind, status });
+  filters.current = { kind, status };
 
   useEffect(() => {
     let active = true;
+    const gen = ++generation.current;
     setList({ kind: "loading" });
+    setLoadingMore(false); setRefreshing(false);
     void (async () => {
       const res = await invoke(ownerFeedbackListBody({ kind, status, page: 1 }));
-      if (!active || res.code === "stale") return;
+      if (!active || gen !== generation.current || res.code === "stale") return;
       if (res.code) {
         const view = feedbackErrorView(res.code, online());
         setList(view.forbidden ? { kind: "forbidden" } : { kind: "error", message: res.code === "network" && !online() ? FB_COPY.offline : FB_COPY.loadFailed });
@@ -60,22 +70,52 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
 
   const items = list.kind === "ready" ? list.items : [];
   const shown = items.filter(item => matchesSender(item, sender));
-  const selected = items.filter(item => item.id === selectedId)[0] ?? null;
+  const selectedId = selected ? selected.id : null;
 
-  const select = (item: FeedbackItem) => { setSelectedId(item.id); setNote(item.owner_note ?? ""); setNotice(null); };
+  const select = (item: FeedbackItem) => { setSelected(item); setNote(item.owner_note ?? ""); setNotice(null); };
   const replaceItem = (item: FeedbackItem, previous: FeedbackStatus | null) => setList(s => s.kind !== "ready" ? s : {
     ...s, items: s.items.map(x => (x.id === item.id ? item : x)), counts: previous ? shiftCounts(s.counts, previous, item.status) : s.counts,
   });
 
   const loadMore = async () => {
-    if (list.kind !== "ready" || loadingMore) return;
+    if (list.kind !== "ready" || loadingMore || refreshing) return;
+    const gen = generation.current;
     setLoadingMore(true);
     const res = await invoke(ownerFeedbackListBody({ kind, status, page: list.page + 1 }));
+    if (gen !== generation.current) return;
     setLoadingMore(false);
     if (res.code === "stale") return;
     const page = res.code ? null : readFeedbackPage(res.data);
     if (!page) { setNotice({ tone: "error", text: res.code === "network" && !online() ? FB_COPY.offline : FB_COPY.loadFailed }); return; }
     setList(s => s.kind !== "ready" ? s : { ...s, items: mergeItems(s.items, page.items), total: page.total, page: page.page, counts: page.status_counts });
+  };
+
+  /**
+   * The server pages by offset (25 a page). When an item leaves the filtered set (status change under a status filter, or a
+   * delete), every later row moves up, so "Xem thêm" for page n+1 would skip rows. Read pages 1..n again and replace the list
+   * instead of appending, so the Owner keeps as many rows on screen and none is skipped.
+   */
+  const refresh = async () => {
+    if (list.kind !== "ready") return;
+    const pages = Math.max(1, list.page);
+    const gen = ++generation.current;
+    const { kind: k, status: st } = filters.current;
+    setLoadingMore(false); setRefreshing(true);
+    let merged: FeedbackItem[] = [];
+    let last: FeedbackPage | null = null;
+    for (let n = 1; n <= pages; n += 1) {
+      const res = await invoke(ownerFeedbackListBody({ kind: k, status: st, page: n }));
+      if (gen !== generation.current || res.code === "stale") return;
+      const page = res.code ? null : readFeedbackPage(res.data);
+      if (!page) { setRefreshing(false); setReload(v => v + 1); return; }
+      merged = mergeItems(merged, page.items);
+      last = page;
+      if (n * FEEDBACK_LIMITS.pageSize >= page.total) break;
+    }
+    setRefreshing(false);
+    if (!last) return;
+    const done = last;
+    setList(s => s.kind !== "ready" ? s : { ...s, items: merged, total: done.total, page: done.page, counts: done.status_counts });
   };
 
   /** After a conflict: read the one item again and keep it selected with its server note. */
@@ -85,10 +125,11 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
     const item = res.code ? null : readOwnerFeedbackItem(res.data);
     if (item) {
       setList(s => s.kind !== "ready" ? s : { ...s, items: s.items.map(x => (x.id === item.id ? item : x)) });
+      setSelected(item);
       setNote(item.owner_note ?? "");
       return;
     }
-    setSelectedId(null);
+    setSelected(null);
     setReload(v => v + 1);
   };
 
@@ -112,8 +153,11 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
     const saved = readOwnerFeedbackItem(res.data);
     if (!saved) { setNotice({ tone: "error", text: FB_COPY.saveFailed }); void refetch(item.id); return; }
     replaceItem(saved, item.status);
+    setSelected(saved);
     setNote(saved.owner_note ?? "");
     setNotice({ tone: "ok", text: saved.status === item.status ? "Đã lưu ghi chú." : `Đã chuyển sang “${STATUS_LABEL[saved.status]}”.` });
+    // Left the filtered set: later rows moved up on the server.
+    if (status !== null && saved.status !== item.status) void refresh();
   };
 
   const remove = async (item: FeedbackItem) => {
@@ -125,17 +169,21 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
     if (res.code) { handleError(res.code, item.id); return; }
     if (readOwnerFeedbackDeleted(res.data) !== item.id) { setDialogError(FB_COPY.saveFailed); return; }
     setConfirmDelete(false);
-    setSelectedId(null);
+    setSelected(null);
     setList(s => s.kind !== "ready" ? s : {
       ...s, items: s.items.filter(x => x.id !== item.id), total: Math.max(0, s.total - 1),
       counts: { ...s.counts, [item.status]: Math.max(0, s.counts[item.status] - 1) },
     });
     setNotice({ tone: "ok", text: "Đã xóa góp ý." });
+    // A delete moves every later row up, whatever the filter.
+    void refresh();
   };
 
   const counts = list.kind === "ready" ? list.counts : null;
   const allCount = counts ? counts.new + counts.triaged + counts.done : null;
-  const filtered = kind !== null || status !== null;
+  // status_counts cover every status under the kind filter, so with no kind filter a zero sum means the inbox is empty,
+  // even while the default "Mới" filter is on.
+  const inboxEmpty = kind === null && allCount === 0;
   const noteLength = note.trim().length;
 
   return <section className="owner-panel fbo" aria-label="Góp ý">
@@ -162,7 +210,7 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
     {list.kind === "error" && <div className="owner-error fbo-retry" role="alert"><span>{list.message}</span><button type="button" onClick={() => setReload(v => v + 1)}>Thử lại</button></div>}
     {list.kind === "ready" && list.purged > 0 && <p className="fbo-muted">Đã tự xóa {list.purged} góp ý quá {FEEDBACK_LIMITS.retentionMonths} tháng.</p>}
 
-    {list.kind === "ready" && (list.total === 0 && !filtered
+    {list.kind === "ready" && (inboxEmpty
       ? <p className="fbo-empty">Chưa có góp ý nào.</p>
       : <div className="fbo-layout">
         <div className="fbo-list">
@@ -171,12 +219,12 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
             ? <div className="fbo-empty-filter"><p>Không có góp ý nào khớp bộ lọc.</p>
               <button type="button" onClick={() => { setKind(null); setStatus(null); setSender("all"); }}>Bỏ lọc</button></div>
             : <ul className="fbo-items" aria-label="Góp ý">{shown.map(item => <li key={item.id}>
-              <button type="button" className="fbo-item" aria-pressed={selectedId === item.id} onClick={() => select(item)}>
+              <button type="button" className="fbo-item" aria-pressed={selectedId === item.id} disabled={busy} onClick={() => select(item)}>
                 <span className="fbo-tags"><span className={`fbo-pill is-${item.kind}`}>{KIND_LABEL[item.kind]}</span><span className={`fbo-pill is-${item.status}`}>{STATUS_LABEL[item.status]}</span><span>{vnDayTime(item.created_at)}</span></span>
                 <span className="fbo-excerpt">{excerpt(item.body)}</span>
                 <span className="fbo-sender">{senderLine(item)}</span>
               </button></li>)}</ul>}
-          {list.page * FEEDBACK_LIMITS.pageSize < list.total && <button type="button" className="fbo-more" disabled={loadingMore} onClick={() => { void loadMore(); }}>{loadingMore ? "Đang tải…" : "Xem thêm"}</button>}
+          {list.page * FEEDBACK_LIMITS.pageSize < list.total && <button type="button" className="fbo-more" disabled={loadingMore || refreshing} onClick={() => { void loadMore(); }}>{loadingMore || refreshing ? "Đang tải…" : "Xem thêm"}</button>}
         </div>
 
         <div className="fbo-detail" aria-live="polite">

@@ -181,6 +181,7 @@ export type ProgramFormValue = { title: string; capacity: number; opensAt: strin
 export const FORM_COPY = {
   titleRequired: "Hãy đặt tên chương trình.",
   titleTooLong: "Tên chương trình tối đa 120 ký tự.",
+  titleControl: "Tên chương trình không được có ký tự ẩn như xuống dòng hay tab. Hãy gõ lại tên trên một dòng.",
   capacity: "Số chỗ từ 1 đến 500.",
   opensRequired: "Hãy chọn ngày mở đăng ký.",
   closesRequired: "Ngày đóng là bắt buộc.",
@@ -200,6 +201,8 @@ export function validateProgramForm(input: ProgramFormInput, now: number, option
   const title = input.title.trim();
   if (!title) errors.title = FORM_COPY.titleRequired;
   else if (title.length > EARLY_ACCESS_LIMITS.titleMax) errors.title = FORM_COPY.titleTooLong;
+  // The Edge refuses any control character (U+0000..U+001F, U+007F) with a bare invalid_request; say why before sending.
+  else if (/[\u0000-\u001f\u007f]/.test(title)) errors.title = FORM_COPY.titleControl;
   let capacity = 0;
   if (options.checkCapacity) {
     const raw = input.capacity.trim();
@@ -364,6 +367,8 @@ export const EA_COPY = {
   endedNewWave: "Chương trình đã hết hạn. Hãy tạo đợt mới từ chương trình này.",
   capacityMax: "Đã tới 500 chỗ, không thêm được nữa.",
   reason: "Hãy chọn lý do.",
+  /** Owner 8/12 (dts-1 item 8, plan item 13 style): member rows are purged 12 months after the wave's closing date. */
+  retention: "Dòng thành viên được giữ tối đa 12 tháng sau ngày đóng chương trình rồi tự xóa, cùng nhật ký về thành viên đó.",
 } as const;
 
 export type EaErrorView = { message: string; reload: boolean; forbidden: boolean };

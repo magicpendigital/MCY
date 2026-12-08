@@ -20,8 +20,8 @@ type ListState = { kind: "loading" } | { kind: "forbidden" } | { kind: "error"; 
 type DetailState = { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; detail: OwnerProgramDetail };
 type Dialog =
   | { kind: "form"; mode: "create" | "edit" | "wave"; program: OwnerProgram | null }
-  | { kind: "seats" | "close" | "reopen"; program: OwnerProgram }
-  | { kind: "remove" | "drop" | "admit"; program: OwnerProgram; member: OwnerMember };
+  | { kind: "seats" | "close" | "reopen" | "admit"; program: OwnerProgram }
+  | { kind: "remove" | "drop"; program: OwnerProgram; member: OwnerMember };
 type Notice = { tone: "ok" | "conflict" | "error"; text: string } | null;
 type MemberTab = "active" | "waitlist" | "left" | "audit";
 type GroupFilter = "all" | ProgramGroup;
@@ -41,6 +41,9 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetailState>({ kind: "idle" });
   const [detailReload, setDetailReload] = useState(0);
+  // True while the programme detail is being read again (after an action or "Tải lại"): the old detail stays on screen but
+  // its action buttons are disabled, so the Owner never acts on a stale revision.
+  const [detailFetching, setDetailFetching] = useState(false);
   const [tab, setTab] = useState<MemberTab>("active");
   const [leftFilter, setLeftFilter] = useState<"all" | "withdrawn" | "removed">("all");
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -74,12 +77,14 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
   }, [invoke, listReload]);
 
   useEffect(() => {
-    if (!selectedId) { setDetail({ kind: "idle" }); return; }
+    if (!selectedId) { setDetail({ kind: "idle" }); setDetailFetching(false); return; }
     let active = true;
     setDetail(s => (s.kind === "ready" && s.detail.program.id === selectedId ? s : { kind: "loading" }));
+    setDetailFetching(true);
     void (async () => {
       const res = await invoke({ action: "early_access_get", programId: selectedId, auditLimit: 50 });
       if (!active || res.code === "stale") return;
+      setDetailFetching(false);
       if (res.code) {
         const view = earlyAccessErrorView(res.code, online());
         if (view.forbidden) { setList({ kind: "forbidden" }); return; }
@@ -153,7 +158,7 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
       <div className="eao-detail" aria-live="polite">
         {detail.kind === "loading" && <p role="status" className="eao-muted">Đang tải…</p>}
         {detail.kind === "error" && <div className="owner-error eao-retry" role="alert"><span>{detail.message}</span><button type="button" onClick={() => setDetailReload(v => v + 1)}>Thử lại</button></div>}
-        {ready && <ProgramDetail detail={ready} tab={tab} setTab={setTab} leftFilter={leftFilter} setLeftFilter={setLeftFilter} busy={busy} onDialog={openDialog} />}
+        {ready && <ProgramDetail detail={ready} tab={tab} setTab={setTab} leftFilter={leftFilter} setLeftFilter={setLeftFilter} busy={busy || detailFetching} onDialog={openDialog} />}
       </div>
     </div>}
 
@@ -205,15 +210,21 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
           <button type="button" className="ai-danger" disabled={busy} onClick={() => void run({ action: "early_access_drop_from_waitlist", memberId: dialog.member.member_id },
             dialog.program.counts.active, data => (readOwnerMemberChange(data) ? `Đã bỏ ${memberCode(dialog.member.member_id)} khỏi hàng chờ.` : null))}>{busy ? "Đang lưu…" : "Bỏ khỏi hàng chờ"}</button></div>
       </div></AiDialog>}
-    {dialog?.kind === "admit" && <AiDialog titleId="eao-admit-title" title={`Nhận ${memberCode(dialog.member.member_id)} vào chương trình?`} onCancel={closeDialog} lock={busy}>
+    {dialog?.kind === "admit" && <AiDialog titleId="eao-admit-title" title="Nhận người đầu hàng chờ vào chương trình?" onCancel={closeDialog} lock={busy}>
       <div className="eao-dlg">
         <p>{dialog.program.counts.active >= dialog.program.capacity
           ? `Đã đủ ${dialog.program.capacity} chỗ: hệ thống thêm 1 chỗ (thành ${dialog.program.capacity + 1}) rồi nhận người đầu hàng chờ.`
           : "Còn chỗ trống: người đầu hàng chờ được nhận ngay."}</p>
+        <p className="eao-muted">Hệ thống nhận người đứng đầu hàng chờ lúc bấm. Nếu hàng chờ vừa đổi, người được nhận có thể khác người đang hiện trên màn.</p>
         {dialogError && <p className="owner-error" role="alert">{dialogError}</p>}
         <div className="ai-dialog-actions"><button type="button" data-safe disabled={busy} onClick={closeDialog}>Hủy</button>
+          {/* The server admits whoever heads the waitlist when it runs (a learner leaving does not bump the revision), so the
+              success line names the member the server returned, never the row the dialog was opened from. */}
           <button type="button" className="owner-primary" disabled={busy} onClick={() => void run({ action: "early_access_admit_from_waitlist", programId: dialog.program.id, expectedRevision: dialog.program.revision },
-            dialog.program.counts.active, data => (readOwnerMemberChange(data) ? `Đã nhận ${memberCode(dialog.member.member_id)} vào chương trình.` : null))}>{busy ? "Đang nhận…" : "Nhận vào"}</button></div>
+            dialog.program.counts.active, data => {
+              const change = readOwnerMemberChange(data);
+              return change ? `Đã nhận ${memberCode(change.member.member_id)} vào chương trình.` : null;
+            })}>{busy ? "Đang nhận…" : "Nhận vào"}</button></div>
       </div></AiDialog>}
   </section>;
 }
@@ -270,6 +281,7 @@ function ProgramDetail({ detail, tab, setTab, leftFilter, setLeftFilter, busy, o
     </div>
 
     <nav className="eao-subtabs" aria-label="Thành viên và nhật ký">{tabs.map(t => <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}</nav>
+    <p className="eao-muted">{EA_COPY.retention}</p>
 
     {tab === "active" && (detail.active.length === 0 ? <p className="eao-muted">Chưa có ai đang tham gia.</p>
       : <table className="eao-table"><caption className="eao-sr">Đang tham gia</caption>
@@ -293,7 +305,7 @@ function ProgramDetail({ detail, tab, setTab, leftFilter, setLeftFilter, busy, o
           <td data-label="Liên hệ">{contact(m)}</td>
           <td data-label="Vào hàng chờ lúc">{vnDayTime(m.joined_at)}</td>
           {editable && <td data-label="Việc"><span className="eao-row-actions">
-            {index === 0 && <button type="button" disabled={busy || (full && p.capacity >= 500)} onClick={() => onDialog({ kind: "admit", program: p, member: m })}>{full ? "Nhận vào (thêm 1 chỗ)…" : "Nhận vào…"}</button>}
+            {index === 0 && <button type="button" disabled={busy || (full && p.capacity >= 500)} onClick={() => onDialog({ kind: "admit", program: p })}>{full ? "Nhận vào (thêm 1 chỗ)…" : "Nhận vào…"}</button>}
             <button type="button" className="ai-btn-danger" disabled={busy} onClick={() => onDialog({ kind: "drop", program: p, member: m })}>Bỏ khỏi hàng chờ…</button>
           </span></td>}
         </tr>)}</tbody></table>)}

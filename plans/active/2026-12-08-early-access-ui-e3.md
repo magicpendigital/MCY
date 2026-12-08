@@ -58,6 +58,7 @@ Gỡ điểm gắn ở Cá nhân/Hôm nay/`owner.tsx`; backend chưa áp staging
 
 ## 12. Cần duyệt
 - Không có quyết định mới; push, áp staging và deploy cần yêu cầu riêng của Owner.
+- Nút "Chép email" (bảng E0a, E0d): hoãn: cần hành động ghi nhật ký ở backend, chờ Owner quyết. Hiện email chỉ là chữ chọn được.
 
 ## Progress
 - [ ] 2a màn học viên
