@@ -46,6 +46,7 @@ Owner chép được email của một thành viên Dùng thử sớm (bảng E0
 
 ## 7. Hoàn tác
 - Gỡ nút ở hai panel và hai hành động Edge; migration chưa áp ở đâu nên chỉ cần bỏ tệp. Sau khi áp: thu hồi EXECUTE hai RPC là tắt hẳn.
+- Nhật ký tự dọn dòng cũ hơn 12 tháng (mỗi lần chép xóa tối đa 100 dòng quá hạn, chỉ qua cờ xóa có kiểm soát trong cùng giao dịch); mọi kiểu xóa/sửa/truncate khác bị chặn.
 
 ## 8. Các bước
 | Bước | Nội dung | Ai làm (agent/mca) | Cỡ |
@@ -72,14 +73,14 @@ Owner chép được email của một thành viên Dùng thử sớm (bảng E0
 - Nhật ký chỉ ghi lần chép qua nút; email vẫn hiện là chữ chọn được (như E3) nên chép tay không được ghi.
 
 ## 12. Cần duyệt
-- Thời gian giữ nhật ký chép email (đề xuất 12 tháng; hiện chưa có việc xóa tự động, chỉ có cờ cho phép xóa có kiểm soát).
+- Thời gian giữ nhật ký chép email (đề xuất 12 tháng, đã cài dọn tự động 12 tháng ở §7; Owner đổi được trước khi áp).
 - Giới hạn 200 lần/24 giờ cho mỗi Owner.
 - Có cần màn xem nhật ký chép email không, và có nên ẩn email dạng chữ (chỉ chép qua nút) không.
 - Áp migration lên staging, deploy Edge, push: mỗi việc cần yêu cầu riêng của Owner.
 
 ## Progress
 - [x] 1 Phiếu
-- [ ] 2 Migration + rehearsal
-- [ ] 3 Edge + test
-- [ ] 4 UI + Playwright
-- [ ] 5 Cập nhật kế hoạch, cổng, commit
+- [x] 2 Migration + rehearsal (`dfab84c`)
+- [x] 3 Edge + test (`dfab84c`, `6de40b2`)
+- [x] 4 UI + Playwright (`6de40b2`, `e7dd720`)
+- [x] 5 Cập nhật kế hoạch, cổng, commit (chưa áp staging, chưa deploy, chưa merge)
