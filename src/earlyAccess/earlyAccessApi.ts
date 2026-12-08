@@ -81,8 +81,13 @@ export function useEarlyAccessStatus(userId: string | null, autoLoad: boolean): 
   }, []);
   useEffect(() => {
     if (!userId || !autoLoad) return;
-    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-    if (!snapshot || snapshot.userId !== userId) void loadEarlyAccessStatus(userId);
+    if (typeof navigator === "undefined" || navigator.onLine !== false) {
+      if (!snapshot || snapshot.userId !== userId) void loadEarlyAccessStatus(userId);
+    }
+    // Back online: read once if nothing is cached yet or the last read failed (a cached good status is kept; no polling).
+    const online = () => { void loadEarlyAccessStatus(userId); };
+    window.addEventListener("online", online);
+    return () => { window.removeEventListener("online", online); };
   }, [userId, autoLoad]);
   return userId && snapshot?.userId === userId ? snapshot : null;
 }

@@ -93,6 +93,10 @@ function ProgramsView({ userId, status, reloading, loadError, online, t, email, 
   const [withdrawFor, setWithdrawFor] = useState<EarlyAccessProgramView | null>(null);
   const [termsVersion, setTermsVersion] = useState<string | null>(null);
   const [resend, setResend] = useState<{ busy: boolean; text: string; error: boolean } | null>(null);
+  // A join kept for a retry belongs to one unclear answer. Once a status read succeeds (or a write changes the status) the
+  // learner sees the server's state, so the kept request is dropped: a later "Đăng ký lại" or "Tham gia" is a new request
+  // instead of a repeat that the server would answer with the old result. A failed read keeps the same status object.
+  useEffect(() => { setPendingJoin(null); }, [status]);
   const reload = () => { setNotice(null); void loadEarlyAccessStatus(userId, true); };
   const locked = busy !== null || reloading || !online;
 
@@ -125,7 +129,7 @@ function ProgramsView({ userId, status, reloading, loadError, online, t, email, 
     }
     setPendingJoin(null);
     setRejoining(current => ({ ...current, [program.id]: false }));
-    const next = applyJoin(status, request, answer.value, new Date().toISOString());
+    const next = applyJoin(status, request, answer.value);
     if (next) setEarlyAccessStatus(userId, next);
     else void loadEarlyAccessStatus(userId, true);
   });
@@ -189,12 +193,13 @@ function ProgramsView({ userId, status, reloading, loadError, online, t, email, 
     <BottomSheet open={withdrawFor !== null} onOpenChange={open => { if (!open) setWithdrawFor(null); }} title={t("ea.sheet.title")} description={t("ea.sheet.body")} snap={0.48}>
       <div className="mcy-sheet-actions mcy-ea-sheet" data-testid="ea-withdraw-sheet">
         <p className="mcy-ea-small">{t("ea.sheet.note")}</p>
-        <button type="button" className="mcy-action" onClick={() => setWithdrawFor(null)}>{t("ea.sheet.stay")}</button>
+        {/* Board E0b screen 5: "Rút lui" (not the main colour) first, then "Ở lại" as the main button. */}
         <button type="button" className="mcy-action secondary mcy-ea-danger" disabled={locked} onClick={() => {
           const program = withdrawFor;
           setWithdrawFor(null);
           if (program) void leave(program, "withdraw");
         }}>{t("ea.withdraw")}</button>
+        <button type="button" className="mcy-action" onClick={() => setWithdrawFor(null)}>{t("ea.sheet.stay")}</button>
       </div>
     </BottomSheet>
     <BottomSheet open={termsVersion !== null} onOpenChange={open => { if (!open) setTermsVersion(null); }} title={t("ea.terms.title", { version: termsVersion ?? "" })} snap={0.88}>

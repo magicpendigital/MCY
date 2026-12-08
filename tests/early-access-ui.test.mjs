@@ -41,7 +41,9 @@ test("programPhase covers every learner state", () => {
   assert.equal(programPhase(program({ blocked: true })), "blocked");
   assert.equal(programPhase(program({ state: "upcoming" })), null);
   assert.equal(programPhase(program({ state: "closed" })), "closed");
-  assert.equal(programPhase(program({ state: "ended", membership: member({ status: "waitlist" }) })), "closed");
+  // Board E0b screen 8: a learner still in the programme (seat or waitlist) gets the thank-you text when it closes.
+  assert.equal(programPhase(program({ state: "ended", membership: member({ status: "waitlist" }) })), "closed_member");
+  assert.equal(programPhase(program({ state: "closed", membership: member({ status: "waitlist", admittedAt: null, waitlistPosition: 2 }) })), "closed_member");
   assert.equal(programPhase(program({ state: "ended", membership: member() })), "closed_member");
 });
 
@@ -88,22 +90,33 @@ test("sameJoin keeps the request id only for the same request", () => {
   assert.equal(sameJoin(null, "p", "dts-1", false), false);
 });
 
-test("applyJoin patches the status locally or asks for a re-read", () => {
+test("applyJoin never builds a membership from the request: a new or repeated join asks for a re-read", () => {
   const base = status(program({ seatsLeft: 3 }));
   const request = { action: "join", programId: base.programs[0].id, consentVersion: "dts-1", allowContact: true, requestId: "r" };
-  const active = applyJoin(base, request, { result: "active", repeat: false, programId: request.programId, waitlistPosition: null, seatsLeft: 2 }, iso(NOW));
-  assert.equal(active.programs[0].membership.status, "active");
-  assert.equal(active.programs[0].membership.allowContact, true);
-  assert.equal(active.programs[0].seatsLeft, 2);
-  const waiting = applyJoin(base, request, { result: "waitlist", repeat: false, programId: request.programId, waitlistPosition: 4, seatsLeft: 0 }, iso(NOW));
+  // No local membership yet: the switch and consent version must come from the server, so the screen re-reads.
+  assert.equal(applyJoin(base, request, { result: "active", repeat: false, programId: request.programId, waitlistPosition: null, seatsLeft: 2 }), null);
+  assert.equal(applyJoin(base, request, { result: "waitlist", repeat: false, programId: request.programId, waitlistPosition: 4, seatsLeft: 0 }), null);
+  // A repeat answers with the stored membership, which may differ from this request (allowContact false on the server).
+  const stored = status(program({ seatsLeft: 2, membership: member({ allowContact: false }) }));
+  assert.equal(applyJoin(stored, request, { result: "active", repeat: true, programId: request.programId, waitlistPosition: null, seatsLeft: 2 }), null);
+  assert.equal(applyJoin(stored, request, { result: "waitlist", repeat: true, programId: request.programId, waitlistPosition: 1, seatsLeft: 0 }), null);
+  assert.equal(applyJoin(base, request, { result: "withdrawn", repeat: true, programId: request.programId, waitlistPosition: null, seatsLeft: null }), null);
+  assert.equal(applyJoin(base, request, { result: "active", repeat: false, programId: "other", waitlistPosition: null, seatsLeft: 1 }), null);
+  // A fresh answer that matches the membership already shown only refreshes the counts, never the member's fields.
+  const shown = applyJoin(stored, request, { result: "active", repeat: false, programId: request.programId, waitlistPosition: null, seatsLeft: 1 });
+  assert.equal(shown.programs[0].seatsLeft, 1);
+  assert.equal(shown.programs[0].membership.allowContact, false);
+  const waitingBase = status(program({ seatsLeft: 0, membership: member({ status: "waitlist", admittedAt: null, waitlistPosition: 5, allowContact: false }) }));
+  const waiting = applyJoin(waitingBase, request, { result: "waitlist", repeat: false, programId: request.programId, waitlistPosition: 4, seatsLeft: 0 });
   assert.equal(waiting.programs[0].membership.waitlistPosition, 4);
-  assert.equal(waiting.programs[0].seatsLeft, 0);
-  const blocked = applyJoin(base, request, { result: "blocked", repeat: false, programId: request.programId, waitlistPosition: null, seatsLeft: null }, iso(NOW));
+  assert.equal(waiting.programs[0].membership.allowContact, false);
+  // A different status than the one shown is a re-read too.
+  assert.equal(applyJoin(waitingBase, request, { result: "active", repeat: false, programId: request.programId, waitlistPosition: null, seatsLeft: 0 }), null);
+  const blocked = applyJoin(base, request, { result: "blocked", repeat: false, programId: request.programId, waitlistPosition: null, seatsLeft: null });
   assert.equal(blocked.programs[0].blocked, true);
-  assert.equal(applyJoin(base, request, { result: "withdrawn", repeat: true, programId: request.programId, waitlistPosition: null, seatsLeft: null }, iso(NOW)), null);
-  assert.equal(applyJoin(base, request, { result: "active", repeat: false, programId: "other", waitlistPosition: null, seatsLeft: 1 }, iso(NOW)), null);
   // The input status is not mutated.
   assert.equal(base.programs[0].membership, null);
+  assert.equal(stored.programs[0].seatsLeft, 2);
 });
 
 test("applyLeave ends the membership without guessing seats; applyContact updates the switch", () => {
@@ -152,13 +165,16 @@ test("a retry of the same text reuses the request id; a changed text gets a new 
 });
 
 test("every failed feedback answer maps to safe copy; 429 is calm and not marked as an error", () => {
-  const copy = { failed: "FAILED", length: "LENGTH", rateLimited: "LIMIT" };
+  const copy = { failed: "FAILED", uncertain: "UNCERTAIN", length: "LENGTH", rateLimited: "LIMIT" };
   const fail = (error, retryable = false) => feedbackFailureCopy({ ok: false, error, retryable }, copy);
   assert.deepEqual(fail("feedback_rate_limited"), { tone: "limit", text: "LIMIT" });
   assert.equal(fail("feedback_body_too_long").text, "LENGTH");
   assert.equal(fail("feedback_body_empty").text, "LENGTH");
-  assert.equal(fail("network", true).text, "FAILED");
-  assert.equal(fail("unavailable", true).text, "FAILED");
+  // Board E0c screen 10: when the request may have landed, say so and reload with the same request id.
+  assert.deepEqual(fail("network", true), { tone: "uncertain", text: "UNCERTAIN" });
+  assert.deepEqual(fail("request_timeout", true), { tone: "uncertain", text: "UNCERTAIN" });
+  assert.deepEqual(fail("unavailable", true), { tone: "uncertain", text: "UNCERTAIN" });
+  assert.deepEqual(fail("unavailable", false), { tone: "error", text: "FAILED" });
   for (const error of [...FEEDBACK_SUBMIT_ERRORS, "network"]) {
     const notice = fail(error);
     assert.equal(notice.tone, error === "feedback_rate_limited" ? "limit" : "error");

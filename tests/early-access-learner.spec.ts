@@ -18,7 +18,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 type Membership = { status: "active" | "waitlist" | "withdrawn" | "removed"; joined_at: string; admitted_at: string | null; ended_at: string | null; allow_contact: boolean; consent_version: string; waitlist_position: number | null };
-type Server = { emailConfirmed: boolean; state: "open" | "closed" | "upcoming" | "ended"; seatsLeft: number; blocked: boolean; membership: Membership | null };
+// `blocked` mirrors blocked_reenroll, which the server only sets on a removed membership.
+type Server = { emailConfirmed: boolean; state: "open" | "closed" | "upcoming" | "ended"; seatsLeft: number; blocked: boolean; membership: Membership | null; joinRequestId?: string };
 type Call = Record<string, unknown> & { action: string };
 type Override = (body: Call, route: Route) => Promise<void> | null;
 
@@ -57,9 +58,16 @@ async function backend(page: Page, initial: Partial<Server> = {}, override?: Ove
       const custom = override?.(body, route);
       if (custom) return custom;
       const now = iso(Date.now());
+      // The answers follow mcy_program_status / _join / _leave / _set_contact in 20261208090000_early_access_programs.sql.
       if (body.action === "status") return route.fulfill({ json: { result: { email_confirmed: server.emailConfirmed, programs: [programWire(server)] } } });
       if (body.action === "join") {
-        if (server.blocked) return route.fulfill({ json: { result: { result: "blocked", repeat: false, program_id: P, waitlist_position: null, seats_left: null } } });
+        const member = server.membership;
+        // A repeat of the stored request, or already in: the current state, nothing changes (the request's switch is ignored).
+        if (member && (server.joinRequestId === body.requestId || member.status === "active" || member.status === "waitlist")) {
+          return route.fulfill({ json: { result: { result: server.blocked ? "blocked" : member.status, repeat: true, program_id: P, waitlist_position: member.waitlist_position, seats_left: server.seatsLeft } } });
+        }
+        if (member && server.blocked) return route.fulfill({ json: { result: { result: "blocked", repeat: false, program_id: P, waitlist_position: null, seats_left: null } } });
+        server.joinRequestId = String(body.requestId);
         if (server.seatsLeft > 0) {
           server.seatsLeft -= 1;
           server.membership = { status: "active", joined_at: now, admitted_at: now, ended_at: null, allow_contact: body.allowContact === true, consent_version: String(body.consentVersion), waitlist_position: null };
@@ -69,12 +77,21 @@ async function backend(page: Page, initial: Partial<Server> = {}, override?: Ove
         return route.fulfill({ json: { result: { result: "waitlist", repeat: false, program_id: P, waitlist_position: 3, seats_left: 0 } } });
       }
       if (body.action === "withdraw" || body.action === "leave_waitlist") {
-        if (server.membership) server.membership = { ...server.membership, status: "withdrawn", ended_at: now, waitlist_position: null };
+        const member = server.membership;
+        if (!member) return route.fulfill({ json: { result: { result: "none", repeat: true, program_id: P } } });
+        if (member.status === "withdrawn" || member.status === "removed") return route.fulfill({ json: { result: { result: member.status, repeat: true, program_id: P } } });
+        if (member.status !== (body.action === "withdraw" ? "active" : "waitlist")) return route.fulfill({ status: 409, json: { error: "membership_changed" } });
+        if (member.status === "active") server.seatsLeft += 1;
+        server.membership = { ...member, status: "withdrawn", ended_at: now, waitlist_position: null };
         return route.fulfill({ json: { result: { result: "withdrawn", repeat: false, program_id: P } } });
       }
       if (body.action === "set_contact") {
-        if (server.membership) server.membership = { ...server.membership, allow_contact: body.allowContact === true };
-        return route.fulfill({ json: { result: { result: "updated", program_id: P, allow_contact: body.allowContact === true } } });
+        const member = server.membership;
+        if (!member) return route.fulfill({ status: 400, json: { error: "member_not_found" } });
+        if (member.status !== "active" && member.status !== "waitlist") return route.fulfill({ status: 409, json: { error: "member_not_live" } });
+        const changed = member.allow_contact !== (body.allowContact === true);
+        server.membership = { ...member, allow_contact: body.allowContact === true };
+        return route.fulfill({ json: { result: { result: changed ? "updated" : "unchanged", program_id: P, allow_contact: body.allowContact === true } } });
       }
       return route.fulfill({ status: 400, json: { error: "invalid_request" } });
     }
@@ -132,6 +149,8 @@ test("Hôm nay invites, the learner reads dts-1, joins with a seat, turns contac
   await card(page).getByRole("button", { name: "Rút lui" }).click();
   const sheet = page.getByTestId("ea-withdraw-sheet");
   await expect(sheet).toBeVisible();
+  // Board E0b screen 5: "Rút lui" comes before "Ở lại".
+  await expect(sheet.getByRole("button", { name: /^(Rút lui|Ở lại)$/ })).toHaveText(["Rút lui", "Ở lại"]);
   await sheet.getByRole("button", { name: "Ở lại" }).click();
   await expect(sheet).toHaveCount(0);
   expect(actions(fixture.calls)).not.toContain("withdraw");
@@ -141,9 +160,10 @@ test("Hôm nay invites, the learner reads dts-1, joins with a seat, turns contac
   await expect(card(page)).toContainText("Bạn đã rút lui ngày");
   await expect(card(page).getByRole("button", { name: "Đăng ký lại" })).toBeVisible();
 
-  // One read when the app opened, one when the screen opened, then one write per tap. AI consent is never written:
-  // any request outside the fixture's list would land in `unexpected`.
-  expect(actions(fixture.calls)).toEqual(["status", "status", "join", "set_contact", "withdraw"]);
+  // One read when the app opened, one when the screen opened, one write per tap, and a fresh read after the join: the
+  // membership shown always comes from the server, never from the request. AI consent is never written: any request
+  // outside the fixture's list would land in `unexpected`.
+  expect(actions(fixture.calls)).toEqual(["status", "status", "join", "status", "set_contact", "withdraw"]);
   expect(fixture.unexpected).toEqual([]);
 });
 
@@ -159,12 +179,14 @@ test("a full programme puts the learner on the waitlist with a position, and lea
   await expect(card(page)).toHaveAttribute("data-phase", "waitlist");
   await expect(card(page)).toContainText("Bạn đang ở hàng chờ, vị trí 3.");
   expect(fixture.calls.find(call => call.action === "join")).toMatchObject({ consentVersion: "dts-1", allowContact: true });
+  // The switch shows what the server stored (read back after the join), not what the request asked for.
+  await expect(page.getByTestId("ea-contact")).toHaveAttribute("aria-checked", "true");
   await page.screenshot({ path: "test-results/early-access-waitlist.png" });
 
   await card(page).getByRole("button", { name: "Rời hàng chờ" }).click();
   await expect(card(page)).toHaveAttribute("data-phase", "withdrawn");
   await expect(card(page)).toContainText("Bạn đã rời hàng chờ ngày");
-  expect(actions(fixture.calls)).toEqual(["status", "status", "join", "leave_waitlist"]);
+  expect(actions(fixture.calls)).toEqual(["status", "status", "join", "status", "leave_waitlist"]);
   expect(fixture.unexpected).toEqual([]);
 });
 
@@ -187,17 +209,54 @@ test("an unclear join answer keeps the same request id for the next tap", async 
   expect(fixture.unexpected).toEqual([]);
 });
 
-test("a blocked account sees one neutral sentence, no reason and no join button; Hôm nay shows no invite", async ({ page }) => {
-  const fixture = await backend(page, { blocked: true });
+test("after an unclear join that did land, a reload drops the kept request: Đăng ký lại later is a new join on the first tap", async ({ page }) => {
+  let failed = false;
+  const box: { server?: Server } = {};
+  const fixture = await backend(page, {}, (body, route) => {
+    if (body.action !== "join" || failed || !box.server) return null;
+    // The join reaches the server, but the answer is lost on the way back.
+    failed = true;
+    const now = iso(Date.now());
+    box.server.joinRequestId = String(body.requestId);
+    box.server.seatsLeft -= 1;
+    box.server.membership = { status: "active", joined_at: now, admitted_at: now, ended_at: null, allow_contact: false, consent_version: "dts-1", waitlist_position: null };
+    return route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+  box.server = fixture.server;
+  await openProfile(page);
+  await page.getByRole("button", { name: /Dùng thử sớm/ }).click();
+  await card(page).getByRole("button", { name: "Tham gia", exact: true }).click();
+  await expect(page.getByTestId("ea-notice")).toContainText("Chưa xác định bạn đã tham gia hay chưa.");
+  await page.getByTestId("ea-notice").getByRole("button", { name: "Tải lại" }).click();
+  await expect(card(page)).toHaveAttribute("data-phase", "active");
+  await card(page).getByRole("button", { name: "Rút lui" }).click();
+  await page.getByTestId("ea-withdraw-sheet").getByRole("button", { name: "Rút lui" }).click();
+  await expect(card(page)).toHaveAttribute("data-phase", "withdrawn");
+  await card(page).getByRole("button", { name: "Đăng ký lại" }).click();
+  await card(page).getByRole("button", { name: "Tham gia", exact: true }).click();
+  await expect(card(page)).toHaveAttribute("data-phase", "active");
+  const joins = fixture.calls.filter(call => call.action === "join");
+  expect(joins).toHaveLength(2);
+  expect(joins[1].requestId).not.toBe(joins[0].requestId);
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("a removed and blocked account sees one neutral sentence, no reason and no join button; Hôm nay shows no invite", async ({ page }) => {
+  const now = Date.now();
+  // The real shape: blocked_reenroll exists only on a removed membership.
+  const fixture = await backend(page, { blocked: true, membership: {
+    status: "removed", joined_at: iso(now - 5 * DAY), admitted_at: iso(now - 5 * DAY), ended_at: iso(now - DAY), allow_contact: false, consent_version: "dts-1", waitlist_position: null,
+  } });
   await openHome(page);
   await expect(page.locator("h1").first()).toBeVisible();
   await expect.poll(() => actions(fixture.calls)).toContain("status");
   await expect(page.getByTestId("ea-home-card")).toHaveCount(0);
   await footer(page).getByRole("button", { name: "Cá nhân", exact: true }).click();
   await page.getByRole("button", { name: /Dùng thử sớm/ }).click();
-  await expect(card(page)).toHaveAttribute("data-phase", "blocked");
+  await expect(card(page)).toHaveAttribute("data-phase", "removed");
+  await expect(card(page)).toContainText("Bạn không còn trong chương trình này.");
   await expect(page.getByTestId("ea-blocked")).toHaveText("Bạn không đăng ký lại được chương trình này.");
-  await expect(card(page).getByRole("button", { name: /Tham gia|Vào hàng chờ/ })).toHaveCount(0);
+  await expect(card(page).getByRole("button", { name: /Tham gia|Vào hàng chờ|Đăng ký lại/ })).toHaveCount(0);
   await page.screenshot({ path: "test-results/early-access-blocked.png" });
   expect(actions(fixture.calls)).not.toContain("join");
   expect(fixture.unexpected).toEqual([]);

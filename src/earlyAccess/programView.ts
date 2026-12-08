@@ -24,8 +24,8 @@ export type ProgramPhase =
 export function programPhase(program: EarlyAccessProgramView): ProgramPhase | null {
   const member = program.membership;
   if (program.state === "ended" || program.state === "closed") {
-    if (!member || member.status === "waitlist") return "closed";
-    return "closed_member";
+    // Board E0b screen 8: "Đã tham gia hoặc đang chờ" both get the thank-you line; only never-joined gets the plain closed line.
+    return member ? "closed_member" : "closed";
   }
   if (member?.status === "active") return "active";
   if (member?.status === "waitlist") return "waitlist";
@@ -103,31 +103,28 @@ function replaceProgram(status: EarlyAccessStatus, programId: string, change: (p
 }
 
 /**
- * The status after a join answer, without a second read (E0e: one write per tap). Null when the answer cannot be applied
- * locally (an old membership came back): the caller reads the status again.
+ * The status after a join answer. A membership is never built from the request: the join answer carries no allowContact,
+ * consent version or dates, and a repeat answer keeps what the FIRST request stored (a learner who changed the contact switch
+ * between an unclear answer and the retry would otherwise see a value the server does not hold). So the answer is applied
+ * locally only when this device already shows the same live membership and the answer is not a repeat (only the seat count
+ * and waitlist position change); otherwise null, and the caller reads the status again from the server.
  */
-export function applyJoin(status: EarlyAccessStatus, request: EarlyAccessJoinRequest, result: EarlyAccessJoinResult, nowIso: string): EarlyAccessStatus | null {
+export function applyJoin(status: EarlyAccessStatus, request: EarlyAccessJoinRequest, result: EarlyAccessJoinResult): EarlyAccessStatus | null {
   if (result.programId !== request.programId) return null;
   if (result.result === "blocked") return replaceProgram(status, request.programId, program => ({ ...program, blocked: true }));
-  if (result.result === "active") {
-    return replaceProgram(status, request.programId, program => ({
-      ...program,
-      seatsLeft: result.seatsLeft ?? Math.max(0, program.seatsLeft - 1),
-      membership: program.membership && program.membership.status === "active" ? program.membership : {
-        status: "active", joinedAt: nowIso, admittedAt: nowIso, endedAt: null, allowContact: request.allowContact,
-        consentVersion: request.consentVersion, waitlistPosition: null,
-      },
-    }));
+  if (result.repeat) return null;
+  const current = status.programs.filter(program => program.id === request.programId)[0];
+  const member = current?.membership;
+  if (!current || !member) return null;
+  if (result.result === "active" && member.status === "active") {
+    return replaceProgram(status, request.programId, program => ({ ...program, seatsLeft: result.seatsLeft ?? program.seatsLeft }));
   }
-  if (result.result === "waitlist" && result.waitlistPosition !== null) {
+  if (result.result === "waitlist" && member.status === "waitlist" && result.waitlistPosition !== null) {
     const position = result.waitlistPosition;
     return replaceProgram(status, request.programId, program => ({
       ...program,
       seatsLeft: result.seatsLeft ?? program.seatsLeft,
-      membership: {
-        status: "waitlist", joinedAt: program.membership?.status === "waitlist" ? program.membership.joinedAt : nowIso, admittedAt: null,
-        endedAt: null, allowContact: request.allowContact, consentVersion: request.consentVersion, waitlistPosition: position,
-      },
+      membership: program.membership ? { ...program.membership, waitlistPosition: position } : program.membership,
     }));
   }
   return null;

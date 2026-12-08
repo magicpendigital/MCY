@@ -40,8 +40,10 @@ export function EarlyAccessProfileRow() {
   if (!backendConfigured) return null;
   const open = () => flow.push(routes.earlyAccess);
   if (!state.signedIn) return <AccountRow title={t("ea.row.title")} detail={t("ea.row.guest")} onClick={open} />;
-  if (snapshot?.phase !== "ready") return null;
-  const first = visiblePrograms(snapshot.status)[0];
+  // Hidden only while nothing is cached: a reload in progress or a failed re-read keeps the row of the last good status.
+  const status = snapshot?.status;
+  if (!status) return null;
+  const first = visiblePrograms(status)[0];
   if (!first) return null;
   const { program, phase } = first;
   const detail = phase === "active" ? t("ea.row.active", { title: program.title })
