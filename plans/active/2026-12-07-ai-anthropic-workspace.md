@@ -73,9 +73,19 @@ Xét: giao diện (chỉ chữ một lời báo), dữ liệu/API (trường boo
 - Deploy Edge `owner-control-plane` và `mcy-ai-assistant` với bản này: việc riêng, cần Owner yêu cầu.
 - Owner tự đặt secret `ANTHROPIC_WORKSPACE_ID` (hoặc đổi sang khóa thuộc một workspace).
 
+## 13. Bổ sung 9/12: màn Owner nêu đúng nguyên nhân (R2)
+Owner đã tạo khóa thuộc workspace, thử có và không có `ANTHROPIC_WORKSPACE_ID`, vẫn luôn thấy `request_rejected` chung chung. Bổ sung này thay điều "không thêm lý do mới" ở mục 4, chỉ cho Anthropic:
+- Khi GET `/v1/models` trả 4xx khác 401/429, adapter đọc thân lỗi bằng `readProviderErrorBody` (giới hạn 16 KB, 2 giây, không bao giờ ném lỗi) và phân loại vào tập đóng: `workspace_required` (400, câu "This API key is not scoped to a workspace"), `workspace_header_invalid` (400, câu "anthropic-workspace-id header must be a valid workspace ID"), `workspace_not_found` (404 `not_found_error`, câu "Workspace … not found"), `permission_denied` (403 `permission_error`). So khớp phân biệt hoa thường, chỉ trên 200 ký tự đầu, bằng tiền tố/regex cố định.
+- Còn lại: `request_rejected` kèm `httpStatus` (số 400–499) và `providerErrorType` (chỉ một trong danh sách loại lỗi đã biết của Anthropic, khác thì `other`). Không có chữ nào của nhà cung cấp được trả về, ghi log hay lưu.
+- 401 giữ `key_rejected`; 403 không phải `permission_error` giữ `key_rejected`; 429 và 5xx giữ nguyên. Gemini và OpenRouter không đổi.
+- Màn Owner (`src/staff/aiOwnerHelpers.ts`, `AiOwnerPanel.tsx`): lời tiếng Việt cho từng lý do mới; `request_rejected` có mã thì hiện "Anthropic trả HTTP {mã} ({loại}). Ghi lại mã này và báo kỹ thuật."; máy chủ cũ (không có mã) vẫn hiện lời cũ; lý do lạ vẫn ra lời chung.
+- Thiết kế: miễn cổng (chỉ thêm chữ của lời báo lỗi trên màn S6 đã duyệt, không đổi bố cục/luồng).
+- Kiểm: `tests/ai-provider-anthropic.test.mjs`, `tests/owner-ai-budget.test.mjs`, `tests/ai-owner-screen.test.mjs`, `tests/owner-ai-budget.spec.ts`; cổng `check:quick`, `npm test`, `check:runtime`, `check:ios15`. Gọi thật Anthropic, deploy Edge: CHƯA CHẠY (cần Owner yêu cầu riêng).
+
 ## Progress
 - [x] 1 Kế hoạch (`d0a52bf`)
 - [x] 2 Adapter + 3 Owner diagnostics (`9645300`): header ở danh sách model (mọi trang) và tin nhắn; `workspaceConfigured` chỉ ở anthropic trong `read_ai`/`read_ai_budget`; matrix chấp nhận trường mới; lượt học viên cũng gửi header.
 - [x] 4 Lời nhắn (`0287ad0`)
 - [x] 5 Tài liệu (`c3ee571`)
 - [x] 6 Cổng kiểm 7/12 trên worktree: `check:quick` PASS, `test:unit` PASS (exit 0), `check:ios15` PASS (quét bundle 85 tệp), `test:owner-actor-matrix-offline` 20/20 PASS. Gọi thật Anthropic, deploy Edge, iPhone iOS 15 thật: CHƯA CHẠY.
+- [x] 7 Bổ sung 9/12 (mục 13, nhánh `worktree-agent-ac2de0caf7c9bb0d2`): danh sách model Anthropic 400/403/404 → lý do đóng `workspace_required` / `workspace_header_invalid` / `workspace_not_found` / `permission_denied`, còn lại `request_rejected` kèm chỉ HTTP 4xx + loại lỗi trong danh sách đóng; không lặp lại gì từ thân lỗi; lời nhắn Owner tiếng Việt từng lý do. Cổng kiểm: `check:quick` PASS, `npm test` PASS (exit 0), `check:runtime` PASS, `check:ios15` PASS (quét bundle 85 tệp), Playwright `owner-ai-budget.spec.ts` (msedge) 35/35 PASS. Gọi thật Anthropic, deploy Edge, iPhone iOS 15 thật: CHƯA CHẠY.

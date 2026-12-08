@@ -253,7 +253,8 @@ test("Anthropic model list follows has_more/last_id and fails closed on any bad 
 
   const failing = [
     ["key_rejected", () => Response.json(errorBody("authentication_error", "invalid x-api-key"), { status: 401 })],
-    ["key_rejected", () => Response.json(errorBody("permission_error", "no access"), { status: 403 })],
+    // 9/12: a 403 permission_error is now its own reason; a 403 of any other type stays key_rejected (see the W2 tests below).
+    ["permission_denied", () => Response.json(errorBody("permission_error", "no access"), { status: 403 })],
     ["request_rejected", () => Response.json(errorBody("invalid_request_error", "workspace"), { status: 400 })],
     ["request_rejected", () => Response.json(errorBody("not_found_error", "nope"), { status: 404 })],
     ["rate_limited", () => Response.json(errorBody("rate_limit_error", "slow down"), { status: 429 })],
@@ -306,6 +307,8 @@ test("the Anthropic adapter never logs, whatever the outcome", async () => {
     ];
     for (const respond of responders) await provider(respond).complete(REQUEST).catch(() => undefined);
     await provider(() => Response.json({ data: [] }, { status: 500 })).listModels().catch(() => undefined);
+    await provider(() => Response.json(errorBody("invalid_request_error", `This API key is not scoped to a workspace ${KEY}`), { status: 400 })).listModels().catch(() => undefined);
+    await provider(() => new Response(`not json ${KEY}`, { status: 404 })).listModels().catch(() => undefined);
   } finally {
     Object.assign(console, original);
   }
@@ -394,7 +397,128 @@ test("W: the workspace id never reaches an error, whatever the provider answers"
       assert.ok(!JSON.stringify(error).includes(WORKSPACE) && !String(error.stack).includes(WORKSPACE) && !error.message.includes(WORKSPACE));
     }
   }
-  // The 400 a missing header causes stays the closed reason request_rejected (the Owner screen explains the fix).
+  // The 400 a missing header causes is classified (9/12) as the closed reason workspace_required, with no detail.
   const rejected = await createAnthropicProvider({ apiKey: KEY, fetcher: fakeFetch(answers[0]).fetcher }).listModels().then(() => null, e => e);
-  assert.equal(rejected.reason, "request_rejected");
+  assert.equal(rejected.reason, "workspace_required");
+  assert.equal(rejected.reasonDetail, null);
+});
+
+// W2 (9/12, plan section 13): a refused model list names its real cause from a closed set. The adapter reads the bounded
+// error body, matches the documented `type` and message prefixes, and passes on only the reason, the numeric status and a
+// closed error type, never the provider's text.
+const SECRETISH = "sk-ant-api03-FAKEfixtureSECRETnever-real-AAAA";
+
+test("W2: each documented model-list refusal maps to its own closed reason", async () => {
+  const cases = [
+    ["workspace_required", 400, errorBody("invalid_request_error", "This API key is not scoped to a workspace. Please include the anthropic-workspace-id header.")],
+    ["workspace_header_invalid", 400, errorBody("invalid_request_error", "anthropic-workspace-id header must be a valid workspace ID.")],
+    ["workspace_not_found", 404, errorBody("not_found_error", `Workspace ${WORKSPACE} not found.`)],
+    ["permission_denied", 403, errorBody("permission_error", "Your API key does not have permission to use the specified resource.")],
+  ];
+  for (const [reason, status, body] of cases) {
+    const { calls, fetcher } = fakeFetch(() => Response.json(body, { status }));
+    const error = await rejectsWith(createAnthropicProvider({ apiKey: KEY, fetcher, workspaceId: WORKSPACE }).listModels(), "models_unavailable");
+    assert.equal(calls.length, 1, "nothing is retried");
+    assert.equal(error.sentToProvider, false);
+    assert.equal(error.reason, reason);
+    assert.equal(error.reasonDetail, null, `${reason} carries no detail`);
+    assert.deepEqual(JSON.parse(JSON.stringify(error)), { name: "AiProviderError", code: "models_unavailable", reason });
+    assert.ok(!JSON.stringify(error).includes(WORKSPACE) && !String(error.stack).includes(WORKSPACE));
+  }
+});
+
+test("W2: matching is case-sensitive, on the documented prefix only, and tied to the documented status", async () => {
+  const near = [
+    [400, errorBody("invalid_request_error", "this api key is not scoped to a workspace")],
+    [400, errorBody("invalid_request_error", ` This API key is not scoped to a workspace`)],
+    [400, errorBody("invalid_request_error", `${"x".repeat(5)} This API key is not scoped to a workspace`)],
+    [404, errorBody("not_found_error", "This API key is not scoped to a workspace")],
+    [400, errorBody("invalid_request_error", "Anthropic-Workspace-Id header must be a valid workspace ID.")],
+    [400, errorBody("not_found_error", `Workspace ${WORKSPACE} not found.`)],
+    [404, errorBody("not_found_error", "Model claude-x not found.")],
+    [404, errorBody("not_found_error", "workspace wrkspc_x not found")],
+    [400, errorBody("invalid_request_error", ["This API key is not scoped to a workspace"])],
+    [400, { error: "This API key is not scoped to a workspace" }],
+  ];
+  for (const [status, body] of near) {
+    const error = await rejectsWith(provider(() => Response.json(body, { status })).listModels(), "models_unavailable");
+    assert.equal(error.reason, "request_rejected", JSON.stringify(body));
+    assert.equal(error.reasonDetail.httpStatus, status);
+  }
+  // A prefix found only after the first 200 characters is not looked at.
+  const late = await rejectsWith(provider(() => Response.json(errorBody("invalid_request_error", `${" ".repeat(200)}This API key is not scoped to a workspace`), { status: 400 })).listModels(), "models_unavailable");
+  assert.equal(late.reason, "request_rejected");
+  // 403 without permission_error keeps the earlier status-only answer.
+  for (const body of [errorBody("authentication_error", "nope"), errorBody("weird_error", "nope"), { nothing: true }]) {
+    const error = await rejectsWith(provider(() => Response.json(body, { status: 403 })).listModels(), "models_unavailable");
+    assert.equal(error.reason, "key_rejected");
+    assert.equal(error.reasonDetail, null);
+  }
+});
+
+test("W2: any other 4xx is request_rejected with only the numeric status and a closed error type", async () => {
+  const cases = [
+    [400, errorBody("invalid_request_error", "something new"), "invalid_request_error"],
+    [404, errorBody("not_found_error", "Not found"), "not_found_error"],
+    [402, errorBody("billing_error", "credit"), "billing_error"],
+    [413, errorBody("request_too_large", "big"), "other"],
+    [400, errorBody("Invalid_Request_Error", "case"), "other"],
+    [400, errorBody(SECRETISH, SECRETISH), "other"],
+    [400, errorBody("other", "literal other"), "other"],
+    [400, { error: { message: "no type" } }, "other"],
+    [422, [], "other"],
+  ];
+  for (const [status, body, type] of cases) {
+    const error = await rejectsWith(provider(() => Response.json(body, { status })).listModels(), "models_unavailable");
+    assert.equal(error.reason, "request_rejected");
+    assert.deepEqual(error.reasonDetail, { httpStatus: status, providerErrorType: type }, JSON.stringify(body));
+    assert.deepEqual(JSON.parse(JSON.stringify(error)), { name: "AiProviderError", code: "models_unavailable", reason: "request_rejected", httpStatus: status, providerErrorType: type });
+  }
+});
+
+test("W2: nothing from the body leaks (secret-like text, request id, workspace), whatever the answer", async () => {
+  const bodies = [
+    [400, errorBody("invalid_request_error", `This API key is not scoped to a workspace ${SECRETISH} ${KEY}`)],
+    [400, errorBody("invalid_request_error", `anthropic-workspace-id header must be a valid workspace ID. Got ${SECRETISH}`)],
+    [404, errorBody("not_found_error", `Workspace ${SECRETISH} not found.`)],
+    [403, errorBody("permission_error", SECRETISH)],
+    [400, errorBody("invalid_request_error", SECRETISH, { details: { hint: SECRETISH } })],
+    [404, { type: "error", error: { type: SECRETISH, message: SECRETISH }, request_id: REQUEST_ID }],
+  ];
+  for (const [status, body] of bodies) {
+    const error = await rejectsWith(createAnthropicProvider({ apiKey: KEY, fetcher: fakeFetch(() => Response.json(body, { status })).fetcher, workspaceId: WORKSPACE }).listModels(), "models_unavailable");
+    const seen = `${JSON.stringify(error)} ${String(error.stack)} ${error.message} ${JSON.stringify(error.reasonDetail)} ${String(error.providerRequestId)}`;
+    for (const secret of [SECRETISH, KEY, WORKSPACE, REQUEST_ID, "not scoped", "header must"]) assert.equal(seen.includes(secret), false, `${secret} leaked for ${status}`);
+  }
+});
+
+test("W2: a non-JSON, oversized, slow or empty error body falls back to request_rejected (type other); 401 stays key_rejected", async () => {
+  const unreadable = [
+    () => new Response(`This API key is not scoped to a workspace ${SECRETISH}`, { status: 400 }),
+    () => new Response(JSON.stringify(errorBody("invalid_request_error", `This API key is not scoped to a workspace ${"x".repeat(20000)}`)), { status: 400 }),
+    () => new Response("x", { status: 400, headers: { "content-length": String(1024 * 1024) } }),
+    () => new Response(null, { status: 400 }),
+    () => new Response(new ReadableStream({ start() { /* never sends a byte */ } }), { status: 404 }),
+  ];
+  for (const respond of unreadable) {
+    const error = await rejectsWith(provider(respond).listModels(), "models_unavailable");
+    assert.equal(error.reason, "request_rejected");
+    assert.equal(error.reasonDetail.providerErrorType, "other");
+    assert.ok([400, 404].includes(error.reasonDetail.httpStatus));
+    assert.equal(JSON.stringify(error).includes(SECRETISH), false);
+  }
+  // 401: the key is wrong; the body is not needed and never changes the answer.
+  for (const body of [errorBody("authentication_error", "invalid x-api-key"), errorBody("invalid_request_error", "This API key is not scoped to a workspace")]) {
+    const error = await rejectsWith(provider(() => Response.json(body, { status: 401 })).listModels(), "models_unavailable");
+    assert.equal(error.reason, "key_rejected");
+    assert.equal(error.reasonDetail, null);
+  }
+  // 429 and 5xx keep their status-only reasons.
+  assert.equal((await rejectsWith(provider(() => Response.json(errorBody("invalid_request_error", "This API key is not scoped to a workspace"), { status: 429 })).listModels(), "models_unavailable")).reason, "rate_limited");
+  assert.equal((await rejectsWith(provider(() => Response.json(errorBody("invalid_request_error", "This API key is not scoped to a workspace"), { status: 500 })).listModels(), "models_unavailable")).reason, "provider_error");
+});
+
+test("W2: a reply refused with a workspace error keeps its existing reply code (only the model list is classified)", async () => {
+  const error = await rejectsWith(provider(() => Response.json(errorBody("invalid_request_error", "This API key is not scoped to a workspace"), { status: 400 })).complete(REQUEST), "provider_unavailable");
+  assert.equal(error.reason, null);
 });
