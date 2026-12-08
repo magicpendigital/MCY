@@ -9,7 +9,7 @@ export type FeedbackKind = typeof FEEDBACK_KINDS[number];
 export const FEEDBACK_STATUSES = ["new", "triaged", "done"] as const;
 export type FeedbackStatus = typeof FEEDBACK_STATUSES[number];
 
-/** The same numbers the database enforces (migration 20261208100000_user_feedback.sql); the database stays the authority. */
+/** The same numbers the database enforces (migration 20261208172917_user_feedback.sql); the database stays the authority. */
 export const FEEDBACK_LIMITS = {
   bodyMaxChars: 1000,
   ownerNoteMaxChars: 2000,
@@ -37,7 +37,7 @@ export const FEEDBACK_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
  * Code point ranges removed from feedback text: control characters (C0 except line feed, DEL, C1), soft hyphen, Arabic letter mark,
  * zero-width space, direction marks, line and paragraph separators, direction embeddings and overrides, word joiner and invisible
  * operators, direction isolates, byte order mark. The database (private.mcy_feedback_clean and the body/owner_note checks in
- * 20261208100000_user_feedback.sql) uses the same list, written as \x and \u escapes; tests/feedback-handler.test.mjs compares the
+ * 20261208172917_user_feedback.sql) uses the same list, written as \x and \u escapes; tests/feedback-handler.test.mjs compares the
  * two. NUL is listed here only: Postgres text cannot hold it, so the database list starts at U+0001.
  */
 export const FEEDBACK_STRIPPED_RANGES: ReadonlyArray<readonly [number, number]> = [

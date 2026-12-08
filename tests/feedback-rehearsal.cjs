@@ -1,5 +1,5 @@
 // Replays the migration chain applied on mcy-staging (ledger through 20261203141401, then the five AI-chain files of 5/12) and then the
-// LOCAL DRAFT 20261208100000_user_feedback.sql LAST, with fictional platform scaffolding and fictional people (example.test).
+// LOCAL DRAFT 20261208172917_user_feedback.sql LAST, with fictional platform scaffolding and fictional people (example.test).
 // E4 user feedback, backend (plan plans/active/2026-12-08-feedback-backend-1b.md): guest and account submissions, limits, idempotent
 // repeats, cleaning, context and contact switches, Owner inbox with optimistic revisions, lazy retention, account deletion.
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
@@ -22,7 +22,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261203062431_teacher_consent_versions_1203.sql', '20261203141401_entitlements_and_cohorts.sql'];
 const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20261205111434_ai_free_tier_test_consent.sql',
   '20261205111538_ai_layer2_catalog.sql', '20261205111626_ai_free_text_consent.sql'];
-const candidate = '20261208100000_user_feedback.sql';
+const candidate = '20261208172917_user_feedback.sql';
 
 const id = n => `fb000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // Owner, teacher, content reviewer, learners A/B/C, unconfirmed, banned, soft-deleted, anonymous (Supabase anonymous sign-in), unknown.

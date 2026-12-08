@@ -83,7 +83,7 @@ test('contract: the cleaning matches the database rules and counts code points',
 });
 
 test('parity: the Edge and the database strip the same characters (all three SQL classes equal FEEDBACK_STRIPPED_RANGES)', async () => {
-  const sql = await readFile(new URL('../supabase/migrations/20261208100000_user_feedback.sql', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../supabase/migrations/20261208172917_user_feedback.sql', import.meta.url), 'utf8');
   const classes = [...sql.matchAll(/'(\[\\x01[^']*\])'/g)].map(m => m[1]);
   assert.equal(classes.length, 3, 'mcy_feedback_clean, the body check and the owner_note check');
   const expected = FEEDBACK_STRIPPED_RANGES.map(([from, to], i) => [i === 0 && from === 0 ? 1 : from, to]);

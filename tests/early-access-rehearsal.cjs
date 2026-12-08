@@ -1,5 +1,5 @@
 // Replays the migration chain applied on mcy-staging (through 20261203141401_entitlements_and_cohorts.sql and the first AI file
-// 20261205110955) and then the LOCAL DRAFT 20261208090000_early_access_programs.sql LAST, with fictional platform scaffolding and
+// 20261205110955) and then the LOCAL DRAFT 20261208172747_early_access_programs.sql LAST, with fictional platform scaffolding and
 // fictional people (example.test). Plan: plans/active/2026-12-08-early-access-backend-1a.md (R3), steps E1 + E2 of
 // plans/active/2026-12-06-early-access-and-feedback.md (Owner decisions 8/12).
 // LIMIT: this is ONE PGlite connection. It proves the allocation arithmetic under the programme row lock, the codes, the order of
@@ -25,7 +25,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
 // The other local drafts (not applied anywhere); the candidate must apply with or without them before it.
 const localDrafts = ['20261205111355_ai_providers_and_budget.sql', '20261205111434_ai_free_tier_test_consent.sql',
   '20261205111538_ai_layer2_catalog.sql', '20261205111626_ai_free_text_consent.sql'];
-const candidate = '20261208090000_early_access_programs.sql';
+const candidate = '20261208172747_early_access_programs.sql';
 const CONSENT = 'dts-1';
 
 const id = n => `e1000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

@@ -1,5 +1,5 @@
 // Early access programme (plans/active/2026-12-08-early-access-backend-1a.md, steps E1 + E2; Owner decisions 8/12).
-// Shared contract of migration 20261208090000_early_access_programs.sql (LOCAL DRAFT, not applied anywhere), the Edge
+// Shared contract of migration 20261208172747_early_access_programs.sql (LOCAL DRAFT, not applied anywhere), the Edge
 // function `mcy-early-access` (learner), the owner-control-plane actions `early_access_*` (Owner) and the web client
 // src/backend/earlyAccessClient.ts. Codes only: no user-facing copy lives here.
 

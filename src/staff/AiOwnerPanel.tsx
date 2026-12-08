@@ -137,7 +137,9 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
     } else {
       setLists(l => ({ ...l, [provider]: result.code === "ai_key_missing" ? { state: "nokey" }
         : { state: "error", message: result.code === "models_unavailable" || result.code === "model_catalog_unavailable"
-          ? aiErrorMessage(result.code, { provider, reason: result.body?.reason }) : undefined } }));
+          ? aiErrorMessage(result.code, {
+            provider, reason: result.body?.reason, httpStatus: result.body?.httpStatus, providerErrorType: result.body?.providerErrorType,
+          }) : undefined } }));
     }
   }, [invoke]);
 
@@ -207,6 +209,7 @@ export default function AiOwnerPanel({ userId, initialConfig, environment, onCon
   const fail = (result: ControlPlaneResult) => {
     const message = aiErrorMessage(result.code, {
       provider: result.body?.provider, modelId: result.body?.modelId, reason: result.body?.reason, gate: result.body?.gate,
+      httpStatus: result.body?.httpStatus, providerErrorType: result.body?.providerErrorType,
     });
     if (message) setAlert({ message, reload: true });
   };

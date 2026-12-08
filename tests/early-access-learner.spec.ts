@@ -58,7 +58,7 @@ async function backend(page: Page, initial: Partial<Server> = {}, override?: Ove
       const custom = override?.(body, route);
       if (custom) return custom;
       const now = iso(Date.now());
-      // The answers follow mcy_program_status / _join / _leave / _set_contact in 20261208090000_early_access_programs.sql.
+      // The answers follow mcy_program_status / _join / _leave / _set_contact in 20261208172747_early_access_programs.sql.
       if (body.action === "status") return route.fulfill({ json: { result: { email_confirmed: server.emailConfirmed, programs: [programWire(server)] } } });
       if (body.action === "join") {
         const member = server.membership;

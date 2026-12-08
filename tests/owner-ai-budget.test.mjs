@@ -728,8 +728,9 @@ test("Model list (6/12): models_unavailable names one reason from a closed set p
   const cases = [
     ["key_rejected", () => Response.json({ error: { message: leak } }, { status: 401 })],
     ["key_rejected", () => Response.json({ error: { message: leak } }, { status: 403 })],
-    ["request_rejected", () => Response.json({ error: { message: leak } }, { status: 400 })],
-    ["request_rejected", () => Response.json({ error: { message: leak } }, { status: 404 })],
+    // 9/12: a generic Anthropic refusal also carries the numeric status and a closed error type (no `type` here: other).
+    ["request_rejected", () => Response.json({ error: { message: leak } }, { status: 400 }), { httpStatus: 400, providerErrorType: "other" }],
+    ["request_rejected", () => Response.json({ error: { message: leak } }, { status: 404 }), { httpStatus: 404, providerErrorType: "other" }],
     ["rate_limited", () => Response.json({ error: { message: leak } }, { status: 429 })],
     ["provider_error", () => Response.json({ error: { message: leak } }, { status: 529 })],
     ["timeout", () => { throw Object.assign(new Error(leak), { name: "TimeoutError" }); }],
@@ -737,14 +738,14 @@ test("Model list (6/12): models_unavailable names one reason from a closed set p
     ["bad_response", () => new Response(`not json ${leak}`, { status: 200 })],
     ["bad_response", () => Response.json({ data: "not-a-list", note: leak })],
   ];
-  for (const [reason, providerResponse] of cases) {
+  for (const [reason, providerResponse, detail = {}] of cases) {
     const h = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY }, providerResponse });
     const read = await send(h, { action: "read_ai_models", provider: "anthropic" });
-    assert.deepEqual(read, { status: 503, body: { error: "models_unavailable", reason } }, reason);
+    assert.deepEqual(read, { status: 503, body: { error: "models_unavailable", reason, ...detail } }, reason);
     assert.equal(JSON.stringify(read).includes(leak), false);
     const listed = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY }, providerResponse });
     assert.deepEqual(await send(listed, priority([{ provider: "anthropic", modelId: CLAUDE }])),
-      { status: 503, body: { error: "models_unavailable", provider: "anthropic", reason } }, reason);
+      { status: 503, body: { error: "models_unavailable", provider: "anthropic", reason, ...detail } }, reason);
     assert.equal(listed.calls.some(c => c.name === "mcy_ai_set_priority_order"), false);
   }
   // Gemini answers an invalid key with 400 API_KEY_INVALID: that is the key, not the request.
@@ -817,7 +818,57 @@ test("W: read_ai_models sends the configured workspace header to Anthropic only;
     await h.handler(request({ action: "read_ai_models", provider: "gemini" }));
     assert.equal(JSON.stringify(h.providerHeaders.slice(1)).includes("wrkspc_"), false, "never sent to another provider");
   }
-  // An organization-scoped key without the header: Anthropic answers 400; the Owner gets the closed reason only.
+  // An organization-scoped key without the header: Anthropic answers 400; the Owner gets the classified closed reason only (9/12).
   const rejected = harness({ env: { ANTHROPIC_API_KEY: ANTHROPIC_KEY }, providerResponse: async () => Response.json({ type: "error", error: { type: "invalid_request_error", message: "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header" } }, { status: 400 }) });
-  assert.deepEqual(await send(rejected, { action: "read_ai_models", provider: "anthropic" }), { status: 503, body: { error: "models_unavailable", reason: "request_rejected" } });
+  assert.deepEqual(await send(rejected, { action: "read_ai_models", provider: "anthropic" }), { status: 503, body: { error: "models_unavailable", reason: "workspace_required" } });
+});
+
+// W2 (9/12, plan section 13): every Owner answer that reports a model-list failure carries the classified Anthropic reason,
+// plus httpStatus/providerErrorType for a generic refusal only; never provider text, the key, the workspace or a request id.
+test("W2: read_ai_models, set_ai_priority and save_ai carry the classified reason and only closed detail", async () => {
+  const secret = "sk-ant-api03-FAKEfixtureSECRETnever-real-BBBB";
+  const body = (type, message) => ({ type: "error", error: { type, message }, request_id: "req_011FixtureNeverEchoed" });
+  const cases = [
+    [400, body("invalid_request_error", `This API key is not scoped to a workspace. ${secret}`), { reason: "workspace_required" }],
+    [400, body("invalid_request_error", `anthropic-workspace-id header must be a valid workspace ID. ${secret}`), { reason: "workspace_header_invalid" }],
+    [404, body("not_found_error", `Workspace ${WORKSPACE} not found.`), { reason: "workspace_not_found" }],
+    [403, body("permission_error", secret), { reason: "permission_denied" }],
+    [403, body("authentication_error", secret), { reason: "key_rejected" }],
+    [401, body("authentication_error", secret), { reason: "key_rejected" }],
+    [400, body("invalid_request_error", secret), { reason: "request_rejected", httpStatus: 400, providerErrorType: "invalid_request_error" }],
+    [404, body(secret, secret), { reason: "request_rejected", httpStatus: 404, providerErrorType: "other" }],
+  ];
+  for (const [status, answer, expected] of cases) {
+    const providerResponse = async () => Response.json(answer, { status });
+    const env = { ANTHROPIC_API_KEY: ANTHROPIC_KEY, ANTHROPIC_WORKSPACE_ID: WORKSPACE, ...OPEN_GATE };
+    const label = `${status} ${expected.reason}`;
+    const reads = [
+      [{ action: "read_ai_models", provider: "anthropic" }, { error: "models_unavailable", ...expected }],
+      [priority([{ provider: "anthropic", modelId: CLAUDE }]), { error: "models_unavailable", provider: "anthropic", ...expected }],
+      [save({ provider: "anthropic", enabled: true, model_id: CLAUDE }), { error: "model_catalog_unavailable", provider: "anthropic", ...expected }],
+    ];
+    for (const [request_, expectedBody] of reads) {
+      const h = harness({ env, providerResponse });
+      const response = await h.handler(request(request_));
+      const text = await response.text();
+      assert.equal(response.status, 503, label);
+      assert.deepEqual(JSON.parse(text), expectedBody, label);
+      for (const hidden of [secret, ANTHROPIC_KEY, WORKSPACE, "wrkspc_", "req_011", "not scoped", "header must"]) assert.equal(text.includes(hidden), false, `${hidden} leaked: ${label}`);
+    }
+  }
+});
+
+test("W2: a detail that is not exactly a 4xx status and a closed type is never passed on", async () => {
+  // OpenRouter carries errors through readModels: a forged detail on a plain error is re-validated, then dropped.
+  for (const reasonDetail of [{ httpStatus: 500, providerErrorType: "api_error" }, { httpStatus: 400, providerErrorType: "free text" },
+    { httpStatus: "400", providerErrorType: "other" }, { httpStatus: 400.5, providerErrorType: "other" }, "HTTP 400"]) {
+    const h = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, modelError: Object.assign(new Error("models_unavailable"), { reason: "request_rejected", reasonDetail }) });
+    assert.deepEqual(await send(h, { action: "read_ai_models", provider: "openrouter" }), { status: 503, body: { error: "models_unavailable", reason: "request_rejected" } }, JSON.stringify(reasonDetail));
+  }
+  // A valid detail on any other reason is dropped too.
+  const other = harness({ env: { OPENROUTER_API_KEY: OPENROUTER_KEY }, modelError: Object.assign(new Error("models_unavailable"), { reason: "rate_limited", reasonDetail: { httpStatus: 400, providerErrorType: "other" } }) });
+  assert.deepEqual(await send(other, { action: "read_ai_models", provider: "openrouter" }), { status: 503, body: { error: "models_unavailable", reason: "rate_limited" } });
+  // Gemini and OpenRouter keep their status-only reasons (no detail).
+  const gemini = harness({ env: { GEMINI_API_KEY: GEMINI_KEY }, providerResponse: () => Response.json({ error: { code: 400, message: "bad", status: "INVALID_ARGUMENT" } }, { status: 400 }) });
+  assert.deepEqual(await send(gemini, { action: "read_ai_models", provider: "gemini" }), { status: 503, body: { error: "models_unavailable", reason: "request_rejected" } });
 });
