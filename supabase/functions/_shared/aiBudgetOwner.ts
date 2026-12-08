@@ -7,7 +7,7 @@
 // amounts are only required to be exact whole micro-USD numbers.
 import { aiSpendGateOpen, aiSpendGateStatus, type AiGateStatus } from "./aiGates.ts";
 import { isAnthropicModelId } from "./aiProviders/anthropic.ts";
-import { isAiModelListReason, type AiModelListReason } from "./aiProviders/errors.ts";
+import { isAiModelListReason, modelListDetail, type AiModelListDetail, type AiModelListReason } from "./aiProviders/errors.ts";
 import { keyFingerprint } from "./aiProviders/fingerprint.ts";
 import { isGeminiModelId } from "./aiProviders/gemini.ts";
 import { isOpenRouterModelId } from "./aiProviders/openrouter.ts";
@@ -90,7 +90,7 @@ async function call(server: Server, name: string, args: Record<string, unknown>)
  * Owner diagnostics 6/12): never provider text. A list that is read but filtered to nothing is `models: []` here; the
  * read_ai_models answer turns it into reason no_usable_models.
  */
-type LiveModels = { models: AiModelInfo[]; reason?: undefined } | { models: null; reason: AiModelListReason };
+type LiveModels = { models: AiModelInfo[]; reason?: undefined } | { models: null; reason: AiModelListReason; detail: AiModelListDetail | null };
 async function liveModels(provider: AiProviderId, key: string, deps: AiBudgetOwnerDependencies): Promise<LiveModels> {
   const adapter = createAiProvider(provider, {
     apiKey: key, fetcher: deps.fetchProvider, readModels: deps.readModels, workspaceId: providerWorkspaceId(deps.env, provider),
@@ -99,11 +99,20 @@ async function liveModels(provider: AiProviderId, key: string, deps: AiBudgetOwn
     const listed = await adapter.listModels();
     return Array.isArray(listed)
       ? { models: listed.filter(model => isRecord(model) && isModelIdFor(provider, model.id)) }
-      : { models: null, reason: "bad_response" };
+      : { models: null, reason: "bad_response", detail: null };
   } catch (error) {
-    const reason = error && typeof error === "object" && "reason" in error ? (error as { reason?: unknown }).reason : undefined;
-    return { models: null, reason: isAiModelListReason(reason) ? reason : "network" };
+    const carried = error && typeof error === "object" ? error as { reason?: unknown; reasonDetail?: unknown } : {};
+    const reason = isAiModelListReason(carried.reason) ? carried.reason : "network";
+    // Only a generic request_rejected carries the numeric status and closed error type (Anthropic, 9/12), re-validated here.
+    return { models: null, reason, detail: reason === "request_rejected" ? modelListDetail(carried.reasonDetail) : null };
   }
+}
+
+/** The public fields of a failed list read: the closed reason, plus httpStatus and providerErrorType when known. */
+function listFailure(live: { reason: AiModelListReason; detail: AiModelListDetail | null }): Record<string, unknown> {
+  return live.detail
+    ? { reason: live.reason, httpStatus: live.detail.httpStatus, providerErrorType: live.detail.providerErrorType }
+    : { reason: live.reason };
 }
 
 /** Staging spend-gate conditions as booleans, for the Owner only (every caller checks the Owner first). */
@@ -126,7 +135,7 @@ async function requireListed(
     const key = providerKey(deps.env, provider);
     if (!key) return reject(409, "ai_key_missing", { provider });
     const live = await liveModels(provider, key, deps);
-    if (!live.models) return reject(503, "models_unavailable", { provider, reason: live.reason });
+    if (!live.models) return reject(503, "models_unavailable", { provider, ...listFailure(live) });
     const ids = new Set(live.models.map(model => model.id));
     const missing = pairs.find(pair => pair.provider === provider && !ids.has(pair.model_id));
     if (missing) return reject(400, "model_not_listed", { provider, modelId: missing.model_id });
@@ -153,7 +162,7 @@ async function readModelList(payload: Record<string, unknown>, actorId: string, 
   const key = providerKey(deps.env, provider);
   if (!key) return reject(409, "ai_key_missing");
   const live = await liveModels(provider, key, deps);
-  if (!live.models) return reject(503, "models_unavailable", { reason: live.reason });
+  if (!live.models) return reject(503, "models_unavailable", listFailure(live));
   const listed = live.models;
   // Read, but nothing passes this gateway's filter (Anthropic: structured output, thinking off, effort low): its own answer,
   // never an empty dropdown.
@@ -395,7 +404,7 @@ export async function saveAiWithProvider(
     if (Number(current.version_no) !== config.version_no) return reject(409, "configuration_conflict");
     if (!isModelIdFor(provider, config.model_id)) return reject(400, "unsupported_model");
     const live = await liveModels(provider, key, dependencies);
-    if (!live.models) return reject(503, "model_catalog_unavailable", { provider, reason: live.reason });
+    if (!live.models) return reject(503, "model_catalog_unavailable", { provider, ...listFailure(live) });
     if (!live.models.some(item => item.id === config.model_id)) return reject(400, "model_not_listed");
   } else if (config.model_id !== "") {
     // Owner first (the answers below say whether a key is set). Before migration 20261205111355 the row has no provider: OpenRouter.
@@ -406,7 +415,7 @@ export async function saveAiWithProvider(
       if (!isModelIdFor(provider, config.model_id)) return reject(400, "unsupported_model");
       if (!key) return reject(409, "ai_key_missing");
       const live = await liveModels(provider, key, dependencies);
-      if (!live.models) return reject(503, "model_catalog_unavailable", { provider, reason: live.reason });
+      if (!live.models) return reject(503, "model_catalog_unavailable", { provider, ...listFailure(live) });
       if (!live.models.some(item => item.id === config.model_id)) return reject(400, "model_not_listed");
     }
   }

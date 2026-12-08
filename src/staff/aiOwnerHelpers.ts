@@ -372,10 +372,44 @@ function gateClosedMessage(gate: AiGateStatus | null, provider: unknown): string
  */
 const ANTHROPIC_REQUEST_REJECTED = "Anthropic từ chối yêu cầu đọc danh sách model. Thường gặp nhất: khóa được tạo cho cả tổ chức (không gắn với một workspace), nên mỗi yêu cầu phải nói rõ workspace. Sửa một trong hai cách: (1) ở Anthropic Console tạo khóa mới thuộc một workspace rồi thay secret ANTHROPIC_API_KEY (dấu khóa đổi, cần xác nhận lại); hoặc (2) thêm secret ANTHROPIC_WORKSPACE_ID ở Supabase → Edge Functions → Secrets, giá trị là cột ID ở Console → Settings > Workspaces (bắt đầu bằng wrkspc_). Nếu đã đặt rồi, kiểm ID đúng workspace của khóa. Xong bấm Tải lại.";
 
-function modelListMessage(reason: unknown, providerName: string, known: boolean, provider?: unknown): string {
+// Classified Anthropic refusals (9/12): the server matches the documented error type and message prefix and sends only the
+// closed reason, never the provider's text.
+const ANTHROPIC_WORKSPACE_REQUIRED = "Anthropic báo khóa này thuộc cả tổ chức (không gắn với một workspace), nên mỗi yêu cầu phải nêu workspace. Sửa một trong hai cách: (1) thêm secret ANTHROPIC_WORKSPACE_ID ở Supabase → Edge Functions → Secrets, giá trị là cột ID ở Console → Settings > Workspaces (bắt đầu bằng wrkspc_); hoặc (2) ở Anthropic Console tạo khóa mới thuộc một workspace rồi thay secret ANTHROPIC_API_KEY (dấu khóa đổi, cần xác nhận lại). Nếu đã đặt ANTHROPIC_WORKSPACE_ID mà vẫn thấy lời này, bản Edge đang chạy chưa gửi workspace: báo kỹ thuật deploy lại. Xong bấm Tải lại.";
+const ANTHROPIC_WORKSPACE_HEADER_INVALID = "Anthropic báo giá trị ANTHROPIC_WORKSPACE_ID không phải ID workspace hợp lệ. Chép lại đúng cột ID ở Console → Settings > Workspaces (bắt đầu bằng wrkspc_, không thêm dấu cách, dấu ngoặc hay tên workspace), đặt lại ở Supabase → Edge Functions → Secrets rồi bấm Tải lại. Nếu khóa đã thuộc một workspace, có thể xóa secret này.";
+const ANTHROPIC_WORKSPACE_NOT_FOUND = "Anthropic không tìm thấy workspace trong ANTHROPIC_WORKSPACE_ID bằng khóa này: ID không đúng, hoặc khóa thuộc một workspace khác. Ở Console → Settings > Workspaces chép lại ID của đúng workspace đã tạo khóa và đặt lại ở Supabase → Edge Functions → Secrets; nếu khóa đã thuộc một workspace, xóa secret ANTHROPIC_WORKSPACE_ID là đủ. Xong bấm Tải lại.";
+const ANTHROPIC_PERMISSION_DENIED = "Anthropic báo khóa không có quyền đọc danh sách model (permission_error). Ở Console kiểm khóa còn hoạt động và thuộc workspace bạn có quyền (Settings > Workspaces), hoặc tạo khóa mới trong workspace đó rồi thay secret ANTHROPIC_API_KEY (dấu khóa đổi, cần xác nhận lại). Xong bấm Tải lại.";
+
+/** Error types a generic refusal may name (same closed list as the server); anything else is shown as "other". */
+const PROVIDER_ERROR_TYPES = new Set([
+  "invalid_request_error", "not_found_error", "permission_error", "authentication_error", "rate_limit_error", "api_error",
+  "billing_error", "overloaded_error", "other",
+]);
+
+/** "HTTP 400 (invalid_request_error)" when the server sent a valid status (400-499); null for an older server or odd values. */
+function rejectedCode(httpStatus: unknown, errorType: unknown): string | null {
+  if (!Number.isInteger(httpStatus) || (httpStatus as number) < 400 || (httpStatus as number) > 499) return null;
+  const type = typeof errorType === "string" && PROVIDER_ERROR_TYPES.has(errorType) ? errorType : "other";
+  return `HTTP ${httpStatus as number} (${type})`;
+}
+
+function modelListMessage(reason: unknown, providerName: string, known: boolean, provider?: unknown, detail: { httpStatus?: unknown; providerErrorType?: unknown } = {}): string {
   const of = known ? ` của ${providerName}` : "";
-  if (reason === "request_rejected" && provider === "anthropic") return ANTHROPIC_REQUEST_REJECTED;
+  if (reason === "request_rejected") {
+    const code = rejectedCode(detail.httpStatus, detail.providerErrorType);
+    if (code) return `${known ? providerName : "Nhà cung cấp"} trả ${code}. Ghi lại mã này và báo kỹ thuật.`;
+    // An older server sends no code: keep the earlier advice.
+    if (provider === "anthropic") return ANTHROPIC_REQUEST_REJECTED;
+  }
   switch (reason) {
+    case "workspace_required":
+      return ANTHROPIC_WORKSPACE_REQUIRED;
+    case "workspace_header_invalid":
+      return ANTHROPIC_WORKSPACE_HEADER_INVALID;
+    case "workspace_not_found":
+      return ANTHROPIC_WORKSPACE_NOT_FOUND;
+    case "permission_denied":
+      return provider === "anthropic" ? ANTHROPIC_PERMISSION_DENIED
+        : `${known ? providerName : "Nhà cung cấp"} báo khóa không có quyền đọc danh sách model. Kiểm quyền của khóa ở trang nhà cung cấp rồi bấm Tải lại.`;
     case "key_rejected":
       return `${known ? providerName : "Nhà cung cấp"} từ chối khóa: kiểm tra khóa còn hiệu lực, là khóa API thường (không phải khóa Admin), dán không thừa dấu cách/xuống dòng. Sửa ở Supabase → Edge Functions → Secrets rồi bấm Tải lại.`;
     case "request_rejected":
@@ -399,7 +433,9 @@ function modelListMessage(reason: unknown, providerName: string, known: boolean,
   }
 }
 
-export function aiErrorMessage(code: string, extra: { provider?: unknown; modelId?: unknown; context?: "price"; reason?: unknown; gate?: unknown } = {}): string {
+export function aiErrorMessage(code: string, extra: {
+  provider?: unknown; modelId?: unknown; context?: "price"; reason?: unknown; gate?: unknown; httpStatus?: unknown; providerErrorType?: unknown;
+} = {}): string {
   const providerName = isProviderId(extra.provider) ? PROVIDER_LABEL[extra.provider] : "nhà cung cấp";
   // The server maps its 22023 (value out of range, e.g. a viewing date after today in Vietnam) to request_rejected.
   if (extra.context === "price" && (code === "request_rejected" || code === "invalid_request")) {
@@ -416,7 +452,7 @@ export function aiErrorMessage(code: string, extra: { provider?: unknown; modelI
       return `${isProviderId(extra.provider) ? providerName : "Cổng này"} chưa có khóa nên chưa tải được danh sách. Khóa được đặt ở Supabase (bí mật Edge); màn này không nhận khóa.`;
     case "models_unavailable":
     case "model_catalog_unavailable":
-      return modelListMessage(extra.reason, providerName, isProviderId(extra.provider), extra.provider);
+      return modelListMessage(extra.reason, providerName, isProviderId(extra.provider), extra.provider, extra);
     case "ack_text_outdated":
       return "Bản chữ xác nhận vừa đổi ở máy chủ. Tải lại để đọc bản mới rồi xác nhận lại; xác nhận này chưa được ghi.";
     case "owner_access_required":

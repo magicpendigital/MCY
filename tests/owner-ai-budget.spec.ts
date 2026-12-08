@@ -620,3 +620,23 @@ test('the AI screen works at phone width without horizontal scrolling', async ({
   await expect(page.getByRole('heading', {name:'Khi lỗi thì sao?'})).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(1);
 });
+
+// W2 (9/12): the Anthropic list error names the classified cause; a generic refusal shows only its HTTP code and closed type.
+test('the Anthropic model list error names the classified cause and never shows provider text', async ({page}) => {
+  const state = makeState();
+  state.models.anthropic = {status:503, body:{error:'models_unavailable', reason:'workspace_not_found'}};
+  await installFake(page, state);
+  await openAiTab(page);
+  await order(page).click();
+  const section = page.locator('#ai-provider-anthropic');
+  const status = section.locator('.ai-list-status.is-bad');
+  await expect(status).toContainText('Anthropic không tìm thấy workspace trong ANTHROPIC_WORKSPACE_ID bằng khóa này');
+  state.models.anthropic = {status:503, body:{error:'models_unavailable', reason:'request_rejected', httpStatus:400, providerErrorType:'invalid_request_error'}};
+  await status.getByRole('button', {name:'Thử lại'}).click();
+  await expect(status).toHaveText(/^Anthropic trả HTTP 400 \(invalid_request_error\)\. Ghi lại mã này và báo kỹ thuật\./);
+  // A forged type is never shown as sent.
+  state.models.anthropic = {status:503, body:{error:'models_unavailable', reason:'request_rejected', httpStatus:404, providerErrorType:'sk-ant-fixture-never-shown'}};
+  await status.getByRole('button', {name:'Thử lại'}).click();
+  await expect(status).toHaveText(/^Anthropic trả HTTP 404 \(other\)\./);
+  await expect(page.getByText('sk-ant-fixture-never-shown')).toHaveCount(0);
+});
