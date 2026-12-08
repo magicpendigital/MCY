@@ -70,6 +70,8 @@ import { HelpArticleScreen } from "./screens/help/HelpArticleScreen";
 import { DiscoverDetailScreen } from "./screens/discover/DiscoverDetailScreen";
 import { ReadingLessonRoute, ReadingLibraryRoute, ReadingPreviewRoute, ReadingPublishRoute } from "./screens/reading/routes";
 import { MyClassesRoute } from "./screens/classes/MyClassesRoute";
+import { EarlyAccessRoute } from "./earlyAccess/EarlyAccessEntry";
+import { FeedbackRoute } from "./feedback/FeedbackEntry";
 import { CourseDetailRoute } from "./screens/discover/CourseDetailRoute";
 import { TeacherRoute } from "./screens/discover/TeacherRoute";
 import { DiscoverRoute } from "./screens/discover/DiscoverRoute";
@@ -137,6 +139,8 @@ const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
   readingPublish: { id: "reading-publish", header: () => <Header title="Hiển thị cho học viên" back />, headerHeight: 55, render: () => <ReadingPublishRoute /> },
   savedLessons: { id: "saved-lessons", header: () => <Header title="Bài đã lưu" back />, headerHeight: 55, render: () => <SavedLessonsRoute /> },
   myClasses: { id: "my-classes", header: () => <Header title="Lớp của tôi" back />, headerHeight: 55, render: () => <MyClassesRoute /> },
+  earlyAccess: { id: "early-access", header: () => <Header title="Dùng thử sớm" back />, headerHeight: 55, render: () => <EarlyAccessRoute /> },
+  feedback: { id: "feedback", header: () => <Header title="Gửi góp ý" back />, headerHeight: 55, render: () => <FeedbackRoute /> },
 });
 
 export default function Prototype() {

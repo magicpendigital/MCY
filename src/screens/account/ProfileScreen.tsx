@@ -6,6 +6,8 @@ import { useDemo } from "../../app/state";
 import { useRoutes } from "../../app/navigation";
 import { DemoNote, Eyebrow } from "../../app/ui/controls";
 import { AccountRow } from "../../app/ui/AccountRow";
+import { EarlyAccessProfileRow } from "../../earlyAccess/EarlyAccessEntry";
+import { FeedbackProfileRow } from "../../feedback/FeedbackEntry";
 
 export function ProfileScreen() {
   const flow = useFlow();
@@ -76,6 +78,8 @@ export function ProfileScreen() {
     </div>}
     <div className="mcy-account-group"><span className="mcy-section-label">TRỢ GIÚP VÀ YÊU CẦU</span>
       <AccountRow title="Hướng dẫn và liên hệ" detail="Đọc hướng dẫn và cách liên hệ MCY" onClick={() => flow.push(routes.help)} />
+      <FeedbackProfileRow />
+      <EarlyAccessProfileRow />
       <AccountRow title="Xem lại màn chào" detail="Màn giới thiệu lúc mới mở ứng dụng" onClick={() => flow.push(routes.welcome)} />
       {state.signedIn && <AccountRow title="Xóa tài khoản và dữ liệu" detail="Xóa vĩnh viễn, không hoàn tác được" onClick={() => flow.push(routes.security)} />}
     </div>
