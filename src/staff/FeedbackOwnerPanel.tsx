@@ -10,6 +10,7 @@ import {
   excerpt, FB_COPY, feedbackCode, feedbackErrorView, KIND_LABEL, KIND_ORDER, matchesSender, mergeItems, senderLine, shiftCounts,
   STATUS_LABEL, STATUS_ORDER, type SenderFilter,
 } from "./feedbackOwnerView";
+import { CONTACT_COPY_TEXT, contactCopyErrorView, copyText, feedbackCopyBlocked, feedbackCopyBody, readContactCopy } from "./ownerContactCopy";
 import "./owner-ai.css";
 import "./owner-feedback.css";
 
@@ -41,6 +42,9 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
   const [notice, setNotice] = useState<Notice>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dialogError, setDialogError] = useState("");
+  // "Chép email": true while the copy call runs; the email shown as selectable text when the browser refused the clipboard.
+  const [copying, setCopying] = useState(false);
+  const [copyFallback, setCopyFallback] = useState<string | null>(null);
   const busyRef = useRef(false);
   // Every list request carries the generation it was sent in; a filter change, a reload or a refresh starts a new one, so a
   // late answer for old filters (or an old offset) is dropped instead of being merged into the current list.
@@ -72,7 +76,7 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
   const shown = items.filter(item => matchesSender(item, sender));
   const selectedId = selected ? selected.id : null;
 
-  const select = (item: FeedbackItem) => { setSelected(item); setNote(item.owner_note ?? ""); setNotice(null); };
+  const select = (item: FeedbackItem) => { setSelected(item); setNote(item.owner_note ?? ""); setNotice(null); setCopyFallback(null); };
   const replaceItem = (item: FeedbackItem, previous: FeedbackStatus | null) => setList(s => s.kind !== "ready" ? s : {
     ...s, items: s.items.map(x => (x.id === item.id ? item : x)), counts: previous ? shiftCounts(s.counts, previous, item.status) : s.counts,
   });
@@ -179,6 +183,26 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
     void refresh();
   };
 
+  /** One press = one server call = one audit row. The email comes only from that logged answer, never from the item on screen. */
+  const copyContact = async (item: FeedbackItem) => {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setCopying(true); setNotice(null); setCopyFallback(null);
+    const res = await invoke(feedbackCopyBody(item.id));
+    busyRef.current = false; setBusy(false); setCopying(false);
+    if (res.code === "stale") return;
+    if (res.code) {
+      const view = contactCopyErrorView(res.code, online());
+      if (view.forbidden) { setList({ kind: "forbidden" }); return; }
+      setNotice({ tone: view.reload ? "conflict" : "error", text: view.message });
+      if (view.reload) void refetch(item.id);
+      return;
+    }
+    const copy = readContactCopy(res.data, "feedback", item.id);
+    if (!copy) { setNotice({ tone: "error", text: CONTACT_COPY_TEXT.failed }); return; }
+    if (await copyText(copy.email)) setNotice({ tone: "ok", text: CONTACT_COPY_TEXT.done });
+    else setCopyFallback(copy.email);
+  };
+
   const counts = list.kind === "ready" ? list.counts : null;
   const allCount = counts ? counts.new + counts.triaged + counts.done : null;
   // status_counts cover every status under the kind filter, so with no kind filter a zero sum means the inbox is empty,
@@ -242,7 +266,18 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
             <div className="fbo-sender-block"><strong>Người gửi</strong>
               {!selected.from_account ? <p>Khách, không có tài khoản. Không có cách liên hệ lại.</p>
                 : selected.contact_email ? <p>Có tài khoản, cho phép liên hệ: <span className="fbo-email">{selected.contact_email}</span></p>
-                  : <p>Có tài khoản · Không để lại liên hệ.</p>}</div>
+                  : <p>Có tài khoản · Không để lại liên hệ.</p>}
+              {(() => {
+                const blocked = feedbackCopyBlocked(selected);
+                return <div className="fbo-copy">
+                  <button type="button" disabled={busy || blocked !== null} aria-describedby={blocked ? "fbo-copy-why" : "fbo-copy-log"}
+                    onClick={() => { void copyContact(selected); }}>{copying ? CONTACT_COPY_TEXT.busy : CONTACT_COPY_TEXT.button}</button>
+                  {blocked ? <small id="fbo-copy-why">{blocked}</small> : <small id="fbo-copy-log">{CONTACT_COPY_TEXT.logNote}</small>}
+                </div>;
+              })()}
+              {copyFallback && <div className="fbo-note is-conflict fbo-copy-fallback" role="status"><p>{CONTACT_COPY_TEXT.fallback}</p>
+                <span className="fbo-copy-text">{copyFallback}</span>
+                <button type="button" onClick={() => setCopyFallback(null)}>Đóng</button></div>}</div>
             <label className="fbo-field">Ghi chú của Owner (học viên không thấy)
               <textarea value={note} maxLength={FEEDBACK_LIMITS.ownerNoteMaxChars} disabled={busy} aria-describedby="fbo-note-hint"
                 aria-invalid={noteLength > FEEDBACK_LIMITS.ownerNoteMaxChars} onChange={e => setNote(e.target.value)} />
