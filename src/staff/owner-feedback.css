@@ -1,0 +1,85 @@
+/* E3 wave 2b, board E0d: Owner "Góp ý" tab. Plain selectors only (iOS 15, INC-001): no :has, @container, @layer, color-mix,
+   native nesting, no viewport units. Same staff button roles as owner-ai.css; every target at least 44px; text fields 16px.
+   Learner text wraps (pre-wrap + overflow-wrap) so a long word or a pasted URL never widens the page. */
+.fbo {
+  --ai-btn-line: #6b766d; --ai-btn-ink: var(--color-ink, #283d31); --ai-btn-fill: var(--color-surface, #fffdf9); --ai-btn-hover: #eef2ea;
+  --ai-btn-off-fill: #efeee8; --ai-btn-off-line: #7d897f; --ai-btn-off-ink: #56665a; --ai-btn-red: #8a2f1d;
+}
+.fbo button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 16px;
+  border: 1px solid var(--ai-btn-line); border-radius: 999px; background: var(--ai-btn-fill); color: var(--ai-btn-ink);
+  font: inherit; font-size: 14px; font-weight: 650; line-height: 1.3; text-align: center; white-space: normal; cursor: pointer;
+  -webkit-appearance: none; appearance: none;
+}
+.fbo button:hover { background: var(--ai-btn-hover); border-color: var(--owner-leaf, #425d48); }
+.fbo button:focus-visible { outline: 3px solid #b77a55; outline-offset: 2px; }
+.fbo .owner-primary { border-color: var(--owner-clay, #8e4b35); background: var(--owner-clay, #8e4b35); color: #fffdfa; font-weight: 750; transition: none; }
+.fbo .owner-primary:hover { border-color: #7a3f2c; background: #7a3f2c; transform: none; }
+.fbo .ai-danger { border-color: var(--ai-btn-red); background: var(--ai-btn-red); color: #fffdfa; font-weight: 750; }
+.fbo .ai-danger:hover { border-color: #6f2416; background: #6f2416; }
+.fbo .ai-btn-danger { border-color: var(--ai-btn-red); color: var(--ai-btn-red); }
+.fbo .ai-btn-danger:hover { background: #fbe9e4; }
+.fbo button:disabled, .fbo button:disabled:hover {
+  border: 1px dashed var(--ai-btn-off-line); background: var(--ai-btn-off-fill); color: var(--ai-btn-off-ink); font-weight: 500; cursor: not-allowed; opacity: 1;
+}
+.ai-dialog .fbo-dlg button { min-height: 44px; }
+
+.fbo-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fbo-muted { margin: 8px 0 0; color: var(--owner-muted); font-size: 13px; line-height: 1.5; }
+.fbo-empty { margin: 20px 0 0; color: var(--owner-ink); font-size: 15px; }
+.fbo-retry { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.fbo-note { margin: 14px 0 0; padding: 11px 13px; border-radius: 10px; font-size: 13px; line-height: 1.5; }
+.fbo-note.is-ok { background: #edf4ec; color: #3c6846; }
+.fbo-note.is-conflict { background: #fdf3e2; color: #6e4b14; border: 1px solid #e3c48c; }
+.fbo-note.is-error { background: #fff0e9; color: #964e32; }
+
+.fbo-filters { display: grid; gap: 8px; margin-top: 18px; }
+.fbo-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fbo-label { min-width: 92px; color: var(--owner-muted); font-size: 11px; font-weight: 800; letter-spacing: .12em; }
+.fbo .fbo-chips button { padding: 6px 14px; border-color: #d7ded1; color: var(--owner-muted); font-size: 13px; }
+.fbo .fbo-chips button[aria-pressed="true"] { background: #e9eee5; border-color: #425d48; color: #425d48; }
+
+.fbo-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 16px; }
+@media (min-width: 980px) { .fbo-layout { grid-template-columns: minmax(0, 360px) minmax(0, 1fr); align-items: start; } }
+.fbo-list, .fbo-detail { min-width: 0; }
+.fbo-items { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.fbo .fbo-item {
+  display: grid; width: 100%; gap: 6px; justify-items: start; padding: 12px 14px; border: 1px solid var(--owner-border); border-radius: 14px;
+  background: #fff; text-align: left; font-weight: 450; font-size: 13px; color: var(--owner-muted);
+}
+.fbo .fbo-item[aria-pressed="true"] { border: 2px solid var(--owner-leaf, #425d48); background: #f6f8f3; }
+.fbo-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fbo-excerpt { color: var(--owner-ink); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; }
+.fbo-sender { font-size: 12px; }
+.fbo .fbo-more { margin-top: 12px; }
+.fbo-empty-filter { margin-top: 12px; }
+.fbo-empty-filter p { margin: 0 0 8px; color: var(--owner-ink); }
+
+.fbo-pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.5; }
+.fbo-pill.is-bug { background: #f3e6e1; color: #7a3a26; }
+.fbo-pill.is-dislike { background: #fbefd9; color: #6e4b14; }
+.fbo-pill.is-idea { background: #e4efe2; color: #2f5a3a; }
+.fbo-pill.is-new { background: #e7ecf3; color: #2f4a6b; }
+.fbo-pill.is-triaged { background: #eceae3; color: #4f5a52; }
+.fbo-pill.is-done { background: #e4efe2; color: #2f5a3a; }
+
+.fbo-card { padding: 18px; border: 1px solid var(--owner-border); border-radius: 16px; background: #fff; }
+.fbo-card h3 { margin: 0; color: var(--owner-ink); font: 22px/1.2 var(--font-editorial); }
+.fbo-quote {
+  margin: 14px 0 0; padding: 14px 16px; border-left: 3px solid var(--owner-leaf, #425d48); border-radius: 0 10px 10px 0; background: #f7f6f0;
+  color: var(--owner-ink); font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+}
+.fbo-kv { display: grid; gap: 4px; margin: 12px 0 0; font-size: 13px; }
+.fbo-kv div { display: flex; flex-wrap: wrap; gap: 6px; }
+.fbo-kv dt { color: var(--owner-muted); }
+.fbo-kv dd { margin: 0; color: var(--owner-ink); overflow-wrap: anywhere; }
+.fbo-sender-block { margin-top: 14px; font-size: 13px; color: var(--owner-ink); }
+.fbo-sender-block p { margin: 4px 0 0; line-height: 1.5; }
+.fbo-email { -webkit-user-select: text; user-select: text; overflow-wrap: anywhere; font-weight: 650; }
+.fbo-field { display: grid; gap: 6px; margin: 16px 0 12px; color: var(--owner-ink); font-size: 13px; font-weight: 700; }
+.fbo-field small { color: var(--owner-muted); font-size: 12px; font-weight: 450; }
+.fbo-field textarea {
+  width: 100%; min-height: 110px; padding: 10px 12px; border: 1px solid #c9cfc4; border-radius: 10px; background: #fff; color: var(--owner-ink);
+  font: inherit; font-size: 16px; font-weight: 450; line-height: 1.5; resize: vertical;
+}
+.fbo-dlg { display: flex; flex-direction: column; gap: 12px; }
