@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
-import { KeyboardTextarea, MobileScroll, useFlow } from "../mobile";
+import { KeyboardTextarea, MobileScroll, useFlow, useKeyboard } from "../mobile";
 import { useDemo } from "../app/state";
 import { msg, type MessageKey } from "../i18n";
 import { getSupabaseClient, publicFunctionUrl } from "../backend/supabase";
@@ -27,17 +27,30 @@ const KINDS: { kind: FeedbackKind; label: MessageKey }[] = [
 const SCREEN_LABEL: Record<string, string> = { profile: "Cá nhân", home: "Hôm nay" };
 const LOCALE_LABEL: Record<string, string> = { "vi-VN": "Tiếng Việt", "en-US": "English" };
 
-/** The version sent with the context: "<versionName>-android|ios" in the app, "web" on the website (it has no version number). */
+let nativeVersion: Promise<string | null> | null = null;
+/**
+ * The version sent with the context: "<versionName>-android|ios" in the app, "web" on the website (it has no version number).
+ * Read once per app run and awaited before every send, so the request fingerprint (and so the reused request id) never
+ * depends on whether the version had arrived yet; null when the app cannot tell.
+ */
+function loadAppVersion(): Promise<string | null> {
+  if (!Capacitor.isNativePlatform()) return Promise.resolve("web");
+  if (!nativeVersion) {
+    nativeVersion = CapacitorApp.getInfo().then(info => {
+      const value = `${info.version}-${Capacitor.getPlatform()}`;
+      return /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/.test(value) ? value : null;
+    }).catch(() => null);
+  }
+  return nativeVersion;
+}
+
 function useAppVersion(): string | null {
   const native = Capacitor.isNativePlatform();
   const [version, setVersion] = useState<string | null>(native ? null : "web");
   useEffect(() => {
     if (!native) return;
     let current = true;
-    CapacitorApp.getInfo().then(info => {
-      const value = `${info.version}-${Capacitor.getPlatform()}`;
-      if (current && /^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$/.test(value)) setVersion(value);
-    }).catch(() => undefined);
+    void loadAppVersion().then(value => { if (current) setVersion(value); });
     return () => { current = false; };
   }, [native]);
   return version;
@@ -56,6 +69,8 @@ async function accessTokenFor(userId: string): Promise<string | null> {
 
 export default function FeedbackScreen({ userId, originScreen, onDone }: { userId: string | null; originScreen: string; onDone?: () => void }) {
   const flow = useFlow();
+  const keyboard = useKeyboard();
+  const inflight = useRef(false);
   const { state } = useDemo();
   const t = (key: MessageKey, values?: Record<string, string | number>) => fillText(msg(state.locale, key), values);
   const signedIn = userId !== null;
@@ -78,7 +93,7 @@ export default function FeedbackScreen({ userId, originScreen, onDone }: { userI
     else if (left > 50) setAnnounce("");
   }, [left, state.locale]);
 
-  const context: FeedbackContext = { screen: originScreen, locale: state.locale, ...(appVersion ? { appVersion } : {}) };
+  const contextWith = (version: string | null): FeedbackContext => ({ screen: originScreen, locale: state.locale, ...(version ? { appVersion: version } : {}) });
   const previewParts = [
     appVersion === "web" ? t("fb.context.web") : appVersion ? t("fb.context.version", { version: appVersion.replace(/-(android|ios)$/, " ($1)") }) : null,
     t("fb.context.screen", { screen: SCREEN_LABEL[originScreen] ?? originScreen }),
@@ -90,22 +105,37 @@ export default function FeedbackScreen({ userId, originScreen, onDone }: { userI
   const canSend = online && !sending && draft.kind !== null && draft.body.trim().length > 0 && !tooLong;
 
   const send = async () => {
-    if (!canSend || !draft.kind) return;
+    keyboard.hide();
+    if (!canSend || !draft.kind || inflight.current) return;
+    inflight.current = true;
+    try {
+      await sendOnce(draft.kind);
+    } finally {
+      inflight.current = false;
+    }
+  };
+
+  const sendOnce = async (kind: FeedbackKind) => {
+    setPhase("sending");
+    setNotice(null);
+    const context = contextWith(await loadAppVersion());
     const allowContact = signedIn && draft.allowContact;
-    const fingerprint = feedbackFingerprint({ kind: draft.kind, body: draft.body, includeContext: draft.includeContext, allowContact, context });
+    const fingerprint = feedbackFingerprint({ kind, body: draft.body, includeContext: draft.includeContext, allowContact, context });
     const requestId = requestIdFor(draft, fingerprint);
     const built = buildFeedbackSubmission({
-      requestId, kind: draft.kind, body: draft.body, includeContext: draft.includeContext, context: draft.includeContext ? context : undefined,
+      requestId, kind, body: draft.body, includeContext: draft.includeContext, context: draft.includeContext ? context : undefined,
       allowContact, signedIn,
     });
-    const copy = { failed: t("fb.failed"), length: t("fb.length"), rateLimited: t("fb.rateLimited") };
-    if (!built.ok) { setNotice({ ...feedbackFailureCopy({ ok: false, error: built.error, retryable: false }, copy), retry: false }); return; }
+    const copy = { failed: t("fb.failed"), uncertain: t("fb.uncertain"), length: t("fb.length"), rateLimited: t("fb.rateLimited") };
+    if (!built.ok) {
+      setPhase("editing");
+      setNotice({ ...feedbackFailureCopy({ ok: false, error: built.error, retryable: false }, copy), retry: false });
+      return;
+    }
     // The id is kept with the draft before sending, so a retry of the same text (even after closing the app) reuses it.
     const kept = { ...draft, requestId, requestFingerprint: fingerprint };
     setDraft(kept);
     writeFeedbackDraft(userId, kept);
-    setPhase("sending");
-    setNotice(null);
     const accessToken = userId ? await accessTokenFor(userId) : null;
     if (userId && !accessToken) {
       setPhase("editing");
@@ -119,6 +149,7 @@ export default function FeedbackScreen({ userId, originScreen, onDone }: { userI
     if (result.ok) {
       writeFeedbackDraft(userId, EMPTY_FEEDBACK_DRAFT);
       setDraft(EMPTY_FEEDBACK_DRAFT);
+      keyboard.hide();
       setPhase("sent");
       return;
     }
@@ -153,7 +184,7 @@ export default function FeedbackScreen({ userId, originScreen, onDone }: { userI
     <label className="mcy-fb-label" htmlFor="fb-body"><span>{t("fb.body.label")}</span><small>{t("fb.body.limit")}</small></label>
     <KeyboardTextarea id="fb-body" className={tooLong ? "mcy-fb-text over" : "mcy-fb-text"} aria-label={t("fb.body.aria")}
       aria-invalid={tooLong} aria-describedby="fb-counter" placeholder={t("fb.body.placeholder")} value={draft.body} disabled={sending}
-      rows={5} onChange={event => change({ body: event.target.value })} />
+      rows={5} onChange={event => change({ body: event.target.value })} onBlur={() => keyboard.hide()} />
     <div className={tooLong ? "mcy-fb-counter over" : "mcy-fb-counter"} id="fb-counter" aria-hidden="true">{count} / {FEEDBACK_LIMITS.bodyMaxChars}</div>
     <span className="mcy-fb-sr" aria-live="polite">{announce}</span>
     {tooLong && <div className="mcy-ea-status bad" role="alert">{t("fb.length")}</div>}
@@ -176,7 +207,7 @@ export default function FeedbackScreen({ userId, originScreen, onDone }: { userI
       <span>{notice.text}</span>
     </div>}
     <button type="button" className="mcy-action mcy-ea-primary" disabled={!canSend} aria-busy={sending} onClick={() => void send()} data-testid="fb-send">
-      {sending ? t("fb.sending") : notice?.retry ? t("fb.retry") : t("fb.send")}
+      {sending ? t("fb.sending") : notice?.tone === "uncertain" ? t("fb.reload") : notice?.retry ? t("fb.retry") : t("fb.send")}
     </button>
   </main></MobileScroll>;
 }

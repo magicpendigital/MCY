@@ -55,10 +55,14 @@ export function requestIdFor(draft: FeedbackDraftState, fingerprint: string, mak
   return draft.requestId && draft.requestFingerprint === fingerprint ? draft.requestId : makeId();
 }
 
-export type FeedbackNotice = { tone: "error" | "limit"; text: string };
+/** "uncertain": the request may have reached the server (no answer, timeout, server failure); the retry reuses the same id. */
+export type FeedbackNotice = { tone: "error" | "limit" | "uncertain"; text: string };
 
 /** Safe Vietnamese text for a failed answer. 429 is calm copy and is never retried on its own. */
-export function feedbackFailureCopy(result: Exclude<FeedbackSubmitResult, { ok: true }>, copy: { failed: string; length: string; rateLimited: string }): FeedbackNotice {
+export function feedbackFailureCopy(
+  result: Exclude<FeedbackSubmitResult, { ok: true }>,
+  copy: { failed: string; uncertain: string; length: string; rateLimited: string },
+): FeedbackNotice {
   switch (result.error) {
     case "feedback_rate_limited": return { tone: "limit", text: copy.rateLimited };
     case "feedback_body_empty":
@@ -66,7 +70,7 @@ export function feedbackFailureCopy(result: Exclude<FeedbackSubmitResult, { ok: 
     case "request_too_large": return { tone: "error", text: copy.length };
     case "network":
     case "request_timeout":
-    case "unavailable":
+    case "unavailable": return result.retryable ? { tone: "uncertain", text: copy.uncertain } : { tone: "error", text: copy.failed };
     case "feedback_request_conflict": return { tone: "error", text: copy.failed };
     default: return { tone: "error", text: feedbackMessageDraftVi(result) };
   }

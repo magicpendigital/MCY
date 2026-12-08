@@ -33,6 +33,9 @@ export const viFeedback = {
   "fb.toProfile": "Về Cá nhân",
   "fb.failed": "Chưa gửi được góp ý. Chữ bạn viết vẫn còn đây. Thử lại.",
   "fb.retry": "Thử lại",
+  // Board E0c screen 10: the answer did not come back, so the same request id is sent again on "Tải lại" (no second copy).
+  "fb.uncertain": "Chưa xác định góp ý đã được gửi hay chưa. Tải lại để đối chiếu trước khi gửi lại.",
+  "fb.reload": "Tải lại",
   "fb.offline.title": "Bạn đang ngoại tuyến.",
   "fb.offline.body": "Kết nối mạng rồi bấm Gửi. Chữ bạn viết được giữ trên máy này tới khi gửi xong.",
   "fb.rateLimited": "Đã đạt giới hạn góp ý trong 24 giờ. Thử lại sau.",
@@ -73,6 +76,8 @@ export const enFeedback: Record<keyof typeof viFeedback, string> = {
   "fb.toProfile": "Back to Profile",
   "fb.failed": "Feedback not sent. Your text is still here. Try again.",
   "fb.retry": "Try again",
+  "fb.uncertain": "We cannot tell yet whether your feedback was sent. Reload to check before sending again.",
+  "fb.reload": "Reload",
   "fb.offline.title": "You are offline.",
   "fb.offline.body": "Connect, then tap Send. Your text stays on this device until it is sent.",
   "fb.rateLimited": "You reached the feedback limit for 24 hours. Try again later.",
