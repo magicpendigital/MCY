@@ -60,7 +60,7 @@ Gỡ điểm gắn ở Cá nhân/Hôm nay/`owner.tsx`; backend chưa áp staging
 - Không có quyết định mới; push, áp staging và deploy cần yêu cầu riêng của Owner.
 
 ## Progress
-- [ ] 2a màn học viên
+- [x] 2a màn học viên (nhánh worktree-agent-a684ba288cf0f1580, commit 2578602..388330c, 2026-12-08; chưa gộp main)
 - [ ] 2b màn Owner
 - [ ] rà soát độc lập
 - [ ] gộp và cổng đầy đủ
