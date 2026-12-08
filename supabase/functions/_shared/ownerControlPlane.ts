@@ -125,11 +125,11 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       const live = await handleLiveStaff(payload, identity.user.id, server, dependencies.env);
       if (live) return json(live.status, live.body);
 
-      // E4 user feedback inbox (draft migration 20261208100000, not applied): Owner only, re-checked inside the RPCs.
+      // E4 user feedback inbox (draft migration 20261208172917, not applied): Owner only, re-checked inside the RPCs.
       const feedback = await handleFeedbackOwner(payload, identity.user.id, server);
       if (feedback) return json(feedback.status, feedback.body);
 
-      // Early access programmes (draft migration 20261208090000, not applied): Owner only, re-checked inside every RPC.
+      // Early access programmes (draft migration 20261208172747, not applied): Owner only, re-checked inside every RPC.
       const earlyAccess = await handleEarlyAccessOwner(payload, identity.user.id, server);
       if (earlyAccess) return json(earlyAccess.status, earlyAccess.body);
 

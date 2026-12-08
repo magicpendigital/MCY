@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 // Early access 1a: static guards on the LOCAL DRAFT migration (plans/active/2026-12-08-early-access-backend-1a.md). PGlite is one
 // connection and cannot prove locking, so these assertions make sure the locks that keep the seat count exact (and the lock order
 // that keeps account deletion from deadlocking with an RPC) cannot be removed without a failing test.
-const sql = readFileSync(new URL("../supabase/migrations/20261208090000_early_access_programs.sql", import.meta.url), "utf8");
+const sql = readFileSync(new URL("../supabase/migrations/20261208172747_early_access_programs.sql", import.meta.url), "utf8");
 
 const functions = new Map();
 for (const match of sql.matchAll(/create function (\w+)\.(\w+)\(([\s\S]*?)\$\$([\s\S]*?)\$\$;/g)) {

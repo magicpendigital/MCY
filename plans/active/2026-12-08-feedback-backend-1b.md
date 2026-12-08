@@ -15,7 +15,7 @@ Cho học viên (khách hoặc đã đăng nhập) gửi góp ý / điều chưa
 - PASS: `npm run check:quick`, `npm run test:unit`, `npm run check:ios15`, rehearsal `tests/feedback-rehearsal.cjs`.
 
 ## 3. Phạm vi sửa
-- `supabase/migrations/20261208100000_user_feedback.sql` (tên tạm; điều phối viên đổi sang phiên bản remote khi áp).
+- `supabase/migrations/20261208172917_user_feedback.sql` (tên tạm; điều phối viên đổi sang phiên bản remote khi áp).
 - `supabase/functions/mcy-feedback/index.ts`, `supabase/functions/_shared/feedbackContract.ts`, `feedbackSubmit.ts`, `feedbackOwner.ts`; `supabase/functions/_shared/ownerControlPlane.ts` (chỉ import + đăng ký); `supabase/config.toml` (khối `[functions.mcy-feedback] verify_jwt = false`).
 - `src/backend/feedbackClient.ts` (vùng Client ↔ backend).
 - Kiểm thử: `tests/feedback-rehearsal.cjs`, `tests/feedback-handler.test.mjs`, `tests/invite-open.test.mjs` (danh sách hàm không JWT nay có hai tên, vẫn so khớp chính xác), `package.json`, `scripts/run-suite.mjs` (thêm vào danh sách `unit`).
