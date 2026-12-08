@@ -11,7 +11,7 @@ import { createOwnerControlPlaneHandler } from "../supabase/functions/_shared/ow
 import { readBoundedJson, RequestBodyTimeoutError, RequestBodyTooLargeError } from "../supabase/functions/_shared/boundedRequest.ts";
 import { CONTACT_COPY_LIMITS, isContactCopyEmail, readContactCopy } from "../supabase/functions/_shared/ownerContactCopy.ts";
 import {
-  CONTACT_COPY_TEXT, contactCopyErrorView, copyText, feedbackCopyBlocked, feedbackCopyBody, memberCopyBlocked, memberCopyBody,
+  CONTACT_COPY_TEXT, contactCopyErrorView, copyText, copyWhenReady, feedbackCopyBlocked, feedbackCopyBody, memberCopyBlocked, memberCopyBody,
 } from "../src/staff/ownerContactCopy.ts";
 
 const OWNER = "cc000000-0000-4000-8000-0000000000aa";
@@ -190,6 +190,58 @@ test("screen helpers: request bodies, disabled reasons, refusal copy and the cli
   } finally {
     if (original) Object.defineProperty(globalThis, "navigator", original);
     else delete globalThis.navigator;
+  }
+});
+
+test("copyWhenReady: ClipboardItem path starts the write inside the click; writeText path after the answer; refusals copy nothing", async () => {
+  const originalNav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const originalItem = Object.getOwnPropertyDescriptor(globalThis, "ClipboardItem");
+  const setNavigator = value => Object.defineProperty(globalThis, "navigator", { value, configurable: true, writable: true });
+  class FakeItem { constructor(items) { this.items = items; } }
+  const pick = res => (res.code ? null : res.email);
+  const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
+  try {
+    // 1. ClipboardItem: write() is called synchronously, before the answer exists, with a promise of the Blob.
+    Object.defineProperty(globalThis, "ClipboardItem", { value: FakeItem, configurable: true, writable: true });
+    const items = [];
+    const texts = [];
+    let writeText = 0;
+    setNavigator({ clipboard: {
+      write: async list => { items.push(list); texts.push(await (await list[0].items["text/plain"]).text()); },
+      writeText: async () => { writeText += 1; },
+    } });
+    const answer = deferred();
+    const outcome = copyWhenReady(answer.promise, pick);
+    assert.equal(items.length, 1, "write started inside the click, before the server answered");
+    answer.resolve({ code: null, email: EMAIL });
+    assert.deepEqual(await outcome, { value: { code: null, email: EMAIL }, email: EMAIL, copied: true });
+    assert.deepEqual(texts, [EMAIL]);
+    assert.equal(writeText, 0);
+    // A refusal rejects the Blob promise: nothing is written, no writeText either.
+    const refused = await copyWhenReady(Promise.resolve({ code: "contact_not_allowed" }), pick);
+    assert.deepEqual(refused, { value: { code: "contact_not_allowed" }, email: null, copied: false });
+    assert.deepEqual(texts, [EMAIL]);
+    assert.equal(writeText, 0);
+    // write() refused (Safari without a gesture): writeText after the answer, then the selectable-text fallback.
+    setNavigator({ clipboard: { write: async () => { throw new Error("NotAllowedError"); }, writeText: async () => { throw new Error("NotAllowedError"); } } });
+    assert.deepEqual(await copyWhenReady(Promise.resolve({ code: null, email: EMAIL }), pick), { value: { code: null, email: EMAIL }, email: EMAIL, copied: false });
+
+    // 2. No ClipboardItem: writeText after the answer.
+    delete globalThis.ClipboardItem;
+    const written = [];
+    setNavigator({ clipboard: { write: async () => { throw new Error("must not be used"); }, writeText: async text => { written.push(text); } } });
+    assert.deepEqual(await copyWhenReady(Promise.resolve({ code: null, email: EMAIL }), pick), { value: { code: null, email: EMAIL }, email: EMAIL, copied: true });
+    assert.deepEqual(written, [EMAIL]);
+    assert.deepEqual(await copyWhenReady(Promise.resolve({ code: "stale" }), pick), { value: { code: "stale" }, email: null, copied: false });
+    assert.deepEqual(written, [EMAIL]);
+    // No clipboard at all: the email still comes back for the selectable text.
+    setNavigator({});
+    assert.deepEqual(await copyWhenReady(Promise.resolve({ code: null, email: EMAIL }), pick), { value: { code: null, email: EMAIL }, email: EMAIL, copied: false });
+  } finally {
+    if (originalNav) Object.defineProperty(globalThis, "navigator", originalNav);
+    else delete globalThis.navigator;
+    if (originalItem) Object.defineProperty(globalThis, "ClipboardItem", originalItem);
+    else delete globalThis.ClipboardItem;
   }
 });
 

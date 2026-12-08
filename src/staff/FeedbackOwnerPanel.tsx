@@ -10,7 +10,7 @@ import {
   excerpt, FB_COPY, feedbackCode, feedbackErrorView, KIND_LABEL, KIND_ORDER, matchesSender, mergeItems, senderLine, shiftCounts,
   STATUS_LABEL, STATUS_ORDER, type SenderFilter,
 } from "./feedbackOwnerView";
-import { CONTACT_COPY_TEXT, contactCopyErrorView, copyText, feedbackCopyBlocked, feedbackCopyBody, readContactCopy } from "./ownerContactCopy";
+import { CONTACT_COPY_TEXT, contactCopyErrorView, copyWhenReady, feedbackCopyBlocked, feedbackCopyBody, readContactCopy } from "./ownerContactCopy";
 import "./owner-ai.css";
 import "./owner-feedback.css";
 
@@ -75,6 +75,9 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
   const items = list.kind === "ready" ? list.items : [];
   const shown = items.filter(item => matchesSender(item, sender));
   const selectedId = selected ? selected.id : null;
+
+  // A copied email never stays on screen once another signed-in account is shown.
+  useEffect(() => { setCopyFallback(null); }, [userId]);
 
   const select = (item: FeedbackItem) => { setSelected(item); setNote(item.owner_note ?? ""); setNotice(null); setCopyFallback(null); };
   const replaceItem = (item: FeedbackItem, previous: FeedbackStatus | null) => setList(s => s.kind !== "ready" ? s : {
@@ -187,8 +190,11 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
   const copyContact = async (item: FeedbackItem) => {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); setCopying(true); setNotice(null); setCopyFallback(null);
-    const res = await invoke(feedbackCopyBody(item.id));
+    // No await before copyWhenReady: the clipboard write must start inside the click (Safari).
+    const outcome = await copyWhenReady(invoke(feedbackCopyBody(item.id)),
+      res => (res.code ? null : readContactCopy(res.data, "feedback", item.id)?.email ?? null));
     busyRef.current = false; setBusy(false); setCopying(false);
+    const res = outcome.value;
     if (res.code === "stale") return;
     if (res.code) {
       const view = contactCopyErrorView(res.code, online());
@@ -197,10 +203,9 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
       if (view.reload) void refetch(item.id);
       return;
     }
-    const copy = readContactCopy(res.data, "feedback", item.id);
-    if (!copy) { setNotice({ tone: "error", text: CONTACT_COPY_TEXT.failed }); return; }
-    if (await copyText(copy.email)) setNotice({ tone: "ok", text: CONTACT_COPY_TEXT.done });
-    else setCopyFallback(copy.email);
+    if (!outcome.email) { setNotice({ tone: "error", text: CONTACT_COPY_TEXT.failed }); return; }
+    if (outcome.copied) setNotice({ tone: "ok", text: CONTACT_COPY_TEXT.done });
+    else setCopyFallback(outcome.email);
   };
 
   const counts = list.kind === "ready" ? list.counts : null;

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { endpoint } from './support/aiOwnerFake';
+import { clipboardLog, stubClipboard } from './support/clipboardStub';
 import { handle, inDays, installFake, makeState, member, mid, openOwnerTab, program, type FakeState } from './support/earlyAccessOwnerFake';
 
 // E3 wave 2b, Owner tab "Dùng thử sớm" (board E0a) against a fictional owner-control-plane. UI evidence only: it proves
@@ -231,43 +232,38 @@ test('a title with a hidden control character gets a clear message and is not se
   expect(state.requests.some(r => r.action === 'early_access_create')).toBe(false);
 });
 
-/** Replaces navigator.clipboard.writeText: records the text, or refuses like a browser that blocks the write. */
-async function stubClipboard(page: Page, refuse = false) {
-  await page.addInitScript(value => {
-    const w = window as unknown as { __copied: string[] };
-    w.__copied = [];
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => {
-      if (value) throw new Error('NotAllowedError');
-      w.__copied.push(text);
-    } } });
-  }, refuse);
+const copied = (page: Page) => clipboardLog(page).then(log => log.copied);
+
+for (const mode of ['item', 'text'] as const) {
+  test(`Chép email (${mode === 'item' ? 'ClipboardItem, written inside the click' : 'writeText after the answer'}): one logged call per press copies the consenting member; without consent the button is disabled with the reason`, async ({ page }) => {
+    const state = fullProgram();
+    await stubClipboard(page, mode);
+    await installFake(page, state);
+    await openOwnerTab(page, 'Dùng thử sớm');
+    await expect(page.getByText('Mỗi lần bấm “Chép email” được ghi vào nhật ký', { exact: false })).toBeVisible();
+    const noConsent = page.getByRole('row', { name: /TK · 7c1e…a2/ }).getByRole('button', { name: 'Chép email' });
+    await expect(noConsent).toBeDisabled();
+    await expect(noConsent).toHaveAccessibleDescription('Không cho liên hệ, nên không chép được email.');
+
+    const lan = page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Chép email' });
+    await lan.click();
+    await expect(page.getByText('Đã chép email (đã ghi nhật ký).')).toBeVisible();
+    const log = await clipboardLog(page);
+    expect(log.copied).toEqual(['lan@example.test']);
+    expect(log.paths).toEqual([mode === 'item' ? 'write' : 'writeText']);
+    expect(log.early).toEqual(mode === 'item' ? [true] : []);
+    expect(state.requests.filter(r => r.action === 'early_access_copy_contact')).toEqual([{ action: 'early_access_copy_contact', memberId: mid(1) }]);
+    await lan.click();
+    await expect.poll(() => state.copies.length).toBe(2);
+    expect(state.copies.map(c => [c.source, c.id])).toEqual([['program_member', mid(1)], ['program_member', mid(1)]]);
+    if (mode === 'item') await shot(page, 'copy-email');
+  });
 }
-const copied = (page: Page) => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
-
-test('Chép email: one logged call per press copies the consenting member; without consent the button is disabled with the reason', async ({ page }) => {
-  const state = fullProgram();
-  await stubClipboard(page);
-  await installFake(page, state);
-  await openOwnerTab(page, 'Dùng thử sớm');
-  await expect(page.getByText('Mỗi lần bấm “Chép email” được ghi vào nhật ký', { exact: false })).toBeVisible();
-  const noConsent = page.getByRole('row', { name: /TK · 7c1e…a2/ }).getByRole('button', { name: 'Chép email' });
-  await expect(noConsent).toBeDisabled();
-  await expect(noConsent).toHaveAccessibleDescription('Không cho liên hệ, nên không chép được email.');
-
-  const lan = page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Chép email' });
-  await lan.click();
-  await expect(page.getByText('Đã chép email (đã ghi nhật ký).')).toBeVisible();
-  expect(await copied(page)).toEqual(['lan@example.test']);
-  expect(state.requests.filter(r => r.action === 'early_access_copy_contact')).toEqual([{ action: 'early_access_copy_contact', memberId: mid(1) }]);
-  await lan.click();
-  await expect.poll(() => state.copies.length).toBe(2);
-  expect(state.copies.map(c => [c.source, c.id])).toEqual([['program_member', mid(1)], ['program_member', mid(1)]]);
-  await shot(page, 'copy-email');
-});
 
 test('Chép email: a refused clipboard shows the logged email as selectable text; a withdrawn consent copies nothing', async ({ page }) => {
   const state = fullProgram();
-  await stubClipboard(page, true);
+  state.programs.push(program(2));
+  await stubClipboard(page, 'refuse');
   await installFake(page, state);
   await openOwnerTab(page, 'Dùng thử sớm');
   await page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Chép email' }).click();
@@ -277,12 +273,23 @@ test('Chép email: a refused clipboard shows the logged email as selectable text
   expect(state.copies.length).toBe(1);
   await page.getByRole('button', { name: 'Đóng', exact: true }).click();
   await expect(page.locator('.eao-copy-text')).toHaveCount(0);
+  expect(await copied(page)).toEqual([]);
+
+  // A fallback email does not stay when another programme is opened.
+  await page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Chép email' }).click();
+  await expect(page.locator('.eao-copy-text')).toHaveText('lan@example.test');
+  await page.locator('.eao-card[aria-pressed="false"]').first().click();
+  await expect(page.locator('.eao-copy-text')).toHaveCount(0);
+  await page.locator('.eao-card[aria-pressed="false"]').first().click();
+  await expect(page.getByRole('row', { name: /TK · 7c1e…a1/ })).toBeVisible();
+  await expect(page.locator('.eao-copy-text')).toHaveCount(0);
+  expect(state.copies.length).toBe(2);
 
   // The learner turned contact off after the list was read: the server refuses, nothing is logged, the screen reloads.
   state.members[0].allow_contact = false;
   await page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Chép email' }).click();
   await expect(page.getByText('Người này vừa tắt cho phép liên hệ hoặc không còn email.', { exact: false })).toBeVisible();
-  expect(state.copies.length).toBe(1);
+  expect(state.copies.length).toBe(2);
   await expect(page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Chép email' })).toBeDisabled();
   await expect(page.getByText('lan@example.test')).toHaveCount(0);
 });
@@ -290,7 +297,8 @@ test('Chép email: a refused clipboard shows the logged email as selectable text
 test('Chép email: the 200-a-day limit is shown and nothing is copied', async ({ page }) => {
   const state = fullProgram();
   for (let i = 0; i < 200; i++) state.copies.push({ source: 'program_member', id: mid(1), copied_at: new Date().toISOString() });
-  await stubClipboard(page);
+  // ClipboardItem path: the write starts in the click, then the refused answer rejects the Blob, so nothing reaches the clipboard.
+  await stubClipboard(page, 'item');
   await installFake(page, state);
   await openOwnerTab(page, 'Dùng thử sớm');
   await page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Chép email' }).click();

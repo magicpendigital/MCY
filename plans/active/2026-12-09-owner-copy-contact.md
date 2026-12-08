@@ -4,10 +4,10 @@
 Trạng thái: đã duyệt (2026-12-09, Owner trả lời "Có" cho mục hoãn ở §12 kế hoạch E3). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-09-owner-copy-contact.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
-Owner chép được email của một thành viên Dùng thử sớm (bảng E0a, chi tiết chương trình) hoặc của người gửi Góp ý (bảng E0d, chi tiết góp ý) bằng một nút "Chép email", và mỗi lần chép được ghi một dòng nhật ký không sửa được (ai chép, chép của ai, từ chương trình/góp ý nào, lúc nào). Email chỉ được trả khi học viên đã bật "cho phép liên hệ" (thành viên) hoặc đã để lại email liên hệ (góp ý); khi không có đồng ý thì nút tắt kèm lời giải thích và máy chủ từ chối. Nguồn: kế hoạch [E3](2026-12-08-early-access-ui-e3.md) §12 hoãn nút này; Owner đồng ý làm ngày 9/12.
+Owner chép được email của một thành viên Dùng thử sớm (bảng E0a, chi tiết chương trình) hoặc của người gửi Góp ý (bảng E0d, chi tiết góp ý) bằng một nút "Chép email", và mỗi lần cơ sở dữ liệu trả email ra (không phải "đã tới màn hình") được ghi một dòng nhật ký không sửa được (ai chép, chép của ai, từ chương trình/góp ý nào, lúc nào). Email chỉ được trả khi học viên đã bật "cho phép liên hệ" (thành viên) hoặc đã để lại email liên hệ (góp ý); khi không có đồng ý thì nút tắt kèm lời giải thích và máy chủ từ chối. Nguồn: kế hoạch [E3](2026-12-08-early-access-ui-e3.md) §12 hoãn nút này; Owner đồng ý làm ngày 9/12.
 
 ## 2. Tiêu chí xong
-- Bấm "Chép email" khi có đồng ý: email vào bộ nhớ tạm (hoặc hiện ô chữ chọn được nếu trình duyệt không cho chép), thông báo "Đã chép email (đã ghi nhật ký)."; máy chủ ghi đúng một dòng nhật ký cho mỗi lần bấm.
+- Bấm "Chép email" khi có đồng ý: email vào bộ nhớ tạm (hoặc hiện ô chữ chọn được nếu trình duyệt không cho chép), thông báo "Đã chép email (đã ghi nhật ký)."; máy chủ ghi đúng một dòng nhật ký cho mỗi lần cơ sở dữ liệu trả email ra (dòng nhật ký nghĩa là email đã rời cơ sở dữ liệu, không chứng minh đã tới màn hình).
 - Khi không có đồng ý: nút tắt, có câu giải thích; nếu bị gọi thẳng, máy chủ trả `contact_not_allowed` và không ghi nhật ký, không trả email.
 - Chỉ Owner gọi được (giảng viên, người đăng nhập thường, anon đều bị từ chối); bảng nhật ký chỉ thêm được, không sửa/xóa/truncate.
 - Giới hạn 200 lần chép mỗi Owner trong 24 giờ (`contact_copy_rate_limited`).
@@ -15,7 +15,7 @@ Owner chép được email của một thành viên Dùng thử sớm (bảng E0
 - PASS: `npm run check:quick`, `npm test`, `npm run check:runtime`, `npm run check:ios15`, rehearsal PGlite mới, test handler, Playwright Owner (Dùng thử sớm, Góp ý).
 
 ## 3. Phạm vi sửa
-- Backend: migration mới `supabase/migrations/20261209090000_owner_contact_copy_audit.sql` (bảng `private.mcy_owner_contact_copies`, hai RPC `public.mcy_owner_copy_member_contact`, `public.mcy_owner_copy_feedback_contact`). Phụ thuộc hai bản nháp chưa áp `20261208090000_early_access_programs.sql`, `20261208100000_user_feedback.sql`; **không sửa** hai bản nháp đó.
+- Backend: migration mới `supabase/migrations/20261209090000_owner_contact_copy_audit.sql` (bảng `private.mcy_owner_contact_copies`, hai RPC `public.mcy_owner_copy_member_contact`, `public.mcy_owner_copy_feedback_contact`). Phụ thuộc hai migration `20261208172747_early_access_programs.sql`, `20261208172917_user_feedback.sql` (đã áp `mcy-staging` 9/12, bước E5; trước đó tên nháp là `20261208090000`/`20261208100000`); **không sửa** hai tệp đó. Có chặn lệch md5 cho `private.mcy_live_require_owner` như migration anh em `20261208172747`.
 - Edge: `supabase/functions/_shared/earlyAccessContract.ts`, `earlyAccessOwner.ts`, `feedbackContract.ts`, `feedbackOwner.ts` (hành động mới `early_access_copy_contact`, `owner_feedback_copy_contact`).
 - Owner UI: `src/staff/EarlyAccessOwnerPanel.tsx`, `src/staff/FeedbackOwnerPanel.tsx`, `src/staff/ownerContactCopy.ts` (mới, hàm thuần), CSS Owner hiện có.
 - Test: `tests/owner-contact-copy-rehearsal.cjs` (mới), test handler, `tests/support/earlyAccessOwnerFake.ts`, spec Playwright Owner, `scripts/run-suite.mjs`, `package.json` (script mới).
@@ -24,7 +24,7 @@ Owner chép được email của một thành viên Dùng thử sớm (bảng E0
 - Hiện trạng: commit `9f6c4f7`; tệp đang dở của người khác: không; hành vi đang chạy phải giữ: tab Dùng thử sớm và Góp ý của Owner như E3, email vẫn hiện là chữ chọn được khi có đồng ý.
 
 ## 4. Cố ý không đụng
-- Hai migration nháp 8/12 (không sửa; migration mới chỉ thêm, không vá hàm cũ nên không cần chặn lệch md5).
+- Hai migration `20261208172747` và `20261208172917` đã áp staging (không sửa; migration mới chỉ thêm, không vá hàm cũ; chỉ khóa md5 hàm kiểm Owner mà hai RPC mới dựa vào).
 - Payload danh sách/chi tiết Owner, màn học viên, runtime được bảo vệ, chữ "đã chốt".
 - Màn xem nhật ký chép email: chưa làm (chờ Owner quyết, §12).
 
@@ -45,7 +45,7 @@ Owner chép được email của một thành viên Dùng thử sớm (bảng E0
 - Email không vào URL, không vào log; client chỉ giữ trong bộ nhớ đủ để chép.
 
 ## 7. Hoàn tác
-- Gỡ nút ở hai panel và hai hành động Edge; migration chưa áp ở đâu nên chỉ cần bỏ tệp. Sau khi áp: thu hồi EXECUTE hai RPC là tắt hẳn.
+- Gỡ nút ở hai panel và hai hành động Edge; migration `20261209090000` chưa áp ở đâu nên chỉ cần bỏ tệp (hai migration nền `20261208172747`/`20261208172917` đã áp staging, không bị ảnh hưởng). Sau khi áp: thu hồi EXECUTE hai RPC là tắt hẳn.
 - Nhật ký tự dọn dòng cũ hơn 12 tháng (mỗi lần chép xóa tối đa 100 dòng quá hạn, chỉ qua cờ xóa có kiểm soát trong cùng giao dịch); mọi kiểu xóa/sửa/truncate khác bị chặn.
 
 ## 8. Các bước
@@ -68,14 +68,17 @@ Owner chép được email của một thành viên Dùng thử sớm (bảng E0
 - `npx playwright test tests/owner-early-access.spec.ts tests/owner-feedback.spec.ts` với `MCY_PLAYWRIGHT_CHANNEL=msedge --timeout=90000`
 
 ## 11. Rủi ro còn lại
-- Chưa áp staging; rehearsal PGlite không thay được kiểm quyền thật trên Supabase (CHƯA CHẠY).
-- Bộ nhớ tạm trên Safari/iOS cũ có thể từ chối; đã có dự phòng ô chữ chọn được, chưa thử trên máy thật.
+- Migration `20261209090000` chưa áp staging (hai migration nền `20261208172747`/`20261208172917` đã áp 9/12); rehearsal PGlite không thay được kiểm quyền thật trên Supabase (CHƯA CHẠY).
+- Chạy song song (hai lần bấm cùng lúc, học viên tắt đồng ý đúng lúc Owner chép, xóa tài khoản cùng lúc): CHƯA CHẠY; rehearsal PGlite chỉ có một kết nối, thứ tự khóa chỉ được lập luận ở đầu migration.
+- Bộ nhớ tạm: khi trình duyệt có `ClipboardItem` (Safari kể cả iOS 15, Chromium), lệnh ghi bắt đầu ngay trong cú bấm và nhận email sau khi máy chủ trả lời; không có thì `writeText` sau khi trả lời; bị từ chối thì hiện ô chữ chọn được. Chưa thử trên Safari/iPhone iOS 15 thật (CHƯA CHẠY).
+- Một dòng nhật ký nghĩa là **cơ sở dữ liệu đã trả email ra**, không chứng minh email đã tới màn hình hay bộ nhớ tạm (mạng đứt sau khi trả lời vẫn có dòng).
 - Nhật ký chỉ ghi lần chép qua nút; email vẫn hiện là chữ chọn được (như E3) nên chép tay không được ghi.
 
 ## 12. Cần duyệt
 - Thời gian giữ nhật ký chép email (đề xuất 12 tháng, đã cài dọn tự động 12 tháng ở §7; Owner đổi được trước khi áp).
 - Giới hạn 200 lần/24 giờ cho mỗi Owner.
 - Có cần màn xem nhật ký chép email không, và có nên ẩn email dạng chữ (chỉ chép qua nút) không.
+- Học viên đang bị cấm (banned) hoặc tài khoản đang chờ xóa nhưng còn trong chương trình và vẫn bật "cho phép liên hệ": hiện vẫn chép được email; có chặn không (rà soát độc lập nêu, chờ Owner quyết, chưa đổi mã).
 - Áp migration lên staging, deploy Edge, push: mỗi việc cần yêu cầu riêng của Owner.
 
 ## Progress
@@ -84,3 +87,4 @@ Owner chép được email của một thành viên Dùng thử sớm (bảng E0
 - [x] 3 Edge + test (`dfab84c`, `6de40b2`)
 - [x] 4 UI + Playwright (`6de40b2`, `e7dd720`)
 - [x] 5 Cập nhật kế hoạch, cổng, commit (chưa áp staging, chưa deploy, chưa merge)
+- [x] 6 Sửa theo rà soát độc lập 9/12: gộp `main` (tên migration nền mới, đã áp staging), chép bằng `ClipboardItem` ngay trong cú bấm cho Safari, xóa ô email dự phòng khi đổi chương trình/tài khoản, chặn lệch md5 hàm kiểm Owner, rehearsal thêm ca thành viên bị gỡ và tài khoản không có email hợp lệ

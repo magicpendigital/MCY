@@ -3,8 +3,10 @@
 -- Plan: plans/active/2026-12-09-owner-copy-contact.md (R3, personal data export). Owner said "Có" on 9/12 to the "Chép email"
 -- button that plans/active/2026-12-08-early-access-ui-e3.md §12 had postponed (boards E0a programme detail, E0d feedback detail).
 -- Rehearsal: tests/owner-contact-copy-rehearsal.cjs (PGlite, one connection: it cannot prove concurrent behaviour).
--- Depends on two LOCAL DRAFTS that must be applied first, unchanged: 20261208090000_early_access_programs.sql and
--- 20261208100000_user_feedback.sql. Nothing in them is replaced or patched here, so no drift guard on their bodies is needed.
+-- Depends on 20261208172747_early_access_programs.sql and 20261208172917_user_feedback.sql, both ALREADY APPLIED on mcy-staging
+-- (9/12, E5, docs/status/receipts/2026-12-09-early-access-feedback-staging.md). Nothing in them is replaced or patched here. The
+-- Owner check is delegated to private.mcy_live_require_owner (20261203141401), so its body is pinned by an md5 drift guard below,
+-- with the same value the sibling migration 20261208172747 pins.
 --
 -- "Chép email": the Owner copies ONE learner's email, and every copy leaves an append-only trace. Expand-only: one new private
 -- table and two new service-only RPCs; the existing Owner list / get payloads are unchanged.
@@ -38,8 +40,13 @@ begin
   if to_regprocedure('private.mcy_live_require_owner(uuid)') is null
     or to_regclass('private.mcy_programs') is null or to_regclass('private.mcy_program_members') is null
     or to_regclass('private.mcy_feedback') is null then
-    raise exception 'owner contact copy: prerequisites missing (20261208090000_early_access_programs.sql and 20261208100000_user_feedback.sql must be applied first)'
+    raise exception 'owner contact copy: prerequisites missing (20261208172747_early_access_programs.sql and 20261208172917_user_feedback.sql must be applied first)'
       using errcode = '55000';
+  end if;
+  -- Drift guard: both RPCs rely on this helper (live, confirmed, not banned, not deleted, active global owner role). md5 of
+  -- pg_get_functiondef as replayed by the rehearsal; a changed body stops the apply.
+  if pg_catalog.md5(pg_catalog.pg_get_functiondef(pg_catalog.to_regprocedure('private.mcy_live_require_owner(uuid)'))) is distinct from '2de48e46f493117e0ff075c9e2d82852' then
+    raise exception 'owner contact copy: drift in private.mcy_live_require_owner' using errcode = '55000';
   end if;
   if to_regclass('private.mcy_owner_contact_copies') is not null then
     raise exception 'owner contact copy: private.mcy_owner_contact_copies already exists' using errcode = '55000';

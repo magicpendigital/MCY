@@ -1,7 +1,7 @@
 // "Chép email" on the Owner screens (plan plans/active/2026-12-09-owner-copy-contact.md, boards E0a and E0d): request bodies,
 // the strict answer reader shared with the Edge, the clipboard write and the Vietnamese copy. No React, no network here.
-// Each successful copy is logged by the server (one audit row per press); the screen never copies an email it did not get
-// from that logged answer. iOS 15 safe: no APIs from INC-001.
+// The server writes one audit row each time the database releases an email (not proof that it reached the screen); the screen
+// never copies an email it did not get from that logged answer. iOS 15 safe: no APIs from INC-001.
 
 import { readContactCopy, type ContactCopy, type ContactCopySource } from "../../supabase/functions/_shared/ownerContactCopy.ts";
 
@@ -30,6 +30,44 @@ export async function copyText(text: string): Promise<boolean> {
     // Refused: fall back to the selectable text.
   }
   return false;
+}
+
+export type CopyWhenReady<T> = { value: T; email: string | null; copied: boolean };
+
+/**
+ * Starts the clipboard write INSIDE the click, before the server answers, so Safari (iOS 15 included) keeps the user gesture:
+ * when ClipboardItem exists, navigator.clipboard.write gets a promise of the email Blob that resolves after `pending` does. A
+ * refusal (pick returns null) rejects that promise, so nothing reaches the clipboard. Without ClipboardItem, or when write is
+ * refused, it falls back to writeText after the answer; if that is refused too, `copied` is false and the screen shows the email
+ * as selectable text. Call it synchronously from the click handler, with no await before it.
+ */
+export async function copyWhenReady<T>(pending: Promise<T>, pick: (value: T) => string | null): Promise<CopyWhenReady<T>> {
+  const settle = async (): Promise<CopyWhenReady<T>> => {
+    const value = await pending;
+    const email = pick(value);
+    return { value, email, copied: email ? await copyText(email) : false };
+  };
+  const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+  if (!clipboard || typeof clipboard.write !== "function" || typeof ClipboardItem !== "function") return settle();
+  const blob = pending.then(value => {
+    const email = pick(value);
+    if (!email) throw new Error("no_email");
+    return new Blob([email], { type: "text/plain" });
+  });
+  blob.catch(() => undefined);
+  let written: Promise<void>;
+  try {
+    written = clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+  } catch {
+    return settle();
+  }
+  try {
+    await written;
+    const value = await pending;
+    return { value, email: pick(value), copied: true };
+  } catch {
+    return settle();
+  }
 }
 
 // Draft copy (plan §12: the Owner may still reword it).

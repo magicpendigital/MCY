@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { clipboardLog, stubClipboard } from './support/clipboardStub';
 import { feedbackItem, fid, installFake, makeState, openOwnerTab, type FakeState } from './support/earlyAccessOwnerFake';
 
 // E3 wave 2b, Owner tab "Góp ý" (board E0d) against a fictional owner-control-plane. UI evidence only: it proves nothing
@@ -73,11 +74,7 @@ test('detail shows learner text as plain wrapped text; status change saves the n
 
 test('Chép email: copies the stored contact with one logged call; guest and no-contact senders get a disabled button with the reason', async ({ page }) => {
   const state = inbox();
-  await page.addInitScript(() => {
-    const w = window as unknown as { __copied: string[] };
-    w.__copied = [];
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { w.__copied.push(text); } } });
-  });
+  await stubClipboard(page, 'item');
   await installFake(page, state);
   await openOwnerTab(page, 'Góp ý');
   const items = page.getByRole('list', { name: 'Góp ý' }).getByRole('button');
@@ -89,7 +86,7 @@ test('Chép email: copies the stored contact with one logged call; guest and no-
   await expect(copy).toHaveAccessibleDescription('Mỗi lần bấm “Chép email” được ghi vào nhật ký (ai, lúc nào, của ai).');
   await copy.click();
   await expect(page.getByText('Đã chép email (đã ghi nhật ký).')).toBeVisible();
-  expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual(['hoa@example.test']);
+  expect(await clipboardLog(page)).toEqual({ copied: ['hoa@example.test'], paths: ['write'], early: [true] });
   expect(state.requests.filter(r => r.action === 'owner_feedback_copy_contact')).toEqual([{ action: 'owner_feedback_copy_contact', feedbackId: fid(1) }]);
   expect(state.copies.map(c => [c.source, c.id])).toEqual([['feedback', fid(1)]]);
   await shot(page, 'copy-email');
@@ -109,6 +106,36 @@ test('Chép email: copies the stored contact with one logged call; guest and no-
   await expect(copy).toBeDisabled();
   await expect(card).not.toContainText('hoa@example.test');
   expect(state.copies.length).toBe(1);
+  expect((await clipboardLog(page)).copied).toEqual(['hoa@example.test']);
+});
+
+test('Chép email without ClipboardItem: writeText after the answer', async ({ page }) => {
+  const state = inbox();
+  await stubClipboard(page, 'text');
+  await installFake(page, state);
+  await openOwnerTab(page, 'Góp ý');
+  const items = page.getByRole('list', { name: 'Góp ý' }).getByRole('button');
+  const copy = page.locator('.fbo-card').getByRole('button', { name: 'Chép email' });
+  await items.nth(0).click();
+  await copy.click();
+  await expect(page.getByText('Đã chép email (đã ghi nhật ký).')).toBeVisible();
+  expect(await clipboardLog(page)).toEqual({ copied: ['hoa@example.test'], paths: ['writeText'], early: [] });
+});
+
+test('Chép email with a refusing clipboard: the logged email is shown as selectable text and cleared on another item', async ({ page }) => {
+  const state = inbox();
+  await stubClipboard(page, 'refuse');
+  await installFake(page, state);
+  await openOwnerTab(page, 'Góp ý');
+  const items = page.getByRole('list', { name: 'Góp ý' }).getByRole('button');
+  await items.nth(0).click();
+  await page.locator('.fbo-card').getByRole('button', { name: 'Chép email' }).click();
+  await expect(page.getByText('Trình duyệt không cho chép tự động.', { exact: false })).toBeVisible();
+  await expect(page.locator('.fbo-copy-text')).toHaveText('hoa@example.test');
+  expect(state.copies.length).toBe(1);
+  expect((await clipboardLog(page)).copied).toEqual([]);
+  await items.nth(1).click();
+  await expect(page.locator('.fbo-copy-text')).toHaveCount(0);
 });
 
 test('delete needs the explicit confirmation; Hủy sends nothing', async ({ page }) => {

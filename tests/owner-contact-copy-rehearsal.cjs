@@ -1,6 +1,7 @@
-// Replays the migration chain applied on mcy-staging (through 20261203141401_entitlements_and_cohorts.sql and the AI files), then
-// the two LOCAL DRAFTS 20261208090000_early_access_programs.sql and 20261208100000_user_feedback.sql unchanged, then the LOCAL
-// DRAFT 20261209090000_owner_contact_copy_audit.sql LAST, with fictional platform scaffolding and fictional people (example.test).
+// Replays the migration chain applied on mcy-staging (through 20261203141401_entitlements_and_cohorts.sql and the AI files, then
+// 20261208172747_early_access_programs.sql and 20261208172917_user_feedback.sql, both applied on staging 9/12), unchanged, then
+// the LOCAL DRAFT 20261209090000_owner_contact_copy_audit.sql LAST, with fictional platform scaffolding and fictional people
+// (example.test).
 // Plan: plans/active/2026-12-09-owner-copy-contact.md (R3, personal data export).
 // LIMIT: ONE PGlite connection. It proves the consent check, the audit row in the same transaction, the codes, the limit, the
 // append-only guard and the privileges, NOT concurrent behaviour (the lock order is argued in the migration header). Supplements,
@@ -24,12 +25,14 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261203062431_teacher_consent_versions_1203.sql', '20261203141401_entitlements_and_cohorts.sql'];
 const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20261205111434_ai_free_tier_test_consent.sql',
   '20261205111538_ai_layer2_catalog.sql', '20261205111626_ai_free_text_consent.sql'];
-const drafts = ['20261208090000_early_access_programs.sql', '20261208100000_user_feedback.sql'];
+// Applied on mcy-staging 9/12 (E5); the candidate depends on both.
+const drafts = ['20261208172747_early_access_programs.sql', '20261208172917_user_feedback.sql'];
 const candidate = '20261209090000_owner_contact_copy_audit.sql';
 
 const id = n => `cc000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-// Owner, teacher, content reviewer, learners A..D, unconfirmed, banned owner, ended owner role, unknown.
-const O = id(1), T = id(2), R = id(3), A = id(4), B = id(5), C = id(6), D = id(7), U = id(8), X = id(9), E = id(10), Z = id(99);
+// Owner, teacher, content reviewer, learners A..D, unconfirmed, banned owner, ended owner role, learners F..H, unknown.
+const O = id(1), T = id(2), R = id(3), A = id(4), B = id(5), C = id(6), D = id(7), U = id(8), X = id(9), E = id(10),
+  F = id(11), G = id(12), H = id(13), Z = id(99);
 const table = 'private.mcy_owner_contact_copies';
 const services = ['public.mcy_owner_copy_member_contact(uuid,uuid)', 'public.mcy_owner_copy_feedback_contact(uuid,uuid)'];
 const helpers = ['private.mcy_contact_copy_no_truncate()', 'private.mcy_contact_copy_guard()', 'private.mcy_contact_copy_admit(uuid)',
@@ -86,7 +89,8 @@ before(async () => {
   before0 = await aclSnapshot();
   await db.exec(read(candidate));
   after0 = await aclSnapshot();
-  const people = [[O, 'owner'], [T, 'teacher'], [R, 'reviewer'], [A, 'learner.a'], [B, 'learner.b'], [C, 'learner.c'], [D, 'learner.d'], [E, 'ended']];
+  const people = [[O, 'owner'], [T, 'teacher'], [R, 'reviewer'], [A, 'learner.a'], [B, 'learner.b'], [C, 'learner.c'], [D, 'learner.d'], [E, 'ended'],
+    [F, 'learner.f'], [G, 'learner.g'], [H, 'learner.h']];
   for (const [u, n] of people) await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())`, [u, `${n}.fictional@example.test`]);
   await db.query(`insert into auth.users(id,email) values($1,'unconfirmed.fictional@example.test')`, [U]);
   await db.query(`insert into auth.users(id,email,email_confirmed_at,banned_until) values($1,'banned.fictional@example.test',now(),now()+interval '30 days')`, [X]);
@@ -107,6 +111,9 @@ before(async () => {
   for (const [k, u] of [['A', A], ['B', B], ['C', C], ['D', D]]) fx[k] = await memberId(u);
   assert.deepEqual(await admin(() => db.query('select user_id, status, allow_contact from private.mcy_program_members order by joined_at').then(r => r.rows.map(x => [x.user_id, x.status, x.allow_contact]))),
     [[A, 'active', true], [B, 'active', false], [C, 'waitlist', true], [D, 'withdrawn', true]], 'fixture members');
+  // F, G, H allow contact and wait; used by the removed-member and account-email cases.
+  await join(F, true); await join(G, true); await join(H, true);
+  for (const [k, u] of [['F', F], ['G', G], ['H', H]]) fx[k] = await memberId(u);
 
   const submit = (actor, contact) => q(db, 'select public.mcy_feedback_submit($1::uuid,$2::uuid,$3,$4,$5::boolean,$6,$7,$8,$9::boolean,$10) as v',
     [actor, randomUUID(), 'idea', 'Một góp ý thử nghiệm', false, null, null, null, contact, actor ? null : 'a'.repeat(64)]);
@@ -181,7 +188,7 @@ test('catalog: one locked table, two service-only definer RPCs, helpers for nobo
   assert.equal(await auditCount(), 0, 'refused calls wrote nothing');
 });
 
-test('guard: refused without the two drafts, and on a second run', async () => {
+test('guard: refused without the two base migrations, on a drifted Owner helper, and on a second run', async () => {
   const bare = await chainDb();
   try {
     await assert.rejects(bare.exec(read(candidate)), e => e.code === '55000' && /prerequisites missing/.test(e.message));
@@ -189,6 +196,13 @@ test('guard: refused without the two drafts, and on a second run', async () => {
     await assert.rejects(bare.exec(read(candidate)), /prerequisites missing/, 'early access alone is not enough');
     assert.equal(await q(bare, `select to_regclass('private.mcy_owner_contact_copies') is null as v`), true);
     await bare.exec(read(drafts[1]));
+    // A changed body of private.mcy_live_require_owner stops the apply; the exact original body passes again.
+    const original = await q(bare, `select pg_get_functiondef('private.mcy_live_require_owner(uuid)'::regprocedure) as v`);
+    const drifted = original.replace(/\nend;?\s*\$([a-z_]*)\$\s*$/i, (m) => m.replace(/\nend/i, '\n  -- drifted\nend'));
+    assert.notEqual(drifted, original, 'drift fixture changes the body');
+    await bare.exec(drifted);
+    await assert.rejects(bare.exec(read(candidate)), e => e.code === '55000' && /drift in private\.mcy_live_require_owner/.test(e.message));
+    await bare.exec(original);
     await bare.exec(read(candidate));
     await assert.rejects(bare.exec(read(candidate)), e => e.code === '55000' && /already exists/.test(e.message));
   } finally { await bare.close(); }
@@ -228,6 +242,25 @@ test('member: Owner gets the email only with consent, and every copy writes one 
   const got = await q(db, 'select public.mcy_program_owner_get($1::uuid,$2::uuid,$3::int) as v', [O, fx.program, 50]);
   assert.ok(JSON.stringify(got).includes('learner.a.fictional@example.test'));
   assert.ok(!JSON.stringify(got).includes('contact_cop'), 'no copy field in the existing payload');
+});
+
+test('member: a removed member, and consent on but no usable account email, are refused without a trace', async () => {
+  await clearAudit();
+  // F allows contact but the Owner removed F: member_not_live, checked before consent.
+  assert.equal(await copyMember(O, fx.F).then(r => r.email), 'learner.f.fictional@example.test', 'F is copyable while waiting');
+  await clearAudit();
+  await q(db, 'select public.mcy_program_remove_member($1::uuid,$2::uuid,$3,$4::boolean) as v', [O, fx.F, 'other', false]);
+  assert.equal(await admin(() => q(db, 'select status as v from private.mcy_program_members where id = $1', [fx.F])), 'removed');
+  await refused(() => copyMember(O, fx.F), 'PT409', 'member_not_live');
+  // G allows contact but the account has no email any more; H's account email is longer than 320 characters.
+  await admin(async () => {
+    await db.query('update auth.users set email = null where id = $1', [G]);
+    await db.query('update auth.users set email = $2 where id = $1', [H, `${'h'.repeat(320)}@example.test`]);
+  });
+  assert.equal(await admin(() => q(db, 'select bool_and(allow_contact) as v from private.mcy_program_members where id = any($1::uuid[])', [[fx.G, fx.H]])), true);
+  await refused(() => copyMember(O, fx.G), 'PT409', 'contact_not_allowed');
+  await refused(() => copyMember(O, fx.H), 'PT409', 'contact_not_allowed');
+  assert.equal(await auditCount(), 0, 'no audit row and no email for a refused copy');
 });
 
 test('feedback: the stored contact email only, and every copy writes one audit row', async () => {

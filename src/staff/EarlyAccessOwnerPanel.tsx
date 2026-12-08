@@ -9,7 +9,7 @@ import {
   type EarlyAccessRemoveReason, type OwnerMember, type OwnerProgram, type OwnerProgramDetail, type ProgramFormErrors,
   type ProgramFormInput, type ProgramGroup,
 } from "./earlyAccessOwner";
-import { CONTACT_COPY_TEXT, contactCopyErrorView, copyText, memberCopyBlocked, memberCopyBody, readContactCopy } from "./ownerContactCopy";
+import { CONTACT_COPY_TEXT, contactCopyErrorView, copyWhenReady, memberCopyBlocked, memberCopyBody, readContactCopy } from "./ownerContactCopy";
 import "./owner-ai.css";
 import "./owner-early-access.css";
 
@@ -59,6 +59,9 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
   selectedRef.current = selectedId;
 
   const reloadAll = () => { setListReload(v => v + 1); setDetailReload(v => v + 1); };
+
+  // A copied email never stays on screen once another programme or another signed-in account is shown.
+  useEffect(() => { setCopyFallback(null); }, [selectedId, userId]);
 
   useEffect(() => {
     let active = true;
@@ -130,8 +133,11 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
   async function copyMember(m: OwnerMember) {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); setCopying(m.member_id); setNotice(null); setCopyFallback(null);
-    const res = await invoke(memberCopyBody(m.member_id));
+    // No await before copyWhenReady: the clipboard write must start inside the click (Safari).
+    const outcome = await copyWhenReady(invoke(memberCopyBody(m.member_id)),
+      res => (res.code ? null : readContactCopy(res.data, "program_member", m.member_id)?.email ?? null));
     busyRef.current = false; setBusy(false); setCopying(null);
+    const res = outcome.value;
     if (res.code === "stale") return;
     if (res.code) {
       const view = contactCopyErrorView(res.code, online());
@@ -140,10 +146,9 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
       if (view.reload) reloadAll();
       return;
     }
-    const copy = readContactCopy(res.data, "program_member", m.member_id);
-    if (!copy) { setNotice({ tone: "error", text: CONTACT_COPY_TEXT.failed }); return; }
-    if (await copyText(copy.email)) setNotice({ tone: "ok", text: CONTACT_COPY_TEXT.done });
-    else setCopyFallback(copy.email);
+    if (!outcome.email) { setNotice({ tone: "error", text: CONTACT_COPY_TEXT.failed }); return; }
+    if (outcome.copied) setNotice({ tone: "ok", text: CONTACT_COPY_TEXT.done });
+    else setCopyFallback(outcome.email);
   }
 
   const programs = list.kind === "ready" ? list.programs : [];
