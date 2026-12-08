@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { inDays, installFake, makeState, member, mid, openOwnerTab, program, type FakeState } from './support/earlyAccessOwnerFake';
+import { endpoint } from './support/aiOwnerFake';
+import { handle, inDays, installFake, makeState, member, mid, openOwnerTab, program, type FakeState } from './support/earlyAccessOwnerFake';
 
 // E3 wave 2b, Owner tab "Dùng thử sớm" (board E0a) against a fictional owner-control-plane. UI evidence only: it proves
 // nothing about RLS, the real Edge function, roles per JWT, real devices or iOS 15.
@@ -171,6 +172,89 @@ test('a PT409 conflict closes the dialog, shows the calm reload line and reads t
   await expect(page.getByText('Chương trình vừa được sửa ở nơi khác. Đã tải lại bản mới; hãy kiểm lại rồi lưu.')).toBeVisible();
   await expect.poll(() => state.requests.filter(r => r.action === 'early_access_get').length).toBeGreaterThan(gets);
   await shot(page, 'conflict');
+});
+
+test('admit names the member the server admitted, even when the waitlist head changed after the dialog opened', async ({ page }) => {
+  const state = fullProgram();
+  // While the dialog is open the head (…b5) leaves the waitlist on their own; that does not move the revision, so the server
+  // admits the next one (…b6).
+  state.override = (body, s) => {
+    if (body.action === 'early_access_admit_from_waitlist') Object.assign(s.members.find(m => m.member_id === mid(21))!, { status: 'withdrawn', ended_at: new Date().toISOString() });
+    return undefined;
+  };
+  await installFake(page, state);
+  await openOwnerTab(page, 'Dùng thử sớm');
+  await page.getByRole('button', { name: 'Hàng chờ (4)' }).click();
+  await expect(page.getByRole('row', { name: /TK · 7c1e…b5/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Nhận vào (thêm 1 chỗ)…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nhận người đầu hàng chờ vào chương trình?' });
+  await expect(dialog).toContainText('người được nhận có thể khác');
+  await expect(dialog).not.toContainText('7c1e');
+  await dialog.getByRole('button', { name: 'Nhận vào' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.requests.find(r => r.action === 'early_access_admit_from_waitlist')).toEqual({ action: 'early_access_admit_from_waitlist', programId: state.programs[0].id, expectedRevision: 3 });
+  await expect(page.getByText('Đã nhận TK · 7c1e…b6 vào chương trình.')).toBeVisible();
+  await expect(page.getByText('Đã nhận TK · 7c1e…b5', { exact: false })).toHaveCount(0);
+});
+
+test('while the programme is read again its action buttons stay disabled', async ({ page }) => {
+  const state = fullProgram();
+  await installFake(page, state);
+  let slow = false;
+  await page.route(endpoint, async route => {
+    if (slow && (route.request().postDataJSON() as { action?: string }).action === 'early_access_get') await new Promise(r => setTimeout(r, 1500));
+    await route.fallback();
+  });
+  await openOwnerTab(page, 'Dùng thử sớm');
+  const seats = page.locator('.eao-program-head').getByRole('button', { name: 'Thêm chỗ' });
+  await expect(seats).toBeEnabled();
+  await expect(page.getByText('Dòng thành viên được giữ tối đa 12 tháng sau ngày đóng chương trình rồi tự xóa', { exact: false })).toBeVisible();
+  slow = true;
+  await page.getByRole('button', { name: 'Tải lại' }).click();
+  await expect(seats).toBeDisabled();
+  await expect(page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Rút khỏi chương trình…' })).toBeDisabled();
+  await expect(seats).toBeEnabled({ timeout: 5000 });
+});
+
+test('a title with a hidden control character gets a clear message and is not sent', async ({ page }) => {
+  const state = makeState();
+  await installFake(page, state);
+  await openOwnerTab(page, 'Dùng thử sớm');
+  await page.getByRole('button', { name: 'Tạo chương trình' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tạo chương trình dùng thử sớm' });
+  await dialog.getByLabel('Tên chương trình (học viên thấy)').fill('Đợt\t2');
+  await dialog.getByLabel('Số chỗ').fill('20');
+  await dialog.getByLabel('Mở đăng ký từ').fill(vnLocal(1));
+  await dialog.getByLabel('Đóng lúc').fill(vnLocal(30));
+  await dialog.getByRole('button', { name: 'Lưu nháp' }).click();
+  await expect(dialog.getByText('Tên chương trình không được có ký tự ẩn như xuống dòng hay tab.', { exact: false })).toBeVisible();
+  expect(state.requests.some(r => r.action === 'early_access_create')).toBe(false);
+});
+
+test('the fake refuses what the real Edge refuses (contract drift guard)', async () => {
+  // Bodies the screens never send: unknown key, missing key, a control character, a closed or already opened wave. The fake
+  // must answer like supabase/functions/_shared/earlyAccessOwner.ts and mcy_program_update, or the other specs prove little.
+  const state = makeState({ programs: [program(1, { status: 'closed', closed_at: inDays(-1) }), program(2), program(3, { status: 'draft' })],
+    members: [member(2, 1)] });
+  const call = async (body: Record<string, unknown>) => {
+    const answer = handle(body, state);
+    return { status: answer.status, error: answer.body.error as string | undefined };
+  };
+  const p = (n: number) => state.programs[n - 1];
+  const update = (n: number, patch: Record<string, unknown>) => ({ action: 'early_access_update', programId: p(n).id, expectedRevision: p(n).revision,
+    title: p(n).title, opensAt: p(n).opens_at, closesAt: p(n).closes_at, status: p(n).status === 'closed' ? 'open' : p(n).status,
+    consentTextVersion: p(n).consent_text_version, ...patch });
+  expect(await call({ action: 'early_access_list', extra: 1 })).toEqual({ status: 400, error: 'invalid_request' });
+  expect(await call({ action: 'early_access_close', programId: p(2).id })).toEqual({ status: 400, error: 'invalid_request' });
+  expect(await call({ action: 'owner_feedback_get' })).toEqual({ status: 400, error: 'invalid_request' });
+  expect(await call(update(2, { title: 'Đợt\t2' }))).toEqual({ status: 400, error: 'invalid_request' });
+  expect(await call(update(1, {}))).toEqual({ status: 409, error: 'program_closed' });
+  expect(await call(update(2, { opensAt: inDays(-6) }))).toEqual({ status: 409, error: 'program_already_opened' });
+  expect(await call(update(2, { status: 'draft' }))).toEqual({ status: 409, error: 'program_has_members' });
+  expect(await call(update(2, { consentTextVersion: 'dts-2' }))).toEqual({ status: 409, error: 'program_has_members' });
+  expect(await call(update(3, { closesAt: inDays(-8) }))).toEqual({ status: 400, error: 'program_window_invalid' });
+  expect(await call(update(3, { opensAt: inDays(-10), closesAt: inDays(-1) }))).toEqual({ status: 400, error: 'closes_at_past' });
+  expect(await call(update(3, { title: 'Nháp mới' }))).toEqual({ status: 200, error: undefined });
 });
 
 test('a refused list shows the forbidden line; a failed list offers Thử lại', async ({ page }) => {

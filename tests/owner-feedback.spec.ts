@@ -111,6 +111,39 @@ test('a feedback_changed conflict shows the calm line and reloads the item with 
   await shot(page, 'conflict');
 });
 
+test('"Xem thêm" skips no row after items leave the "Mới" filter or are deleted (offset paging)', async ({ page }) => {
+  const feedback = [];
+  for (let n = 1; n <= 40; n++) feedback.push(feedbackItem(n));
+  const state = makeState({ feedback });
+  await installFake(page, state);
+  await openOwnerTab(page, 'Góp ý');
+  const list = page.getByRole('list', { name: 'Góp ý' });
+  await expect(list.getByRole('listitem')).toHaveCount(25);
+  const item = (n: number) => list.getByRole('button', { name: new RegExp(`Góp ý thử số ${n}:`) });
+
+  for (const n of [1, 2, 3]) {
+    await item(n).click();
+    await page.locator('.fbo-card').getByRole('button', { name: 'Đánh dấu đã xem' }).click();
+    await expect(page.getByText('Đã chuyển sang “Đã xem”.')).toBeVisible();
+    await expect(item(n)).toHaveCount(0);
+    // The item left the list but stays open in the detail.
+    await expect(page.locator('.fbo-card')).toContainText('Trạng thái: Đã xem');
+  }
+  for (const n of [4, 5]) {
+    await item(n).click();
+    await page.getByRole('button', { name: 'Xóa góp ý…' }).click();
+    await page.getByRole('dialog', { name: 'Xóa vĩnh viễn góp ý này?' }).getByRole('button', { name: 'Xóa vĩnh viễn' }).click();
+    await expect(item(n)).toHaveCount(0);
+  }
+  await expect(page.getByRole('group', { name: 'Trạng thái' }).getByRole('button', { name: 'Mới (35)' })).toBeVisible();
+  await expect(list.getByRole('listitem')).toHaveCount(25);
+  await page.getByRole('button', { name: 'Xem thêm' }).click();
+  // 35 new items remain; the old append of page 2 (offset 25) would have skipped numbers 26..30.
+  await expect(list.getByRole('listitem')).toHaveCount(35);
+  for (let n = 6; n <= 40; n++) await expect(item(n)).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Xem thêm' })).toHaveCount(0);
+});
+
 test('narrow screen: long learner text wraps and nothing scrolls sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const state = inbox();
@@ -134,9 +167,15 @@ test('empty inbox, failed load with Thử lại, and the forbidden line', async 
   await expect(page.getByText('Chưa tải được. Thử lại.')).toBeVisible();
   mode = 'ok';
   await page.getByRole('button', { name: 'Thử lại' }).click();
+  // An empty inbox says so even under the default "Mới" filter (the status counts cover every status).
+  await expect(page.getByText('Chưa có góp ý nào.')).toBeVisible();
+  await expect(page.getByText('Không có góp ý nào khớp bộ lọc.')).toHaveCount(0);
+  // With feedback that does not match the filter, the filter line and "Bỏ lọc" show instead.
+  state.feedback.push(feedbackItem(9, { status: 'done' }));
+  await page.getByRole('button', { name: 'Tải lại' }).click();
   await expect(page.getByText('Không có góp ý nào khớp bộ lọc.')).toBeVisible();
   await page.getByRole('button', { name: 'Bỏ lọc' }).click();
-  await expect(page.getByText('Chưa có góp ý nào.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Góp ý' }).getByRole('listitem')).toHaveCount(1);
   mode = 'forbidden';
   await page.getByRole('button', { name: 'Tải lại' }).click();
   await expect(page.getByText('Chỉ Owner xem hộp góp ý. Tài khoản này không có quyền.')).toBeVisible();

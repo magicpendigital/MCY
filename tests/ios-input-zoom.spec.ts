@@ -95,7 +95,7 @@ test("the Owner early-access dialogs and the feedback note are at least 16px and
   await noSmallFields(page, 1);
 });
 
-const IPHONE_UA ="Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Mobile/15E148 Safari/604.1";
+const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Mobile/15E148 Safari/604.1";
 test("on iOS the viewport also gets maximum-scale=1 as a second guard; elsewhere it is left alone", async ({ browser }) => {
   const viewportOf = async (userAgent?: string) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, ...(userAgent ? { userAgent } : {}) });

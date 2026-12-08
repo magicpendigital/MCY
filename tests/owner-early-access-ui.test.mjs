@@ -61,6 +61,10 @@ test("closing date must be after opening and in the future", () => {
 test("title and capacity rules; capacity skipped when editing", () => {
   assert.equal(validateProgramForm(form({ title: "   " }), NOW, { checkCapacity: true }).errors.title, FORM_COPY.titleRequired);
   assert.equal(validateProgramForm(form({ title: "x".repeat(121) }), NOW, { checkCapacity: true }).errors.title, FORM_COPY.titleTooLong);
+  // The Edge refuses any control character with a bare invalid_request: the form names the problem first.
+  for (const bad of ["Đợt\t2", "Đợt\n2", "Đợt\u00002", "Đợt\u007f2"]) {
+    assert.equal(validateProgramForm(form({ title: bad }), NOW, { checkCapacity: true }).errors.title, FORM_COPY.titleControl, JSON.stringify(bad));
+  }
   for (const bad of ["0", "501", "1.5", "-3", "abc", ""]) {
     assert.equal(validateProgramForm(form({ capacity: bad }), NOW, { checkCapacity: true }).errors.capacity, FORM_COPY.capacity, bad);
   }

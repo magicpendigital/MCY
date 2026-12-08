@@ -1,6 +1,8 @@
 // A fictional owner-control-plane for the E3 wave 2b Owner specs (tabs "Dùng thử sớm" and "Góp ý"). Fake data only: no
 // staging, no key, no live call. Shapes follow supabase/functions/_shared/earlyAccessContract.ts (mcy_program_json,
 // mcy_program_member_json, the {program, active, waitlist, left, audit} detail) and feedbackContract.ts (owner_feedback_*).
+// It refuses unknown or missing keys and bad shapes like the Edge, and mirrors the SQL guards (program_closed, ended,
+// program_window_*, closes_at_past, program_has_members, program_already_opened, capacity_*), so client drift fails a spec.
 // UI evidence only: it proves nothing about RLS, the real Edge function, roles or devices.
 import type { Page, Route } from '@playwright/test';
 import { endpoint, ownerSession } from './aiOwnerFake';
@@ -97,7 +99,81 @@ function admitHeads(s: FakeState, p: FakeProgram, source: string) {
 
 const err = (status: number, error: string) => ({ status, body: { error } });
 
-function handle(body: Json, s: FakeState): {status: number; body: Json} {
+// Keys per action, as supabase/functions/_shared/earlyAccessOwner.ts (required + optional; anything else or anything missing is
+// invalid_request) and feedbackOwner.ts (allowed keys; feedbackId and expectedRevision checked per action). If the client
+// drifts from the contract, the specs fail here instead of passing against a lenient fake.
+const EA_KEYS: Record<string, { keys: string[]; optional?: string[] }> = {
+  early_access_list: { keys: [] },
+  early_access_get: { keys: ['programId'], optional: ['auditLimit'] },
+  early_access_create: { keys: ['key', 'title', 'featureKey', 'capacity', 'opensAt', 'closesAt', 'status', 'consentTextVersion'] },
+  early_access_update: { keys: ['programId', 'expectedRevision', 'title', 'opensAt', 'closesAt', 'status', 'consentTextVersion'] },
+  early_access_add_capacity: { keys: ['programId', 'expectedRevision', 'delta'] },
+  early_access_close: { keys: ['programId', 'expectedRevision'] },
+  early_access_reopen: { keys: ['programId', 'expectedRevision'] },
+  early_access_remove_member: { keys: ['memberId', 'reason', 'blockReenroll'] },
+  early_access_drop_from_waitlist: { keys: ['memberId'] },
+  early_access_admit_from_waitlist: { keys: ['programId', 'expectedRevision'] },
+};
+const FB_KEYS: Record<string, string[]> = {
+  owner_feedback_list: ['kind', 'status', 'page'],
+  owner_feedback_get: ['feedbackId'],
+  owner_feedback_update: ['feedbackId', 'status', 'ownerNote', 'expectedRevision'],
+  owner_feedback_delete: ['feedbackId', 'expectedRevision'],
+};
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
+const isInt = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const isTime = (v: unknown) => typeof v === 'string' && TIME.test(v) && !Number.isNaN(Date.parse(v));
+const isTitle = (v: unknown) => typeof v === 'string' && v === v.trim() && v.length >= 1 && v.length <= 120 && !/[\u0000-\u001f\u007f]/.test(v);
+const REASONS = ['not_participating', 'conduct', 'duplicate_account', 'learner_request', 'other'];
+
+/** Shape and type checks of the Edge, before any "RPC". Returns invalid_request (400) or null. */
+function shapeError(body: Json): {status: number; body: Json} | null {
+  const action = String(body.action);
+  const present = Object.keys(body).filter(k => k !== 'action');
+  const ea = EA_KEYS[action];
+  if (ea) {
+    const allowed = [...ea.keys, ...(ea.optional ?? [])];
+    if (present.some(k => !allowed.includes(k)) || ea.keys.some(k => !present.includes(k))) return err(400, 'invalid_request');
+    const ok = (['programId', 'memberId'].every(k => body[k] === undefined || (typeof body[k] === 'string' && UUID.test(body[k]))))
+      && (body.expectedRevision === undefined || isInt(body.expectedRevision, 0, 2147483647))
+      && (body.auditLimit === undefined || isInt(body.auditLimit, 1, 200))
+      && (body.title === undefined || isTitle(body.title))
+      && (body.opensAt === undefined || isTime(body.opensAt)) && (body.closesAt === undefined || isTime(body.closesAt))
+      && (body.status === undefined || body.status === 'draft' || body.status === 'open')
+      && (body.consentTextVersion === undefined || (typeof body.consentTextVersion === 'string' && /^[a-z0-9][a-z0-9.-]{0,31}$/.test(body.consentTextVersion)))
+      && (body.key === undefined || (typeof body.key === 'string' && /^[a-z0-9][a-z0-9-]{2,47}$/.test(body.key)))
+      && (body.featureKey === undefined || body.featureKey === 'chut_assistant')
+      && (body.capacity === undefined || isInt(body.capacity, 1, 500))
+      && (body.delta === undefined || (isInt(body.delta, -499, 499) && body.delta !== 0))
+      && (body.reason === undefined || REASONS.includes(body.reason))
+      && (body.blockReenroll === undefined || typeof body.blockReenroll === 'boolean');
+    return ok ? null : err(400, 'invalid_request');
+  }
+  const fb = FB_KEYS[action];
+  if (fb) {
+    if (present.some(k => !fb.includes(k))) return err(400, 'invalid_request');
+    if (action === 'owner_feedback_list') return null;
+    if (typeof body.feedbackId !== 'string' || !UUID.test(body.feedbackId)) return err(400, 'invalid_request');
+    if (action !== 'owner_feedback_get' && !isInt(body.expectedRevision, 1, 2147483647)) return err(400, 'invalid_request');
+    return null;
+  }
+  return action === 'read_ai' ? null : err(400, 'invalid_request');
+}
+
+/** mcy_program_check_window: closing date required, after opening, at most 90 days after it, in the future. */
+function windowError(opensAt: string, closesAt: string): {status: number; body: Json} | null {
+  const open = Date.parse(opensAt), close = Date.parse(closesAt);
+  if (close <= open) return err(400, 'program_window_invalid');
+  if (close > open + 90 * DAY) return err(400, 'program_window_too_long');
+  if (close <= Date.now()) return err(400, 'closes_at_past');
+  return null;
+}
+
+/** The fake's answer to one request body (exported so a spec can check the fake itself against the contract). */
+export function handle(body: Json, s: FakeState): {status: number; body: Json} {
+  const shape = shapeError(body);
+  if (shape) return shape;
   const custom = s.override?.(body, s);
   if (custom) return custom;
   if (body.action === 'read_ai') {
@@ -123,8 +199,9 @@ function handle(body: Json, s: FakeState): {status: number; body: Json} {
           .map(a => ({ id: a.id, action: a.action, actor_kind: a.actor_kind, member_id: a.member_id, before: a.before, after: a.after, created_at: a.created_at })) } };
     }
     case 'early_access_create': {
-      if (!body.closesAt) return err(400, 'invalid_request');
-      if (Date.parse(body.closesAt) - Date.parse(body.opensAt) > 90 * DAY) return err(400, 'program_window_too_long');
+      const window = windowError(body.opensAt, body.closesAt);
+      if (window) return window;
+      if (s.programs.some(p => p.key === body.key)) return err(409, 'program_key_taken');
       const p = program(s.programs.length + 50, { key: body.key, title: body.title, capacity: body.capacity, opens_at: body.opensAt, closes_at: body.closesAt,
         status: body.status, consent_text_version: body.consentTextVersion, revision: 1, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
       s.programs.unshift(p);
@@ -135,6 +212,17 @@ function handle(body: Json, s: FakeState): {status: number; body: Json} {
       const p = find(body.programId);
       if (!p) return err(404, 'program_not_found');
       if (body.expectedRevision !== p.revision) return err(409, 'stale_revision');
+      // Same order as mcy_program_update.
+      if (p.status === 'closed') return err(409, 'program_closed');
+      if (stateOf(p) === 'ended') return err(409, 'program_ended_create_new_wave');
+      const window = windowError(body.opensAt, body.closesAt);
+      if (window) return window;
+      const of = s.members.filter(m => m.program_id === p.id);
+      if (p.status === 'open' && body.status === 'draft' && of.length > 0) return err(409, 'program_has_members');
+      if (body.consentTextVersion !== p.consent_text_version && of.some(m => m.status === 'active' || m.status === 'waitlist')) {
+        return err(409, 'program_has_members');
+      }
+      if (stateOf(p) === 'open' && (Date.parse(body.opensAt) !== Date.parse(p.opens_at) || body.status === 'draft')) return err(409, 'program_already_opened');
       const before = { title: p.title, closes_at: p.closes_at };
       Object.assign(p, { title: body.title, opens_at: body.opensAt, closes_at: body.closesAt, status: body.status });
       bump(p);
@@ -145,11 +233,13 @@ function handle(body: Json, s: FakeState): {status: number; body: Json} {
       const p = find(body.programId);
       if (!p) return err(404, 'program_not_found');
       if (body.expectedRevision !== p.revision) return err(409, 'stale_revision');
-      if (p.capacity + body.delta > 500) return err(409, 'capacity_max');
+      const next = p.capacity + body.delta;
+      if (next < 1 || next > 500) return err(400, 'capacity_out_of_range');
+      if (next < s.members.filter(m => m.program_id === p.id && m.status === 'active').length) return err(409, 'capacity_below_active');
       const before = p.capacity;
-      p.capacity += body.delta;
+      p.capacity = next;
       bump(p);
-      admitHeads(s, p, 'auto_waitlist_capacity');
+      if (body.delta > 0) admitHeads(s, p, 'auto_waitlist_capacity');
       audit(s, p.id, 'program.capacity', { capacity: before }, { capacity: p.capacity });
       return { status: 200, body: programJson(s, p) };
     }
@@ -176,9 +266,11 @@ function handle(body: Json, s: FakeState): {status: number; body: Json} {
       const m = s.members.find(x => x.member_id === body.memberId);
       if (!m) return err(404, 'member_not_found');
       if (m.status !== 'active' && m.status !== 'waitlist') return err(409, 'member_not_live');
+      const wasActive = m.status === 'active';
       Object.assign(m, { status: 'removed', removed_reason: body.reason, blocked_reenroll: body.blockReenroll === true, ended_at: new Date().toISOString() });
       const p = find(m.program_id)!;
-      admitHeads(s, p, 'auto_waitlist_withdraw');
+      // No revision bump on a member change (mcy_program_remove_member); only a freed seat promotes the waitlist.
+      if (wasActive) admitHeads(s, p, 'auto_waitlist_withdraw');
       audit(s, p.id, 'member.remove', null, { removed_reason: body.reason, blocked_reenroll: m.blocked_reenroll }, m.member_id);
       return { status: 200, body: { program: programJson(s, p), member: memberJson(s, m) } };
     }
@@ -197,9 +289,13 @@ function handle(body: Json, s: FakeState): {status: number; body: Json} {
       if (body.expectedRevision !== p.revision) return err(409, 'stale_revision');
       const head = waitlistOf(s, p.id)[0];
       if (!head) return err(409, 'waitlist_empty');
-      if (s.members.filter(m => m.program_id === p.id && m.status === 'active').length >= p.capacity) p.capacity += 1;
+      // As mcy_program_admit_from_waitlist: the revision moves only when a seat has to be added.
+      if (s.members.filter(m => m.program_id === p.id && m.status === 'active').length >= p.capacity) {
+        if (p.capacity >= 500) return err(409, 'capacity_max');
+        p.capacity += 1;
+        bump(p);
+      }
       Object.assign(head, { status: 'active', admitted_at: new Date().toISOString(), admit_source: 'owner' });
-      bump(p);
       audit(s, p.id, 'member.owner_admit', null, null, head.member_id);
       return { status: 200, body: { program: programJson(s, p), member: memberJson(s, head) } };
     }
