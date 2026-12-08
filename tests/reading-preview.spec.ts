@@ -42,6 +42,7 @@ async function backend(page: Page, review: Review) {
     // X3: the account copy of practice sessions (empty for this fixture account).
     if (pathname.endsWith("/functions/v1/learner-practice")) return route.fulfill({ json: { result: { entries: [] } } });
     if (pathname.endsWith("/teacher-collaboration")) return route.fulfill({ status: 404, json: { error: "collaboration_unavailable" } });
+    if (pathname.endsWith("/mcy-early-access")) return route.fulfill({ status: 404, json: { error: "unavailable" } });
     if (request.url() === endpoint) {
       expect(request.headers().authorization).toBe("Bearer fictional-preview-a");
       const body = request.postDataJSON();

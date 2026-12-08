@@ -61,7 +61,7 @@ Gỡ điểm gắn ở Cá nhân/Hôm nay/`owner.tsx`; backend chưa áp staging
 - Nút "Chép email" (bảng E0a, E0d): hoãn: cần hành động ghi nhật ký ở backend, chờ Owner quyết. Hiện email chỉ là chữ chọn được.
 
 ## Progress
-- [ ] 2a màn học viên
-- [x] 2b màn Owner (08/12, nhánh worktree-agent-a000eeb4694d8113b: tab "Dùng thử sớm" + "Góp ý", test đơn vị + Playwright giả lập; chưa gộp main, chưa thử backend thật)
-- [ ] rà soát độc lập
+- [x] 2a màn học viên (08/12, nhánh worktree-agent-a684ba288cf0f1580: màn Dùng thử sớm + Góp ý, test đơn vị + Playwright giả lập; đã rà soát độc lập và sửa)
+- [x] 2b màn Owner (08/12, nhánh worktree-agent-a000eeb4694d8113b: tab "Dùng thử sớm" + "Góp ý"; đã rà soát độc lập và sửa)
+- [x] rà soát độc lập (hai nhánh, mỗi nhánh một người rà riêng, lỗi đã sửa)
 - [ ] gộp và cổng đầy đủ
