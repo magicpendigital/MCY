@@ -44,7 +44,7 @@
 .fbo-list, .fbo-detail { min-width: 0; }
 .fbo-items { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
 .fbo .fbo-item {
-  display: grid; width: 100%; gap: 6px; justify-items: start; padding: 12px 14px; border: 1px solid var(--owner-border); border-radius: 14px;
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; width: 100%; gap: 6px; justify-items: start; padding: 12px 14px; border: 1px solid var(--owner-border); border-radius: 14px;
   background: #fff; text-align: left; font-weight: 450; font-size: 13px; color: var(--owner-muted);
 }
 .fbo .fbo-item[aria-pressed="true"] { border: 2px solid var(--owner-leaf, #425d48); background: #f6f8f3; }

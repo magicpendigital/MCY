@@ -45,7 +45,7 @@
 
 .eao-cards { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .eao .eao-card {
-  display: grid; width: 100%; gap: 5px; justify-items: start; padding: 14px 16px; border: 1px solid var(--owner-border); border-radius: 14px;
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; width: 100%; gap: 5px; justify-items: start; padding: 14px 16px; border: 1px solid var(--owner-border); border-radius: 14px;
   background: #fff; text-align: left; font-weight: 450; font-size: 13px; color: var(--owner-muted);
 }
 .eao .eao-card strong { color: var(--owner-ink); font: 18px/1.25 var(--font-editorial); }
