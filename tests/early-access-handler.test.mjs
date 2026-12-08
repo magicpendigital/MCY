@@ -157,11 +157,14 @@ test("owner: every early_access_* action maps to its RPC with the JWT actor; oth
     [{ action: "early_access_remove_member", memberId: MEMBER, reason: "conduct", blockReenroll: true }, "mcy_program_remove_member", { p_member_id: MEMBER, p_reason: "conduct", p_block: true }],
     [{ action: "early_access_drop_from_waitlist", memberId: MEMBER }, "mcy_program_drop_from_waitlist", { p_member_id: MEMBER }],
     [{ action: "early_access_admit_from_waitlist", programId: PROGRAM, expectedRevision: 6 }, "mcy_program_admit_from_waitlist", { p_program_id: PROGRAM, p_expected_revision: 6 }],
+    // "Chép email" (tests/owner-contact-copy.test.mjs covers its strict answer reader and codes).
+    [{ action: "early_access_copy_contact", memberId: MEMBER.toUpperCase() }, "mcy_owner_copy_member_contact", { p_member_id: MEMBER },
+      { source: "program_member", id: MEMBER, email: "learner.fictional@example.test", copied_at: "2026-12-09T03:00:00.123456+00:00" }],
   ];
   assert.deepEqual(cases.map(c => c[0].action).filter((a, i, all) => all.indexOf(a) === i).sort(), [...EARLY_ACCESS_OWNER_ACTIONS].sort());
-  for (const [payload, name, args] of cases) {
-    const s = server();
-    assert.deepEqual(await handleEarlyAccessOwner(payload, ACTOR, s), { status: 200, body: { ok: true } }, payload.action);
+  for (const [payload, name, args, data = { ok: true }] of cases) {
+    const s = server({ data, error: null });
+    assert.deepEqual(await handleEarlyAccessOwner(payload, ACTOR, s), { status: 200, body: data }, payload.action);
     assert.deepEqual(s.calls, [{ name, args: { p_actor: ACTOR, ...args } }]);
   }
   for (const action of ["read_ai", "live_staff_read", "early_access", "early_access_delete", undefined]) {

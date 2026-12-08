@@ -25,6 +25,8 @@ export type FakeState = {
   /** read_ai answer: 200 for the Owner, 403 for any other account. */
   owner: boolean;
   requests: Json[];
+  /** "Chép email" audit rows the fake wrote (one per accepted copy, as private.mcy_owner_contact_copies). */
+  copies: Json[];
   override?: (body: Json, state: FakeState) => {status: number; body: Json} | undefined;
 };
 
@@ -53,7 +55,7 @@ export function feedbackItem(n: number, patch: Json = {}): Json {
 }
 
 export function makeState(patch: Partial<FakeState> = {}): FakeState {
-  return { programs: [], members: [], audit: [], feedback: [], purgedFeedback: 0, owner: true, requests: [], ...patch };
+  return { programs: [], members: [], audit: [], feedback: [], purgedFeedback: 0, owner: true, requests: [], copies: [], ...patch };
 }
 
 function stateOf(p: FakeProgram): string {
@@ -113,13 +115,17 @@ const EA_KEYS: Record<string, { keys: string[]; optional?: string[] }> = {
   early_access_remove_member: { keys: ['memberId', 'reason', 'blockReenroll'] },
   early_access_drop_from_waitlist: { keys: ['memberId'] },
   early_access_admit_from_waitlist: { keys: ['programId', 'expectedRevision'] },
+  early_access_copy_contact: { keys: ['memberId'] },
 };
 const FB_KEYS: Record<string, string[]> = {
   owner_feedback_list: ['kind', 'status', 'page'],
   owner_feedback_get: ['feedbackId'],
   owner_feedback_update: ['feedbackId', 'status', 'ownerNote', 'expectedRevision'],
   owner_feedback_delete: ['feedbackId', 'expectedRevision'],
+  owner_feedback_copy_contact: ['feedbackId'],
 };
+/** Same limit as private.mcy_contact_copy_admit: 200 copies per Owner per rolling 24 hours. */
+const COPY_LIMIT = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
 const isInt = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
@@ -155,7 +161,7 @@ function shapeError(body: Json): {status: number; body: Json} | null {
     if (present.some(k => !fb.includes(k))) return err(400, 'invalid_request');
     if (action === 'owner_feedback_list') return null;
     if (typeof body.feedbackId !== 'string' || !UUID.test(body.feedbackId)) return err(400, 'invalid_request');
-    if (action !== 'owner_feedback_get' && !isInt(body.expectedRevision, 1, 2147483647)) return err(400, 'invalid_request');
+    if (action !== 'owner_feedback_get' && action !== 'owner_feedback_copy_contact' && !isInt(body.expectedRevision, 1, 2147483647)) return err(400, 'invalid_request');
     return null;
   }
   return action === 'read_ai' ? null : err(400, 'invalid_request');
@@ -298,6 +304,26 @@ export function handle(body: Json, s: FakeState): {status: number; body: Json} {
       Object.assign(head, { status: 'active', admitted_at: new Date().toISOString(), admit_source: 'owner' });
       audit(s, p.id, 'member.owner_admit', null, null, head.member_id);
       return { status: 200, body: { program: programJson(s, p), member: memberJson(s, head) } };
+    }
+    // "Chép email": the same order as mcy_owner_copy_*_contact (limit, row, live status, consent); an audit row only on success.
+    case 'early_access_copy_contact': {
+      if (s.copies.length >= COPY_LIMIT) return err(429, 'contact_copy_rate_limited');
+      const m = s.members.find(x => x.member_id === body.memberId);
+      if (!m) return err(404, 'member_not_found');
+      if (m.status !== 'active' && m.status !== 'waitlist') return err(409, 'member_not_live');
+      if (!m.allow_contact || !m.email) return err(409, 'contact_not_allowed');
+      const copied_at = new Date().toISOString();
+      s.copies.push({ source: 'program_member', id: m.member_id, copied_at });
+      return { status: 200, body: { source: 'program_member', id: m.member_id, email: m.email, copied_at } };
+    }
+    case 'owner_feedback_copy_contact': {
+      if (s.copies.length >= COPY_LIMIT) return err(429, 'contact_copy_rate_limited');
+      const f = s.feedback.find(x => x.id === body.feedbackId);
+      if (!f) return err(404, 'feedback_not_found');
+      if (!f.from_account || !f.contact_email) return err(409, 'contact_not_allowed');
+      const copied_at = new Date().toISOString();
+      s.copies.push({ source: 'feedback', id: f.id, copied_at });
+      return { status: 200, body: { source: 'feedback', id: f.id, email: f.contact_email, copied_at } };
     }
     case 'owner_feedback_list': {
       const of = s.feedback.filter(f => !body.kind || f.kind === body.kind);

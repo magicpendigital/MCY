@@ -76,6 +76,11 @@
 .fbo-sender-block { margin-top: 14px; font-size: 13px; color: var(--owner-ink); }
 .fbo-sender-block p { margin: 4px 0 0; line-height: 1.5; }
 .fbo-email { -webkit-user-select: text; user-select: text; overflow-wrap: anywhere; font-weight: 650; }
+.fbo-copy { display: grid; gap: 4px; justify-items: start; margin-top: 8px; }
+.fbo-copy small { color: var(--owner-muted); font-size: 12px; line-height: 1.4; }
+.fbo-copy-fallback { display: grid; gap: 8px; justify-items: start; }
+.fbo-copy-fallback p { margin: 0; }
+.fbo-copy-text { padding: 6px 10px; border: 1px solid #d6d3c8; border-radius: 8px; background: #fffdf8; color: var(--owner-ink); font-weight: 650; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
 .fbo-field { display: grid; gap: 6px; margin: 16px 0 12px; color: var(--owner-ink); font-size: 13px; font-weight: 700; }
 .fbo-field small { color: var(--owner-muted); font-size: 12px; font-weight: 450; }
 .fbo-field textarea {

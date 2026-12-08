@@ -9,6 +9,7 @@ import {
   type EarlyAccessRemoveReason, type OwnerMember, type OwnerProgram, type OwnerProgramDetail, type ProgramFormErrors,
   type ProgramFormInput, type ProgramGroup,
 } from "./earlyAccessOwner";
+import { CONTACT_COPY_TEXT, contactCopyErrorView, copyWhenReady, memberCopyBlocked, memberCopyBody, readContactCopy } from "./ownerContactCopy";
 import "./owner-ai.css";
 import "./owner-early-access.css";
 
@@ -50,11 +51,17 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
   const [dialogError, setDialogError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
+  // "Chép email": the member being copied, and the email shown as selectable text when the browser refused the clipboard.
+  const [copying, setCopying] = useState<string | null>(null);
+  const [copyFallback, setCopyFallback] = useState<string | null>(null);
   const busyRef = useRef(false);
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
 
   const reloadAll = () => { setListReload(v => v + 1); setDetailReload(v => v + 1); };
+
+  // A copied email never stays on screen once another programme or another signed-in account is shown.
+  useEffect(() => { setCopyFallback(null); }, [selectedId, userId]);
 
   useEffect(() => {
     let active = true;
@@ -122,6 +129,28 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
     reloadAll();
   }
 
+  /** One press = one server call = one audit row. The email comes only from that logged answer, never from the row on screen. */
+  async function copyMember(m: OwnerMember) {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setCopying(m.member_id); setNotice(null); setCopyFallback(null);
+    // No await before copyWhenReady: the clipboard write must start inside the click (Safari).
+    const outcome = await copyWhenReady(invoke(memberCopyBody(m.member_id)),
+      res => (res.code ? null : readContactCopy(res.data, "program_member", m.member_id)?.email ?? null));
+    busyRef.current = false; setBusy(false); setCopying(null);
+    const res = outcome.value;
+    if (res.code === "stale") return;
+    if (res.code) {
+      const view = contactCopyErrorView(res.code, online());
+      if (view.forbidden) { setList({ kind: "forbidden" }); return; }
+      setNotice({ tone: view.reload ? "conflict" : "error", text: view.message });
+      if (view.reload) reloadAll();
+      return;
+    }
+    if (!outcome.email) { setNotice({ tone: "error", text: CONTACT_COPY_TEXT.failed }); return; }
+    if (outcome.copied) setNotice({ tone: "ok", text: CONTACT_COPY_TEXT.done });
+    else setCopyFallback(outcome.email);
+  }
+
   const programs = list.kind === "ready" ? list.programs : [];
   const countIn = (g: GroupFilter) => (g === "all" ? programs.length : programs.filter(p => programGroup(p) === g).length);
   const shown = group === "all" ? programs : programs.filter(p => programGroup(p) === group);
@@ -136,6 +165,9 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
       </div></div>
 
     {notice && <p className={notice.tone === "ok" ? "eao-note is-ok" : "eao-note is-conflict"} role="status">{notice.text}</p>}
+    {copyFallback && <div className="eao-note is-info eao-copy-fallback" role="status"><p>{CONTACT_COPY_TEXT.fallback}</p>
+      <span className="eao-copy-text">{copyFallback}</span>
+      <button type="button" onClick={() => setCopyFallback(null)}>Đóng</button></div>}
     {list.kind === "loading" && <p role="status" className="eao-muted">Đang tải…</p>}
     {list.kind === "forbidden" && <p className="owner-error" role="alert">{EA_COPY.forbidden}</p>}
     {list.kind === "error" && <div className="owner-error eao-retry" role="alert"><span>{list.message}</span><button type="button" onClick={() => setListReload(v => v + 1)}>Thử lại</button></div>}
@@ -158,7 +190,8 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
       <div className="eao-detail" aria-live="polite">
         {detail.kind === "loading" && <p role="status" className="eao-muted">Đang tải…</p>}
         {detail.kind === "error" && <div className="owner-error eao-retry" role="alert"><span>{detail.message}</span><button type="button" onClick={() => setDetailReload(v => v + 1)}>Thử lại</button></div>}
-        {ready && <ProgramDetail detail={ready} tab={tab} setTab={setTab} leftFilter={leftFilter} setLeftFilter={setLeftFilter} busy={busy || detailFetching} onDialog={openDialog} />}
+        {ready && <ProgramDetail detail={ready} tab={tab} setTab={setTab} leftFilter={leftFilter} setLeftFilter={setLeftFilter} busy={busy || detailFetching} onDialog={openDialog}
+          copying={copying} onCopy={m => { void copyMember(m); }} />}
       </div>
     </div>}
 
@@ -229,10 +262,10 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
   </section>;
 }
 
-function ProgramDetail({ detail, tab, setTab, leftFilter, setLeftFilter, busy, onDialog }: {
+function ProgramDetail({ detail, tab, setTab, leftFilter, setLeftFilter, busy, onDialog, copying, onCopy }: {
   detail: OwnerProgramDetail; tab: MemberTab; setTab: (t: MemberTab) => void;
   leftFilter: "all" | "withdrawn" | "removed"; setLeftFilter: (f: "all" | "withdrawn" | "removed") => void;
-  busy: boolean; onDialog: (d: Dialog) => void;
+  busy: boolean; onDialog: (d: Dialog) => void; copying: string | null; onCopy: (m: OwnerMember) => void;
 }) {
   const p = detail.program;
   const now = Date.now();
@@ -246,9 +279,19 @@ function ProgramDetail({ detail, tab, setTab, leftFilter, setLeftFilter, busy, o
     { id: "active", label: `Đang tham gia (${detail.active.length})` }, { id: "waitlist", label: `Hàng chờ (${detail.waitlist.length})` },
     { id: "left", label: `Đã rời (${detail.left.length})` }, { id: "audit", label: "Nhật ký" },
   ];
+  // "Chép email" sits with the contact it copies; without consent it stays visible but disabled, with the reason under it.
+  const copyButton = (m: OwnerMember) => {
+    const blocked = memberCopyBlocked(m);
+    const why = `eao-copy-why-${m.member_id}`;
+    return <>
+      {blocked && <span id={why}>{blocked}</span>}
+      <button type="button" className="eao-copy" disabled={busy || blocked !== null} aria-describedby={blocked ? why : undefined}
+        onClick={() => onCopy(m)}>{copying === m.member_id ? CONTACT_COPY_TEXT.busy : CONTACT_COPY_TEXT.button}</button>
+    </>;
+  };
   const contact = (m: OwnerMember) => (m.allow_contact
-    ? <span className="eao-contact"><span>Cho phép liên hệ</span>{m.display_name && <span>{m.display_name}</span>}{m.email && <span className="eao-email">{m.email}</span>}</span>
-    : <span className="eao-contact">Không cho liên hệ</span>);
+    ? <span className="eao-contact"><span>Cho phép liên hệ</span>{m.display_name && <span>{m.display_name}</span>}{m.email && <span className="eao-email">{m.email}</span>}{copyButton(m)}</span>
+    : <span className="eao-contact">{copyButton(m)}</span>);
 
   return <article className="eao-program" aria-labelledby="eao-program-title">
     <header className="eao-program-head">
@@ -282,6 +325,7 @@ function ProgramDetail({ detail, tab, setTab, leftFilter, setLeftFilter, busy, o
 
     <nav className="eao-subtabs" aria-label="Thành viên và nhật ký">{tabs.map(t => <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}</nav>
     <p className="eao-muted">{EA_COPY.retention}</p>
+    {(tab === "active" || tab === "waitlist") && <p className="eao-muted">{CONTACT_COPY_TEXT.logNote}</p>}
 
     {tab === "active" && (detail.active.length === 0 ? <p className="eao-muted">Chưa có ai đang tham gia.</p>
       : <table className="eao-table"><caption className="eao-sr">Đang tham gia</caption>

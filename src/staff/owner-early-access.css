@@ -83,6 +83,10 @@
 .eao-contact { display: grid; gap: 2px; }
 .eao-email { color: var(--owner-ink); -webkit-user-select: text; user-select: text; }
 .eao-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.eao-copy { justify-self: start; margin-top: 4px; }
+.eao-copy-fallback { display: grid; gap: 8px; justify-items: start; }
+.eao-copy-fallback p { margin: 0; }
+.eao-copy-text { padding: 6px 10px; border: 1px solid #d6d3c8; border-radius: 8px; background: #fffdf8; color: var(--owner-ink); font-weight: 650; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
 @media (max-width: 760px) {
   .eao-table thead { display: none; }
   .eao-table, .eao-table tbody, .eao-table tr, .eao-table th, .eao-table td { display: block; width: 100%; }

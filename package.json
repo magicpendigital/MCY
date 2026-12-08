@@ -102,6 +102,8 @@
     "test:early-access-rehearsal": "node --test tests/early-access-rehearsal.cjs",
     "test:early-access": "node --test tests/early-access-handler.test.mjs tests/early-access-gate.test.mjs tests/early-access-client.test.mjs tests/early-access-sql-static.test.mjs",
     "test:owner-early-access-ui": "node --test tests/owner-early-access-ui.test.mjs",
+    "test:owner-contact-copy": "node --test tests/owner-contact-copy.test.mjs",
+    "test:owner-contact-copy-rehearsal": "node --test tests/owner-contact-copy-rehearsal.cjs",
     "test:ai-layer2": "node --test tests/ai-layer2.test.mjs",
     "test:practice-layer2-client": "node --test tests/practice-layer2-client.test.mjs",
     "test:teacher-profile-save-send-rehearsal": "node --test tests/teacher-profile-save-send-rehearsal.cjs",
