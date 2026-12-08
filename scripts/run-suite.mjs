@@ -42,6 +42,7 @@ export const suites = {
     "test:feedback",
     "test:learner-practice",
     "test:early-access",
+    "test:early-access-ui",
     "test:content-publication",
     "check:video-catalog",
     "test:owner-conflict-migration-contract",

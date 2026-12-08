@@ -98,6 +98,7 @@
     "test:ai-layer2-rehearsal": "node --test tests/ai-layer2-catalog-rehearsal.cjs",
     "test:feedback-rehearsal": "node --test tests/feedback-rehearsal.cjs",
     "test:feedback": "node --test tests/feedback-handler.test.mjs",
+    "test:early-access-ui": "node --test tests/early-access-ui.test.mjs",
     "test:early-access-rehearsal": "node --test tests/early-access-rehearsal.cjs",
     "test:early-access": "node --test tests/early-access-handler.test.mjs tests/early-access-gate.test.mjs tests/early-access-client.test.mjs tests/early-access-sql-static.test.mjs",
     "test:ai-layer2": "node --test tests/ai-layer2.test.mjs",
