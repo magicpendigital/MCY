@@ -231,6 +231,74 @@ test('a title with a hidden control character gets a clear message and is not se
   expect(state.requests.some(r => r.action === 'early_access_create')).toBe(false);
 });
 
+/** Replaces navigator.clipboard.writeText: records the text, or refuses like a browser that blocks the write. */
+async function stubClipboard(page: Page, refuse = false) {
+  await page.addInitScript(value => {
+    const w = window as unknown as { __copied: string[] };
+    w.__copied = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => {
+      if (value) throw new Error('NotAllowedError');
+      w.__copied.push(text);
+    } } });
+  }, refuse);
+}
+const copied = (page: Page) => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
+
+test('Chép email: one logged call per press copies the consenting member; without consent the button is disabled with the reason', async ({ page }) => {
+  const state = fullProgram();
+  await stubClipboard(page);
+  await installFake(page, state);
+  await openOwnerTab(page, 'Dùng thử sớm');
+  await expect(page.getByText('Mỗi lần bấm “Chép email” được ghi vào nhật ký', { exact: false })).toBeVisible();
+  const noConsent = page.getByRole('row', { name: /TK · 7c1e…a2/ }).getByRole('button', { name: 'Chép email' });
+  await expect(noConsent).toBeDisabled();
+  await expect(noConsent).toHaveAccessibleDescription('Không cho liên hệ, nên không chép được email.');
+
+  const lan = page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Chép email' });
+  await lan.click();
+  await expect(page.getByText('Đã chép email (đã ghi nhật ký).')).toBeVisible();
+  expect(await copied(page)).toEqual(['lan@example.test']);
+  expect(state.requests.filter(r => r.action === 'early_access_copy_contact')).toEqual([{ action: 'early_access_copy_contact', memberId: mid(1) }]);
+  await lan.click();
+  await expect.poll(() => state.copies.length).toBe(2);
+  expect(state.copies.map(c => [c.source, c.id])).toEqual([['program_member', mid(1)], ['program_member', mid(1)]]);
+  await shot(page, 'copy-email');
+});
+
+test('Chép email: a refused clipboard shows the logged email as selectable text; a withdrawn consent copies nothing', async ({ page }) => {
+  const state = fullProgram();
+  await stubClipboard(page, true);
+  await installFake(page, state);
+  await openOwnerTab(page, 'Dùng thử sớm');
+  await page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Chép email' }).click();
+  await expect(page.getByText('Trình duyệt không cho chép tự động.', { exact: false })).toBeVisible();
+  await expect(page.locator('.eao-copy-text')).toHaveText('lan@example.test');
+  expect(await page.locator('.eao-copy-text').evaluate(el => getComputedStyle(el).userSelect)).toBe('all');
+  expect(state.copies.length).toBe(1);
+  await page.getByRole('button', { name: 'Đóng', exact: true }).click();
+  await expect(page.locator('.eao-copy-text')).toHaveCount(0);
+
+  // The learner turned contact off after the list was read: the server refuses, nothing is logged, the screen reloads.
+  state.members[0].allow_contact = false;
+  await page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Chép email' }).click();
+  await expect(page.getByText('Người này vừa tắt cho phép liên hệ hoặc không còn email.', { exact: false })).toBeVisible();
+  expect(state.copies.length).toBe(1);
+  await expect(page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Chép email' })).toBeDisabled();
+  await expect(page.getByText('lan@example.test')).toHaveCount(0);
+});
+
+test('Chép email: the 200-a-day limit is shown and nothing is copied', async ({ page }) => {
+  const state = fullProgram();
+  for (let i = 0; i < 200; i++) state.copies.push({ source: 'program_member', id: mid(1), copied_at: new Date().toISOString() });
+  await stubClipboard(page);
+  await installFake(page, state);
+  await openOwnerTab(page, 'Dùng thử sớm');
+  await page.getByRole('row', { name: /TK · 7c1e…a1/ }).getByRole('button', { name: 'Chép email' }).click();
+  await expect(page.getByText('Đã chép 200 email trong 24 giờ qua, mức tối đa. Hãy thử lại sau.')).toBeVisible();
+  expect(await copied(page)).toEqual([]);
+  expect(state.copies.length).toBe(200);
+});
+
 test('the fake refuses what the real Edge refuses (contract drift guard)', async () => {
   // Bodies the screens never send: unknown key, missing key, a control character, a closed or already opened wave. The fake
   // must answer like supabase/functions/_shared/earlyAccessOwner.ts and mcy_program_update, or the other specs prove little.
@@ -255,6 +323,13 @@ test('the fake refuses what the real Edge refuses (contract drift guard)', async
   expect(await call(update(3, { closesAt: inDays(-8) }))).toEqual({ status: 400, error: 'program_window_invalid' });
   expect(await call(update(3, { opensAt: inDays(-10), closesAt: inDays(-1) }))).toEqual({ status: 400, error: 'closes_at_past' });
   expect(await call(update(3, { title: 'Nháp mới' }))).toEqual({ status: 200, error: undefined });
+  // "Chép email": strict keys and id, consent and live status checked, no audit row on a refusal.
+  expect(await call({ action: 'early_access_copy_contact', memberId: state.members[0].member_id, email: 'x@y' })).toEqual({ status: 400, error: 'invalid_request' });
+  expect(await call({ action: 'early_access_copy_contact', memberId: 'nope' })).toEqual({ status: 400, error: 'invalid_request' });
+  expect(await call({ action: 'owner_feedback_copy_contact', feedbackId: 'nope' })).toEqual({ status: 400, error: 'invalid_request' });
+  expect(await call({ action: 'owner_feedback_copy_contact', feedbackId: state.members[0].member_id, expectedRevision: 1 })).toEqual({ status: 400, error: 'invalid_request' });
+  expect(await call({ action: 'early_access_copy_contact', memberId: state.members[0].member_id })).toEqual({ status: 409, error: 'contact_not_allowed' });
+  expect(state.copies).toEqual([]);
 });
 
 test('a refused list shows the forbidden line; a failed list offers Thử lại', async ({ page }) => {

@@ -71,6 +71,46 @@ test('detail shows learner text as plain wrapped text; status change saves the n
   await shot(page, 'detail');
 });
 
+test('Chép email: copies the stored contact with one logged call; guest and no-contact senders get a disabled button with the reason', async ({ page }) => {
+  const state = inbox();
+  await page.addInitScript(() => {
+    const w = window as unknown as { __copied: string[] };
+    w.__copied = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { w.__copied.push(text); } } });
+  });
+  await installFake(page, state);
+  await openOwnerTab(page, 'Góp ý');
+  const items = page.getByRole('list', { name: 'Góp ý' }).getByRole('button');
+  const card = page.locator('.fbo-card');
+  const copy = card.getByRole('button', { name: 'Chép email' });
+
+  await items.nth(0).click();
+  await expect(copy).toBeEnabled();
+  await expect(copy).toHaveAccessibleDescription('Mỗi lần bấm “Chép email” được ghi vào nhật ký (ai, lúc nào, của ai).');
+  await copy.click();
+  await expect(page.getByText('Đã chép email (đã ghi nhật ký).')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual(['hoa@example.test']);
+  expect(state.requests.filter(r => r.action === 'owner_feedback_copy_contact')).toEqual([{ action: 'owner_feedback_copy_contact', feedbackId: fid(1) }]);
+  expect(state.copies.map(c => [c.source, c.id])).toEqual([['feedback', fid(1)]]);
+  await shot(page, 'copy-email');
+
+  await items.nth(1).click();
+  await expect(copy).toBeDisabled();
+  await expect(copy).toHaveAccessibleDescription('Khách gửi không có tài khoản, không có email để chép.');
+  await items.nth(2).click();
+  await expect(copy).toBeDisabled();
+  await expect(copy).toHaveAccessibleDescription('Người gửi không để lại liên hệ, nên không chép được email.');
+
+  // The contact is gone on the server after the item was read: refused, nothing logged, the item is read again.
+  await items.nth(0).click();
+  state.feedback[0].contact_email = null;
+  await copy.click();
+  await expect(page.getByText('Người này vừa tắt cho phép liên hệ hoặc không còn email.', { exact: false })).toBeVisible();
+  await expect(copy).toBeDisabled();
+  await expect(card).not.toContainText('hoa@example.test');
+  expect(state.copies.length).toBe(1);
+});
+
 test('delete needs the explicit confirmation; Hủy sends nothing', async ({ page }) => {
   const state = inbox();
   await installFake(page, state);

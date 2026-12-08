@@ -279,14 +279,14 @@ function ProgramDetail({ detail, tab, setTab, leftFilter, setLeftFilter, busy, o
     const blocked = memberCopyBlocked(m);
     const why = `eao-copy-why-${m.member_id}`;
     return <>
+      {blocked && <span id={why}>{blocked}</span>}
       <button type="button" className="eao-copy" disabled={busy || blocked !== null} aria-describedby={blocked ? why : undefined}
         onClick={() => onCopy(m)}>{copying === m.member_id ? CONTACT_COPY_TEXT.busy : CONTACT_COPY_TEXT.button}</button>
-      {blocked && <span id={why} className="eao-copy-why">{blocked}</span>}
     </>;
   };
   const contact = (m: OwnerMember) => (m.allow_contact
     ? <span className="eao-contact"><span>Cho phép liên hệ</span>{m.display_name && <span>{m.display_name}</span>}{m.email && <span className="eao-email">{m.email}</span>}{copyButton(m)}</span>
-    : <span className="eao-contact"><span>Không cho liên hệ</span>{copyButton(m)}</span>);
+    : <span className="eao-contact">{copyButton(m)}</span>);
 
   return <article className="eao-program" aria-labelledby="eao-program-title">
     <header className="eao-program-head">

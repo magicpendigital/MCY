@@ -77,7 +77,6 @@
 .fbo-sender-block p { margin: 4px 0 0; line-height: 1.5; }
 .fbo-email { -webkit-user-select: text; user-select: text; overflow-wrap: anywhere; font-weight: 650; }
 .fbo-copy { display: grid; gap: 4px; justify-items: start; margin-top: 8px; }
-.fbo-copy button { min-height: 32px; padding: 4px 10px; font-size: 13px; }
 .fbo-copy small { color: var(--owner-muted); font-size: 12px; line-height: 1.4; }
 .fbo-copy-fallback { display: grid; gap: 8px; justify-items: start; }
 .fbo-copy-fallback p { margin: 0; }
