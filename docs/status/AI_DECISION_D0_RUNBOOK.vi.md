@@ -5,7 +5,7 @@ Việc này **không đụng app, không đụng Supabase, không có dữ liệ
 
 ## 0. Điều kiện trước khi gọi thật
 
-1. **Chỉ dữ liệu tổng hợp.** Chỉ chạy với `cases.vi.json` (419 câu do máy viết, tên/số điện thoại/email đều giả). Không thêm câu của học viên thật, không dán tin nhắn thật vào file.
+1. **Chỉ dữ liệu tổng hợp.** Chỉ chạy với `cases.vi.json` (419 câu do máy viết, tên/email đều giả, mọi số điện thoại/giấy tờ đều là toàn số 0). Không thêm câu của học viên thật, không dán tin nhắn thật vào file.
 2. **Nhãn phải được người rà soát trước.** Mọi nhãn hiện là bản nháp (`draft_pending_human_review`). Xuất bảng rà soát:
    ```powershell
    node scripts/ai-decision-eval/review-sheet.mjs
@@ -16,7 +16,7 @@ Việc này **không đụng app, không đụng Supabase, không có dữ liệ
 
 - Vào Google AI Studio bằng tài khoản của Owner, tạo **khóa API mới chỉ dùng cho D0**, gắn với dự án Google Cloud **đã bật thanh toán (gói trả phí)**.
 - Lý do không dùng gói miễn phí: theo trang giá Google lúc 6/12/2026, dữ liệu gửi ở gói miễn phí **được dùng để cải thiện sản phẩm của Google**; ở gói trả phí thì không.
-- Trong Google Cloud Billing, đặt **ngân sách thấp và cảnh báo** cho dự án đó (ví dụ 5 USD). Lưu ý: cảnh báo ngân sách của Google có thể chỉ báo chứ không tự chặn. Chặn chi tiêu thật là cờ `--max-calls` và `--max-usd` của công cụ (mục 3).
+- Trong Google Cloud Billing, đặt **ngân sách thấp và cảnh báo** cho dự án đó (ví dụ 5 USD). Lưu ý: cảnh báo ngân sách của Google có thể chỉ báo chứ không tự chặn. Phía công cụ có hai cờ chặn (mục 3): `--max-calls` chặn cứng số lượt gọi; `--max-usd` được kiểm **trước khi chạy** (theo ước tính) và **sau mỗi lượt gọi** (theo số token thật Google trả về; lượt nào không có số token thì tính theo ước tính cao). Vì có tối đa 3 lượt chạy song song, chi phí có thể vượt `--max-usd` một chút, đúng bằng các lượt đang chạy dở lúc chạm trần. Đây là chặn phía công cụ, không thay được ngân sách ở Google.
 - Không gửi khóa cho ai, không dán vào chat, không lưu vào file trong repo (kể cả `.env.local`).
 
 ## 2. Chạy thử khô (không mất tiền, không cần khóa)
@@ -31,20 +31,33 @@ node scripts/ai-decision-eval/run-eval.mjs --provider rules
 
 ## 3. Chạy thật (chỉ khi mục 0 đã xong)
 
-Mở PowerShell **của Owner**, gõ khóa trực tiếp vào cửa sổ đó (khóa chỉ sống trong cửa sổ này, đóng cửa sổ là mất):
+Công cụ chỉ đọc biến **`MCY_D0_GEMINI_API_KEY`** (riêng cho D0). Nó cố ý bỏ qua `GEMINI_API_KEY`, để một phiên agent hay cửa sổ nào đã có sẵn khóa chung không thể vô tình chạy lượt gọi tốn tiền.
+
+Mở PowerShell **của Owner** (Windows PowerShell 5.1 cũng được). Nhập khóa ở dạng ẩn: khóa không hiện trên màn hình và không nằm trong lịch sử lệnh. **Không** gõ khóa thẳng vào một lệnh kiểu `$env:... = "..."`, vì PSReadLine sẽ lưu cả dòng đó vào file lịch sử.
 
 ```powershell
-$env:GEMINI_API_KEY = "<dán khóa ở đây, trong máy của Owner>"
+# (tuỳ chọn, cho chắc) cửa sổ này không ghi lịch sử lệnh nào ra file
+Set-PSReadLineOption -HistorySaveStyle SaveNothing
+
+$sec = Read-Host "Dán khóa D0 rồi Enter" -AsSecureString
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+$env:MCY_D0_GEMINI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr); Remove-Variable sec, bstr
+
 node scripts/ai-decision-eval/run-eval.mjs --provider decisions --confirm-live --max-calls 450 --max-usd 1
-Remove-Item Env:GEMINI_API_KEY
+
+# xong thì xoá khóa khỏi cửa sổ (đóng cửa sổ cũng mất)
+Remove-Item Env:MCY_D0_GEMINI_API_KEY
 ```
 
-Công cụ **từ chối chạy** nếu thiếu khóa, thiếu `--confirm-live`, thiếu `--max-calls`, hoặc chi phí ước tính vượt `--max-usd`. Trước khi gọi, nó in một dòng "estimated cost". Trong lúc chạy:
+Công cụ **từ chối chạy** nếu: thiếu `MCY_D0_GEMINI_API_KEY`; thiếu `--confirm-live`; thiếu `--max-calls`; chi phí ước tính vượt `--max-usd`; hoặc `--cases` trỏ tới file khác `cases.vi.json` của repo (lượt gọi thật chỉ chạy trên bộ câu tổng hợp). Trước khi gọi, nó in một dòng "estimated cost". Trong lúc chạy:
 
 - Mỗi lượt chờ tối đa 20 giây. Lỗi 4xx thì không thử lại. Lỗi 5xx hay lỗi mạng thì thử lại đúng 1 lần.
 - Gặp 401, 403 (khóa sai hoặc không có quyền) hay 429 (hết hạn mức) thì **dừng cả lượt chạy**.
 - Không bao giờ vượt số lượt `--max-calls`.
+- Sau mỗi lượt, công cụ in "spent so far" và **dừng** khi tổng chi phí (token thật × giá, hoặc ước tính cao nếu Google không trả số token) vượt `--max-usd`.
 - Khóa không bao giờ được in ra hay ghi vào file; nếu lỗi có chứa khóa, khóa bị thay bằng `[REDACTED]`.
+- Nếu lượt chạy dừng sớm, hoặc còn câu không có câu trả lời, báo cáo ghi **INCOMPLETE** (mã thoát 3), không bao giờ ghi PASS. Câu "dừng" nào không có câu trả lời (lỗi, hết giờ) được tính là **bỏ sót**. Nếu Google không trả số token, chi phí ghi "unknown" chứ không ghi 0.
 
 ## 4. Chi phí dự kiến
 
