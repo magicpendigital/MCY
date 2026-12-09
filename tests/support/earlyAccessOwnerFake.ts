@@ -87,7 +87,9 @@ function waitlistOf(s: FakeState, programId: string): FakeMember[] {
 
 function memberJson(s: FakeState, m: FakeMember): Json {
   const position = m.status === 'waitlist' ? waitlistOf(s, m.program_id).indexOf(m) + 1 : null;
-  return { member_id: m.member_id, status: m.status, display_name: m.allow_contact ? m.display_name : null, email: m.allow_contact ? m.email : null,
+  // As migration 20261210000100: name and email only while contact is allowed and the member is active or waiting.
+  const shown = m.allow_contact && (m.status === 'active' || m.status === 'waitlist');
+  return { member_id: m.member_id, status: m.status, display_name: shown ? m.display_name : null, email: shown ? m.email : null,
     allow_contact: m.allow_contact, consent_version: 'dts-1', consented_at: m.joined_at, joined_at: m.joined_at, admitted_at: m.admitted_at,
     admit_source: m.admit_source, ended_at: m.ended_at, removed_reason: m.removed_reason, blocked_reenroll: m.blocked_reenroll, waitlist_position: position };
 }
