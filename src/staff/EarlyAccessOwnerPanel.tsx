@@ -34,12 +34,13 @@ const GROUPS: { id: GroupFilter; label: string }[] = [
 const GATE_NOTE = "Chương trình chỉ quyết ai thấy tính năng khi tính năng đã bật. Nó không bật AI, không thay các cổng ở “Cấu hình AI” (quyền riêng tư, model, giá, ngân sách, công tắc).";
 const BLOCK_NOTE = "Chỉ áp cho chương trình này; học viên thấy câu trung tính, không thấy lý do. Chặn gắn với mã tài khoản nên tài khoản mới vẫn đăng ký được.";
 
-export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
+export default function EarlyAccessOwnerPanel({ userId, initialProgramId = null }: { userId: string; initialProgramId?: string | null }) {
   const { invoke } = useControlPlane(userId);
   const [list, setList] = useState<ListState>({ kind: "loading" });
   const [listReload, setListReload] = useState(0);
   const [group, setGroup] = useState<GroupFilter>("all");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // "Mở chương trình" from the email log opens that programme; a programme that no longer exists falls back to the first one.
+  const [selectedId, setSelectedId] = useState<string | null>(initialProgramId);
   const [detail, setDetail] = useState<DetailState>({ kind: "idle" });
   const [detailReload, setDetailReload] = useState(0);
   // True while the programme detail is being read again (after an action or "Tải lại"): the old detail stays on screen but
@@ -78,7 +79,11 @@ export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
       if (!parsed) { setList({ kind: "error", message: EA_COPY.loadFailed }); return; }
       setList({ kind: "ready", programs: parsed.programs, purged: parsed.purged });
       const current = selectedRef.current;
-      if (!current || !parsed.programs.some(p => p.id === current)) setSelectedId(parsed.programs.length ? parsed.programs[0].id : null);
+      if (!current || !parsed.programs.some(p => p.id === current)) {
+        // "Mở chương trình" from the email log for a programme that is no longer listed: say so instead of a silent switch.
+        if (current && current === initialProgramId) setNotice({ tone: "conflict", text: EA_COPY.notFound });
+        setSelectedId(parsed.programs.length ? parsed.programs[0].id : null);
+      }
     })();
     return () => { active = false; };
   }, [invoke, listReload]);

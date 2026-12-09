@@ -117,7 +117,7 @@ test('remove with the block tick shows "Đã bị chặn đăng ký lại" and t
   await page.getByRole('button', { name: 'Đã rời (1)' }).click();
   await expect(page.getByRole('row', { name: /TK · 7c1e…a3/ })).toContainText('Đã bị chặn đăng ký lại');
   await expect(page.getByText('Chặn gắn với mã tài khoản nên tài khoản mới vẫn đăng ký được.')).toBeVisible();
-  await page.getByRole('button', { name: 'Nhật ký' }).click();
+  await page.getByRole('button', { name: 'Nhật ký', exact: true }).click();
   await expect(page.getByText(/rút ra · lý do: dùng sai mục đích · không cho đăng ký lại/)).toBeVisible();
   await shot(page, 'left-blocked');
 });

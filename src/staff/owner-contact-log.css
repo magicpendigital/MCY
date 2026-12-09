@@ -1,0 +1,48 @@
+/* Board E0f (Owner 10/12): Owner "Nhật ký email" tab. Builds on owner-feedback.css (.fbo buttons, chips, pills, notes).
+   Plain selectors only (iOS 15, INC-001): no newer selectors, at-rules, colour functions, native nesting or viewport units.
+   Every target at least 44px. Wide screens show the table and the filter chips; narrow screens a "Lọc (n)" button and rows as blocks. */
+.ccl-meter { margin-top: 18px; max-width: 520px; }
+.ccl-meter-label { margin: 0 0 6px; color: var(--owner-ink); font-size: 15px; font-weight: 650; }
+.ccl-bar { height: 8px; border-radius: 999px; background: #e7e9e1; overflow: hidden; }
+.ccl-bar span { display: block; height: 100%; border-radius: 999px; background: var(--owner-leaf, #425d48); }
+.ccl-totals { margin: 14px 0 0; color: var(--owner-muted); font-size: 13px; }
+.ccl-totals strong { color: var(--owner-ink); font-weight: 750; }
+
+.ccl-filters { margin-top: 6px; }
+.ccl-label { text-transform: uppercase; }
+.fbo .ccl-filter-toggle { display: none; }
+.ccl-filter-actions { display: none; }
+
+.ccl-skeleton { display: grid; gap: 10px; margin-top: 16px; }
+.ccl-skeleton span { display: block; height: 44px; border-radius: 10px; background: #eeede7; }
+@media (prefers-reduced-motion: no-preference) {
+  .ccl-skeleton span { -webkit-animation: ccl-pulse 1.4s ease-in-out infinite; animation: ccl-pulse 1.4s ease-in-out infinite; }
+}
+@-webkit-keyframes ccl-pulse { 50% { opacity: .55; } }
+@keyframes ccl-pulse { 50% { opacity: .55; } }
+
+.ccl-empty { margin-top: 8px; }
+.ccl-table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px; color: var(--owner-ink); }
+.ccl-table th { padding: 8px 10px; border-bottom: 1px solid var(--owner-border); color: var(--owner-muted); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-align: left; text-transform: uppercase; }
+.ccl-table td { padding: 10px; border-bottom: 1px solid #eeede6; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+.ccl-table td small { display: block; margin-top: 2px; color: var(--owner-muted); font-size: 12px; line-height: 1.4; }
+.ccl-name, .ccl-target { font-weight: 650; }
+.fbo-pill.is-ok { background: #e4efe2; color: #2f5a3a; }
+.fbo-pill.is-info { background: #e7ecf3; color: #2f4a6b; }
+.fbo-pill.ccl-deleted { background: #eceae3; color: #4f5a52; }
+.fbo .ccl-table button { padding: 6px 14px; font-size: 13px; }
+.ccl-note { max-width: 760px; margin-top: 18px; }
+
+@media (max-width: 759px) {
+  .fbo .ccl-filter-toggle { display: inline-flex; margin-top: 12px; }
+  .ccl-filter-panel { display: none; }
+  .ccl-filter-panel.is-open { display: grid; padding: 12px; border: 1px solid var(--owner-border); border-radius: 14px; background: #fff; }
+  .ccl-filter-panel.is-open .ccl-filter-actions { display: flex; }
+  .ccl-label { text-transform: none; letter-spacing: 0; font-size: 12px; }
+  .ccl-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ccl-table, .ccl-table tbody, .ccl-table tr, .ccl-table td { display: block; width: 100%; }
+  .ccl-table tr { margin-top: 10px; padding: 6px 12px; border: 1px solid var(--owner-border); border-radius: 14px; background: #fff; }
+  .ccl-table td { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; padding: 6px 0; border-bottom: 0; }
+  .ccl-table td::before { content: attr(data-label); color: var(--owner-muted); font-size: 12px; font-weight: 700; }
+  .ccl-table td > * { grid-column: 2; }
+}

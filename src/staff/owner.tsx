@@ -16,6 +16,7 @@ const AiOwnerPanel = lazy(() => import("./AiOwnerPanel"));
 const AiCatalogPanel = lazy(() => import("./AiCatalogPanel"));
 const EarlyAccessOwnerPanel = lazy(() => import("./EarlyAccessOwnerPanel"));
 const FeedbackOwnerPanel = lazy(() => import("./FeedbackOwnerPanel"));
+const ContactCopyLogPanel = lazy(() => import("./ContactCopyLogPanel"));
 
 // Board AI10 places "Cho AI chọn" beside the review lists; the existing review panel keeps its own pending/approved views.
 type ReviewView = "review" | "catalog";
@@ -23,10 +24,12 @@ const reviewViews: { id: ReviewView; label: string }[] = [{ id: "review", label:
 
 // W2 (Owner 28/11, Q5): the page opens on Nội dung; the invite box lives with the teacher list.
 // E3 wave 2b (boards E0a, E0d, Owner 8/12): "Dùng thử sớm" and "Góp ý" come after "Cấu hình AI".
-type OwnerTab = "content" | "teachers" | "display" | "review" | "ai" | "early" | "feedback";
+// Board E0f (Owner 10/12): "Nhật ký email" comes after "Góp ý".
+type OwnerTab = "content" | "teachers" | "display" | "review" | "ai" | "early" | "feedback" | "log";
 const ownerTabs: { id: OwnerTab; label: string }[] = [
   { id: "content", label: "Nội dung" }, { id: "teachers", label: "Giảng viên" }, { id: "display", label: "Hiển thị" },
   { id: "review", label: "Duyệt nội dung" }, { id: "ai", label: "Cấu hình AI" }, { id: "early", label: "Dùng thử sớm" }, { id: "feedback", label: "Góp ý" },
+  { id: "log", label: "Nhật ký email" },
 ];
 
 // read_ai stays the Owner gate: the workspace opens only after the server confirms the Owner and returns the configuration.
@@ -63,6 +66,11 @@ export function OwnerWorkspace() {
   const [configUserId, setConfigUserId] = useState<string | null>(null);
   const [tab, setTab] = useState<OwnerTab>("content");
   const [reviewView, setReviewView] = useState<ReviewView>("review");
+  // "Mở chương trình" / "Mở góp ý" in the email log: the item to open in its own tab. Choosing a tab by hand clears it.
+  const [focus, setFocus] = useState<{ program: string | null; feedback: string | null; n: number }>({ program: null, feedback: null, n: 0 });
+  const chooseTab = (next: OwnerTab) => { setFocus(f => ({ program: null, feedback: null, n: f.n })); setTab(next); };
+  const openProgram = (id: string) => { setFocus(f => ({ program: id, feedback: null, n: f.n + 1 })); setTab("early"); };
+  const openFeedback = (id: string) => { setFocus(f => ({ program: null, feedback: id, n: f.n + 1 })); setTab("feedback"); };
   const sessionUserId = session?.user.id ?? null;
   const currentSessionUserId = useRef(sessionUserId);
   const requestGeneration = useRef(0);
@@ -205,7 +213,7 @@ export function OwnerWorkspace() {
       {loadingConfig && <section className="owner-state-card"><h2>Đang tải cấu hình Owner…</h2></section>}
       {!loadingConfig && error && !hasCurrentConfig && <section className="owner-state-card"><span className="owner-kicker">KHÔNG CÓ QUYỀN HOẶC DỊCH VỤ</span><h2>Không thể mở cấu hình.</h2><p>{error}</p><p>Không hiển thị vai trò, cấu hình hay dữ liệu nếu server chưa xác nhận quyền Owner.</p></section>}
       {!loadingConfig && hasCurrentConfig && config && <>
-        <nav className="owner-workspace-tabs" aria-label="Các phần quản trị">{ownerTabs.map(t => <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}</nav>
+        <nav className="owner-workspace-tabs" aria-label="Các phần quản trị">{ownerTabs.map(t => <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => chooseTab(t.id)}>{t.label}</button>)}</nav>
         {tab === "display" ? <Suspense fallback={<p role="status">Đang mở cấu hình hiển thị…</p>}><DisplayConfigPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "content" ? <Suspense fallback={<p role="status">Đang mở nội dung…</p>}><ContentHubPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "review" ? <>
@@ -214,8 +222,9 @@ export function OwnerWorkspace() {
             ? <Suspense fallback={<p role="status">Đang mở danh sách cho AI chọn…</p>}><AiCatalogPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
             : <Suspense fallback={<p role="status">Đang mở phiếu duyệt…</p>}><ContentReviewPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>}
         </>
-        : tab === "early" ? <Suspense fallback={<p role="status">Đang mở dùng thử sớm…</p>}><EarlyAccessOwnerPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
-        : tab === "feedback" ? <Suspense fallback={<p role="status">Đang mở hộp góp ý…</p>}><FeedbackOwnerPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
+        : tab === "early" ? <Suspense fallback={<p role="status">Đang mở dùng thử sớm…</p>}><EarlyAccessOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialProgramId={focus.program} /></Suspense>
+        : tab === "feedback" ? <Suspense fallback={<p role="status">Đang mở hộp góp ý…</p>}><FeedbackOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialFeedbackId={focus.feedback} /></Suspense>
+        : tab === "log" ? <Suspense fallback={<p role="status">Đang mở nhật ký email…</p>}><ContactCopyLogPanel key={sessionUserId} userId={sessionUserId!} onOpenProgram={openProgram} onOpenFeedback={openFeedback} /></Suspense>
         : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
         <Suspense fallback={<p role="status">Đang mở cổng và ngân sách AI…</p>}><AiOwnerPanel key={sessionUserId} userId={sessionUserId!} initialConfig={config} environment={environment} onConfigChange={setConfig} /></Suspense>
         </>}

@@ -25,7 +25,7 @@ type Notice = { tone: "ok" | "conflict" | "error"; text: string } | null;
 const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
 const SENDERS: { id: SenderFilter; label: string }[] = [{ id: "all", label: "Mọi người gửi" }, { id: "account", label: "Có tài khoản" }, { id: "guest", label: "Khách" }];
 
-export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
+export default function FeedbackOwnerPanel({ userId, initialFeedbackId = null }: { userId: string; initialFeedbackId?: string | null }) {
   const { invoke } = useControlPlane(userId);
   const [kind, setKind] = useState<FeedbackKind | null>(null);
   const [status, setStatus] = useState<FeedbackStatus | null>("new");
@@ -46,6 +46,8 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
   const [copying, setCopying] = useState(false);
   const [copyFallback, setCopyFallback] = useState<string | null>(null);
   const busyRef = useRef(false);
+  // Set once the Owner picks an item themselves: a late "Mở góp ý" answer then never replaces their choice.
+  const pickedRef = useRef(false);
   // Every list request carries the generation it was sent in; a filter change, a reload or a refresh starts a new one, so a
   // late answer for old filters (or an old offset) is dropped instead of being merged into the current list.
   const generation = useRef(0);
@@ -76,10 +78,30 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
   const shown = items.filter(item => matchesSender(item, sender));
   const selectedId = selected ? selected.id : null;
 
+  // "Mở góp ý" from the email log: read that one item and show it, whatever the list filters (it may not be on page 1).
+  useEffect(() => {
+    if (!initialFeedbackId) return;
+    let active = true;
+    void (async () => {
+      const res = await invoke(ownerFeedbackGetBody(initialFeedbackId));
+      if (!active || pickedRef.current || res.code === "stale") return;
+      if (res.code) {
+        const view = feedbackErrorView(res.code, online());
+        if (view.forbidden) { setList({ kind: "forbidden" }); return; }
+        setNotice({ tone: "error", text: res.code === "feedback_not_found" ? FB_COPY.notFound : view.message });
+        return;
+      }
+      const item = readOwnerFeedbackItem(res.data);
+      if (!item) { setNotice({ tone: "error", text: FB_COPY.loadFailed }); return; }
+      setSelected(item); setNote(item.owner_note ?? "");
+    })();
+    return () => { active = false; };
+  }, [invoke, initialFeedbackId]);
+
   // A copied email never stays on screen once another signed-in account is shown.
   useEffect(() => { setCopyFallback(null); }, [userId]);
 
-  const select = (item: FeedbackItem) => { setSelected(item); setNote(item.owner_note ?? ""); setNotice(null); setCopyFallback(null); };
+  const select = (item: FeedbackItem) => { pickedRef.current = true; setSelected(item); setNote(item.owner_note ?? ""); setNotice(null); setCopyFallback(null); };
   const replaceItem = (item: FeedbackItem, previous: FeedbackStatus | null) => setList(s => s.kind !== "ready" ? s : {
     ...s, items: s.items.map(x => (x.id === item.id ? item : x)), counts: previous ? shiftCounts(s.counts, previous, item.status) : s.counts,
   });
