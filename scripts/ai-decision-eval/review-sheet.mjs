@@ -50,8 +50,10 @@ export function sheetRows(cases) {
   return rows;
 }
 
-const csvCell = (value) => {
-  const text = String(value ?? "");
+/** One CSV cell. A cell that a spreadsheet could read as a formula (= + - @, tab, CR) gets a leading single quote. */
+export const csvCell = (value) => {
+  let text = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 export function toCsv(rows) {
