@@ -66,7 +66,8 @@ Trạng thái: đã duyệt (Owner 10/12/2026 đồng ý sửa). Lập **trướ
 - Push lên `origin/main`: cần Owner yêu cầu.
 
 ## Progress
-- [x] 1
-- [ ] 2
-- [ ] 3
-- [ ] 4
+- [x] 1 Phiếu kế hoạch (71f3b41).
+- [x] 2 Migration LOCAL DRAFT + test tĩnh (d8a6c46).
+- [x] 3 Tập dượt PGlite: early-access 16/16, owner-contact-copy 9/9 đạt (07cf416).
+- [x] 4 Lớp phòng thủ client + giả lập; `owner-early-access.spec.ts` 17/17 đạt.
+- [ ] 5 Áp lên `mcy-staging`, đọc lại catalog, đổi tên tệp theo version remote (chờ Owner yêu cầu).
