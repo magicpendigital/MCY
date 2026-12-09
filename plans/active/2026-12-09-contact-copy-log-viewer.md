@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Màn xem nhật ký "Chép email" cho Owner
 
-Trạng thái: chờ duyệt (bảng vẽ E0f nháp trên canvas, chờ Owner xem và trả lời §12). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-09-contact-copy-log-viewer.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: đã làm 3–5 (Owner duyệt bảng E0f và trả lời §12 ngày 10/12: tab riêng sau “Góp ý”, tên chỉ khi còn tham gia và bật “Cho phép liên hệ”, góp ý chỉ mã + loại, xem nhật ký không ghi, không CSV). Migration vẫn là LOCAL DRAFT, chưa áp; chờ rà soát độc lập (6) và yêu cầu áp staging của Owner (7). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-09-contact-copy-log-viewer.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner xem lại được mọi lần bấm "Chép email" trong 12 tháng gần nhất: ai chép, chép từ đâu (thành viên Dùng thử sớm của chương trình nào, hoặc góp ý nào), của tài khoản học viên nào, lúc nào. Màn này chỉ đọc, chỉ Owner thấy, và **không bao giờ hiện email** (bảng nhật ký `private.mcy_owner_contact_copies` vốn không lưu email). Mục đích: Owner tự kiểm được việc dùng email học viên có đúng mức không, trả lời được khi học viên hỏi "ai đã lấy email của tôi". Nguồn: Owner trả lời 9/12 "cần màn xem nhật ký" ([kế hoạch Chép email](2026-12-09-owner-copy-contact.md) §12, [backlog](../backlog/2026-12-09-contact-copy-log-viewer.md)). Quyết định đã có (9/12): giữ nhật ký 12 tháng, 200 lần/24 giờ mỗi Owner, không chặn học viên bị cấm/chờ xóa, cần màn này.
@@ -92,9 +92,9 @@ Owner xem lại được mọi lần bấm "Chép email" trong 12 tháng gần n
 
 ## Progress
 - [x] 1 Phiếu + bảng vẽ nháp E0f (chờ Owner duyệt)
-- [ ] 2 Owner duyệt bảng và trả lời §12
-- [ ] 3 Migration + rehearsal
-- [ ] 4 Edge + test
-- [ ] 5 UI + Playwright
+- [x] 2 Owner duyệt bảng và trả lời §12
+- [x] 3 Migration + rehearsal
+- [x] 4 Edge + test
+- [x] 5 UI + Playwright
 - [ ] 6 Rà soát độc lập
 - [ ] 7 Áp staging (khi Owner yêu cầu)

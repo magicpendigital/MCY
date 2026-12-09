@@ -1,6 +1,7 @@
-// A fictional owner-control-plane for the E3 wave 2b Owner specs (tabs "Dùng thử sớm" and "Góp ý"). Fake data only: no
+// A fictional owner-control-plane for the E3 wave 2b Owner specs (tabs "Dùng thử sớm", "Góp ý" and "Nhật ký email"). Fake data only: no
 // staging, no key, no live call. Shapes follow supabase/functions/_shared/earlyAccessContract.ts (mcy_program_json,
-// mcy_program_member_json, the {program, active, waitlist, left, audit} detail) and feedbackContract.ts (owner_feedback_*).
+// mcy_program_member_json, the {program, active, waitlist, left, audit} detail), feedbackContract.ts (owner_feedback_*) and
+// ownerContactCopyLogContract.ts (owner_contact_copy_log: rows already in the answer shape, keyset pages of 50).
 // It refuses unknown or missing keys and bad shapes like the Edge, and mirrors the SQL guards (program_closed, ended,
 // program_window_*, closes_at_past, program_has_members, program_already_opened, capacity_*), so client drift fails a spec.
 // UI evidence only: it proves nothing about RLS, the real Edge function, roles or devices.
@@ -27,6 +28,10 @@ export type FakeState = {
   requests: Json[];
   /** "Chép email" audit rows the fake wrote (one per accepted copy, as private.mcy_owner_contact_copies). */
   copies: Json[];
+  /** "Nhật ký email" rows, in the answer shape of mcy_owner_contact_copy_log (no email, no feedback text, short codes only). */
+  log: Json[];
+  /** Copies by this Owner in the last 24 hours, as the log answer reports them. */
+  logMine24h: number;
   override?: (body: Json, state: FakeState) => {status: number; body: Json} | undefined;
 };
 
@@ -55,7 +60,7 @@ export function feedbackItem(n: number, patch: Json = {}): Json {
 }
 
 export function makeState(patch: Partial<FakeState> = {}): FakeState {
-  return { programs: [], members: [], audit: [], feedback: [], purgedFeedback: 0, owner: true, requests: [], copies: [], ...patch };
+  return { programs: [], members: [], audit: [], feedback: [], purgedFeedback: 0, owner: true, requests: [], copies: [], log: [], logMine24h: 0, ...patch };
 }
 
 function stateOf(p: FakeProgram): string {
@@ -128,6 +133,7 @@ const FB_KEYS: Record<string, string[]> = {
 const COPY_LIMIT = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
+const LOG_KEYS = ['source', 'range', 'mine', 'before'];
 const isInt = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 const isTime = (v: unknown) => typeof v === 'string' && TIME.test(v) && !Number.isNaN(Date.parse(v));
 const isTitle = (v: unknown) => typeof v === 'string' && v === v.trim() && v.length >= 1 && v.length <= 120 && !/[\u0000-\u001f\u007f]/.test(v);
@@ -163,6 +169,17 @@ function shapeError(body: Json): {status: number; body: Json} | null {
     if (typeof body.feedbackId !== 'string' || !UUID.test(body.feedbackId)) return err(400, 'invalid_request');
     if (action !== 'owner_feedback_get' && action !== 'owner_feedback_copy_contact' && !isInt(body.expectedRevision, 1, 2147483647)) return err(400, 'invalid_request');
     return null;
+  }
+  if (action === 'owner_contact_copy_log') {
+    // As ownerContactCopyLog.ts: allowed keys only; source, range, mine and the cursor checked strictly.
+    if (present.some(k => !LOG_KEYS.includes(k))) return err(400, 'invalid_request');
+    const before = body.before;
+    const ok = (body.source === undefined || body.source === null || body.source === 'program_member' || body.source === 'feedback')
+      && (body.range === undefined || body.range === '7d' || body.range === '30d' || body.range === '12m')
+      && (body.mine === undefined || typeof body.mine === 'boolean')
+      && (before === undefined || before === null || (typeof before === 'object' && Object.keys(before).sort().join(',') === 'before_at,before_id'
+        && isTime(before.before_at) && typeof before.before_id === 'string' && UUID.test(before.before_id)));
+    return ok ? null : err(400, 'invalid_request');
   }
   return action === 'read_ai' ? null : err(400, 'invalid_request');
 }
@@ -353,6 +370,20 @@ export function handle(body: Json, s: FakeState): {status: number; body: Json} {
       s.feedback = s.feedback.filter(x => x !== f);
       return { status: 200, body: { deleted: true, id: f.id } };
     }
+    case 'owner_contact_copy_log': {
+      const days = body.range === '7d' ? 7 : body.range === '12m' ? 365 : 30;
+      const since = Date.now() - days * DAY;
+      const order = (a: Json, b: Json) => (a.created_at === b.created_at ? (a.id < b.id ? 1 : -1) : (a.created_at < b.created_at ? 1 : -1));
+      const inWindow = s.log.filter(r => Date.parse(r.created_at) >= since && (!body.mine || r.by_me)).sort(order);
+      const filtered = inWindow.filter(r => !body.source || r.source === body.source)
+        .filter(r => !body.before || r.created_at < body.before.before_at || (r.created_at === body.before.before_at && r.id < body.before.before_id));
+      const items = filtered.slice(0, 50);
+      const last = items[items.length - 1];
+      return { status: 200, body: { items, next: filtered.length > 50 ? { before_at: last.created_at, before_id: last.id } : null,
+        mine_24h: s.logMine24h, per_day: COPY_LIMIT,
+        totals: { program_member: inWindow.filter(r => r.source === 'program_member').length, feedback: inWindow.filter(r => r.source === 'feedback').length },
+        other_copiers: s.log.some(r => !r.by_me), since: new Date(since).toISOString() } };
+    }
     default: return err(400, 'invalid_request');
   }
 }
@@ -368,7 +399,7 @@ export async function installFake(page: Page, state: FakeState) {
   });
 }
 
-export async function openOwnerTab(page: Page, name: 'Dùng thử sớm' | 'Góp ý') {
+export async function openOwnerTab(page: Page, name: 'Dùng thử sớm' | 'Góp ý' | 'Nhật ký email') {
   await page.goto('/?workspace=owner');
   await page.getByRole('button', { name, exact: true }).click();
   await page.getByRole('region', { name }).waitFor();
