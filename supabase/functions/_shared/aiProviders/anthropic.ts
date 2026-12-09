@@ -170,7 +170,9 @@ export function createAnthropicProvider(options: AnthropicProviderOptions): AiPr
       const seen = new Set<string>();
       let afterId: string | null = null;
       for (let page = 0; page < MODEL_LIST_PAGES; page += 1) {
-        const url = `${ANTHROPIC_MODELS_URL}?limit=1000&lifecycle=active${afterId ? `&after_id=${encodeURIComponent(afterId)}` : ""}`;
+        // No `lifecycle` parameter (9/12): the docs type it as an array but never say how to encode it, and staging answered
+        // HTTP 400 invalid_request_error (suspected cause, not yet confirmed). The default list is active + deprecated; usableModel drops the rest.
+        const url = `${ANTHROPIC_MODELS_URL}?limit=1000${afterId ? `&after_id=${encodeURIComponent(afterId)}` : ""}`;
         const response = await fetcher(url, { method: "GET", redirect: "error", signal, headers: headers(apiKey, workspaceId) });
         if (!response.ok) {
           const status = response.status;

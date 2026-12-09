@@ -235,7 +235,7 @@ test("Anthropic model list keeps only active models with structured output, thin
     { id: "claude-plain-name", name: "claude-plain-name", provider: "anthropic" },
   ]);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, "https://api.anthropic.com/v1/models?limit=1000&lifecycle=active");
+  assert.equal(calls[0].url, "https://api.anthropic.com/v1/models?limit=1000");
   assert.equal(calls[0].init.method, "GET");
   assert.equal(calls[0].init.redirect, "error");
   assert.deepEqual(calls[0].init.headers, { "x-api-key": KEY, "anthropic-version": "2026-10-21", "content-type": "application/json" });
@@ -249,7 +249,7 @@ test("Anthropic model list follows has_more/last_id and fails closed on any bad 
   ];
   const { calls, fetcher } = fakeFetch((_url, _init, n) => Response.json(pages[n - 1]));
   assert.deepEqual((await createAnthropicProvider({ apiKey: KEY, fetcher }).listModels()).map(model => model.id), ["claude-a", "claude-b"]);
-  assert.equal(calls[1].url, "https://api.anthropic.com/v1/models?limit=1000&lifecycle=active&after_id=claude-a");
+  assert.equal(calls[1].url, "https://api.anthropic.com/v1/models?limit=1000&after_id=claude-a");
 
   const failing = [
     ["key_rejected", () => Response.json(errorBody("authentication_error", "invalid x-api-key"), { status: 401 })],
