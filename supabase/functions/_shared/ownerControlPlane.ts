@@ -12,6 +12,7 @@ import { handleTeacherPortraits } from "./teacherPortraits.ts";
 import { handleLiveStaff } from "./liveClasses.ts";
 import { handleFeedbackOwner } from "./feedbackOwner.ts";
 import { handleEarlyAccessOwner } from "./earlyAccessOwner.ts";
+import { handleOwnerContactCopyLog } from "./ownerContactCopyLog.ts";
 
 export type OwnerControlPlaneClients = {
   user: {
@@ -132,6 +133,10 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       // Early access programmes (draft migration 20261208172747, not applied): Owner only, re-checked inside every RPC.
       const earlyAccess = await handleEarlyAccessOwner(payload, identity.user.id, server);
       if (earlyAccess) return json(earlyAccess.status, earlyAccess.body);
+
+      // "Nhật ký email" (draft migration 20261210000200, not applied): read-only, Owner only, re-checked inside the RPC.
+      const contactLog = await handleOwnerContactCopyLog(payload, identity.user.id, server);
+      if (contactLog) return json(contactLog.status, contactLog.body);
 
       const review = await handleContentReview(payload, identity.user.id, server);
       if (review) return json(review.status, review.body);

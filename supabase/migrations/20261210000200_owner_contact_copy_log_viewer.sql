@@ -83,7 +83,7 @@ begin
       'subject_code', case when c.subject_user_id is not null then pg_catalog.left(c.subject_user_id::text, 8) end,
       'subject_name', case when m.id is not null and m.status in ('active', 'waitlist') and m.allow_contact
           and pg_catalog.char_length(pg_catalog.btrim(pr.display_name)) between 1 and 80
-          and pr.display_name !~ '[@\x01-\x1F\x7F-\x9F­؜​‎-‏ -‮⁠-⁤⁦-⁩﻿]'
+          and pr.display_name !~ '[@\x01-\x1F\x7F-\x9F\u00AD\u061C\u200B\u200E-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]'
         then pg_catalog.btrim(pr.display_name) end,
       'subject_contact_off', coalesce(m.id is not null and m.status in ('active', 'waitlist') and not m.allow_contact, false),
       'by_me', coalesce(c.owner_id = p_actor, false),
