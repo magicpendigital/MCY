@@ -5,6 +5,7 @@
 // LIMIT: this is ONE PGlite connection. It proves the allocation arithmetic under the programme row lock, the codes, the order of
 // promotion and the privileges, NOT concurrent behaviour: two learners racing for the last seat on separate connections must be
 // tried on staging (two parallel requests, with the Owner's leave). Supplements, and is not, live Supabase evidence.
+// The last two tests apply the LOCAL DRAFT 20261210000100_early_access_leaver_contact_hidden.sql on top (leaver name/email hidden).
 // Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH); not in run-suite for that reason.
 // Run: MCY_PGLITE_MODULE_PATH=<folder of @electric-sql/pglite> npm run test:early-access-rehearsal
 const { test } = require('node:test');
@@ -600,5 +601,93 @@ test('retention: the Owner list purges member rows and member audit rows of wave
     assert.deepEqual(trail[1].after, { members_deleted: 2 });
     assert.equal(l.programs.find(p => p.key === 'wave-old').counts.active, 0);
     assert.equal((await list(db, O)).purged_members, 0, 'a second read purges nothing');
+  } finally { await db.close(); }
+});
+
+// LOCAL DRAFT 20261210000100 (plans/active/2026-12-10-early-access-leaver-contact.md, Owner 10/12): the Owner payload carries a
+// member's name and email only while contact is allowed AND the member is active or waiting.
+const leaverPatch = '20261210000100_early_access_leaver_contact_hidden.sql';
+const memberJsonKey = 'fn:private.mcy_program_member_json(m private.mcy_program_members)';
+const withoutContact = m => { const { display_name, email, ...rest } = m; return rest; };
+
+test('leaver patch: withdrawn and removed members lose name and email in the Owner payload; active and waiting keep them; nothing else changes', async () => {
+  const { db } = await fixture();
+  try {
+    const p = await create(db, O, { capacity: 2 });
+    // L1, L2 active; L3..L7 waiting; everyone allows contact.
+    for (const u of L.slice(0, 7)) await join(db, u, p, { contact: true });
+    await leave(db, L[1], p, 'active');
+    assert.equal(await statusOf(db, p, L[2]), 'active', 'the waitlist head took the seat');
+    await remove(db, O, await memberId(db, p, L[3]), 'other', false);
+    await leave(db, L[4], p, 'waitlist');
+    const g0 = await get(db, O, p);
+    // The defect being fixed: before the patch the 'left' list still carries name and email.
+    assert.deepEqual(g0.left.map(m => [m.status, m.allow_contact, m.email !== null, m.display_name !== null]).sort(),
+      [['removed', true, true, true], ['withdrawn', true, true, true], ['withdrawn', true, true, true]]);
+
+    const before = await asAdmin(db, () => aclSnapshot(db));
+    await asAdmin(db, () => db.exec(read(leaverPatch)));
+    const after = await asAdmin(db, () => aclSnapshot(db));
+    const head = v => v.slice(0, v.lastIndexOf('|'));
+    assert.equal(head(after[memberJsonKey]), head(before[memberJsonKey]), 'member_json keeps ACL, definer flag and search_path');
+    assert.notEqual(after[memberJsonKey], before[memberJsonKey], 'member_json body changed');
+    const others = s => Object.fromEntries(Object.entries(s).filter(([k]) => k !== memberJsonKey));
+    assert.deepEqual(others(after), others(before), 'every other table, function (body md5) and policy is unchanged');
+    await db.exec('reset role;');
+    for (const role of ['anon', 'authenticated', 'service_role']) {
+      assert.equal((await one(db, `select has_function_privilege($1, 'private.mcy_program_member_json(private.mcy_program_members)', 'EXECUTE') as v`, [role])).v, false, role);
+    }
+    await db.exec('set role service_role;');
+
+    const g1 = await get(db, O, p);
+    assert.deepEqual(g1.active, g0.active, 'active members unchanged, names and emails included');
+    assert.deepEqual(g1.waitlist, g0.waitlist, 'waiting members unchanged, names and emails included');
+    assert.ok(g1.active.every(m => m.email && m.display_name) && g1.waitlist.every(m => m.email && m.display_name));
+    assert.deepEqual(g1.left.map(withoutContact), g0.left.map(withoutContact), 'every other key of a leaver is unchanged');
+    assert.ok(g1.left.length === 3 && g1.left.every(m => m.display_name === null && m.email === null && m.allow_contact === true));
+    for (const u of [L[1], L[3], L[4]]) assert.equal(JSON.stringify(g1).includes(`learner${L.indexOf(u) + 1}.fictional`), false, 'no leaver email anywhere');
+
+    // RPCs that answer with the member they just changed follow the same rule.
+    const a = await admit(db, O, g1.program);
+    assert.deepEqual([a.member.status, a.member.email, a.member.display_name], ['active', 'learner6.fictional@example.test', 'Học viên 6']);
+    const d = await drop(db, O, await memberId(db, p, L[6]));
+    assert.deepEqual([d.member.status, d.member.allow_contact, d.member.email, d.member.display_name], ['removed', true, null, null]);
+    const r = await remove(db, O, await memberId(db, p, L[0]), 'learner_request', false);
+    assert.deepEqual([r.member.status, r.member.allow_contact, r.member.email, r.member.display_name], ['removed', true, null, null]);
+    const g2 = await get(db, O, p);
+    assert.ok(g2.left.length === 5 && g2.left.every(m => m.email === null && m.display_name === null));
+    // Re-joining (no block) makes the member live again; name and email come back only with contact on.
+    assert.equal((await join(db, L[0], p, { contact: true })).result, 'active', 'the seat freed by the removal is open again');
+    const back = (await get(db, O, p)).active.find(m => m.email === 'learner1.fictional@example.test');
+    assert.ok(back && back.display_name === 'Học viên 1');
+  } finally { await db.close(); }
+});
+
+test('leaver patch guard: refused without the early access migration, on a drifted member_json, and on a second run', async () => {
+  const bare = await chainDb();
+  try {
+    await assert.rejects(bare.exec(read(leaverPatch)), e => e.code === '55000' && /prerequisites missing/.test(e.message));
+  } finally { await bare.close(); }
+  const { db } = await fixture();
+  try {
+    await db.exec('reset role;');
+    const fn = `'private.mcy_program_member_json(private.mcy_program_members)'::regprocedure`;
+    const original = (await one(db, `select pg_get_functiondef(${fn}) as v`)).v;
+    const src = async () => (await one(db, `select prosrc as v from pg_proc where oid = ${fn}`)).v;
+    // Any change to the body (here one extra space, or an added key) stops the apply before anything changes.
+    for (const drifted of [original.replace("'blocked_reenroll', m.blocked_reenroll", "'blocked_reenroll',  m.blocked_reenroll"),
+      original.replace("'member_id', m.id,", "'member_id', m.id, 'user_id', m.user_id,")]) {
+      assert.notEqual(drifted, original, 'drift fixture changes the body');
+      await db.exec(drifted);
+      const changed = await src();
+      await assert.rejects(db.exec(read(leaverPatch)), e => e.code === '55000' && /drift in private\.mcy_program_member_json/.test(e.message));
+      assert.equal(await src(), changed, 'refused: the drifted body is left as it was');
+    }
+    await db.exec(original);
+    await db.exec(read(leaverPatch));
+    assert.match(await src(), /'email', case when m\.allow_contact and m\.status in \('active', 'waitlist'\) then/);
+    const patched = await src();
+    await assert.rejects(db.exec(read(leaverPatch)), e => e.code === '55000' && /already patched/.test(e.message));
+    assert.equal(await src(), patched, 'a second run changes nothing');
   } finally { await db.close(); }
 });

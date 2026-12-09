@@ -28,6 +28,10 @@ const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20
 // Applied on mcy-staging 9/12 (E5); the candidate depends on both.
 const drafts = ['20261208172747_early_access_programs.sql', '20261208172917_user_feedback.sql'];
 const candidate = '20261209015848_owner_contact_copy_audit.sql';
+// LOCAL DRAFT applied after the candidate (plans/active/2026-12-10-early-access-leaver-contact.md): the Owner payload hides the
+// name and email of members who left. Every test below runs with it, so the copy flows are proven unchanged by it.
+const leaverPatch = '20261210000100_early_access_leaver_contact_hidden.sql';
+const memberJsonKey = 'fn:private.mcy_program_member_json(m private.mcy_program_members)';
 
 const id = n => `cc000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // Owner, teacher, content reviewer, learners A..D, unconfirmed, banned owner, ended owner role, learners F..H, unknown.
@@ -41,7 +45,7 @@ const roles = ['public', 'anon', 'authenticated', 'service_role'];
 
 const q = (db, sql, args) => one(db, sql, args).then(r => r.v);
 const refused = (fn, code, message) => assert.rejects(fn, e => e.code === code && (!message || e.message === message), `${code} ${message ?? ''}`);
-let db, before0, after0;
+let db, before0, after0, beforeLeaver, afterLeaver;
 const admin = async fn => { await db.exec('reset role;'); try { return await fn(); } finally { await db.exec('set role service_role;'); } };
 
 // The Edge calls every RPC with the service role and the actor from the verified JWT.
@@ -89,6 +93,9 @@ before(async () => {
   before0 = await aclSnapshot();
   await db.exec(read(candidate));
   after0 = await aclSnapshot();
+  beforeLeaver = after0;
+  await db.exec(read(leaverPatch));
+  afterLeaver = await aclSnapshot();
   const people = [[O, 'owner'], [T, 'teacher'], [R, 'reviewer'], [A, 'learner.a'], [B, 'learner.b'], [C, 'learner.c'], [D, 'learner.d'], [E, 'ended'],
     [F, 'learner.f'], [G, 'learner.g'], [H, 'learner.h']];
   for (const [u, n] of people) await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())`, [u, `${n}.fictional@example.test`]);
@@ -351,4 +358,29 @@ test('limit: 200 copies per Owner per rolling 24 hours, refused calls are not lo
   assert.deepEqual([ages.expired, ages.kept], [0, 1]);
   // The limit is per Owner and still refuses an Owner with a dead role first.
   await refused(() => copyMember(E, fx.C), '42501');
+});
+
+test('leaver patch on the staging chain: withdrawn D and removed F (contact on) carry no name or email; live members keep theirs', async () => {
+  const head = v => v.slice(0, v.lastIndexOf('|'));
+  assert.equal(head(afterLeaver[memberJsonKey]), head(beforeLeaver[memberJsonKey]), 'member_json keeps ACL, definer flag and search_path');
+  assert.notEqual(afterLeaver[memberJsonKey], beforeLeaver[memberJsonKey], 'member_json body changed');
+  const others = snap => Object.fromEntries(Object.entries(snap).filter(([k]) => k !== memberJsonKey));
+  assert.deepEqual(others(afterLeaver), others(beforeLeaver), 'the copy RPCs, the audit table and everything else are unchanged');
+  const got = await q(db, 'select public.mcy_program_owner_get($1::uuid,$2::uuid,$3::int) as v', [O, fx.program, 50]);
+  const byId = Object.fromEntries([...got.active, ...got.waitlist, ...got.left].map(m => [m.member_id, m]));
+  assert.deepEqual([byId[fx.D].status, byId[fx.D].allow_contact, byId[fx.D].display_name, byId[fx.D].email], ['withdrawn', true, null, null]);
+  assert.deepEqual([byId[fx.F].status, byId[fx.F].allow_contact, byId[fx.F].display_name, byId[fx.F].email], ['removed', true, null, null]);
+  // A's account was deleted by an earlier test, so its row is gone and C (waiting, contact on) moved up to A's seat.
+  assert.equal(byId[fx.A], undefined);
+  assert.deepEqual([byId[fx.C].status, byId[fx.C].display_name, byId[fx.C].email], ['active', 'Học viên 3', 'learner.c.fictional@example.test']);
+  const waiting = got.waitlist.find(m => m.member_id === fx.H);
+  assert.deepEqual([waiting.allow_contact, waiting.email], [true, `${'h'.repeat(320)}@example.test`], 'a waiting member keeps the email');
+  assert.deepEqual([byId[fx.B].display_name, byId[fx.B].email], [null, null], 'contact off stays hidden');
+  const text = JSON.stringify(got);
+  for (const leaver of ['learner.d.fictional', 'learner.f.fictional', 'Học viên 4']) assert.equal(text.includes(leaver), false, leaver);
+  // The copy RPC keeps refusing leavers (it never relied on the member JSON).
+  await clearAudit();
+  await refused(() => copyMember(O, fx.D), 'PT409', 'member_not_live');
+  await refused(() => copyMember(O, fx.F), 'PT409', 'member_not_live');
+  assert.equal(await auditCount(), 0);
 });
