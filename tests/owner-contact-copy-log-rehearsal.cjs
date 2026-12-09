@@ -157,7 +157,7 @@ test('catalog: one stable service-only definer RPC; nothing else changed', async
       assert.equal(can, role === 'service_role', `${role} EXECUTE`);
     }
     const def = await q(db, 'select pg_get_functiondef($1::regprocedure) as v', [fn]);
-    assert.doesNotMatch(def, /\b(from|join)\s+(?!private\.|auth\.|public\.|pg_catalog\.|p_|\()[a-z_]+\b/i, 'every table is schema-qualified');
+    assert.doesNotMatch(def, /\b(from|join)\s+(?!private\.|auth\.|public\.|pg_catalog\.|p_|\(|lateral \(select pg_catalog\.)[a-z_]+\b/i, 'every table is schema-qualified');
     assert.doesNotMatch(def, /\b(insert|update|delete|truncate)\b\s/i, 'no write statement');
     assert.doesNotMatch(def, /\bemail\b|contact_email|\bbody\b|set_config/i, 'reads no email, no feedback text, no purge marker');
     for (const role of ['anon', 'authenticated']) {
@@ -281,6 +281,44 @@ test('rows: name only for a live member who allows contact; codes otherwise; oth
   assert.deepEqual([goneRow.program_title, goneRow.target_gone, goneRow.subject_name], [null, true, null]);
 });
 
+test('free text the database accepts never blanks the page: Unicode edge spaces, emoji names and a 120-emoji title', async () => {
+  const { readContactLogPage } = await import('../supabase/functions/_shared/ownerContactCopyLogContract.ts');
+  const ch = (...cps) => String.fromCodePoint(...cps);
+  const [NBSP, EM, NNBSP, IDEO] = [ch(0xa0), ch(0x2003), ch(0x202f), ch(0x3000)];
+  const lotus = ch(0x1f9d8);
+  const setName = name => admin(() => db.query('update public.profiles set display_name = $1 where user_id = $2', [name, A]));
+  const row800 = async () => {
+    const page = await log(O);
+    const read = readContactLogPage(page);
+    assert.ok(read, 'the reader accepts the page the database emits');
+    return [page.items.find(i => i.id === id(800)).subject_name, read.items.find(i => i.id === id(800)).subject_name];
+  };
+  const cases = [
+    [`Hoa${NBSP}`, 'Hoa'], [`${IDEO}Hoa`, 'Hoa'], [`Hoa${EM}`, 'Hoa'], [`${NNBSP}Hoa${NNBSP}`, 'Hoa'], [` ${NBSP}Hoa ${IDEO}`, 'Hoa'],
+    [`Ho${NBSP}a`, `Ho${NBSP}a`], [lotus.repeat(41), lotus.repeat(41)], [lotus.repeat(80), lotus.repeat(80)],
+    [lotus.repeat(81), null], [`${NBSP}${IDEO}`, null], ['', null], [`Hoa${ch(0x200b)}`, null],
+  ];
+  try {
+    for (const [stored, shown] of cases) {
+      await setName(stored);
+      const [fromDb, fromReader] = await row800();
+      assert.equal(fromDb, shown, `database name for ${JSON.stringify(stored)}`);
+      assert.equal(fromReader, shown, `reader name for ${JSON.stringify(stored)}`);
+    }
+    // A programme title at the database limit (120 code points, 240 UTF-16 units), and one with an edge NBSP (btrim keeps it).
+    for (const title of [lotus.repeat(120), `${NBSP}Trợ lý`]) {
+      await admin(() => db.query('update private.mcy_programs set title = $1 where id = $2', [title, fx.program]));
+      const page = await log(O);
+      const read = readContactLogPage(page);
+      assert.ok(read, `the reader accepts the title ${JSON.stringify(title.slice(0, 6))}`);
+      assert.equal(read.items.find(i => i.id === id(800)).program_title, title);
+    }
+  } finally {
+    await setName('Học viên Một');
+    await admin(() => db.query('update private.mcy_programs set title = $1 where id = $2', ['Trợ lý Chút · đợt thử', fx.program]));
+  }
+});
+
 test('privacy: the answer never holds an email, an "@", feedback text or a full account id', async () => {
   const pages = [await log(O), await log(O2), await log(O, { source: 'feedback' }), await log(O, { owner: O })];
   const text = JSON.stringify(pages);
@@ -304,6 +342,8 @@ test('read-only: reading writes, purges and logs nothing; account deletion shows
   const fromO2 = items.filter(i => i.owner_deleted);
   assert.equal(fromO2.length, 2);
   assert.ok(fromO2.every(i => i.owner_code === null && i.by_me === false));
+  // Rows of a deleted Owner do not count as another copier: the "Người chép" group stays hidden with one Owner left.
+  assert.equal((await log(O)).other_copiers, false);
   const bRows = items.filter(i => i.feedback_id === fx.fbB || (i.source === 'program_member' && i.owner_deleted));
   assert.ok(bRows.length >= 2 && bRows.every(i => i.subject_code === null && i.subject_name === null), 'learner B shows as a deleted account');
   assert.ok(bRows.filter(i => i.source === 'feedback').every(i => i.target_gone), 'B’s feedback cascaded with the account');

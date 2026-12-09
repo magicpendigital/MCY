@@ -82,9 +82,9 @@ begin
       'target_gone', case when c.source = 'program_member' then p.id is null else f.id is null end,
       'subject_code', case when c.subject_user_id is not null then pg_catalog.left(c.subject_user_id::text, 8) end,
       'subject_name', case when m.id is not null and m.status in ('active', 'waitlist') and m.allow_contact
-          and pg_catalog.char_length(pg_catalog.btrim(pr.display_name)) between 1 and 80
-          and pr.display_name !~ '[@\x01-\x1F\x7F-\x9F\u00AD\u061C\u200B\u200E-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]'
-        then pg_catalog.btrim(pr.display_name) end,
+          and pg_catalog.char_length(n.name) between 1 and 80
+          and n.name !~ '[@\x01-\x1F\x7F-\x9F\u00AD\u061C\u200B\u200E-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]'
+        then n.name end,
       'subject_contact_off', coalesce(m.id is not null and m.status in ('active', 'waitlist') and not m.allow_contact, false),
       'by_me', coalesce(c.owner_id = p_actor, false),
       'owner_code', case when c.owner_id is not null and c.owner_id <> p_actor then pg_catalog.left(c.owner_id::text, 8) end,
@@ -102,6 +102,9 @@ begin
   -- The member row only while it is still this learner's (a deleted account cascades it away).
   left join private.mcy_program_members m on c.source = 'program_member' and m.id = c.member_id and m.user_id = c.subject_user_id
   left join public.profiles pr on pr.user_id = m.user_id
+  -- The name with Unicode spaces trimmed at both edges (the same set the reader refuses there; char_length counts code points
+  -- like the reader does), so a name the learner may write is either emitted as the reader accepts it or not at all.
+  left join lateral (select pg_catalog.regexp_replace(pr.display_name, '^[ \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+|[ \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+$', '', 'g') as name) n on true
   -- Past the 12-month feedback retention counts as gone, as in the Owner inbox.
   left join private.mcy_feedback f on c.source = 'feedback' and f.id = c.feedback_id and f.created_at >= v_floor;
 
@@ -118,7 +121,7 @@ begin
   -- Same window as the limit in private.mcy_contact_copy_admit (rolling 24 hours, per Owner).
   select pg_catalog.count(*)::integer into v_mine from private.mcy_owner_contact_copies c
     where c.owner_id = p_actor and c.created_at > pg_catalog.now() - interval '24 hours';
-  select exists (select 1 from private.mcy_owner_contact_copies c where c.created_at >= v_floor and c.owner_id is distinct from p_actor)
+  select exists (select 1 from private.mcy_owner_contact_copies c where c.created_at >= v_floor and c.owner_id is not null and c.owner_id <> p_actor)
     into v_others;
 
   return pg_catalog.jsonb_build_object('items', v_items, 'next', v_next, 'mine_24h', v_mine, 'per_day', 200,

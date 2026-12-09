@@ -3,7 +3,9 @@
 // action `owner_contact_copy_log` and the Owner screen (src/staff/ContactCopyLogPanel.tsx).
 // No imports, so Deno, Vite and the Node tests all load it; nothing here may use an API that iOS 15.0 Safari lacks (INC-001).
 // The answer never holds an email, feedback text or a full account id; this reader refuses one that has a key outside the
-// contract or a value of the wrong shape (the Edge then answers 503 and the screen shows its error state).
+// contract or a value of the wrong shape (the Edge then answers 503 and the screen shows its error state). Free text that a
+// person wrote (a learner's display name, a programme title) never fails the page: an unusable one degrades to null on that
+// row, so the screen shows the short code or its existing "đã xóa" line instead.
 
 export const CONTACT_LOG_SOURCES = ["program_member", "feedback"] as const;
 export type ContactLogSource = typeof CONTACT_LOG_SOURCES[number];
@@ -58,6 +60,8 @@ export const CONTACT_LOG_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4
 const CODE = /^[0-9a-f]{8}$/;
 // Same rule as the database: no "@", no control or invisible format characters.
 const UNSAFE_NAME = /[@\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200e-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
+// Unicode spaces the database trims from the edges of a name (as JavaScript trim does, minus the characters UNSAFE_NAME refuses).
+const EDGE_SPACE = /^[ \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]|[ \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]$/;
 const KINDS = ["bug", "dislike", "idea"];
 const ITEM_KEYS = "by_me,created_at,feedback_id,feedback_kind,id,owner_code,owner_deleted,program_id,program_title,source,subject_code,"
   + "subject_contact_off,subject_name,target_gone";
@@ -69,6 +73,20 @@ const count = (value: unknown): value is number => typeof value === "number" && 
 const uuid = (value: unknown): value is string => typeof value === "string" && CONTACT_LOG_UUID.test(value);
 const time = (value: unknown): value is string => typeof value === "string" && CONTACT_LOG_TIME.test(value);
 const codeOrNull = (value: unknown) => value === null || (typeof value === "string" && CODE.test(value));
+/** Length in code points, as Postgres char_length counts (an emoji is one, not two UTF-16 units). */
+export const codePoints = (value: string) => Array.from(value).length;
+/** The learner's name as the database emits it, or null when it is not one (the row then shows only the short code). */
+export function usableContactLogName(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() !== value || EDGE_SPACE.test(value) || UNSAFE_NAME.test(value)) return null;
+  const length = codePoints(value);
+  return length >= 1 && length <= CONTACT_LOG_LIMITS.nameMax ? value : null;
+}
+/** A programme title as the database stores it (trimmed, 1..120 code points), or null. */
+export function usableContactLogTitle(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const length = codePoints(value);
+  return length >= 1 && length <= CONTACT_LOG_LIMITS.titleMax ? value : null;
+}
 
 export const isContactLogSource = (value: unknown): value is ContactLogSource => value === "program_member" || value === "feedback";
 export const isContactLogRange = (value: unknown): value is ContactLogRange => value === "7d" || value === "30d" || value === "12m";
@@ -86,16 +104,16 @@ function readItem(value: unknown): ContactLogItem | null {
   if (!codeOrNull(v.subject_code) || !codeOrNull(v.owner_code)) return null;
   if (v.source === "program_member") {
     if (!uuid(v.program_id) || v.feedback_id !== null || v.feedback_kind !== null) return null;
-    if (v.program_title !== null && (typeof v.program_title !== "string" || v.program_title.length < 1
-      || v.program_title.length > CONTACT_LOG_LIMITS.titleMax)) return null;
-    if (v.subject_name !== null && (typeof v.subject_name !== "string" || v.subject_name.trim() !== v.subject_name
-      || v.subject_name.length < 1 || v.subject_name.length > CONTACT_LOG_LIMITS.nameMax || UNSAFE_NAME.test(v.subject_name))) return null;
   } else {
     // Feedback rows: code and kind only, never a name or a programme.
     if (v.program_id !== null || v.program_title !== null || !uuid(v.feedback_id) || v.subject_name !== null) return null;
-    if (v.feedback_kind !== null && KINDS.indexOf(v.feedback_kind as string) === -1) return null;
     if (v.subject_contact_off !== false) return null;
   }
+  // Free text degrades per row (never the whole page): an unusable name shows only the code, an unusable title or kind the
+  // existing "đã xóa" line.
+  const programTitle = v.source === "program_member" && v.program_title !== null ? usableContactLogTitle(v.program_title) : null;
+  const subjectName = v.source === "program_member" && v.subject_name !== null ? usableContactLogName(v.subject_name) : null;
+  const kind = v.feedback_kind !== null && KINDS.indexOf(v.feedback_kind as string) !== -1 ? v.feedback_kind as ContactLogFeedbackKind : null;
   // A name or a contact note needs a learner; "mine" rows carry no Owner code; a deleted Owner is neither.
   if (v.subject_code === null && (v.subject_name !== null || v.subject_contact_off)) return null;
   if (v.subject_name !== null && v.subject_contact_off) return null;
@@ -104,9 +122,9 @@ function readItem(value: unknown): ContactLogItem | null {
   if (!v.by_me && !v.owner_deleted && v.owner_code === null) return null;
   return {
     id: v.id, created_at: v.created_at, source: v.source,
-    program_id: v.program_id as string | null, program_title: v.program_title as string | null,
-    feedback_id: v.feedback_id as string | null, feedback_kind: v.feedback_kind as ContactLogFeedbackKind | null,
-    target_gone: v.target_gone as boolean, subject_code: v.subject_code as string | null, subject_name: v.subject_name as string | null,
+    program_id: v.program_id as string | null, program_title: programTitle,
+    feedback_id: v.feedback_id as string | null, feedback_kind: kind,
+    target_gone: v.target_gone as boolean, subject_code: v.subject_code as string | null, subject_name: subjectName,
     subject_contact_off: v.subject_contact_off as boolean, by_me: v.by_me as boolean, owner_code: v.owner_code as string | null,
     owner_deleted: v.owner_deleted as boolean,
   };

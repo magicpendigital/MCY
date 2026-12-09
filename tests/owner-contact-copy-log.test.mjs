@@ -101,13 +101,8 @@ test("reader: refuses an email, feedback text, a full id, an unknown key or an i
   assert.deepEqual(readContactLogPage(page()), page());
   const refused = [
     page({ items: [row(1, { email: "learner@example.test" })] }),
-    page({ items: [row(1, { subject_name: "a@example.test" })] }),
-    page({ items: [row(1, { subject_name: "Tên\u200bẩn" })] }),
-    page({ items: [row(1, { subject_name: " Học viên" })] }),
-    page({ items: [row(1, { subject_name: "x".repeat(81) })] }),
     page({ items: [fbRow(1, { body: "Văn bản" })] }),
     page({ items: [fbRow(1, { subject_name: "Học viên Một" })] }),
-    page({ items: [fbRow(1, { feedback_kind: "spam" })] }),
     page({ items: [fbRow(1, { program_id: PROGRAM })] }),
     page({ items: [row(1, { subject_code: LEARNER })] }),
     page({ items: [row(1, { by_me: false, owner_code: OWNER })] }),
@@ -136,6 +131,28 @@ test("reader: refuses an email, feedback text, a full id, an unknown key or an i
     row(5, { subject_name: null, subject_contact_off: true }), fbRow(6, { feedback_kind: null, target_gone: true }),
   ] });
   assert.equal(readContactLogPage(fine).items.length, 6);
+});
+
+test("reader: free text degrades per row (code only, or the gone line), never the whole page; lengths count code points", () => {
+  const ch = (...cps) => String.fromCodePoint(...cps);
+  const lotus = ch(0x1f9d8);
+  const degradedName = ["a@example.test", `Tên${ch(0x200b)}ẩn`, " Học viên", `Hoa${ch(0xa0)}`, `${ch(0x3000)}Hoa`, `Hoa${ch(0x2003)}`,
+    `${ch(0x202f)}Hoa`, `Hoa${ch(0x205f)}`, "x".repeat(81), lotus.repeat(81), "", ch(0xa0)];
+  for (const name of degradedName) {
+    const read = readContactLogPage(page({ items: [row(1, { subject_name: name }), fbRow(2)] }));
+    assert.ok(read, `page kept for ${JSON.stringify(name)}`);
+    assert.deepEqual([read.items[0].subject_name, read.items[0].subject_code, read.items.length], [null, "03b9a1f4", 2]);
+  }
+  for (const name of [lotus.repeat(41), lotus.repeat(80), `Ho${ch(0xa0)}a`, "x".repeat(80)]) {
+    assert.equal(readContactLogPage(page({ items: [row(1, { subject_name: name })] })).items[0].subject_name, name, "kept as the database emits it");
+  }
+  for (const title of [lotus.repeat(120), `${ch(0xa0)}Trợ lý`]) {
+    assert.equal(readContactLogPage(page({ items: [row(1, { program_title: title })] })).items[0].program_title, title);
+  }
+  for (const title of [lotus.repeat(121), "", "   "]) {
+    assert.equal(readContactLogPage(page({ items: [row(1, { program_title: title })] })).items[0].program_title, null);
+  }
+  assert.equal(readContactLogPage(page({ items: [fbRow(1, { feedback_kind: "spam" })] })).items[0].feedback_kind, null);
 });
 
 test("owner-control-plane: the action is wired after the Owner gates; a non-Owner gets 403 from the database", async () => {
