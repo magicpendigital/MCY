@@ -76,7 +76,7 @@ Owner chép được email của một thành viên Dùng thử sớm (bảng E0
 
 ## 12. Cần duyệt (Owner đã quyết 9/12)
 - Giữ nhật ký chép email 12 tháng, giới hạn 200 lần/24 giờ cho mỗi Owner: **đồng ý** (đúng như đã cài).
-- Màn xem nhật ký chép email: **cần**; chưa làm, ghi ở [backlog](../backlog/2026-12-09-contact-copy-log-viewer.md). Ẩn email dạng chữ: Owner không nêu, giữ như hiện tại (chỉ hiện chữ khi trình duyệt từ chối chép).
+- Màn xem nhật ký chép email: **cần**; chưa làm, kế hoạch riêng: [contact-copy-log-viewer](2026-12-09-contact-copy-log-viewer.md). Ẩn email dạng chữ: Owner không nêu, giữ như hiện tại (chỉ hiện chữ khi trình duyệt từ chối chép).
 - Học viên bị cấm hoặc đang chờ xóa còn trong chương trình và bật "cho phép liên hệ": **không chặn** (giữ như hiện tại).
 - Chữ nháp trên giao diện: **đồng ý**.
 - Áp migration `20261209015848`, deploy `owner-control-plane`, biên nhận, gộp và push: **Owner yêu cầu 9/12**; đã làm, xem [biên nhận](../../docs/status/receipts/2026-12-09-owner-contact-copy-staging.md).
