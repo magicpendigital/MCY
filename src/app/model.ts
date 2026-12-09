@@ -43,6 +43,8 @@ export type DemoState = {
   aiPending: boolean;
   aiError: string;
   aiCapability: "checking" | "ready" | "disabled" | "not_ready";
+  /** U4: the practice contract the server confirmed with a ready capability (v2 = layer 2 "Trợ lý chọn"); null otherwise. */
+  aiPracticeContract: "reviewed-practice-1" | "reviewed-practice-2" | null;
   /** AI6: Gemini free-tier test mode and this learner's separate consent, as the server reported it (pilot only). */
   aiFreeTier?: FreeTierTestState | null;
   /** AI6: one-shot result line after the learner answers the invite or withdraws. */

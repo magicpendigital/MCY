@@ -47,6 +47,7 @@ async function backend(page: Page, options: { wellbeing?: boolean; practice?: Pr
     if (pathname.endsWith("/user")) return route.fulfill({ json: session.user });
     if (pathname.endsWith("/owner-control-plane")) return route.fulfill({ status: 403, json: { error: "content_review_access_required" } });
     if (pathname.endsWith("/teacher-collaboration")) return route.fulfill({ status: 404, json: { error: "collaboration_unavailable" } });
+    if (pathname.endsWith("/mcy-early-access")) return route.fulfill({ status: 404, json: { error: "unavailable" } });
     if (pathname.endsWith("/mcy-ai-assistant")) return route.fulfill({ json: { available: false, contractVersion: "reviewed-practice-1" } });
     if (pathname.endsWith("/content-published/manifest.json")) return route.fulfill({ status: 404, body: "" });
     if (pathname.endsWith("/functions/v1/learner-practice")) {

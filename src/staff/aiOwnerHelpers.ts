@@ -324,7 +324,118 @@ export function meterWidths(spent: number, held: number, cap: number): { spent: 
  * Vietnamese message for a control-plane refusal. `extra` carries the error body's provider/modelId when the server sent
  * them. Unknown results never claim success or failure: the Owner reloads to compare (no automatic resend anywhere).
  */
-export function aiErrorMessage(code: string, extra: { provider?: unknown; modelId?: unknown; context?: "price" } = {}): string {
+const PROVIDER_KEY_SECRET: Readonly<Record<AiProviderId, string>> = {
+  openrouter: "khóa của OpenRouter, tên theo hướng dẫn Supabase", anthropic: "ANTHROPIC_API_KEY", gemini: "GEMINI_API_KEY",
+};
+
+/** The server's non-secret gate booleans (409 ai_staging_gate_closed, read_ai_budget). Anything else is ignored. */
+export type AiGateStatus = { stagingUrl?: boolean; stagingFlag?: boolean; spendControlFlag?: boolean; providerKey?: boolean };
+
+export function parseGateStatus(value: unknown): AiGateStatus | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const source = value as Record<string, unknown>;
+  const gate: AiGateStatus = {};
+  for (const key of ["stagingUrl", "stagingFlag", "spendControlFlag", "providerKey"] as const) {
+    if (typeof source[key] === "boolean") gate[key] = source[key] as boolean;
+  }
+  return Object.keys(gate).length ? gate : null;
+}
+
+/** Which gate conditions are missing, in plain Vietnamese; empty when none is known to be missing. */
+export function gateMissingParts(gate: AiGateStatus | null, provider?: unknown): string[] {
+  if (!gate) return [];
+  const parts: string[] = [];
+  if (gate.stagingUrl === false) parts.push("máy chủ này không phải dự án staging (AI chỉ mở ở staging)");
+  if (gate.stagingFlag === false) parts.push("bí mật MCY_AI_ENABLE_STAGING chưa đặt đúng chữ `true`");
+  if (gate.spendControlFlag === false) parts.push("MCY_AI_SPEND_CONTROL_APPROVED chưa đặt đúng chữ `true`");
+  if (gate.providerKey === false) {
+    parts.push(isProviderId(provider)
+      ? `chưa có khóa ${PROVIDER_LABEL[provider]} (bí mật: ${PROVIDER_KEY_SECRET[provider]})`
+      : "chưa có khóa của nhà cung cấp này");
+  }
+  return parts;
+}
+
+function gateClosedMessage(gate: AiGateStatus | null, provider: unknown): string {
+  const parts = gateMissingParts(gate, provider);
+  if (!parts.length) return "Máy chủ chưa mở cổng AI staging cho cổng này, nên chưa bật được. Không có gì thay đổi.";
+  const flagMissing = gate?.stagingFlag === false || gate?.spendControlFlag === false;
+  const steps = flagMissing
+    ? " Vào Supabase → Edge Functions → Secrets đặt đúng `true` (chữ thường, không dấu cách), rồi bấm Tải lại."
+    : gate?.providerKey === false ? " Đặt khóa ở Supabase → Edge Functions → Secrets (màn này không nhận khóa), rồi bấm Tải lại." : "";
+  return `Chưa bật được, không có gì thay đổi. Thiếu: ${parts.join("; ")}.${steps}`;
+}
+
+/**
+ * Anthropic answers 400 to a key created for the whole organization when no workspace is named (docs: API keys > "Select a
+ * workspace"). The fix is in Console or in one optional Edge secret; the value itself never reaches this screen.
+ */
+const ANTHROPIC_REQUEST_REJECTED = "Anthropic từ chối yêu cầu đọc danh sách model. Thường gặp nhất: khóa được tạo cho cả tổ chức (không gắn với một workspace), nên mỗi yêu cầu phải nói rõ workspace. Sửa một trong hai cách: (1) ở Anthropic Console tạo khóa mới thuộc một workspace rồi thay secret ANTHROPIC_API_KEY (dấu khóa đổi, cần xác nhận lại); hoặc (2) thêm secret ANTHROPIC_WORKSPACE_ID ở Supabase → Edge Functions → Secrets, giá trị là cột ID ở Console → Settings > Workspaces (bắt đầu bằng wrkspc_). Nếu đã đặt rồi, kiểm ID đúng workspace của khóa. Xong bấm Tải lại.";
+
+// Classified Anthropic refusals (9/12): the server matches the documented error type and message prefix and sends only the
+// closed reason, never the provider's text.
+const ANTHROPIC_WORKSPACE_REQUIRED = "Anthropic báo khóa này thuộc cả tổ chức (không gắn với một workspace), nên mỗi yêu cầu phải nêu workspace. Sửa một trong hai cách: (1) thêm secret ANTHROPIC_WORKSPACE_ID ở Supabase → Edge Functions → Secrets, giá trị là cột ID ở Console → Settings > Workspaces (bắt đầu bằng wrkspc_); hoặc (2) ở Anthropic Console tạo khóa mới thuộc một workspace rồi thay secret ANTHROPIC_API_KEY (dấu khóa đổi, cần xác nhận lại). Nếu đã đặt ANTHROPIC_WORKSPACE_ID mà vẫn thấy lời này, bản Edge đang chạy chưa gửi workspace: báo kỹ thuật deploy lại. Xong bấm Tải lại.";
+const ANTHROPIC_WORKSPACE_HEADER_INVALID = "Anthropic báo giá trị ANTHROPIC_WORKSPACE_ID không phải ID workspace hợp lệ. Chép lại đúng cột ID ở Console → Settings > Workspaces (bắt đầu bằng wrkspc_, không thêm dấu cách, dấu ngoặc hay tên workspace), đặt lại ở Supabase → Edge Functions → Secrets rồi bấm Tải lại. Nếu khóa đã thuộc một workspace, có thể xóa secret này.";
+const ANTHROPIC_WORKSPACE_NOT_FOUND = "Anthropic không tìm thấy workspace trong ANTHROPIC_WORKSPACE_ID bằng khóa này: ID không đúng, hoặc khóa thuộc một workspace khác. Ở Console → Settings > Workspaces chép lại ID của đúng workspace đã tạo khóa và đặt lại ở Supabase → Edge Functions → Secrets; nếu khóa đã thuộc một workspace, xóa secret ANTHROPIC_WORKSPACE_ID là đủ. Xong bấm Tải lại.";
+const ANTHROPIC_PERMISSION_DENIED = "Anthropic báo khóa không có quyền đọc danh sách model (permission_error). Ở Console kiểm khóa còn hoạt động và thuộc workspace bạn có quyền (Settings > Workspaces), hoặc tạo khóa mới trong workspace đó rồi thay secret ANTHROPIC_API_KEY (dấu khóa đổi, cần xác nhận lại). Xong bấm Tải lại.";
+
+/** Error types a generic refusal may name (same closed list as the server); anything else is shown as "other". */
+const PROVIDER_ERROR_TYPES = new Set([
+  "invalid_request_error", "not_found_error", "permission_error", "authentication_error", "rate_limit_error", "api_error",
+  "billing_error", "overloaded_error", "other",
+]);
+
+/** "HTTP 400 (invalid_request_error)" when the server sent a valid status (400-499); null for an older server or odd values. */
+function rejectedCode(httpStatus: unknown, errorType: unknown): string | null {
+  if (!Number.isInteger(httpStatus) || (httpStatus as number) < 400 || (httpStatus as number) > 499) return null;
+  const type = typeof errorType === "string" && PROVIDER_ERROR_TYPES.has(errorType) ? errorType : "other";
+  return `HTTP ${httpStatus as number} (${type})`;
+}
+
+function modelListMessage(reason: unknown, providerName: string, known: boolean, provider?: unknown, detail: { httpStatus?: unknown; providerErrorType?: unknown } = {}): string {
+  const of = known ? ` của ${providerName}` : "";
+  if (reason === "request_rejected") {
+    const code = rejectedCode(detail.httpStatus, detail.providerErrorType);
+    if (code) return `${known ? providerName : "Nhà cung cấp"} trả ${code}. Ghi lại mã này và báo kỹ thuật.`;
+    // An older server sends no code: keep the earlier advice.
+    if (provider === "anthropic") return ANTHROPIC_REQUEST_REJECTED;
+  }
+  switch (reason) {
+    case "workspace_required":
+      return ANTHROPIC_WORKSPACE_REQUIRED;
+    case "workspace_header_invalid":
+      return ANTHROPIC_WORKSPACE_HEADER_INVALID;
+    case "workspace_not_found":
+      return ANTHROPIC_WORKSPACE_NOT_FOUND;
+    case "permission_denied":
+      return provider === "anthropic" ? ANTHROPIC_PERMISSION_DENIED
+        : `${known ? providerName : "Nhà cung cấp"} báo khóa không có quyền đọc danh sách model. Kiểm quyền của khóa ở trang nhà cung cấp rồi bấm Tải lại.`;
+    case "key_rejected":
+      return `${known ? providerName : "Nhà cung cấp"} từ chối khóa: kiểm tra khóa còn hiệu lực, là khóa API thường (không phải khóa Admin), dán không thừa dấu cách/xuống dòng. Sửa ở Supabase → Edge Functions → Secrets rồi bấm Tải lại.`;
+    case "request_rejected":
+      return `${known ? providerName : "Nhà cung cấp"} từ chối yêu cầu đọc danh sách model (khóa có thể thuộc workspace/dự án không được phép đọc danh sách). Kiểm quyền của khóa ở trang nhà cung cấp rồi bấm Tải lại.`;
+    case "rate_limited":
+      return `${known ? providerName : "Nhà cung cấp"} đang giới hạn số lần gọi. Đợi một lúc rồi bấm Tải lại.`;
+    case "provider_error":
+      return `${known ? providerName : "Nhà cung cấp"} đang lỗi phía họ. Thử lại sau ít phút.`;
+    case "timeout":
+      return `Danh sách model${of} trả lời quá chậm. Thử lại.`;
+    case "network":
+      return `Không kết nối được tới ${known ? providerName : "nhà cung cấp"} để đọc danh sách model. Thử lại.`;
+    case "bad_response":
+      return `Danh sách model${of} trả về không đúng dạng mong đợi. Thử lại; nếu lặp lại, báo kỹ thuật.`;
+    case "no_usable_models":
+      return "Khóa hợp lệ nhưng không có model nào đáp ứng yêu cầu của cổng (đầu ra có cấu trúc, tắt suy nghĩ, effort thấp).";
+    case "key_missing":
+      return `${known ? providerName : "Cổng này"} chưa có khóa nên chưa tải được danh sách. Khóa được đặt ở Supabase (bí mật Edge); màn này không nhận khóa.`;
+    default:
+      return `Không đọc được danh sách model${of} — thử lại.`;
+  }
+}
+
+export function aiErrorMessage(code: string, extra: {
+  provider?: unknown; modelId?: unknown; context?: "price"; reason?: unknown; gate?: unknown; httpStatus?: unknown; providerErrorType?: unknown;
+} = {}): string {
   const providerName = isProviderId(extra.provider) ? PROVIDER_LABEL[extra.provider] : "nhà cung cấp";
   // The server maps its 22023 (value out of range, e.g. a viewing date after today in Vietnam) to request_rejected.
   if (extra.context === "price" && (code === "request_rejected" || code === "invalid_request")) {
@@ -341,13 +452,13 @@ export function aiErrorMessage(code: string, extra: { provider?: unknown; modelI
       return `${isProviderId(extra.provider) ? providerName : "Cổng này"} chưa có khóa nên chưa tải được danh sách. Khóa được đặt ở Supabase (bí mật Edge); màn này không nhận khóa.`;
     case "models_unavailable":
     case "model_catalog_unavailable":
-      return `Không đọc được danh sách model${isProviderId(extra.provider) ? ` của ${providerName}` : ""} — thử lại.`;
+      return modelListMessage(extra.reason, providerName, isProviderId(extra.provider), extra.provider, extra);
     case "ack_text_outdated":
       return "Bản chữ xác nhận vừa đổi ở máy chủ. Tải lại để đọc bản mới rồi xác nhận lại; xác nhận này chưa được ghi.";
     case "owner_access_required":
       return "Tài khoản này chưa được cấp quyền Owner.";
     case "ai_staging_gate_closed":
-      return "Máy chủ chưa mở cổng AI staging cho cổng này, nên chưa bật được. Không có gì thay đổi.";
+      return gateClosedMessage(parseGateStatus(extra.gate), extra.provider);
     case "request_rejected":
     case "invalid_request":
     case "invalid_configuration":

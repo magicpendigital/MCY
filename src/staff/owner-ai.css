@@ -9,9 +9,9 @@
 .ai-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .ai-nav { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 6px; }
-.ai-nav button { text-align: left; border: 1px solid var(--owner-border); background: var(--owner-paper); border-radius: 12px; padding: 10px 12px; cursor: pointer; color: inherit; font: inherit; }
-.ai-nav button b { display: block; font-size: 14px; }
-.ai-nav button[aria-current="page"] { border-color: var(--owner-leaf); box-shadow: inset 3px 0 0 var(--owner-leaf); }
+.ai-owner .ai-nav button { display: block; width: 100%; text-align: left; border-radius: 12px; padding: 10px 12px; font-weight: 400; }
+.ai-owner .ai-nav button b { display: block; font-size: 14px; }
+.ai-owner .ai-nav button[aria-current="page"] { border-color: var(--owner-leaf); box-shadow: inset 3px 0 0 var(--owner-leaf); }
 .ai-nav .ai-small { margin-top: 6px; }
 
 .ai-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -21,7 +21,6 @@
 .ai-section-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; justify-content: space-between; }
 .ai-section-head > div:first-child { flex: 1 1 260px; }
 .ai-head-actions, .ai-warn-actions, .ai-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.ai-owner button, .ai-dialog button { min-height: 40px; font: inherit; }
 .ai-alert { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .ai-alert p { margin: 0; flex: 1 1 260px; }
 
@@ -44,21 +43,15 @@
 .ai-stale-values dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .ai-inline-note { border-radius: 8px; padding: 8px 10px; background: var(--ai-amber-bg); font-size: 14px; }
 .ai-aud { font-size: 12.5px; color: var(--owner-muted); border-top: 1px dashed var(--owner-border); padding-top: 8px; margin-top: 4px; }
-.ai-link { background: none; border: 0; padding: 0 2px; min-height: 0; color: var(--owner-leaf); text-decoration: underline; cursor: pointer; }
-.ai-link[disabled] { color: var(--owner-muted); cursor: not-allowed; }
-.ai-link-danger { background: none; border: 0; color: #8a2f1d; text-decoration: underline; cursor: pointer; }
-.ai-danger { background: #8a2f1d; color: #fff; border: 0; border-radius: 999px; padding: 0 16px; cursor: pointer; }
-.ai-danger[disabled] { opacity: 0.5; cursor: not-allowed; }
 .ai-spacer { flex: 1 1 auto; }
 
 .ai-switch-row { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
 .ai-switch-row > div { flex: 1 1 260px; }
-.ai-switch { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--owner-border); border-radius: 999px; background: var(--owner-paper); padding: 4px 12px 4px 4px; cursor: pointer; color: inherit; }
-.ai-switch span { width: 40px; height: 24px; border-radius: 999px; background: var(--owner-border); position: relative; }
+.ai-owner .ai-switch, .aic .ai-switch { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 4px 12px 4px 4px; font-weight: 400; }
+.ai-switch span { flex: 0 0 auto; width: 40px; height: 24px; border-radius: 999px; background: var(--ai-btn-track); position: relative; }
 .ai-switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left 0.15s; }
 .ai-switch[aria-checked="true"] span { background: var(--owner-leaf); }
 .ai-switch[aria-checked="true"] span::after { left: 19px; }
-.ai-switch[disabled] { opacity: 0.55; cursor: not-allowed; }
 .ai-conditions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
 .ai-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
@@ -82,8 +75,7 @@
 .ai-provider-title { flex: 1 1 220px; }
 .ai-rank { width: 28px; height: 28px; border-radius: 50%; background: var(--owner-leaf); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 600; }
 .ai-arrows { display: inline-flex; gap: 4px; margin-left: 6px; }
-.ai-arrows button { min-width: 40px; min-height: 40px; border: 1px solid var(--owner-border); border-radius: 8px; background: var(--owner-paper); cursor: pointer; }
-.ai-arrows button[disabled] { opacity: 0.4; cursor: not-allowed; }
+.ai-owner .ai-arrows button { min-width: 40px; padding: 0; border-radius: 8px; font-size: 16px; }
 .ai-ack-line { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .ai-modes { border: 1px solid var(--owner-border); border-radius: 12px; padding: 10px 12px; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
 .ai-modes legend { font-weight: 600; padding: 0 4px; }
@@ -119,9 +111,6 @@
 .ai-dialog ul { margin: 0; padding-left: 20px; }
 .ai-dialog-meta { font-size: 13px; color: var(--color-text-muted, #5d675f); }
 .ai-dialog-actions { justify-content: flex-end; }
-.ai-dialog-actions button { border-radius: 999px; padding: 0 16px; border: 1px solid var(--color-border, #d8d3c6); background: transparent; cursor: pointer; }
-.ai-dialog-actions .owner-primary, .ai-dialog-actions .ai-danger { border: 0; }
-.ai-dialog-actions button[disabled] { opacity: 0.5; cursor: not-allowed; }
 .ai-ack-text { max-height: 260px; overflow-y: auto; border: 1px solid var(--color-border, #d8d3c6); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
 .ai-ack-text li { margin-bottom: 6px; }
 .ai-src { display: inline; font-size: 11.5px; color: var(--color-text-muted, #5d675f); }
@@ -150,3 +139,46 @@
   .ai-table td::before { content: attr(data-label); display: block; font-size: 12px; color: var(--owner-muted); }
   .ai-dialog { padding: 16px; max-height: 94vh; }
 }
+
+/* Staff button roles (Owner report 6/12: buttons had no visible edge at rest). One set for the AI screen, its dialogs and
+   the AI catalog. Every control shows a boundary or fill at rest: line #6b766d is >= 4:1 on every surface used here
+   (paper, canvas, amber, rose, green notes), text >= 4.5:1. Plain selectors only (iOS 15): no :has, :where, nesting or color-mix.
+   - secondary (default for any button here, class ai-btn): surface fill, 1px line, ink text
+   - primary (owner-primary): terracotta fill, light text
+   - danger (ai-danger): deep red fill; ai-btn ai-btn-danger: red outline for withdraw/remove/turn-off
+   - link (ai-link, ai-link-danger): only inside a sentence; underlined, forest/red text
+   - disabled: dashed line on a grey fill, muted text, no opacity, so it stays readable but clearly off */
+.ai-owner, .ai-dialog, .aic {
+  --ai-btn-line: #6b766d; --ai-btn-ink: var(--color-ink, #283d31); --ai-btn-fill: var(--color-surface, #fffdf9); --ai-btn-hover: #eef2ea;
+  --ai-btn-off-fill: #efeee8; --ai-btn-off-line: #7d897f; --ai-btn-off-ink: #56665a; --ai-btn-track: #7d897f; --ai-btn-red: #8a2f1d;
+}
+.ai-owner button, .ai-dialog button, .aic button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 16px;
+  border: 1px solid var(--ai-btn-line); border-radius: 999px; background: var(--ai-btn-fill); color: var(--ai-btn-ink);
+  font: inherit; font-size: 14px; font-weight: 650; line-height: 1.3; text-align: center; white-space: normal; cursor: pointer;
+  -webkit-appearance: none; appearance: none;
+}
+.ai-owner button:hover, .ai-dialog button:hover, .aic button:hover { background: var(--ai-btn-hover); border-color: var(--owner-leaf, #425d48); }
+.ai-owner button:focus-visible, .ai-dialog button:focus-visible, .aic button:focus-visible { outline: 3px solid #b77a55; outline-offset: 2px; }
+
+.ai-owner .owner-primary, .ai-dialog .owner-primary, .aic .owner-primary { border-color: var(--owner-clay, #8e4b35); background: var(--owner-clay, #8e4b35); color: #fffdfa; font-weight: 750; transition: none; }
+.ai-owner .owner-primary:hover, .ai-dialog .owner-primary:hover, .aic .owner-primary:hover { border-color: #7a3f2c; background: #7a3f2c; transform: none; }
+.ai-owner .ai-danger, .ai-dialog .ai-danger, .aic .ai-danger { border-color: var(--ai-btn-red); background: var(--ai-btn-red); color: #fffdfa; font-weight: 750; }
+.ai-owner .ai-danger:hover, .ai-dialog .ai-danger:hover, .aic .ai-danger:hover { border-color: #6f2416; background: #6f2416; }
+.ai-owner .ai-btn-danger, .ai-dialog .ai-btn-danger, .aic .ai-btn-danger { border-color: var(--ai-btn-red); color: var(--ai-btn-red); }
+.ai-owner .ai-btn-danger:hover, .ai-dialog .ai-btn-danger:hover, .aic .ai-btn-danger:hover { border-color: var(--ai-btn-red); background: #fbe9e4; }
+
+.ai-owner .ai-link, .ai-dialog .ai-link, .aic .ai-link, .ai-owner .ai-link-danger, .ai-dialog .ai-link-danger, .aic .ai-link-danger {
+  display: inline; min-height: 0; padding: 0 2px; border: 0; border-radius: 2px; background: none; color: var(--owner-leaf, #425d48);
+  font-weight: 650; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
+}
+.ai-owner .ai-link-danger, .ai-dialog .ai-link-danger, .aic .ai-link-danger { color: var(--ai-btn-red); }
+.ai-owner .ai-link:hover, .ai-dialog .ai-link:hover, .aic .ai-link:hover, .ai-owner .ai-link-danger:hover, .ai-dialog .ai-link-danger:hover, .aic .ai-link-danger:hover { background: none; text-decoration-thickness: 2px; }
+
+.ai-owner button:disabled, .ai-dialog button:disabled, .aic button:disabled,
+.ai-owner button:disabled:hover, .ai-dialog button:disabled:hover, .aic button:disabled:hover {
+  border: 1px dashed var(--ai-btn-off-line); background: var(--ai-btn-off-fill); color: var(--ai-btn-off-ink); font-weight: 500; cursor: not-allowed; opacity: 1; transform: none;
+}
+.ai-owner .ai-link:disabled, .ai-dialog .ai-link:disabled, .aic .ai-link:disabled,
+.ai-owner .ai-link:disabled:hover, .ai-dialog .ai-link:disabled:hover, .aic .ai-link:disabled:hover { border: 0; background: none; color: var(--ai-btn-off-ink); text-decoration-style: dashed; }
+.ai-owner .ai-switch:disabled span, .aic .ai-switch:disabled span { background: #a9b2aa; }

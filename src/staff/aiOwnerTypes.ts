@@ -60,10 +60,13 @@ export type ProviderStatus = {
   acknowledgementsCurrent: boolean;
   freeTierExpiresAt: string | null;
   freeTierExpired: boolean;
+  /** Anthropic only (7/12): whether a well-formed ANTHROPIC_WORKSPACE_ID is set on the server. Never its value. */
+  workspaceConfigured?: boolean;
 };
 
 export type ModelListState =
   | { state: "loading" }
   | { state: "nokey" }
-  | { state: "error" }
+  /** message: the server's reason in plain Vietnamese (aiErrorMessage); absent = generic retry text. */
+  | { state: "error"; message?: string }
   | { state: "loaded"; models: LiveModel[]; truncated: boolean; loadedAt: number };

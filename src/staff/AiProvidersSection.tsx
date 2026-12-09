@@ -90,7 +90,7 @@ export function AiProvidersSection(props: Props) {
         <p className="ai-small">Lượt AI thử cổng 1, model 1 trước. Thứ tự bản số {budget.priority.revision} · đổi lần cuối {formatVnShort(budget.priority.updated_at)} bởi Owner{lastList ? ` · danh sách model tải lúc ${formatVnClock(lastList)}` : ""}</p>
       </div>
       <div className="ai-head-actions">
-        <button type="button" onClick={props.onReloadLists}>Tải lại danh sách</button>
+        <button type="button" className="ai-btn" onClick={props.onReloadLists}>Tải lại danh sách</button>
         <button type="button" className="owner-primary" disabled={!dirty || props.busy || Boolean(props.stale)} onClick={props.onSave}>Lưu thứ tự</button>
       </div>
     </div>
@@ -161,8 +161,8 @@ function ProviderCard(props: Props & { status: ProviderStatus; index: number; to
 
     <p>{status.keyConfigured ? <>Khóa: <b>có</b> · dấu <code>{fp}</code></> : <>Khóa: <b>chưa có</b></>}</p>
     <p className="ai-ack-line">Quyền riêng tư: {privacyCurrent
-      ? <><span className="ai-chip is-ok">đã xác nhận</span> bản {status.ackTextVersion} · {formatVnShort(typeof privacyRow?.acknowledged_at === "string" ? privacyRow.acknowledged_at : null)} · cho dấu <code>{fp}</code> <button type="button" className="ai-link" disabled={props.busy} onClick={() => onOpen({ kind: "withdraw", provider, ack: "privacy" })}>Rút xác nhận</button></>
-      : <><span className="ai-chip is-off">chưa xác nhận</span> bản {status.ackTextVersion} <button type="button" className="ai-link" disabled={!status.keyConfigured || ackBlocked || props.busy} onClick={() => onOpen({ kind: "ack", provider, ack: "privacy" })}>Đọc và xác nhận…</button></>}
+      ? <><span className="ai-chip is-ok">đã xác nhận</span> bản {status.ackTextVersion} · {formatVnShort(typeof privacyRow?.acknowledged_at === "string" ? privacyRow.acknowledged_at : null)} · cho dấu <code>{fp}</code> <button type="button" className="ai-btn ai-btn-danger" disabled={props.busy} onClick={() => onOpen({ kind: "withdraw", provider, ack: "privacy" })}>Rút xác nhận</button></>
+      : <><span className="ai-chip is-off">chưa xác nhận</span> bản {status.ackTextVersion} <button type="button" className="ai-btn" disabled={!status.keyConfigured || ackBlocked || props.busy} onClick={() => onOpen({ kind: "ack", provider, ack: "privacy" })}>Đọc và xác nhận…</button></>}
     </p>
 
     {isGemini && status.keyConfigured && <GeminiModes {...props} paidCurrent={paidCurrent} freeCurrent={freeCurrent} />}
@@ -172,7 +172,7 @@ function ProviderCard(props: Props & { status: ProviderStatus; index: number; to
     <ListStatus list={list} onRetry={() => props.onRetryList(provider)} />
     <ModelTable {...props} status={status} ready={ready} />
     <p className="ai-add-row">
-      <button type="button" disabled={list.state !== "loaded" || props.busy || Boolean(props.stale) || props.full} onClick={() => onOpen({ kind: "add", provider })}>+ Thêm model…</button>
+      <button type="button" className="ai-btn" disabled={list.state !== "loaded" || props.busy || Boolean(props.stale) || props.full} onClick={() => onOpen({ kind: "add", provider })}>+ Thêm model…</button>
       <small>{props.full
         ? `Đã đủ ${MAX_MODELS} model trên cả ba cổng (mức tối đa). Bỏ một model (nút trong “Sửa giá”) rồi mới thêm được.`
         : list.state === "loaded"
@@ -187,8 +187,8 @@ export function GeminiExpired({ end, onOpen, busy }: { end: string | null; onOpe
   return <div className="ai-warnbox is-bad" role="status">
     <p><span className="ai-chip is-bad">Tắt: hết hạn thử nghiệm</span> Chế độ thử nghiệm của Gemini đã hết hạn lúc {formatVnDateTime(end)}. Chế độ về Tắt: cổng này không được thử; các cổng khác trong danh sách vẫn chạy. Model “Miễn phí (giá 0)” bị chặn.</p>
     <div className="ai-warn-actions">
-      <button type="button" disabled={busy} onClick={() => onOpen({ kind: "freeTierRenew" })}>Ghi lại (kiểm lại)…</button>
-      <button type="button" disabled={busy} onClick={() => onOpen({ kind: "ack", provider: "gemini", ack: "paid_tier_no_logs" })}>Xác nhận gói trả phí…</button>
+      <button type="button" className="ai-btn" disabled={busy} onClick={() => onOpen({ kind: "freeTierRenew" })}>Ghi lại (kiểm lại)…</button>
+      <button type="button" className="ai-btn" disabled={busy} onClick={() => onOpen({ kind: "ack", provider: "gemini", ack: "paid_tier_no_logs" })}>Xác nhận gói trả phí…</button>
     </div>
   </div>;
 }
@@ -203,8 +203,8 @@ function GeminiModes(props: Props & { status: ProviderStatus; paidCurrent: boole
     <div className={paidCurrent ? "ai-mode is-on" : "ai-mode"}>
       <div><b>Gói trả phí — không dùng để huấn luyện</b><small>Dự án đã bật Cloud Billing. Cần nhập giá trả phí cho từng model.</small></div>
       {paidCurrent
-        ? <p><span className="ai-chip is-ok">đang dùng</span> <button type="button" className="ai-link" disabled={busy} onClick={() => onOpen({ kind: "withdraw", provider: "gemini", ack: "paid_tier_no_logs" })}>Rút xác nhận</button></p>
-        : <p><span className="ai-chip is-off">chưa xác nhận</span> <button type="button" className="ai-link" disabled={blocked} onClick={() => onOpen({ kind: "ack", provider: "gemini", ack: "paid_tier_no_logs" })}>Đọc và xác nhận…</button></p>}
+        ? <p><span className="ai-chip is-ok">đang dùng</span> <button type="button" className="ai-btn ai-btn-danger" disabled={busy} onClick={() => onOpen({ kind: "withdraw", provider: "gemini", ack: "paid_tier_no_logs" })}>Rút xác nhận</button></p>
+        : <p><span className="ai-chip is-off">chưa xác nhận</span> <button type="button" className="ai-btn" disabled={blocked} onClick={() => onOpen({ kind: "ack", provider: "gemini", ack: "paid_tier_no_logs" })}>Đọc và xác nhận…</button></p>}
     </div>
     <div className={freeCurrent ? "ai-mode is-on is-amber" : "ai-mode"}>
       <div><b>Chế độ thử nghiệm — gói miễn phí</b>
@@ -213,8 +213,8 @@ function GeminiModes(props: Props & { status: ProviderStatus; paidCurrent: boole
           : <small>Chỉ nhóm thử trên staging, tối đa 20 tài khoản; tự hết hạn sau 30 ngày.</small>}
       </div>
       {freeCurrent
-        ? <p><span className="ai-chip is-amber">đang dùng</span> <button type="button" className="ai-link" disabled={blocked} onClick={() => onOpen({ kind: "freeTierRenew" })}>Ghi lại (kiểm lại)…</button> <button type="button" className="ai-link" disabled={busy} onClick={() => onOpen({ kind: "freeTierOff" })}>Tắt chế độ thử nghiệm…</button></p>
-        : <p><button type="button" className="ai-link" disabled={blocked} onClick={() => onOpen({ kind: "freeTier" })}>Bật chế độ thử nghiệm…</button></p>}
+        ? <p><span className="ai-chip is-amber">đang dùng</span> <button type="button" className="ai-btn" disabled={blocked} onClick={() => onOpen({ kind: "freeTierRenew" })}>Ghi lại (kiểm lại)…</button> <button type="button" className="ai-btn ai-btn-danger" disabled={busy} onClick={() => onOpen({ kind: "freeTierOff" })}>Tắt chế độ thử nghiệm…</button></p>
+        : <p><button type="button" className="ai-btn" disabled={blocked} onClick={() => onOpen({ kind: "freeTier" })}>Bật chế độ thử nghiệm…</button></p>}
     </div>
     <p className="ai-small">Ghi xác nhận một chế độ thì chế độ kia tự rút. Tắt chế độ thử nghiệm: model “Miễn phí (giá 0)” bị chặn tới khi nhập giá trả phí. Chế độ thử nghiệm tự hết hạn 30 ngày sau lần ghi: chế độ về Tắt, Gemini bị bỏ qua, các cổng khác vẫn chạy (trạng thái ở AI3).</p>
   </fieldset>;
@@ -223,7 +223,7 @@ function GeminiModes(props: Props & { status: ProviderStatus; paidCurrent: boole
 function ListStatus({ list, onRetry }: { list: ModelListState; onRetry: () => void }) {
   if (list.state === "loading") return <p className="ai-list-status" role="status">Danh sách model… <span className="ai-skeleton" aria-hidden="true" /></p>;
   if (list.state === "nokey") return <p className="ai-list-status">Chưa có khóa nên chưa tải được danh sách. <small>Thêm khóa ở Supabase rồi bấm “Tải lại danh sách”.</small></p>;
-  if (list.state === "error") return <p className="ai-list-status is-bad" role="alert">Không đọc được danh sách model — thử lại. <button type="button" className="ai-link" onClick={onRetry}>Thử lại</button></p>;
+  if (list.state === "error") return <p className="ai-list-status is-bad" role="alert">{list.message || "Không đọc được danh sách model — thử lại."} <button type="button" className="ai-link" onClick={onRetry}>Thử lại</button></p>;
   return <>
     <p className="ai-list-status">Danh sách model: đã tải {list.models.length} model lúc {formatVnClock(list.loadedAt)}</p>
     {list.truncated && <p className="ai-inline-note" role="note">Cổng trả về nhiều hơn {list.models.length} model; màn chỉ nhận {list.models.length} model đầu. Model ngoài phần này hiện là “chưa kiểm được với danh sách”, không bị coi là đã mất.</p>}
@@ -266,10 +266,10 @@ function ModelTable(props: Props & { status: ProviderStatus; ready: boolean; mod
         <td data-label="Nguồn">{row ? <><a href={row.source_url} target="_blank" rel="noopener noreferrer">{shortSource(row.source_url)}</a><small>xem {formatCalendarDate(row.observed_on)}</small></> : "—"}</td>
         <td data-label="Trạng thái"><span className={`ai-chip ${state.tone}`}>{state.text}</span></td>
         <td data-label="Thao tác">{listed === "missing"
-          ? <button type="button" className="ai-link" disabled={lists[provider].state !== "loaded" || Boolean(props.stale)} onClick={() => onOpen({ kind: "add", provider, replace: m.model_id })}>Chọn model khác…</button>
+          ? <button type="button" className="ai-btn" disabled={lists[provider].state !== "loaded" || Boolean(props.stale)} onClick={() => onOpen({ kind: "add", provider, replace: m.model_id })}>Chọn model khác…</button>
           : row?.stale
-            ? <button type="button" className="ai-link" onClick={() => onOpen({ kind: "price", provider, modelId: m.model_id, reverify: true })}>Xem lại giá</button>
-            : <button type="button" className="ai-link" onClick={() => onOpen({ kind: "price", provider, modelId: m.model_id, reverify: false })}>Sửa giá</button>}</td>
+            ? <button type="button" className="ai-btn" onClick={() => onOpen({ kind: "price", provider, modelId: m.model_id, reverify: true })}>Xem lại giá</button>
+            : <button type="button" className="ai-btn" onClick={() => onOpen({ kind: "price", provider, modelId: m.model_id, reverify: false })}>Sửa giá</button>}</td>
       </tr>;
     })}</tbody>
   </table></div>;

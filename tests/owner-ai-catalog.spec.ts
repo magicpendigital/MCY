@@ -180,9 +180,9 @@ test('"i" card shows the policy limits and closes with Escape back to its button
   await page.getByRole('heading', {name:'Cho AI chọn', exact:true}).click();
   await expect(what).toHaveCount(0);
   const box = await info.boundingBox();
-  expect(box && box.width).toBeLessThan(44);
-  const target = await info.evaluate(el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el, '::after'); return r.width - parseFloat(s.left) - parseFloat(s.right); });
-  expect(target).toBeGreaterThanOrEqual(44);
+  // The button itself is the 44 px target (no invisible overlay: that read as clipped text in the contrast audit).
+  expect(box && box.width).toBeGreaterThanOrEqual(44);
+  expect(box && box.height).toBeGreaterThanOrEqual(44);
   await page.getByRole('button', {name:'Nhật ký thay đổi'}).click();
   await expect(page.getByRole('heading', {name:'Nhật ký · Cho AI chọn'})).toBeVisible();
   await expect(page.locator('tbody tr')).toHaveCount(1);

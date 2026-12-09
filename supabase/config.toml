@@ -15,12 +15,22 @@ verify_jwt = true
 [functions.teacher-collaboration]
 verify_jwt = true
 
-# X2b (Owner exception 30/11): the only public function. Write-only anonymous invite-link count; the handler checks
+# X2b (Owner exception 30/11): a public function (verify_jwt = false; mcy-feedback below is the other one). Write-only anonymous invite-link count; the handler checks
 # origin, shape and size, and the service-only RPC keeps its own limits.
 [functions.invite-open]
 verify_jwt = false
 
+# E4 user feedback (Owner boards E0c/E0d, 8/12): guests may send feedback, so the gateway does not require a JWT. The handler
+# verifies a token when one is sent (an invalid one is refused, never treated as a guest), checks origin, shape and size, and the
+# service-only RPC keeps its own limits. Not deployed until the Owner asks.
+[functions.mcy-feedback]
+verify_jwt = false
+
 [functions.learner-practice]
+verify_jwt = true
+
+# Early access programme, learner side (draft, not deployed): status, join, withdraw, leave the waitlist.
+[functions.mcy-early-access]
 verify_jwt = true
 
 # MCY managed Auth email templates — VI/EN; notification enablement is separate.

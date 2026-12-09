@@ -164,9 +164,27 @@ test("consent, gates and body state still come first under v2", async () => {
   const stop = v2Harness();
   assert.equal((await (await stop.handler(request({ ...V2, stopRequested: true }))).json()).status, "safety_stop");
   assert.equal(names(stop).includes("mcy_ai_layer2_catalog"), false);
-  const clar = v2Harness();
-  assert.deepEqual(await (await clar.handler(request({ ...V2, context: { ...CONTEXT, pace: null } }))).json(), { status: "clarification", question: "pace", contextRevision: CONTEXT.revision });
-  assert.equal(names(clar).includes("mcy_ai_begin_request"), false);
+});
+
+test("U5 (board AI11, no pace re-ask): v2 never answers clarification; empty pace or guidance means any, v1 still asks", async () => {
+  // One fitting entry with pace and guidance empty: the rule answer, no model, no usage row (as with both set).
+  const one = v2Harness({ reads: [[LESSON]] });
+  assert.deepEqual(await (await one.handler(request({ ...V2, context: { ...CONTEXT, pace: null, guidance: null } }))).json(), { status: "selected", requestId: REQUEST, contextRevision: CONTEXT.revision, choice: { kind: "video_lesson", id: LESSON.id, version: LESSON.version }, ranker: "rule" });
+  assert.equal(names(one).includes("mcy_ai_begin_request"), false);
+  assert.deepEqual([one.providerCalls.length, one.modelCalls.length], [0, 0]);
+  // Entries with different paces all fit an empty pace; the model sees null, never an invented label.
+  const many = v2Harness({ ...answer("option_1"), reads: [[LESSON, { ...CHUT, meta: { ...CHUT.meta, pace: "steady", guidance: "less" } }]] });
+  const r = await (await many.handler(request({ ...V2, context: { ...CONTEXT, pace: null, guidance: null } }))).json();
+  assert.equal(r.status, "selected"); assert.equal(r.ranker, "ai");
+  const upstream = JSON.parse(many.providerCalls[0].body.messages[1].content);
+  assert.deepEqual([upstream.preferences.pace, upstream.preferences.guidance, upstream.options.length], [null, null, 2]);
+  // A set pace still filters (unchanged).
+  const filtered = v2Harness({ reads: [[LESSON, { ...CHUT, meta: { ...CHUT.meta, pace: "steady" } }]] });
+  assert.equal((await (await filtered.handler(request({ ...V2, context: { ...CONTEXT, guidance: null } }))).json()).ranker, "rule");
+  // v1 is untouched: it still asks pace first, with no usage row.
+  const v1 = harness();
+  assert.deepEqual(await (await v1.handler(request({ context: { ...CONTEXT, pace: null } }))).json(), { status: "clarification", question: "pace", contextRevision: CONTEXT.revision });
+  assert.equal(names(v1).includes("mcy_ai_begin_request"), false);
 });
 
 test("one fitting entry is answered from the catalog with ranker \"rule\": no model, no usage row, no hold", async () => {

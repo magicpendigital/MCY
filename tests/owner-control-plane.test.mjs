@@ -120,8 +120,21 @@ test("Owner reads require server RPC authorization and never return the OpenRout
     gatewayKeyConfigured: false,
     spendControlApproved: false,
     enableGateOpen: false,
+    stagingFlag: false,
+    providers: [
+      { provider: "openrouter", keyConfigured: true },
+      { provider: "anthropic", keyConfigured: false, workspaceConfigured: false },
+      { provider: "gemini", keyConfigured: false },
+    ],
     environment: "staging",
   });
+  // W (7/12): a well-formed ANTHROPIC_WORKSPACE_ID is reported as a boolean only; the id itself never leaves Edge.
+  for (const [value, expected] of [["wrkspc_01FixtureWorkspace0007", true], ["  wrkspc_01FixtureWorkspace0007\n", true], ["wrkspc_bad-value", false], ["", false]]) {
+    const workspace = harness({ env: { OPENROUTER_API_KEY: secret, ANTHROPIC_API_KEY: "test-only-anthropic", ANTHROPIC_WORKSPACE_ID: value } });
+    const workspaceText = await (await workspace.handler(request({ action: "read_ai" }))).text();
+    assert.equal(workspaceText.includes("wrkspc_"), false);
+    assert.deepEqual(JSON.parse(workspaceText).providers[1], { provider: "anthropic", keyConfigured: true, workspaceConfigured: expected });
+  }
   assert.deepEqual(allowed.calls, [{ name: "mcy_ai_get_owner_config", args: { p_actor_id: OWNER_ID } }]);
   assert.deepEqual(allowed.modelsCalls, [secret], "Owner can inspect readiness while inference remains off");
 
@@ -203,29 +216,48 @@ test("oversized, malformed, and structurally invalid requests fail before RPC", 
   assert.equal(invalid.calls.length, 0);
 });
 
-test("enable requests fail closed before RPC unless staging, spend approval, and key gates are open", async () => {
-  const noKey = harness({ env: { MCY_AI_ENABLE_STAGING: "true" } });
-  assert.deepEqual(await jsonResponse(await noKey.handler(request(savePayload({ enabled: true, model_id: "provider/model-a" })))), {
-    status: 409, body: { error: "ai_staging_gate_closed" },
+test("enable requests are Owner-checked first, then fail closed with boolean gate diagnostics before any catalogue call", async () => {
+  const enable = () => request(savePayload({ enabled: true, model_id: "provider/model-a" }));
+  const ownerCall = [{ name: "mcy_ai_get_owner_config", args: { p_actor_id: OWNER_ID } }];
+
+  // A non-Owner never learns which gate is missing or whether a key is set.
+  const nonOwner = harness({
+    env: { MCY_AI_ENABLE_STAGING: "true" },
+    rpcResults: { mcy_ai_get_owner_config: { data: null, error: { message: "Owner role required" } } },
   });
-  assert.equal(noKey.calls.length, 0);
+  assert.deepEqual(await jsonResponse(await nonOwner.handler(enable())), { status: 403, body: { error: "owner_access_required" } });
+  assert.equal(nonOwner.modelsCalls.length, 0);
+
+  const noKey = harness({ env: { MCY_AI_ENABLE_STAGING: "true" } });
+  assert.deepEqual(await jsonResponse(await noKey.handler(enable())), {
+    status: 409,
+    body: { error: "ai_staging_gate_closed", provider: "openrouter", gate: { stagingUrl: true, stagingFlag: true, spendControlFlag: false, providerKey: false } },
+  });
+  assert.deepEqual(noKey.calls, ownerCall);
   assert.equal(noKey.modelsCalls.length, 0);
 
-  const noSpendApproval = harness({
-    env: { OPENROUTER_API_KEY: "test-only-key", MCY_AI_ENABLE_STAGING: "true" },
+  const secret = "test-only-key-never-echo";
+  const noSpendApproval = harness({ env: { OPENROUTER_API_KEY: secret, MCY_AI_ENABLE_STAGING: "true" } });
+  const noSpendResponse = await noSpendApproval.handler(enable());
+  const noSpendText = await noSpendResponse.text();
+  assert.equal(noSpendText.includes(secret), false);
+  assert.deepEqual({ status: noSpendResponse.status, body: JSON.parse(noSpendText) }, {
+    status: 409,
+    body: { error: "ai_staging_gate_closed", provider: "openrouter", gate: { stagingUrl: true, stagingFlag: true, spendControlFlag: false, providerKey: true } },
   });
-  assert.deepEqual(await jsonResponse(await noSpendApproval.handler(request(savePayload({ enabled: true, model_id: "provider/model-a" })))), {
-    status: 409, body: { error: "ai_staging_gate_closed" },
-  });
-  assert.equal(noSpendApproval.calls.length, 0);
+  assert.deepEqual(noSpendApproval.calls, ownerCall);
   assert.equal(noSpendApproval.modelsCalls.length, 0);
 
-  const closedFlag = harness({ env: { OPENROUTER_API_KEY: "test-only-key", MCY_AI_ENABLE_STAGING: "false" } });
-  assert.equal((await closedFlag.handler(request(savePayload({ enabled: true, model_id: "provider/model-a" })))).status, 409);
-  assert.equal(closedFlag.calls.length, 0);
-  assert.equal(closedFlag.modelsCalls.length, 0);
+  // Flags must be exactly "true": capitalised or padded values stay closed and are reported as missing.
+  for (const flag of ["false", "True", " true", "true\n", "1"]) {
+    const closedFlag = harness({ env: { OPENROUTER_API_KEY: secret, MCY_AI_ENABLE_STAGING: flag, MCY_AI_SPEND_CONTROL_APPROVED: "true" } });
+    const closed = await jsonResponse(await closedFlag.handler(enable()));
+    assert.equal(closed.status, 409);
+    assert.deepEqual(closed.body.gate, { stagingUrl: true, stagingFlag: false, spendControlFlag: true, providerKey: true });
+    assert.deepEqual(closedFlag.calls, ownerCall);
+    assert.equal(closedFlag.modelsCalls.length, 0);
+  }
 });
-
 test("enabled saves check owner, configuration version, and live model before persistence", async () => {
   const enabledConfig = { ...DEFAULT_CONFIG, enabled: true, model_id: "provider/model-a" };
   const ownerDenied = harness({

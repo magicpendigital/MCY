@@ -13,7 +13,9 @@
 //   bound to the key fingerprint, before this adapter is ever called.
 // - String lengths are not enforced by the provider (`maxLength` is ignored): the caller's server checks stay.
 import { isRecord, readBoundedProviderJson, readProviderErrorBody } from "./boundedJson.ts";
-import { AiProviderError, bodyFailureCode, fetchFailureCode, tokenCount, usageFrom } from "./errors.ts";
+import {
+  AiProviderError, ModelListShapeError, bodyFailureCode, fetchFailureCode, modelListFailureReason, modelListStatusReason, tokenCount, usageFrom,
+} from "./errors.ts";
 import type { AiProviderErrorCode } from "./errors.ts";
 import type { AiCompletion, AiCompletionRequest, AiFetch, AiModelInfo, AiProvider, AiProviderDescriptor, AiReportedTokens } from "./types.ts";
 
@@ -84,6 +86,13 @@ function errorStatusCode(status: number, body: unknown): AiProviderErrorCode {
   return "provider_unavailable";
 }
 
+/** `error.details[].reason === "API_KEY_INVALID"` in a Google error body; nothing else is read. */
+function geminiKeyInvalid(body: unknown): boolean {
+  const error = isRecord(body) && isRecord(body.error) ? body.error : null;
+  const details = Array.isArray(error?.details) ? error.details : [];
+  return details.some(item => isRecord(item) && item.reason === "API_KEY_INVALID");
+}
+
 export type GeminiProviderOptions = {
   apiKey: string;
   fetcher?: AiFetch;
@@ -91,9 +100,11 @@ export type GeminiProviderOptions = {
 
 export function createGeminiProvider(options: GeminiProviderOptions): AiProvider {
   const fetcher: AiFetch = options.fetcher ?? ((input, init) => fetch(input, init));
+  // A secret pasted with a trailing newline or space is sent without it (6/12). Never logged.
+  const apiKey = options.apiKey.trim();
 
   async function listModels(): Promise<AiModelInfo[]> {
-    if (!options.apiKey.trim()) throw new AiProviderError("models_unavailable", { sentToProvider: false });
+    if (!apiKey) throw new AiProviderError("models_unavailable", { sentToProvider: false, reason: "key_missing" });
     try {
       const signal = AbortSignal.timeout(8000);
       const models: AiModelInfo[] = [];
@@ -101,13 +112,16 @@ export function createGeminiProvider(options: GeminiProviderOptions): AiProvider
       let pageToken: string | null = null;
       for (let page = 0; page < MODEL_LIST_PAGES; page += 1) {
         const url = `${GEMINI_API_BASE}/models?pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`;
-        const response = await fetcher(url, { method: "GET", redirect: "error", signal, headers: headers(options.apiKey) });
+        const response = await fetcher(url, { method: "GET", redirect: "error", signal, headers: headers(apiKey) });
         if (!response.ok) {
-          void response.body?.cancel().catch(() => undefined);
-          throw new Error("models_unavailable");
+          // Google answers an invalid key with 400 INVALID_ARGUMENT whose details carry reason API_KEY_INVALID; only that
+          // one field is read (the text is dropped), so a bad key is not reported as a bad request.
+          const keyInvalid = response.status === 400 && geminiKeyInvalid(await readProviderErrorBody(response));
+          if (response.status !== 400) void response.body?.cancel().catch(() => undefined);
+          throw new AiProviderError("models_unavailable", { sentToProvider: false, reason: keyInvalid ? "key_rejected" : modelListStatusReason(response.status) });
         }
         const body = await readBoundedProviderJson(response, MODEL_LIST_BYTES);
-        if (!isRecord(body) || !Array.isArray(body.models)) throw new Error("models_unavailable");
+        if (!isRecord(body) || !Array.isArray(body.models)) throw new ModelListShapeError();
         for (const item of body.models) {
           if (!isRecord(item) || typeof item.name !== "string" || !item.name.startsWith("models/")) continue;
           const id = item.name.slice("models/".length);
@@ -121,12 +135,12 @@ export function createGeminiProvider(options: GeminiProviderOptions): AiProvider
         const next = body.nextPageToken;
         if (next === undefined || next === null || next === "") return models;
         // Page tokens are opaque; only a bounded, URL-safe token is sent on, anything else fails closed.
-        if (typeof next !== "string" || !/^[A-Za-z0-9_=-]{1,512}$/.test(next)) throw new Error("models_unavailable");
+        if (typeof next !== "string" || !/^[A-Za-z0-9_=-]{1,512}$/.test(next)) throw new ModelListShapeError();
         pageToken = next;
       }
-      throw new Error("models_unavailable");
-    } catch {
-      throw new AiProviderError("models_unavailable", { sentToProvider: false });
+      throw new ModelListShapeError();
+    } catch (error) {
+      throw new AiProviderError("models_unavailable", { sentToProvider: false, reason: modelListFailureReason(error) });
     }
   }
 
@@ -136,7 +150,7 @@ export function createGeminiProvider(options: GeminiProviderOptions): AiProvider
     try {
       response = await fetcher(geminiGenerateUrl(request.model), {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(request.timeoutMs ?? 25000),
-        headers: headers(options.apiKey),
+        headers: headers(apiKey),
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: request.system }] },
           contents: [{ role: "user", parts: [{ text: request.user }] }],

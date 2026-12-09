@@ -6,6 +6,7 @@ import {
   formatVnDateTime, formatVnShort, formatCalendarDate, vnToday, vnDatePlusDays, earlierIso, daysLeft, daysLeftLabel,
   expiryState, freeTierRow, freeTierExpiry, moveItem, moveModelWithinProvider, positionAnnouncement, completeProviderOrder,
   parsePriorityModels, priorityPayload, samePriority, filterModels, capUsedPercent, meterWidths, aiErrorMessage, isConflictCode,
+  gateMissingParts, parseGateStatus,
 } from "../src/staff/aiOwnerHelpers.ts";
 import { BUNDLED_ACK_TEXT_VERSIONS, BUNDLED_FREE_TIER_ACK_TEXT_VERSION, bundledAckVersion } from "../src/staff/aiAckTexts.ts";
 import { AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, ackTextVersionFor } from "../supabase/functions/_shared/aiProviderSelection.ts";
@@ -218,4 +219,98 @@ test("error messages: model_not_listed, ai_key_missing, models_unavailable, ack_
   assert.match(aiErrorMessage("network"), /không tự gửi lại/);
   assert.equal(isConflictCode("revision_conflict"), true);
   assert.equal(isConflictCode("price_change_unconfirmed"), false);
+});
+
+test("error messages (6/12): each model-list reason names its cause and next step; unknown reasons keep the retry text", () => {
+  const anthropic = reason => aiErrorMessage("models_unavailable", { provider: "anthropic", reason });
+  assert.equal(anthropic("key_rejected").startsWith("Anthropic từ chối khóa: kiểm tra khóa còn hiệu lực, là khóa API thường (không phải khóa Admin), dán không thừa dấu cách/xuống dòng"), true);
+  assert.match(anthropic("request_rejected"), /từ chối yêu cầu đọc danh sách model/);
+  // W (7/12): an organization-scoped Anthropic key needs a workspace; the message names both fixes and no secret value.
+  const rejected = anthropic("request_rejected");
+  assert.match(rejected, /khóa được tạo cho cả tổ chức/);
+  assert.match(rejected, /tạo khóa mới thuộc một workspace/);
+  assert.match(rejected, /thêm secret ANTHROPIC_WORKSPACE_ID/);
+  assert.match(rejected, /Settings > Workspaces/);
+  assert.match(rejected, /bắt đầu bằng wrkspc_/);
+  assert.match(rejected, /Tải lại/);
+  assert.equal(rejected.includes("OPENROUTER_API_KEY"), false);
+  assert.equal(aiErrorMessage("model_catalog_unavailable", { provider: "anthropic", reason: "request_rejected" }), rejected);
+  // Other providers keep the generic text (no workspace advice).
+  for (const provider of ["gemini", "openrouter"]) {
+    const other = aiErrorMessage("models_unavailable", { provider, reason: "request_rejected" });
+    assert.match(other, /từ chối yêu cầu đọc danh sách model/);
+    assert.equal(other.includes("ANTHROPIC_WORKSPACE_ID"), false);
+  }
+  assert.match(anthropic("rate_limited"), /giới hạn số lần gọi/);
+  assert.match(anthropic("provider_error"), /lỗi phía họ/);
+  assert.match(anthropic("timeout"), /quá chậm/);
+  assert.match(anthropic("network"), /Không kết nối được tới Anthropic/);
+  assert.match(anthropic("bad_response"), /không đúng dạng/);
+  assert.equal(anthropic("no_usable_models"), "Khóa hợp lệ nhưng không có model nào đáp ứng yêu cầu của cổng (đầu ra có cấu trúc, tắt suy nghĩ, effort thấp).");
+  assert.match(anthropic("key_missing"), /^Anthropic chưa có khóa/);
+  assert.equal(aiErrorMessage("model_catalog_unavailable", { provider: "gemini", reason: "rate_limited" }), aiErrorMessage("models_unavailable", { provider: "gemini", reason: "rate_limited" }));
+  assert.match(anthropic("something-else"), /Không đọc được danh sách model của Anthropic — thử lại\./);
+  assert.match(aiErrorMessage("models_unavailable", { reason: "key_rejected" }), /^Nhà cung cấp từ chối khóa/);
+});
+
+// W2 (9/12, plan 2026-12-07-ai-anthropic-workspace section 13): the server classifies Anthropic's refusal; each reason says
+// exactly what to do, a generic refusal shows only its HTTP code and closed type, and an older server keeps the old advice.
+test("error messages (9/12): each classified Anthropic refusal names its fix; a generic one shows only its code", () => {
+  const anthropic = (reason, detail = {}) => aiErrorMessage("models_unavailable", { provider: "anthropic", reason, ...detail });
+  const required = anthropic("workspace_required");
+  assert.match(required, /^Anthropic báo khóa này thuộc cả tổ chức/);
+  assert.match(required, /thêm secret ANTHROPIC_WORKSPACE_ID/);
+  assert.match(required, /Settings > Workspaces \(bắt đầu bằng wrkspc_\)/);
+  assert.match(required, /tạo khóa mới thuộc một workspace rồi thay secret ANTHROPIC_API_KEY/);
+  assert.match(required, /chưa gửi workspace: báo kỹ thuật deploy lại/);
+  const invalid = anthropic("workspace_header_invalid");
+  assert.match(invalid, /^Anthropic báo giá trị ANTHROPIC_WORKSPACE_ID không phải ID workspace hợp lệ/);
+  assert.match(invalid, /Chép lại đúng cột ID ở Console → Settings > Workspaces/);
+  const notFound = anthropic("workspace_not_found");
+  assert.match(notFound, /^Anthropic không tìm thấy workspace trong ANTHROPIC_WORKSPACE_ID bằng khóa này/);
+  assert.match(notFound, /chép lại ID của đúng workspace đã tạo khóa/);
+  assert.match(notFound, /xóa secret ANTHROPIC_WORKSPACE_ID là đủ/);
+  const denied = anthropic("permission_denied");
+  assert.match(denied, /^Anthropic báo khóa không có quyền đọc danh sách model \(permission_error\)/);
+  for (const text of [required, invalid, notFound, denied]) {
+    assert.match(text, /Tải lại/);
+    assert.notEqual(text, anthropic("request_rejected"), "each reason has its own words");
+    assert.notEqual(text, anthropic("something-else"));
+  }
+  assert.equal(aiErrorMessage("model_catalog_unavailable", { provider: "anthropic", reason: "workspace_not_found" }), notFound);
+
+  // Generic refusal with the closed detail: only the code, and what to do with it.
+  assert.equal(anthropic("request_rejected", { httpStatus: 400, providerErrorType: "invalid_request_error" }),
+    "Anthropic trả HTTP 400 (invalid_request_error). Ghi lại mã này và báo kỹ thuật.");
+  assert.equal(anthropic("request_rejected", { httpStatus: 404, providerErrorType: "other" }), "Anthropic trả HTTP 404 (other). Ghi lại mã này và báo kỹ thuật.");
+  // An unknown type is shown as "other", never as sent; an odd status drops the code and keeps the older advice.
+  assert.equal(anthropic("request_rejected", { httpStatus: 402, providerErrorType: "<b>free text</b>" }), "Anthropic trả HTTP 402 (other). Ghi lại mã này và báo kỹ thuật.");
+  const older = anthropic("request_rejected");
+  for (const httpStatus of [undefined, 500, 399, "400", 400.5, null]) {
+    assert.equal(anthropic("request_rejected", { httpStatus, providerErrorType: "invalid_request_error" }), older, String(httpStatus));
+  }
+  assert.match(older, /khóa được tạo cho cả tổ chức/, "an older server (no code) keeps the earlier advice");
+  assert.equal(aiErrorMessage("model_catalog_unavailable", { provider: "anthropic", reason: "request_rejected", httpStatus: 400, providerErrorType: "not_found_error" }),
+    "Anthropic trả HTTP 400 (not_found_error). Ghi lại mã này và báo kỹ thuật.");
+  // The detail is read for request_rejected only.
+  assert.equal(anthropic("rate_limited", { httpStatus: 400, providerErrorType: "other" }), anthropic("rate_limited"));
+  // Other providers: unchanged without detail; a non-Anthropic permission_denied gets generic words.
+  assert.match(aiErrorMessage("models_unavailable", { provider: "gemini", reason: "request_rejected" }), /^Gemini từ chối yêu cầu đọc danh sách model/);
+  assert.match(aiErrorMessage("models_unavailable", { provider: "gemini", reason: "permission_denied" }), /^Gemini báo khóa không có quyền/);
+  assert.equal(aiErrorMessage("models_unavailable", { provider: "gemini", reason: "permission_denied" }).includes("ANTHROPIC"), false);
+});
+
+test("error messages (6/12): the gate answer lists exactly the missing conditions and the secret to fix, never a value", () => {
+  assert.equal(aiErrorMessage("ai_staging_gate_closed", { provider: "anthropic", gate: { stagingUrl: true, stagingFlag: false, spendControlFlag: false, providerKey: true } }),
+    "Chưa bật được, không có gì thay đổi. Thiếu: bí mật MCY_AI_ENABLE_STAGING chưa đặt đúng chữ `true`; MCY_AI_SPEND_CONTROL_APPROVED chưa đặt đúng chữ `true`. Vào Supabase → Edge Functions → Secrets đặt đúng `true` (chữ thường, không dấu cách), rồi bấm Tải lại.");
+  assert.equal(aiErrorMessage("ai_staging_gate_closed", { provider: "anthropic", gate: { stagingUrl: true, stagingFlag: true, spendControlFlag: true, providerKey: false } }),
+    "Chưa bật được, không có gì thay đổi. Thiếu: chưa có khóa Anthropic (bí mật: ANTHROPIC_API_KEY). Đặt khóa ở Supabase → Edge Functions → Secrets (màn này không nhận khóa), rồi bấm Tải lại.");
+  assert.match(aiErrorMessage("ai_staging_gate_closed", { provider: "gemini", gate: { stagingUrl: false, stagingFlag: true, spendControlFlag: true, providerKey: true } }), /không phải dự án staging/);
+  // No gate (an older server) or junk: the previous plain message.
+  for (const gate of [undefined, null, "x", [], { stagingFlag: "false" }]) {
+    assert.equal(aiErrorMessage("ai_staging_gate_closed", { gate }), "Máy chủ chưa mở cổng AI staging cho cổng này, nên chưa bật được. Không có gì thay đổi.");
+  }
+  assert.deepEqual(parseGateStatus({ stagingFlag: false, providerKey: true, keyValue: "sk-x" }), { stagingFlag: false, providerKey: true });
+  assert.deepEqual(gateMissingParts({ stagingUrl: true, stagingFlag: true, spendControlFlag: true }), []);
+  assert.deepEqual(gateMissingParts({ spendControlFlag: false }), ["MCY_AI_SPEND_CONTROL_APPROVED chưa đặt đúng chữ `true`"]);
 });

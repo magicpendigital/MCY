@@ -5,8 +5,9 @@
 // Keys never leave Edge: only whether one is set and its 12-character fingerprint. A model id the Owner adds (priority
 // order or save) must be in that provider's live list, read server-side with its key (Owner 5/12: no typo can be saved). No money ceiling is coded anywhere (the Owner decides one later);
 // amounts are only required to be exact whole micro-USD numbers.
-import { aiSpendGateOpen } from "./aiGates.ts";
+import { aiSpendGateOpen, aiSpendGateStatus, type AiGateStatus } from "./aiGates.ts";
 import { isAnthropicModelId } from "./aiProviders/anthropic.ts";
+import { isAiModelListReason, modelListDetail, type AiModelListDetail, type AiModelListReason } from "./aiProviders/errors.ts";
 import { keyFingerprint } from "./aiProviders/fingerprint.ts";
 import { isGeminiModelId } from "./aiProviders/gemini.ts";
 import { isOpenRouterModelId } from "./aiProviders/openrouter.ts";
@@ -14,7 +15,7 @@ import { AI_PROVIDER_IDS, createAiProvider, isAiProviderId } from "./aiProviders
 import type { AiFetch, AiModelInfo, AiProviderId } from "./aiProviders/types.ts";
 import {
   AI_ACK_TEXT_VERSIONS, AI_FREE_TIER_ACK_TEXT_VERSION, ackCurrent, ackKindForDb, ackTextVersionFor, freeTierTestWindow, ownerAckKinds,
-  parsePriorityOrder, providerKey, providerMode, type AiOwnerAckKind,
+  parsePriorityOrder, providerKey, providerMode, providerWorkspaceId, type AiOwnerAckKind,
 } from "./aiProviderSelection.ts";
 
 type RpcError = { code?: string; message?: string } | null;
@@ -85,16 +86,41 @@ async function call(server: Server, name: string, args: Record<string, unknown>)
 
 /**
  * The provider's LIVE model list, read server-side with the key from its Edge secret (the key is never returned), filtered
- * to ids this gateway can store and call. null when the list cannot be read.
+ * to ids this gateway can store and call. When the list cannot be read, `reason` says why from a closed set (errors.ts;
+ * Owner diagnostics 6/12): never provider text. A list that is read but filtered to nothing is `models: []` here; the
+ * read_ai_models answer turns it into reason no_usable_models.
  */
-async function liveModels(provider: AiProviderId, key: string, deps: AiBudgetOwnerDependencies): Promise<AiModelInfo[] | null> {
-  const adapter = createAiProvider(provider, { apiKey: key, fetcher: deps.fetchProvider, readModels: deps.readModels });
+type LiveModels = { models: AiModelInfo[]; reason?: undefined } | { models: null; reason: AiModelListReason; detail: AiModelListDetail | null };
+async function liveModels(provider: AiProviderId, key: string, deps: AiBudgetOwnerDependencies): Promise<LiveModels> {
+  const adapter = createAiProvider(provider, {
+    apiKey: key, fetcher: deps.fetchProvider, readModels: deps.readModels, workspaceId: providerWorkspaceId(deps.env, provider),
+  });
   try {
     const listed = await adapter.listModels();
-    return Array.isArray(listed) ? listed.filter(model => isRecord(model) && isModelIdFor(provider, model.id)) : null;
-  } catch {
-    return null;
+    return Array.isArray(listed)
+      ? { models: listed.filter(model => isRecord(model) && isModelIdFor(provider, model.id)) }
+      : { models: null, reason: "bad_response", detail: null };
+  } catch (error) {
+    const carried = error && typeof error === "object" ? error as { reason?: unknown; reasonDetail?: unknown } : {};
+    const reason = isAiModelListReason(carried.reason) ? carried.reason : "network";
+    // Only a generic request_rejected carries the numeric status and closed error type (Anthropic, 9/12), re-validated here.
+    return { models: null, reason, detail: reason === "request_rejected" ? modelListDetail(carried.reasonDetail) : null };
   }
+}
+
+/** The public fields of a failed list read: the closed reason, plus httpStatus and providerErrorType when known. */
+function listFailure(live: { reason: AiModelListReason; detail: AiModelListDetail | null }): Record<string, unknown> {
+  return live.detail
+    ? { reason: live.reason, httpStatus: live.detail.httpStatus, providerErrorType: live.detail.providerErrorType }
+    : { reason: live.reason };
+}
+
+/** Staging spend-gate conditions as booleans, for the Owner only (every caller checks the Owner first). */
+function gateStatus(env: Env, key: string | null | undefined): AiGateStatus {
+  return aiSpendGateStatus({
+    supabaseUrl: env("SUPABASE_URL"), stagingEnabled: env("MCY_AI_ENABLE_STAGING"),
+    spendControlApproved: env("MCY_AI_SPEND_CONTROL_APPROVED"), providerApiKey: key ?? undefined,
+  });
 }
 
 /**
@@ -108,9 +134,9 @@ async function requireListed(
   for (const provider of providers) {
     const key = providerKey(deps.env, provider);
     if (!key) return reject(409, "ai_key_missing", { provider });
-    const listed = await liveModels(provider, key, deps);
-    if (!listed) return reject(503, "models_unavailable", { provider });
-    const ids = new Set(listed.map(model => model.id));
+    const live = await liveModels(provider, key, deps);
+    if (!live.models) return reject(503, "models_unavailable", { provider, ...listFailure(live) });
+    const ids = new Set(live.models.map(model => model.id));
     const missing = pairs.find(pair => pair.provider === provider && !ids.has(pair.model_id));
     if (missing) return reject(400, "model_not_listed", { provider, modelId: missing.model_id });
   }
@@ -135,8 +161,12 @@ async function readModelList(payload: Record<string, unknown>, actorId: string, 
   if (!await isOwner(actorId, server)) return reject(403, "owner_access_required");
   const key = providerKey(deps.env, provider);
   if (!key) return reject(409, "ai_key_missing");
-  const listed = await liveModels(provider, key, deps);
-  if (!listed) return reject(503, "models_unavailable");
+  const live = await liveModels(provider, key, deps);
+  if (!live.models) return reject(503, "models_unavailable", listFailure(live));
+  const listed = live.models;
+  // Read, but nothing passes this gateway's filter (Anthropic: structured output, thinking off, effort low): its own answer,
+  // never an empty dropdown.
+  if (listed.length === 0) return reject(503, "models_unavailable", { reason: "no_usable_models" });
   // Ids and display names only, plus the provider's own price when it lists one (OpenRouter). Nothing else is passed on.
   // At most AI_MODEL_LIST_MAX entries in the provider's order (truncated says so); the save check above still reads the
   // full list, so a model past the cut can still be saved by its exact id.
@@ -192,9 +222,15 @@ async function readBudget(actorId: string, server: Server, env: Env): Promise<Ai
       acknowledgementsCurrent: mode !== "none",
       freeTierExpiresAt: freeWindow.expiresAt,
       freeTierExpired: freeWindow.expired,
+      // Anthropic only (7/12): whether a well-formed ANTHROPIC_WORKSPACE_ID is set (an organization-scoped key needs it).
+      // A boolean only; the id is never returned and never changes the fingerprint or any acknowledgement.
+      ...(id === "anthropic" ? { workspaceConfigured: providerWorkspaceId(env, id) !== null } : {}),
     };
   });
-  return { status: 200, body: { budget: status, providers } };
+  // Staging spend-gate conditions (Owner only: mcy_ai_get_budget_status re-checks the actor above). Booleans only; each
+  // provider's key presence is its keyConfigured.
+  const { stagingUrl, stagingFlag, spendControlFlag } = gateStatus(env, null);
+  return { status: 200, body: { budget: status, providers, gate: { stagingUrl, stagingFlag, spendControlFlag } } };
 }
 
 async function setCap(payload: Record<string, unknown>, actorId: string, server: Server): Promise<AiBudgetOwnerResult> {
@@ -358,17 +394,18 @@ export async function saveAiWithProvider(
     // Owner first: the gate answer says whether this provider's key is set, which nobody else may learn.
     const { data: current, error: ownerError } = await server.rpc("mcy_ai_get_owner_config", { p_actor_id: actorId });
     if (ownerError || !isRecord(current)) return reject(403, "owner_access_required");
+    // Which condition is missing goes to the Owner only (checked just above), as booleans.
     if (!aiSpendGateOpen({
       supabaseUrl: dependencies.env("SUPABASE_URL"),
       stagingEnabled: dependencies.env("MCY_AI_ENABLE_STAGING"),
       spendControlApproved: dependencies.env("MCY_AI_SPEND_CONTROL_APPROVED"),
       providerApiKey: key ?? undefined,
-    }) || !key) return reject(409, "ai_staging_gate_closed");
+    }) || !key) return reject(409, "ai_staging_gate_closed", { provider, gate: gateStatus(dependencies.env, key) });
     if (Number(current.version_no) !== config.version_no) return reject(409, "configuration_conflict");
     if (!isModelIdFor(provider, config.model_id)) return reject(400, "unsupported_model");
-    const listed = await liveModels(provider, key, dependencies);
-    if (!listed) return reject(503, "model_catalog_unavailable");
-    if (!listed.some(item => item.id === config.model_id)) return reject(400, "model_not_listed");
+    const live = await liveModels(provider, key, dependencies);
+    if (!live.models) return reject(503, "model_catalog_unavailable", { provider, ...listFailure(live) });
+    if (!live.models.some(item => item.id === config.model_id)) return reject(400, "model_not_listed");
   } else if (config.model_id !== "") {
     // Owner first (the answers below say whether a key is set). Before migration 20261205111355 the row has no provider: OpenRouter.
     const { data: current, error: ownerError } = await server.rpc("mcy_ai_get_owner_config", { p_actor_id: actorId });
@@ -377,9 +414,9 @@ export async function saveAiWithProvider(
     if (storedProvider !== provider || current.model_id !== config.model_id) {
       if (!isModelIdFor(provider, config.model_id)) return reject(400, "unsupported_model");
       if (!key) return reject(409, "ai_key_missing");
-      const listed = await liveModels(provider, key, dependencies);
-      if (!listed) return reject(503, "model_catalog_unavailable");
-      if (!listed.some(item => item.id === config.model_id)) return reject(400, "model_not_listed");
+      const live = await liveModels(provider, key, dependencies);
+      if (!live.models) return reject(503, "model_catalog_unavailable", { provider, ...listFailure(live) });
+      if (!live.models.some(item => item.id === config.model_id)) return reject(400, "model_not_listed");
     }
   }
   const { data: saved, error } = await server.rpc("mcy_ai_save_owner_config_v2", {

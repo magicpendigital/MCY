@@ -49,6 +49,7 @@ async function learner(page: Page, capability: Capability, options: { interpret?
     if (path.endsWith("/owner-control-plane")) return route.fulfill({ status: 403, json: { error: "content_review_access_required" } });
     if (path.endsWith("/reading-published/manifest.json") || path.endsWith("/content-published/manifest.json")) return route.fulfill({ status: 404, body: "" });
     if (path.endsWith("/teacher-collaboration")) return route.fulfill({ status: 404, json: { error: "collaboration_unavailable" } });
+    if (path.endsWith("/mcy-early-access")) return route.fulfill({ status: 404, json: { error: "unavailable" } });
     if (path.endsWith("/functions/v1/learner-practice")) return route.fulfill({ json: { result: { entries: [] } } });
     throw new Error(`Unmocked fixture request: ${path}`);
   });

@@ -101,6 +101,7 @@ Thêm ngôn ngữ mới: bật AI cho ngôn ngữ đó **chỉ khi** bộ thử 
    | Secret | Dùng để |
    |---|---|
    | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | khóa từng nhà cung cấp (mỗi hãng một khóa; chỉ cần đặt hãng nào định dùng) |
+   | `ANTHROPIC_WORKSPACE_ID` (tùy chọn, 7/12) | chỉ cần khi khóa Anthropic được tạo cho **cả tổ chức** (khi đó Anthropic trả 400 và màn Owner báo `request_rejected`): ID workspace ở Console → Settings > Workspaces, cột ID, bắt đầu bằng `wrkspc_`. Khóa thuộc một workspace thì bỏ trống. Không phải khóa, không đổi dấu khóa hay xác nhận; màn Owner chỉ thấy đã đặt/chưa đặt; giá trị sai dạng bị bỏ qua. Tự kiểm: [công thức PowerShell](../../docs/status/2026-12-07-anthropic-workspace-diagnostic.md). Cần bản Edge mới (chưa deploy) |
    | `MCY_AI_ENABLE_STAGING` | phải đúng chữ `true` thì cổng chi tiêu mới mở (chỉ trên URL staging) |
    | `MCY_AI_SPEND_CONTROL_APPROVED` | `true` = Owner xác nhận đã đặt hạn mức chi tiêu ở hãng |
    | `MCY_AI_PILOT_ACTORS` | danh sách thử nghiệm: mảng JSON các UUID người dùng, tối đa 20, ví dụ `["uuid-1","uuid-2"]`; người không có trong danh sách không thấy AI |
@@ -157,6 +158,9 @@ Hiện chưa có gì để thử trên app. Ở D0 Owner nhận một báo cáo 
 3. Quy tắc ngôn ngữ: AI chỉ bật theo từng ngôn ngữ sau khi đạt bộ thử riêng; chưa đạt thì chip/chọn tay?
 4. Gói trả phí: chỉ chuẩn bị khung quyền (đã có `entitlements`), chưa làm thanh toán ở 1.0, đồng ý?
 5. Việc **chưa làm** cho tới khi Owner yêu cầu riêng: deploy Edge, đặt secret/bật AI, push.
+
+## Quyết định của Owner 6/12 cho mục 16
+- (2) Duyệt D0; (3) **bật AI cho mọi ngôn ngữ có trong tùy chọn ngôn ngữ của app** (mỗi ngôn ngữ mới tự đi qua nhiều vòng duyệt khi quyết định thêm; bộ thử đo theo từng ngôn ngữ vẫn được báo cáo để Owner thấy, không còn là cổng chặn); (4) chưa làm thanh toán ở 1.0; (5) đồng ý deploy Edge (đã làm: `mcy-ai-assistant` v4), bật AI và push (đã push `main` `b2a68af`; bật AI còn chờ các xác nhận của chính Owner trong màn Cấu hình AI). Danh sách người thử: xem [early-access-and-feedback](2026-12-06-early-access-and-feedback.md).
 
 ## Progress
 - [x] Đọc tài liệu chính thức Decisions API và đối chiếu mã khóa/secret (6/12)

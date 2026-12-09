@@ -111,11 +111,11 @@ export async function runOwnerActorMatrix({ env = process.env, fetcher = fetch, 
         throw new MatrixError(`FAIL ${step}: ${timedOut ? "request exceeded 10 seconds; outcome unconfirmed" : "transport request failed; details omitted"}.`);
       } finally { clearTimeout(timer); }
     }
-    function denied(label, result, status, code) {
+    function denied(label, result, status, code, extraKeys = []) {
       // A 5xx, missing route, token rejection or arbitrary JSON error is not a role denial.
       if (result.status !== status || (code && result.body?.error !== code)
         || !result.body || typeof result.body !== "object" || Array.isArray(result.body)
-        || Object.keys(result.body).some(key => !["error", "code", "message"].includes(key))) {
+        || Object.keys(result.body).some(key => !["error", "code", "message", ...extraKeys].includes(key))) {
         throw new MatrixError(`FAIL ${label}: expected the specific denial; HTTP ${result.status}.`);
       }
       checks += 1;
@@ -154,10 +154,27 @@ export async function runOwnerActorMatrix({ env = process.env, fetcher = fetch, 
     }
     // When gates are open, deployed v1 rejects -1 at its version check before model lookup.
     // Only the specific closed-gate response permits the subsequent Owner read.
-    denied("Owner AI gate closed", await request(path, owner.token, rejectedSaveProbe(true)), 409, "ai_staging_gate_closed");
+    const gateClosed = await request(path, owner.token, rejectedSaveProbe(true));
+    // Since 6/12 the Owner-only gate answer may name the provider and four non-secret booleans (never key text).
+    const gate = gateClosed.body?.gate;
+    const gateKeys = ["stagingUrl", "stagingFlag", "spendControlFlag", "providerKey"];
+    if (gate !== undefined && (!gate || typeof gate !== "object" || Array.isArray(gate)
+      || Object.keys(gate).some(key => !gateKeys.includes(key)) || Object.values(gate).some(value => typeof value !== "boolean"))) {
+      throw new MatrixError("FAIL Owner AI gate closed: gate diagnostics must be booleans only.");
+    }
+    if (gateClosed.body?.provider !== undefined && typeof gateClosed.body.provider !== "string") {
+      throw new MatrixError("FAIL Owner AI gate closed: provider must be a provider id.");
+    }
+    denied("Owner AI gate closed", gateClosed, 409, "ai_staging_gate_closed", ["provider", "gate"]);
     const read = await request(path, owner.token, { action: "read_ai" });
     const body = read.body;
-    const allowedKeys = ["config", "models", "modelCatalogAvailable", "gatewayKeyConfigured", "provider", "providerKeyConfigured", "spendControlApproved", "enableGateOpen", "environment"];
+    const allowedKeys = ["config", "models", "modelCatalogAvailable", "gatewayKeyConfigured", "provider", "providerKeyConfigured", "spendControlApproved", "enableGateOpen", "environment", "stagingFlag", "providers"];
+    const diagnosticsValid = body && (body.stagingFlag === undefined || typeof body.stagingFlag === "boolean")
+      && (body.providers === undefined || (Array.isArray(body.providers) && body.providers.every(item => item && typeof item === "object"
+        // workspaceConfigured (7/12): Anthropic only, a boolean saying ANTHROPIC_WORKSPACE_ID is set; never its value.
+        && Object.keys(item).every(key => key === "provider" || key === "keyConfigured" || (key === "workspaceConfigured" && item.provider === "anthropic"))
+        && typeof item.provider === "string" && typeof item.keyConfigured === "boolean"
+        && (item.workspaceConfigured === undefined || typeof item.workspaceConfigured === "boolean"))));
     const providerFieldsValid = body && (body.provider === "openrouter"
       ? body.providerKeyConfigured === false
       : body.provider === undefined && body.providerKeyConfigured === undefined);
@@ -166,7 +183,7 @@ export async function runOwnerActorMatrix({ env = process.env, fetcher = fetch, 
       || !body.config || Object.keys(body.config).some(key => !configKeys.includes(key))
       || body.config.enabled !== false || !Number.isInteger(body.config.version_no) || body.config.version_no < 1
       || body.environment !== "staging" || body.enableGateOpen !== false
-      || body.gatewayKeyConfigured !== false || !providerFieldsValid || body.spendControlApproved !== false
+      || body.gatewayKeyConfigured !== false || !providerFieldsValid || !diagnosticsValid || body.spendControlApproved !== false
       || body.models !== null || body.modelCatalogAvailable !== false
       || read.headers.get("cache-control") !== "no-store") {
       throw new MatrixError(`FAIL Owner read: expected an AI-off, secret-free, non-cacheable staging response; HTTP ${read.status}.`);

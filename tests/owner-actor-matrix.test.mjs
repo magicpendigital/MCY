@@ -163,6 +163,25 @@ test("unexpected secret fields/configuration and AI drift fail with redacted out
   }
 });
 
+test("W (7/12): Anthropic's workspaceConfigured boolean is accepted; on another provider or as any non-boolean it fails", async () => {
+  const live = harness({ serverEnv: { ANTHROPIC_API_KEY: "fixture-anthropic", ANTHROPIC_WORKSPACE_ID: "wrkspc_01FixtureWorkspace0007" } });
+  assert.deepEqual(await live.run(), { exitCode: 0, checks: 17 });
+  assert.equal(live.logs.join("\n").includes("wrkspc_"), false);
+  for (const providers of [
+    [{ provider: "openrouter", keyConfigured: false, workspaceConfigured: true }],
+    [{ provider: "anthropic", keyConfigured: true, workspaceConfigured: "wrkspc_01FixtureWorkspace0007" }],
+    [{ provider: "anthropic", keyConfigured: true, workspaceId: "wrkspc_01FixtureWorkspace0007" }],
+  ]) {
+    const h = harness({ respond: async (url, init) => url.includes("/functions/") && init.headers.authorization === "Bearer PRIVATE-FIXTURE-TOKEN-4"
+      && JSON.parse(init.body).action === "read_ai" ? Response.json({
+        config: CONFIG, models: null, modelCatalogAvailable: false, gatewayKeyConfigured: false,
+        spendControlApproved: false, enableGateOpen: false, environment: "staging", providers,
+      }, { headers: { "cache-control": "no-store" } }) : undefined });
+    assert.equal((await h.run()).exitCode, 1, JSON.stringify(providers));
+    assert.equal(h.logs.join().includes("wrkspc_"), false);
+  }
+});
+
 test("oversized responses and thrown network errors never serialize raw details", async () => {
   for (const respond of [
     async () => new Response("NEVER-LOG-".repeat(10_000)),

@@ -1,0 +1,56 @@
+/* Early access learner screens, Hôm nay card and the shared switch row (boards E0b/E0c). Plain CSS for iOS 15: no :has, no
+   @container, no @layer, no color-mix, no nesting, no dynamic viewport units. Every touch target is at least 44px. */
+.mcy-ea-page { padding-bottom: 32px; }
+.mcy-ea-intro { margin: 6px 0 14px; color: var(--mcy-ink); font-size: 15px; line-height: 1.55; }
+.mcy-ea-body { margin: 12px 0; color: var(--mcy-ink); font-size: 14px; line-height: 1.55; }
+.mcy-ea-small { margin: 10px 0; color: var(--mcy-muted); font-size: 13px; line-height: 1.5; }
+
+.mcy-ea-card { margin: 0 0 18px; padding: 18px 16px 16px; border: 1px solid var(--mcy-border); border-radius: 20px; background: var(--mcy-paper); }
+.mcy-ea-card h2 { margin: 4px 0 6px; font-family: var(--font-editorial); font-size: 22px; font-weight: 400; line-height: 1.25; color: var(--mcy-ink); }
+.mcy-ea-card .mcy-action, .mcy-ea-card .mcy-quiet-link { margin-top: 10px; }
+.mcy-ea-primary { min-height: 52px; }
+
+.mcy-ea-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; padding: 0; list-style: none; }
+.mcy-ea-facts li { padding: 5px 11px; border-radius: var(--radius-pill); background: var(--mcy-pale); color: var(--color-forest-dark); font-size: 12px; font-weight: 700; line-height: 1.4; }
+.mcy-ea-facts li.full { background: var(--mcy-clay-pale); color: var(--color-warning); }
+
+.mcy-ea-status { margin: 10px 0; padding: 12px 13px; border-left: 3px solid var(--mcy-sage); border-radius: 0 12px 12px 0; background: var(--mcy-pale); color: var(--mcy-ink); font-size: 14px; line-height: 1.5; }
+.mcy-ea-status strong { font-weight: 700; }
+.mcy-ea-status.ok { border-left-color: var(--mcy-sage); background: var(--mcy-pale); }
+.mcy-ea-status.wait { border-left-color: var(--color-info); background: #eef2f4; }
+.mcy-ea-status.warm { border-left-color: var(--color-warning); background: var(--mcy-clay-pale); }
+.mcy-ea-status.grey { border-left-color: var(--color-border-strong); background: #f1efea; color: var(--mcy-ink); }
+.mcy-ea-status.bad { border-left-color: var(--color-danger); background: #f8ebe7; color: #8e493f; }
+.mcy-ea-status .mcy-action { margin-top: 10px; }
+
+.mcy-ea-bullets { margin: 10px 0; padding-left: 20px; color: var(--mcy-ink); font-size: 14px; line-height: 1.55; }
+.mcy-ea-bullets li { margin: 0 0 6px; }
+.mcy-ea-consent { margin: 12px 0 6px; color: var(--mcy-ink); font-size: 13px; line-height: 1.55; }
+.mcy-ea-inline-link { display: inline-flex; min-height: 44px; align-items: center; padding: 0 4px; border: 0; background: transparent; color: var(--mcy-sage); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+
+.mcy-ea-skeleton { display: block; margin: 10px 0; }
+.mcy-ea-skeleton span { display: block; margin-bottom: 10px; color: var(--mcy-muted); font-size: 14px; }
+.mcy-ea-skeleton i { display: block; height: 18px; margin: 0 0 10px; border-radius: 9px; background: var(--mcy-pale); }
+.mcy-ea-skeleton i:nth-child(3) { width: 70%; }
+.mcy-ea-skeleton i:nth-child(4) { width: 45%; }
+
+.mcy-ea-switch { display: flex; width: 100%; min-height: 56px; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--mcy-border); border-radius: var(--radius-card); background: var(--mcy-paper); color: var(--mcy-ink); text-align: left; }
+.mcy-ea-switch:disabled { opacity: 0.6; }
+.mcy-ea-switch-text { display: flex; flex-direction: column; gap: 2px; }
+.mcy-ea-switch-text strong { font-size: 14px; font-weight: 700; line-height: 1.35; }
+.mcy-ea-switch-text small { color: var(--mcy-muted); font-size: 12px; line-height: 1.4; }
+.mcy-ea-switch-track { position: relative; flex: none; width: 46px; height: 28px; border-radius: 14px; background: var(--color-border-strong); transition: background-color 160ms ease; }
+.mcy-ea-switch-track i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: transform 160ms ease; }
+.mcy-ea-switch.on .mcy-ea-switch-track { background: var(--mcy-sage); }
+.mcy-ea-switch.on .mcy-ea-switch-track i { transform: translateX(18px); }
+
+.mcy-ea-danger { color: var(--color-danger); border-color: var(--color-danger); }
+.mcy-ea-sheet .mcy-action { margin-top: 10px; }
+.mcy-ea-terms { margin: 0 0 14px; padding-left: 22px; color: var(--mcy-ink); font-size: 14px; line-height: 1.6; }
+.mcy-ea-terms li { margin: 0 0 10px; }
+
+.mcy-ea-home { margin: 14px 0; padding: 16px; border: 1px solid var(--mcy-border); border-radius: 20px; background: var(--mcy-paper); }
+.mcy-ea-home strong { display: block; margin: 8px 0 4px; font-family: var(--font-editorial); font-size: 18px; font-weight: 400; line-height: 1.3; color: var(--mcy-ink); }
+.mcy-ea-home p { margin: 0 0 10px; color: var(--mcy-muted); font-size: 14px; line-height: 1.5; }
+.mcy-ea-home.ok { border-left: 3px solid var(--mcy-sage); background: var(--mcy-pale); }
+.mcy-ea-home.ok strong { margin-top: 0; }

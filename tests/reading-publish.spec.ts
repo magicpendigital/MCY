@@ -33,6 +33,7 @@ async function backend(page: Page, state: { units: ReturnType<typeof unit>[]; de
     if (pathname.endsWith("/user")) return route.fulfill({ json: session.user });
     if (pathname.endsWith("/mcy-ai-assistant")) return route.fulfill({ json: { available: false, contractVersion: "reviewed-practice-1" } });
     if (pathname.endsWith("/teacher-collaboration")) return route.fulfill({ status: 404, json: { error: "collaboration_unavailable" } });
+    if (pathname.endsWith("/mcy-early-access")) return route.fulfill({ status: 404, json: { error: "unavailable" } });
     if (request.url() === endpoint) {
       expect(request.headers().authorization).toBe("Bearer fictional-publish-a");
       const body = request.postDataJSON();

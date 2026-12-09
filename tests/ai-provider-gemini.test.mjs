@@ -217,25 +217,34 @@ test("Gemini model list follows nextPageToken and fails closed on any bad page",
   assert.deepEqual((await createGeminiProvider({ apiKey: KEY, fetcher }).listModels()).map(model => model.id), ["gemini-a", "gemini-b"]);
   assert.equal(calls[1].url, `${GEMINI_API_BASE}/models?pageSize=1000&pageToken=Cg-tok_en%3D`);
   const failing = [
-    () => Response.json({ error: { code: 403, message: "API key leaked", status: "PERMISSION_DENIED" } }, { status: 403 }),
-    () => Response.json({ models: "x" }),
-    () => Response.json({}),
-    () => new Response("not json"),
-    () => new Response("x", { headers: { "content-length": String(5 * 1024 * 1024) } }),
-    () => Response.json({ models: [], nextPageToken: "a&key=b" }),
-    () => Response.json({ models: [], nextPageToken: 5 }),
-    async () => { throw new TypeError("redirect mode is set to error"); },
+    ["key_rejected", () => Response.json({ error: { code: 403, message: "API key leaked", status: "PERMISSION_DENIED" } }, { status: 403 })],
+    ["key_rejected", () => Response.json({ error: { code: 400, message: "API key not valid", status: "INVALID_ARGUMENT", details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "API_KEY_INVALID" }] } }, { status: 400 })],
+    ["request_rejected", () => Response.json({ error: { code: 400, message: "bad", status: "INVALID_ARGUMENT" } }, { status: 400 })],
+    ["rate_limited", () => Response.json({ error: { code: 429, status: "RESOURCE_EXHAUSTED" } }, { status: 429 })],
+    ["provider_error", () => Response.json({ error: { code: 503, status: "UNAVAILABLE" } }, { status: 503 })],
+    ["bad_response", () => Response.json({ models: "x" })],
+    ["bad_response", () => Response.json({})],
+    ["bad_response", () => new Response("not json")],
+    ["bad_response", () => new Response("x", { headers: { "content-length": String(5 * 1024 * 1024) } })],
+    ["bad_response", () => Response.json({ models: [], nextPageToken: "a&key=b" })],
+    ["bad_response", () => Response.json({ models: [], nextPageToken: 5 })],
+    ["network", async () => { throw new TypeError("redirect mode is set to error"); }],
+    ["timeout", async () => { throw Object.assign(new Error("aborted"), { name: "TimeoutError" }); }],
   ];
-  for (const respond of failing) {
+  for (const [reason, respond] of failing) {
     const error = await rejectsWith(provider(respond).listModels(), "models_unavailable");
     assert.equal(error.sentToProvider, false);
+    assert.equal(error.reason, reason, `${reason}: ${respond}`);
   }
   const looping = fakeFetch(() => Response.json({ models: [], nextPageToken: "again" }));
   await rejectsWith(createGeminiProvider({ apiKey: KEY, fetcher: looping.fetcher }).listModels(), "models_unavailable");
   assert.equal(looping.calls.length, 10, "at most 10 pages");
   const empty = fakeFetch(() => Response.json({ models: [] }));
-  await rejectsWith(createGeminiProvider({ apiKey: "", fetcher: empty.fetcher }).listModels(), "models_unavailable");
+  assert.equal((await rejectsWith(createGeminiProvider({ apiKey: " \n", fetcher: empty.fetcher }).listModels(), "models_unavailable")).reason, "key_missing");
   assert.equal(empty.calls.length, 0, "no key, no call");
+  const padded = fakeFetch(() => Response.json({ models: [] }));
+  await createGeminiProvider({ apiKey: `\t${KEY} \n`, fetcher: padded.fetcher }).listModels();
+  assert.ok(JSON.stringify(padded.calls[0].init.headers).includes(`"${KEY}"`), "a pasted key is trimmed before it is sent");
 });
 
 test("the Gemini adapter never logs, whatever the outcome", async () => {

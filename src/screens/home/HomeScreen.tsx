@@ -17,6 +17,7 @@ import { usePracticeWeek, WeekBlock } from "../chut/PracticeWeek";
 import { PracticeOfferSheet } from "../chut/PracticeOfferSheet";
 import { InviteWeekCard } from "../../share/InviteWeekCard";
 import { latestAnswerWorse } from "../../share/invitePrompt";
+import { EarlyAccessHomeCard } from "../../earlyAccess/EarlyAccessEntry";
 
 // X0 (plan 2026-11-29, Owner 29/11): the Chút card is the one main path. A new learner also sees the photo and the three
 // steps; a returning learner sees the last session and this week instead. Check-in stays optional, as a link.
@@ -45,6 +46,7 @@ export function HomeScreen() {
     <h1>{returning ? "Hôm nay bạn muốn bắt đầu thế nào?" : "Một chút thời gian cho chính mình."}</h1>
     {last && <p className="mcy-home-last" data-testid="home-last">Lần trước: <b>{lastArea ? `${lastArea.label} · ${dayLabel(last.day)}` : dayLabel(last.day)}</b></p>}
     <ChutCard suggestion={suggestion} />
+    <EarlyAccessHomeCard />
     {paceMemory ? <div className="mcy-memory-hint"><MagicWandIcon /><span>Lần trước bạn nói nhịp hơi nhanh. Lần này bạn có thể chọn chậm hơn.</span></div> : null}
     {returning
       ? <>

@@ -3,15 +3,23 @@
 //
 // Rules this file keeps:
 // - `anthropic-version` is pinned; the key goes in `x-api-key`, never in a URL, error, log or response.
+// - An organization-scoped key must name its workspace in `anthropic-workspace-id` on every request, or the API answers
+//   400 invalid_request_error (Anthropic docs, API keys > "Select a workspace", read 7/12). The id comes from the optional
+//   Edge secret ANTHROPIC_WORKSPACE_ID, is sent only when it has the documented shape, and is never echoed or logged.
 // - No `temperature`, `top_p` or `top_k` (400 on every model at this version), no assistant prefill.
 // - Thinking disabled and effort low, so a 64-512 token budget is not spent before any text appears.
 // - Text is taken from blocks of `type:"text"`, never from the first block.
 // - `refusal` (HTTP 200) is an error that may still be billed: the usage is kept on the error.
 // - Both 429 kinds and the monthly-cap 400 are told apart; nothing is retried.
+// - A refused model list (4xx except 401/429) is classified from a bounded error body into a closed reason (9/12); only
+//   that reason, the numeric status and a closed error type leave this file, never the provider's message.
 // - String lengths are not enforced by the provider: the caller's server checks (360 / 2 000 characters) stay.
 import { isRecord, readBoundedProviderJson, readProviderErrorBody } from "./boundedJson.ts";
-import { AiProviderError, bodyFailureCode, fetchFailureCode, tokenCount, usageFrom } from "./errors.ts";
-import type { AiProviderErrorCode } from "./errors.ts";
+import {
+  AiProviderError, ModelListShapeError, bodyFailureCode, fetchFailureCode, isAiProviderError, modelListFailureReason, modelListStatusReason,
+  providerErrorType, tokenCount, usageFrom,
+} from "./errors.ts";
+import type { AiModelListDetail, AiModelListReason, AiProviderErrorCode } from "./errors.ts";
 import type { AiCompletion, AiCompletionRequest, AiFetch, AiModelInfo, AiProvider, AiProviderDescriptor, AiReportedTokens } from "./types.ts";
 
 export const ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
@@ -30,6 +38,7 @@ const USAGE_LIMIT_MESSAGES = [
 export const ANTHROPIC_DESCRIPTOR: AiProviderDescriptor = {
   id: "anthropic",
   apiKeyEnv: "ANTHROPIC_API_KEY",
+  workspaceIdEnv: "ANTHROPIC_WORKSPACE_ID",
   priceSource: "owner_table",
   requiredAcknowledgements: ["privacy"],
   acceptsTemperature: false,
@@ -43,8 +52,20 @@ function isRequestId(value: unknown): value is string {
   return typeof value === "string" && /^req_[A-Za-z0-9]{1,100}$/.test(value);
 }
 
-function headers(apiKey: string): Record<string, string> {
-  return { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" };
+/** Shape of a Console workspace id (`wrkspc_` + letters/digits). Anything else is never sent. */
+const WORKSPACE_ID_PATTERN = /^wrkspc_[A-Za-z0-9]{10,64}$/;
+
+/** The workspace id, trimmed, when it has the documented shape; otherwise null (treated as not configured). */
+export function anthropicWorkspaceId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const id = value.trim();
+  return WORKSPACE_ID_PATTERN.test(id) ? id : null;
+}
+
+function headers(apiKey: string, workspaceId: string | null): Record<string, string> {
+  const sent: Record<string, string> = { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json" };
+  if (workspaceId) sent["anthropic-workspace-id"] = workspaceId;
+  return sent;
 }
 
 function requestIdFrom(response: Response, body?: unknown): string | null {
@@ -98,6 +119,31 @@ function errorStatusCode(status: number, body: unknown): AiProviderErrorCode {
   return "provider_unavailable";
 }
 
+// Documented model-list refusals (Anthropic docs, API keys > "Select a workspace", read 9/12). Matched case-sensitively on
+// the first 200 characters of `error.message`; the message itself is dropped right after and never leaves this function.
+const WORKSPACE_REQUIRED_PREFIX = "This API key is not scoped to a workspace";
+const WORKSPACE_HEADER_INVALID_PREFIX = "anthropic-workspace-id header must be a valid workspace ID";
+const WORKSPACE_NOT_FOUND_PATTERN = /^Workspace \S{1,120} not found/;
+const MESSAGE_SCAN_CHARS = 200;
+
+/**
+ * Why a 4xx model-list answer (other than 401 and 429) was refused, from the status, the error `type` and the fixed
+ * prefixes above. Returns only closed values: a reason, plus for the generic request_rejected the numeric status and the
+ * closed type so the Owner can report it.
+ */
+export function anthropicModelListRejection(status: number, body: unknown): { reason: AiModelListReason; reasonDetail: AiModelListDetail | null } {
+  const error = isRecord(body) && isRecord(body.error) ? body.error : null;
+  const type = providerErrorType(error?.type);
+  const message = typeof error?.message === "string" ? error.message.slice(0, MESSAGE_SCAN_CHARS) : "";
+  if (status === 400 && message.startsWith(WORKSPACE_REQUIRED_PREFIX)) return { reason: "workspace_required", reasonDetail: null };
+  if (status === 400 && message.startsWith(WORKSPACE_HEADER_INVALID_PREFIX)) return { reason: "workspace_header_invalid", reasonDetail: null };
+  if (status === 404 && WORKSPACE_NOT_FOUND_PATTERN.test(message)) return { reason: "workspace_not_found", reasonDetail: null };
+  if (status === 403 && type === "permission_error") return { reason: "permission_denied", reasonDetail: null };
+  // A 403 that is not a permission_error keeps the earlier status-only answer (key_rejected).
+  if (status === 403) return { reason: modelListStatusReason(status), reasonDetail: null };
+  return { reason: "request_rejected", reasonDetail: { httpStatus: status, providerErrorType: type } };
+}
+
 /** The echoed model is the requested id, or the requested alias resolved to its dated snapshot (`-YYYYMMDD`). */
 function sameModel(echoed: unknown, requested: string): boolean {
   return echoed === requested || (typeof echoed === "string" && echoed.startsWith(`${requested}-`) && /^-\d{8}$/.test(echoed.slice(requested.length)));
@@ -106,27 +152,41 @@ function sameModel(echoed: unknown, requested: string): boolean {
 export type AnthropicProviderOptions = {
   apiKey: string;
   fetcher?: AiFetch;
+  /** Optional workspace for an organization-scoped key; re-validated here, an invalid value is not sent. */
+  workspaceId?: string | null;
 };
 
 export function createAnthropicProvider(options: AnthropicProviderOptions): AiProvider {
   const fetcher: AiFetch = options.fetcher ?? ((input, init) => fetch(input, init));
+  // A secret pasted with a trailing newline or space is sent without it (6/12). Never logged.
+  const apiKey = options.apiKey.trim();
+  const workspaceId = anthropicWorkspaceId(options.workspaceId);
 
   async function listModels(): Promise<AiModelInfo[]> {
-    if (!options.apiKey.trim()) throw new AiProviderError("models_unavailable", { sentToProvider: false });
+    if (!apiKey) throw new AiProviderError("models_unavailable", { sentToProvider: false, reason: "key_missing" });
     try {
       const signal = AbortSignal.timeout(8000);
       const models: AiModelInfo[] = [];
       const seen = new Set<string>();
       let afterId: string | null = null;
       for (let page = 0; page < MODEL_LIST_PAGES; page += 1) {
-        const url = `${ANTHROPIC_MODELS_URL}?limit=1000&lifecycle=active${afterId ? `&after_id=${encodeURIComponent(afterId)}` : ""}`;
-        const response = await fetcher(url, { method: "GET", redirect: "error", signal, headers: headers(options.apiKey) });
+        // No `lifecycle` parameter (9/12): the docs type it as an array but never say how to encode it, and staging answered
+        // HTTP 400 invalid_request_error (suspected cause, not yet confirmed). The default list is active + deprecated; usableModel drops the rest.
+        const url = `${ANTHROPIC_MODELS_URL}?limit=1000${afterId ? `&after_id=${encodeURIComponent(afterId)}` : ""}`;
+        const response = await fetcher(url, { method: "GET", redirect: "error", signal, headers: headers(apiKey, workspaceId) });
         if (!response.ok) {
+          const status = response.status;
+          // 4xx other than 401 (key) and 429 (rate): read a small bounded body only to classify it (never throws, never
+          // passed on). Everything else keeps the status-only reason and its body is dropped unread.
+          if (status >= 400 && status <= 499 && status !== 401 && status !== 429) {
+            const rejection = anthropicModelListRejection(status, await readProviderErrorBody(response));
+            throw new AiProviderError("models_unavailable", { sentToProvider: false, ...rejection });
+          }
           void response.body?.cancel().catch(() => undefined);
-          throw new Error("models_unavailable");
+          throw new AiProviderError("models_unavailable", { sentToProvider: false, reason: modelListStatusReason(status) });
         }
         const body = await readBoundedProviderJson(response, MODEL_LIST_BYTES);
-        if (!isRecord(body) || !Array.isArray(body.data)) throw new Error("models_unavailable");
+        if (!isRecord(body) || !Array.isArray(body.data)) throw new ModelListShapeError();
         for (const item of body.data) {
           if (!isRecord(item) || !isAnthropicModelId(item.id) || seen.has(item.id) || !usableModel(item)) continue;
           seen.add(item.id);
@@ -135,12 +195,14 @@ export function createAnthropicProvider(options: AnthropicProviderOptions): AiPr
         }
         if (body.has_more !== true) return models;
         // The cursor is only ever a model id; anything else ends the listing as unavailable rather than being sent on.
-        if (!isAnthropicModelId(body.last_id)) throw new Error("models_unavailable");
+        if (!isAnthropicModelId(body.last_id)) throw new ModelListShapeError();
         afterId = body.last_id;
       }
-      throw new Error("models_unavailable");
-    } catch {
-      throw new AiProviderError("models_unavailable", { sentToProvider: false });
+      throw new ModelListShapeError();
+    } catch (error) {
+      // Our own models_unavailable (with its reason and any closed detail) goes out as it is.
+      if (isAiProviderError(error) && error.reason) throw error;
+      throw new AiProviderError("models_unavailable", { sentToProvider: false, reason: modelListFailureReason(error) });
     }
   }
 
@@ -150,7 +212,7 @@ export function createAnthropicProvider(options: AnthropicProviderOptions): AiPr
     try {
       response = await fetcher(ANTHROPIC_MESSAGES_URL, {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(request.timeoutMs ?? 25000),
-        headers: headers(options.apiKey),
+        headers: headers(apiKey, workspaceId),
         // Never temperature/top_p/top_k, never a prefilled assistant turn: the last message is the user's.
         body: JSON.stringify({
           model: request.model,
