@@ -146,10 +146,10 @@ test("reader: free text degrades per row (code only, or the gone line), never th
   for (const name of [lotus.repeat(41), lotus.repeat(80), `Ho${ch(0xa0)}a`, "x".repeat(80)]) {
     assert.equal(readContactLogPage(page({ items: [row(1, { subject_name: name })] })).items[0].subject_name, name, "kept as the database emits it");
   }
-  for (const title of [lotus.repeat(120), `${ch(0xa0)}Trợ lý`]) {
+  for (const title of [lotus.repeat(120), `${ch(0xa0)}Trợ lý`, ch(0x3000)]) {
     assert.equal(readContactLogPage(page({ items: [row(1, { program_title: title })] })).items[0].program_title, title);
   }
-  for (const title of [lotus.repeat(121), "", "   "]) {
+  for (const title of [lotus.repeat(121), ""]) {
     assert.equal(readContactLogPage(page({ items: [row(1, { program_title: title })] })).items[0].program_title, null);
   }
   assert.equal(readContactLogPage(page({ items: [fbRow(1, { feedback_kind: "spam" })] })).items[0].feedback_kind, null);

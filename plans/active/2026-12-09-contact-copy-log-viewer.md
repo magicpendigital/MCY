@@ -96,5 +96,5 @@ Owner xem lại được mọi lần bấm "Chép email" trong 12 tháng gần n
 - [x] 3 Migration + rehearsal
 - [x] 4 Edge + test
 - [x] 5 UI + Playwright
-- [ ] 6 Rà soát độc lập (lượt 1 ngày 10/12: 1 chặn + 4 góp ý đã sửa trên nhánh; chờ điều phối xác nhận)
+- [x] 6 Rà soát độc lập (10/12: lượt 1 có 1 chặn + 4 góp ý, đã sửa; lượt 2 MERGE-READY, quét 6,67 triệu tên không lệch; sửa thêm tiêu đề toàn khoảng trắng Unicode). Còn: 7 áp staging + deploy khi Owner yêu cầu
 - [ ] 7 Áp staging (khi Owner yêu cầu)

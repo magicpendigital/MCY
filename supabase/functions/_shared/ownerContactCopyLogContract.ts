@@ -83,7 +83,7 @@ export function usableContactLogName(value: unknown): string | null {
 }
 /** A programme title as the database stores it (trimmed, 1..120 code points), or null. */
 export function usableContactLogTitle(value: unknown): string | null {
-  if (typeof value !== "string" || value.trim() === "") return null;
+  if (typeof value !== "string") return null;
   const length = codePoints(value);
   return length >= 1 && length <= CONTACT_LOG_LIMITS.titleMax ? value : null;
 }
