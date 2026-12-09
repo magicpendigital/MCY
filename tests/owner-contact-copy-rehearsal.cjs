@@ -1,6 +1,6 @@
 // Replays the migration chain applied on mcy-staging (through 20261203141401_entitlements_and_cohorts.sql and the AI files, then
 // 20261208172747_early_access_programs.sql and 20261208172917_user_feedback.sql, both applied on staging 9/12), unchanged, then
-// the LOCAL DRAFT 20261209090000_owner_contact_copy_audit.sql LAST, with fictional platform scaffolding and fictional people
+// the LOCAL DRAFT 20261209015848_owner_contact_copy_audit.sql LAST, with fictional platform scaffolding and fictional people
 // (example.test).
 // Plan: plans/active/2026-12-09-owner-copy-contact.md (R3, personal data export).
 // LIMIT: ONE PGlite connection. It proves the consent check, the audit row in the same transaction, the codes, the limit, the
@@ -27,7 +27,7 @@ const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20
   '20261205111538_ai_layer2_catalog.sql', '20261205111626_ai_free_text_consent.sql'];
 // Applied on mcy-staging 9/12 (E5); the candidate depends on both.
 const drafts = ['20261208172747_early_access_programs.sql', '20261208172917_user_feedback.sql'];
-const candidate = '20261209090000_owner_contact_copy_audit.sql';
+const candidate = '20261209015848_owner_contact_copy_audit.sql';
 
 const id = n => `cc000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // Owner, teacher, content reviewer, learners A..D, unconfirmed, banned owner, ended owner role, learners F..H, unknown.

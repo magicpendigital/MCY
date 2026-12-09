@@ -53,7 +53,7 @@ export const EARLY_ACCESS_ERRORS = {
   program_not_open: 409, program_not_closed: 409, program_ended_create_new_wave: 409, member_not_live: 409,
   member_not_waitlisted: 409, waitlist_empty: 409, capacity_max: 409, idempotency_key_reused: 409, consent_version_mismatch: 409,
   membership_changed: 409, program_already_opened: 409, contact_not_allowed: 409, early_access_conflict: 409,
-  // 429 limit (PT429): "Chép email", 200 per Owner per rolling 24 hours (migration 20261209090000_owner_contact_copy_audit.sql)
+  // 429 limit (PT429): "Chép email", 200 per Owner per rolling 24 hours (migration 20261209015848_owner_contact_copy_audit.sql)
   contact_copy_rate_limited: 429,
   // 413 / 408 / 503
   request_too_large: 413, request_timeout: 408, unavailable: 503, early_access_unavailable: 503,

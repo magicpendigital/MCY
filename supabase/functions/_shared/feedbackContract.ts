@@ -125,7 +125,7 @@ export type FeedbackSubmitError = typeof FEEDBACK_SUBMIT_ERRORS[number];
 export const FEEDBACK_OWNER_ERRORS = [
   "invalid_request", "invalid_filter", "invalid_feedback_update", "owner_note_too_long", "feedback_not_found", "feedback_changed",
   "owner_access_required", "feedback_unavailable",
-  // "Chép email" (owner_feedback_copy_contact, migration 20261209090000_owner_contact_copy_audit.sql): 409 no contact left, 429 limit.
+  // "Chép email" (owner_feedback_copy_contact, migration 20261209015848_owner_contact_copy_audit.sql): 409 no contact left, 429 limit.
   "contact_not_allowed", "contact_copy_rate_limited",
 ] as const;
 export type FeedbackOwnerError = typeof FEEDBACK_OWNER_ERRORS[number];

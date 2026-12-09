@@ -246,7 +246,7 @@ test("copyWhenReady: ClipboardItem path starts the write inside the click; write
 });
 
 test("migration (static): Owner check, then limit, then account row before the member/feedback row; audit in the same call", () => {
-  const sql = readFileSync(new URL("../supabase/migrations/20261209090000_owner_contact_copy_audit.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../supabase/migrations/20261209015848_owner_contact_copy_audit.sql", import.meta.url), "utf8");
   for (const name of ["mcy_owner_copy_member_contact", "mcy_owner_copy_feedback_contact"]) {
     const start = sql.indexOf(`create function public.${name}(`);
     assert.ok(start > 0, name);
