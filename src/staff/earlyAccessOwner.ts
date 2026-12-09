@@ -66,17 +66,19 @@ export function readOwnerProgram(v: unknown): OwnerProgram | null {
   };
 }
 
-/** One member (mcy_program_member_json). No user id exists in the contract; name and email only while contact is allowed. */
+/** One member (mcy_program_member_json). No user id exists in the contract; name and email only while contact is allowed and the
+ * member is active or waiting (migration 20261210000100: a member who left or was removed carries neither). */
 export function readOwnerMember(v: unknown): OwnerMember | null {
   if (!plain(v) || !str(v.member_id) || !EARLY_ACCESS_UUID.test(v.member_id) || !oneOf(v.status, MEMBER_STATUSES)
     || !optStr(v.display_name) || !optStr(v.email) || typeof v.allow_contact !== "boolean" || !optStr(v.consent_version)
     || !optStr(v.consented_at) || !optStr(v.joined_at) || !optStr(v.admitted_at) || !(v.admit_source === null || oneOf(v.admit_source, ADMIT_SOURCES))
     || !optStr(v.ended_at) || !optStr(v.removed_reason) || typeof v.blocked_reenroll !== "boolean"
     || !(v.waitlist_position === null || count(v.waitlist_position))) return null;
+  // Defence in depth: never keep a name or an email the contract says is hidden.
+  const contactShown = v.allow_contact && (v.status === "active" || v.status === "waitlist");
   return {
     member_id: v.member_id, status: v.status,
-    // Defence in depth: never keep a name or an email the contract says is hidden.
-    display_name: v.allow_contact ? v.display_name : null, email: v.allow_contact ? v.email : null,
+    display_name: contactShown ? v.display_name : null, email: contactShown ? v.email : null,
     allow_contact: v.allow_contact, consent_version: v.consent_version, consented_at: v.consented_at, joined_at: v.joined_at,
     admitted_at: v.admitted_at, admit_source: v.admit_source, ended_at: v.ended_at, removed_reason: v.removed_reason,
     blocked_reenroll: v.blocked_reenroll, waitlist_position: v.waitlist_position,

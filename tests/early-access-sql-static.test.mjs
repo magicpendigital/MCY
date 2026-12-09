@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 // connection and cannot prove locking, so these assertions make sure the locks that keep the seat count exact (and the lock order
 // that keeps account deletion from deadlocking with an RPC) cannot be removed without a failing test.
 const sql = readFileSync(new URL("../supabase/migrations/20261208172747_early_access_programs.sql", import.meta.url), "utf8");
+const leaver = readFileSync(new URL("../supabase/migrations/20261210000100_early_access_leaver_contact_hidden.sql", import.meta.url), "utf8");
 
 const functions = new Map();
 for (const match of sql.matchAll(/create function (\w+)\.(\w+)\(([\s\S]*?)\$\$([\s\S]*?)\$\$;/g)) {
@@ -68,8 +69,27 @@ test("update refuses an ended wave, a moved opens_at or a return to draft once o
   assert.ok(update.indexOf("mcy_program_lock(") < update.indexOf("program_ended_create_new_wave"), "state checks run after the lock");
 });
 
-test("the Owner sees a display name and an email only while the member allows contact", () => {
+test("the applied 20261208172747 body is the text the leaver patch pins (it must stay byte-identical)", () => {
   const member = body("mcy_program_member_json");
   assert.match(member, /'display_name', case when m\.allow_contact then/);
   assert.match(member, /'email', case when m\.allow_contact then/);
+  // 20261210000100 refuses to apply unless this exact body occurs once; keep the two files in step.
+  const pinned = /v_old text := \$old\$([\s\S]*?)\$old\$;/.exec(leaver);
+  assert.ok(pinned, "the leaver patch pins the old body");
+  assert.equal(pinned[1], member, "pinned text equals the applied body");
+});
+
+test("leaver patch: name and email only while contact is allowed AND the member is active or waiting; guarded, no new grants", () => {
+  assert.match(leaver, /^-- LOCAL DRAFT, NOT APPLIED/);
+  const fresh = /if p\.prosrc <> \$new\$([\s\S]*?)\$new\$/.exec(leaver)?.[1];
+  assert.ok(fresh, "the read-back pins the new body");
+  assert.match(fresh, /'display_name', case when m\.allow_contact and m\.status in \('active', 'waitlist'\) then/);
+  assert.match(fresh, /'email', case when m\.allow_contact and m\.status in \('active', 'waitlist'\) then/);
+  // Every other key is unchanged: the new body is the old one with exactly the two conditions added.
+  const old = body("mcy_program_member_json");
+  assert.equal(fresh.replaceAll(" and m.status in ('active', 'waitlist')", ""), old);
+  assert.match(leaver, /drift in private\.mcy_program_member_json/);
+  assert.match(leaver, /already patched/);
+  const code = leaver.replace(/^--.*$/gm, "");
+  assert.doesNotMatch(code, /\bgrant\b|\brevoke\b|security definer|\balter\b|\bdrop\b/i, "no ACL, definer or schema change");
 });
