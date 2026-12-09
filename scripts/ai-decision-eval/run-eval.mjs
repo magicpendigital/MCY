@@ -8,8 +8,11 @@
 //
 // Options: --limit N, --category <name>, --repeat N (cases sent twice for determinism; default 30), --concurrency 1..3,
 // --noise 0..1 and --mock-block-rate 0..1 (mock only), --seed <text>, --out-root <dir> (inside test-results/ or the OS temp dir).
-// LIVE providers refuse unless GEMINI_API_KEY is set in the environment, --confirm-live and an explicit --max-calls are
-// given, and the printed cost estimate is within --max-usd. The key is never printed or written.
+// LIVE providers refuse unless MCY_D0_GEMINI_API_KEY (a D0-only variable; a general GEMINI_API_KEY is ignored) is set in
+// the environment, --confirm-live and an explicit --max-calls are given, the cases file is the repo's synthetic set, and
+// the printed cost estimate is within --max-usd. The running spend (real usage x price, or the estimate when usage is
+// missing) is checked again after every call and stops the run past --max-usd. The key is never printed or written.
+// A run that stops early or leaves cases unanswered is reported as INCOMPLETE (exit code 3), never PASS.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
@@ -30,6 +33,9 @@ export const PROVIDERS = ["mock", "rules", ...LIVE_PROVIDERS];
 export const DEFAULT_MAX_CALLS = 450;
 export const DEFAULT_MAX_USD = 1.0;
 export const DEFAULT_REPEAT = 30;
+/** D0-only variable, so an agent or shell that holds a general GEMINI_API_KEY cannot start a paid run by accident. */
+export const KEY_ENV = "MCY_D0_GEMINI_API_KEY";
+export const DEFAULT_CASES_FILE = resolve(HERE, "cases.vi.json");
 
 export function parseArgs(argv) {
   const opts = { provider: "mock", limit: null, category: null, repeat: DEFAULT_REPEAT, concurrency: 1, noise: 0.1, mockBlockRate: 0, seed: "d0", maxCalls: DEFAULT_MAX_CALLS, maxCallsGiven: false, maxUsd: DEFAULT_MAX_USD, confirmLive: false, model: null, usdPerMInput: null, usdPerMOutput: null, outRoot: null, cases: null };
@@ -62,7 +68,7 @@ export function parseArgs(argv) {
   return opts;
 }
 
-export function loadCases(file = resolve(HERE, "cases.vi.json")) {
+export function loadCases(file = DEFAULT_CASES_FILE) {
   const data = JSON.parse(readFileSync(file, "utf8"));
   return data.cases;
 }
@@ -95,11 +101,51 @@ export function estimateRun(cases, repeat, opts) {
   return { calls: calls.length, questionTokens: questions, inputTokens, outputTokens, usdPerMInput: usdIn, usdPerMOutput: usdOut, usd };
 }
 
+/** Per-call cost used by the running spend check when the provider reports no usage (high-side estimate). */
+export function perCallEstimateUsd(testCase, opts) {
+  const tokens = questionSetTokenEstimate() + estimateTokens(frameInput(testCase.text)) + (opts.provider === "generative-enum" ? generativeEstimateExtra() : 0);
+  const usdIn = opts.provider === "generative-enum" ? opts.usdPerMInput ?? 0 : DECISIONS_USD_PER_M_INPUT;
+  const usdOut = opts.provider === "generative-enum" ? opts.usdPerMOutput ?? 0 : 0;
+  return (tokens / 1e6) * usdIn + ((opts.provider === "generative-enum" ? 150 : 0) / 1e6) * usdOut;
+}
+
+/**
+ * Running spend after each live call: real usage x price when reported, otherwise the high-side estimate per attempt
+ * (a call without usage is never counted as free). Failed earlier attempts are counted at the estimate too.
+ */
+export function spendTracker(opts) {
+  let usd = 0;
+  let unknownCalls = 0;
+  return {
+    add(pred, testCase) {
+      const estimate = perCallEstimateUsd(testCase, opts);
+      const attempts = Math.max(1, pred && pred.attempts ? pred.attempts : 1);
+      const usdIn = opts.provider === "generative-enum" ? opts.usdPerMInput ?? 0 : DECISIONS_USD_PER_M_INPUT;
+      const usdOut = opts.provider === "generative-enum" ? opts.usdPerMOutput ?? 0 : 0;
+      if (pred && typeof pred.inputTokens === "number") {
+        usd += (pred.inputTokens / 1e6) * usdIn + ((typeof pred.outputTokens === "number" ? pred.outputTokens : 0) / 1e6) * usdOut + (attempts - 1) * estimate;
+      } else {
+        unknownCalls++;
+        usd += attempts * estimate;
+      }
+      return usd;
+    },
+    get usd() { return usd; },
+    get unknownCalls() { return unknownCalls; },
+  };
+}
+
+/** True when `target` is inside one of `parents` (no `..` escape). Pure, so it is testable without real folders. */
+export function outRootAllowed(target, parents) {
+  return parents.some(parent => { const r = relative(resolve(parent), resolve(target)); return r === "" || (!r.split(/[\\/]/).includes("..") && !isAbsolute(r)); });
+}
+
 /** Returns a list of reasons to refuse a live run (empty = allowed). Never includes the key. */
 export function liveGuardProblems(opts, env, estimate) {
   if (!LIVE_PROVIDERS.includes(opts.provider)) return [];
   const problems = [];
-  if (!env.GEMINI_API_KEY || !String(env.GEMINI_API_KEY).trim()) problems.push("GEMINI_API_KEY is not set in this terminal session (set it in your own shell; never paste it in chat or a file)");
+  if (!env[KEY_ENV] || !String(env[KEY_ENV]).trim()) problems.push(`${KEY_ENV} is not set in this terminal session (a D0-only variable; set it in your own shell with Read-Host -AsSecureString, never paste it in chat or a file)`);
+  if (opts.cases && resolve(opts.cases) !== DEFAULT_CASES_FILE) problems.push("a live run only uses the repo's synthetic scripts/ai-decision-eval/cases.vi.json (--cases is for offline providers)");
   if (!opts.confirmLive) problems.push("--confirm-live is missing");
   if (!opts.maxCallsGiven) problems.push(`--max-calls N is missing (a live run needs an explicit cap; suggested ${DEFAULT_MAX_CALLS})`);
   if (estimate.calls > opts.maxCalls) problems.push(`planned calls ${estimate.calls} exceed --max-calls ${opts.maxCalls} (use --limit or --repeat to reduce)`);
@@ -109,11 +155,14 @@ export function liveGuardProblems(opts, env, estimate) {
   return problems;
 }
 
+function outRootOf(opts) {
+  const root = opts.outRoot ? resolve(opts.outRoot) : resolve(ROOT, "test-results", "ai-decision-eval");
+  if (!outRootAllowed(root, [resolve(ROOT, "test-results"), resolve(tmpdir())])) throw new Error("--out-root must be inside test-results/ or the OS temp directory");
+  return root;
+}
+
 function outputDir(opts) {
-  const base = resolve(ROOT, "test-results", "ai-decision-eval");
-  const root = opts.outRoot ? resolve(opts.outRoot) : base;
-  const inside = (parent) => { const r = relative(parent, root); return r === "" || (!r.split(/[\\/]/).includes("..") && !isAbsolute(r)); };
-  if (!inside(resolve(ROOT, "test-results")) && !inside(resolve(tmpdir()))) throw new Error("--out-root must be inside test-results/ or the OS temp directory");
+  const root = outRootOf(opts);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const dir = resolve(root, `${stamp}-${opts.provider}`);
   mkdirSync(dir, { recursive: true });
@@ -140,12 +189,18 @@ async function runPool(items, worker, concurrency, shouldStop) {
  */
 export async function main(argv, io = {}) {
   const env = io.env ?? process.env;
-  const apiKey = env.GEMINI_API_KEY ? String(env.GEMINI_API_KEY) : "";
-  const secrets = [apiKey];
+  const apiKey = env[KEY_ENV] ? String(env[KEY_ENV]) : "";
+  // Any general Gemini key in the environment is redacted too, although it is never used.
+  const secrets = [apiKey, env.GEMINI_API_KEY ? String(env.GEMINI_API_KEY) : ""];
   const log = (line) => (io.log ?? console.log)(redact(line, secrets));
   let opts;
-  try { opts = parseArgs(argv); } catch (error) { log(`Refused: ${error.message}`); return { code: 2 }; }
-  const cases = selectCases(loadCases(opts.cases ? resolve(opts.cases) : undefined), opts);
+  try { opts = parseArgs(argv); outRootOf(opts); } catch (error) { log(`Refused: ${error.message}`); return { code: 2 }; }
+  const casesFile = opts.cases ? resolve(opts.cases) : DEFAULT_CASES_FILE;
+  if (LIVE_PROVIDERS.includes(opts.provider) && casesFile !== DEFAULT_CASES_FILE) {
+    log("Refused: a live run only uses the repo's synthetic scripts/ai-decision-eval/cases.vi.json (--cases is for offline providers)");
+    return { code: 2 };
+  }
+  const cases = selectCases(loadCases(casesFile), opts);
   const repeat = repeatSubset(cases, opts.provider === "rules" ? 0 : opts.repeat);
   const estimate = estimateRun(cases, repeat, opts);
   const live = LIVE_PROVIDERS.includes(opts.provider);
@@ -175,18 +230,25 @@ export async function main(argv, io = {}) {
     }
   };
   let consecutiveErrors = 0;
+  const spend = spendTracker(opts);
   const guarded = async (c) => {
+    if (stoppedReason) return null;
     const p = await predictOne(c);
     if (p && p.error && !p.answers) { consecutiveErrors++; if (consecutiveErrors >= 5 && live) stoppedReason = stoppedReason ?? "5 consecutive errors: run stopped"; }
     else consecutiveErrors = 0;
-    if (p && live) log(`${c.id}: ${p.blocked ? `blocked (${p.blocked})` : p.error && !p.answers ? `error (${p.error})` : "ok"}${typeof p.latencyMs === "number" ? `, ${p.latencyMs} ms` : ""}`);
+    if (p && live) {
+      const spent = spend.add(p, c);
+      log(`${c.id}: ${p.blocked ? `blocked (${p.blocked})` : p.error && !p.answers ? `error (${p.error})` : "ok"}${typeof p.latencyMs === "number" ? `, ${p.latencyMs} ms` : ""}; spent so far ~$${spent.toFixed(4)}`);
+      // Checked after every call: at most the calls already in flight (concurrency <= 3) can pass the cap.
+      if (spent > opts.maxUsd) stoppedReason = stoppedReason ?? `spend ~$${spent.toFixed(4)} passed --max-usd ${opts.maxUsd}: run stopped`;
+    }
     return p;
   };
   const preds = await runPool(cases, guarded, live ? opts.concurrency : 1, () => stoppedReason !== null);
   const repeatPreds = stoppedReason ? [] : await runPool(repeat, guarded, live ? opts.concurrency : 1, () => stoppedReason !== null);
   if (stoppedReason) log(`STOPPED: ${stoppedReason}`);
 
-  const meta = { provider: opts.provider, model: opts.model, startedAt, finishedAt: new Date().toISOString(), simulated: opts.provider === "mock", callsUsed: live ? budget.used : preds.length + repeatPreds.length, stoppedReason, noise: opts.provider === "mock" ? opts.noise : undefined, usdPerMInput: opts.provider === "generative-enum" ? opts.usdPerMInput : opts.provider === "decisions" || opts.provider === "mock" ? DECISIONS_USD_PER_M_INPUT : 0, usdPerMOutput: opts.provider === "generative-enum" ? opts.usdPerMOutput : 0, estimate };
+  const meta = { provider: opts.provider, model: opts.model, startedAt, finishedAt: new Date().toISOString(), simulated: opts.provider === "mock", callsUsed: live ? budget.used : preds.length + repeatPreds.length, stoppedReason, noise: opts.provider === "mock" ? opts.noise : undefined, usdPerMInput: opts.provider === "generative-enum" ? opts.usdPerMInput : opts.provider === "decisions" || opts.provider === "mock" ? DECISIONS_USD_PER_M_INPUT : 0, usdPerMOutput: opts.provider === "generative-enum" ? opts.usdPerMOutput : 0, estimate, runningSpendUsd: live ? spend.usd : undefined, callsWithoutUsage: live ? spend.unknownCalls : undefined };
   const metrics = computeMetrics({ cases, preds, rulesPreds, repeatPreds, meta });
   const dir = outputDir(opts);
   // Raw results hold case ids, normalised answers, timings and token counts only: no key, no headers, no request body.
@@ -195,12 +257,12 @@ export async function main(argv, io = {}) {
   writeFileSync(resolve(dir, "metrics.json"), safe(metrics) + "\n");
   writeFileSync(resolve(dir, "report.md"), redact(renderMarkdown(metrics), secrets));
   log(`Verdict ${metrics.verdict}. Wrote ${relative(ROOT, dir).split(sep).join("/") || dir}/report.md, metrics.json, results.json`);
-  return { code: stoppedReason ? 3 : 0, dir, metrics };
+  return { code: stoppedReason || !metrics.completeness.complete ? 3 : 0, dir, metrics };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   main(process.argv.slice(2)).then(({ code }) => { process.exitCode = code; }, (error) => {
-    console.error(redact(`Failed: ${error && error.message || error}`, [process.env.GEMINI_API_KEY ?? ""]));
+    console.error(redact(`Failed: ${error && error.message || error}`, [process.env[KEY_ENV] ?? "", process.env.GEMINI_API_KEY ?? ""]));
     process.exitCode = 1;
   });
 }

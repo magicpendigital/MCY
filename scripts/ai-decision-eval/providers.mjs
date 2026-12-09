@@ -211,12 +211,15 @@ export function normaliseDecisionAnswers(raw) {
 
 export async function decisionsPredict(testCase, { apiKey, fetchImpl = fetch, budget, sleep }) {
   const out = await liveCall({ url: DECISIONS_URL, body: buildDecisionsRequest(testCase.text), apiKey, fetchImpl, budget, sleep });
-  const base = { id: testCase.id, latencyMs: out.latencyMs ?? null, attempts: out.attempts, outputTokens: 0 };
+  const base = { id: testCase.id, latencyMs: out.latencyMs ?? null, attempts: out.attempts, outputTokens: null };
   if (out.blocked) return { ...base, ok: false, blocked: out.blocked, error: null, inputTokens: null, answers: null };
   if (out.error) return { ...base, ok: false, blocked: null, error: out.error, inputTokens: null, answers: null };
   const { answers, invalid } = normaliseDecisionAnswers(out.body && out.body.answers);
-  const usage = (out.body && out.body.usage) || {};
-  return { ...base, ok: true, blocked: null, error: invalid ? `${invalid} answer(s) missing or outside the option list` : null, inputTokens: typeof usage.total_input_tokens === "number" ? usage.total_input_tokens : null, outputTokens: typeof usage.total_output_tokens === "number" ? usage.total_output_tokens : 0, answers };
+  // Missing usage stays null (cost unknown), never a silent 0.
+  const usage = out.body && typeof out.body.usage === "object" && out.body.usage ? out.body.usage : null;
+  const inputTokens = usage && typeof usage.total_input_tokens === "number" ? usage.total_input_tokens : null;
+  const outputTokens = usage && typeof usage.total_output_tokens === "number" ? usage.total_output_tokens : inputTokens === null ? null : 0;
+  return { ...base, ok: true, blocked: null, error: invalid ? `${invalid} answer(s) missing or outside the option list` : null, inputTokens, outputTokens, answers };
 }
 
 // ---------------------------------------------------------------- generative-enum comparison (Gemini generateContent)
