@@ -33,6 +33,8 @@ export type FakeState = {
   /** Copies by this Owner in the last 24 hours, as the log answer reports them. */
   logMine24h: number;
   override?: (body: Json, state: FakeState) => {status: number; body: Json} | undefined;
+  /** Holds one request until the returned promise settles (to test a late answer); the answer is computed after the hold. */
+  hold?: (body: Json) => Promise<void> | undefined;
 };
 
 const hex = (n: number, len: number) => n.toString(16).padStart(len, '0');
@@ -394,6 +396,8 @@ export async function installFake(page: Page, state: FakeState) {
   await page.route(endpoint, async (route: Route) => {
     const body = route.request().postDataJSON() as Json;
     state.requests.push(body);
+    const held = state.hold?.(body);
+    if (held) await held;
     const answer = handle(body, state);
     await route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.body) });
   });

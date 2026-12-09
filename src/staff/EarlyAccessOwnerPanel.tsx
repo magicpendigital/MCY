@@ -79,7 +79,11 @@ export default function EarlyAccessOwnerPanel({ userId, initialProgramId = null 
       if (!parsed) { setList({ kind: "error", message: EA_COPY.loadFailed }); return; }
       setList({ kind: "ready", programs: parsed.programs, purged: parsed.purged });
       const current = selectedRef.current;
-      if (!current || !parsed.programs.some(p => p.id === current)) setSelectedId(parsed.programs.length ? parsed.programs[0].id : null);
+      if (!current || !parsed.programs.some(p => p.id === current)) {
+        // "Mở chương trình" from the email log for a programme that is no longer listed: say so instead of a silent switch.
+        if (current && current === initialProgramId) setNotice({ tone: "conflict", text: EA_COPY.notFound });
+        setSelectedId(parsed.programs.length ? parsed.programs[0].id : null);
+      }
     })();
     return () => { active = false; };
   }, [invoke, listReload]);

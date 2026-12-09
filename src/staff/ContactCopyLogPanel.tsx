@@ -32,12 +32,14 @@ export default function ContactCopyLogPanel({ userId, onOpenProgram, onOpenFeedb
   const [others, setOthers] = useState(false);
   // A filter change, a reload or a retry starts a new generation; a late answer for an older one is dropped.
   const generation = useRef(0);
+  // "Xem thêm" runs once at a time: a double click before React re-renders must not send the same cursor twice.
+  const moreRef = useRef(false);
 
   useEffect(() => {
     let active = true;
     const gen = ++generation.current;
     setList({ kind: "loading" });
-    setLoadingMore(false); setMoreError("");
+    moreRef.current = false; setLoadingMore(false); setMoreError("");
     void (async () => {
       const res = await invoke(contactLogBody(filters) as unknown as Record<string, unknown>);
       if (!active || gen !== generation.current || res.code === "stale") return;
@@ -55,12 +57,12 @@ export default function ContactCopyLogPanel({ userId, onOpenProgram, onOpenFeedb
   }, [invoke, filters, reload]);
 
   const loadMore = async () => {
-    if (list.kind !== "ready" || !list.next || loadingMore) return;
+    if (list.kind !== "ready" || !list.next || loadingMore || moreRef.current) return;
     const gen = generation.current;
-    setLoadingMore(true); setMoreError("");
+    moreRef.current = true; setLoadingMore(true); setMoreError("");
     const res = await invoke(contactLogBody(filters, list.next) as unknown as Record<string, unknown>);
     if (gen !== generation.current) return;
-    setLoadingMore(false);
+    moreRef.current = false; setLoadingMore(false);
     if (res.code === "stale") return;
     if (res.code) {
       const view = contactLogErrorView(res.code, online());

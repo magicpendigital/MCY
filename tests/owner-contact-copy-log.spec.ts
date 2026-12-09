@@ -47,7 +47,8 @@ test('tab comes after "Góp ý"; rows show codes, names only where allowed, and 
   await expect(panel.locator('.ccl-totals')).toHaveText('Trong 30 ngày 6 · Dùng thử sớm 4 · Góp ý 2');
   await expect(panel.getByRole('group', { name: 'Người chép' })).toHaveCount(0);
   // The first load may run twice while the session settles (the older answer is dropped); every body must be the default one.
-  expect(logRequests(state).length).toBeGreaterThan(0);
+  expect(logRequests(state).length).toBeGreaterThanOrEqual(1);
+  expect(logRequests(state).length, 'no request loop').toBeLessThanOrEqual(2);
   for (const r of logRequests(state)) expect(r).toEqual({ action: 'owner_contact_copy_log', range: '30d' });
 
   const rows = panel.locator('tbody tr');
@@ -87,8 +88,16 @@ test('"Xem thêm" loads the next 50 with the cursor; an error there keeps the lo
   await expect(panel.locator('tbody tr')).toHaveCount(50);
 
   state.override = undefined;
-  await panel.getByRole('button', { name: 'Xem thêm' }).click();
+  // A double click while the page is on its way sends the cursor once.
+  let release = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  state.hold = body => (body.action === 'owner_contact_copy_log' && body.before ? gate : undefined);
+  await panel.getByRole('button', { name: 'Xem thêm' }).dblclick();
+  await expect.poll(() => logRequests(state).filter(r => r.before).length).toBe(2);
+  await page.waitForTimeout(300);
+  release();
   await expect(panel.locator('tbody tr')).toHaveCount(60);
+  expect(logRequests(state).filter(r => r.before).length, 'one failed try and one double click').toBe(2);
   await expect(panel.getByRole('button', { name: 'Xem thêm' })).toHaveCount(0);
   const last = logRequests(state).pop()!;
   expect(last).toEqual({ action: 'owner_contact_copy_log', range: '30d', before: { before_at: log[49].created_at, before_id: log[49].id } });
@@ -159,6 +168,39 @@ test('"Mở chương trình" and "Mở góp ý" open the item in its own tab', a
   await expect(page.getByRole('region', { name: 'Góp ý' })).toBeVisible();
   // The feedback is "Đã xử lý", so it is not on the default "Mới" list; it still opens.
   await expect(page.locator('.fbo-card')).toContainText(`Mã góp ý G-${fid(1).slice(0, 8)} · Trạng thái: Đã xử lý`);
+});
+
+test('"Mở góp ý": a late answer never replaces the item the Owner picked meanwhile', async ({ page }) => {
+  const state = journal();
+  state.feedback.push(feedbackItem(2));
+  let release = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  state.hold = body => (body.action === 'owner_feedback_get' ? gate : undefined);
+  await installFake(page, state);
+  await openOwnerTab(page, 'Nhật ký email');
+  await page.getByRole('region', { name: 'Nhật ký email' }).locator('tbody tr').nth(1).getByRole('button', { name: 'Mở góp ý' }).click();
+  const inbox = page.getByRole('region', { name: 'Góp ý' });
+  await expect(inbox).toBeVisible();
+  await expect.poll(() => state.requests.filter(r => r.action === 'owner_feedback_get').length).toBeGreaterThanOrEqual(1);
+  await inbox.locator('.fbo-item').first().click();
+  const picked = `Mã góp ý G-${fid(2).slice(0, 8)}`;
+  await expect(page.locator('.fbo-card')).toContainText(picked);
+  release();
+  await page.waitForTimeout(500);
+  await expect(page.locator('.fbo-card')).toContainText(picked);
+});
+
+test('"Mở góp ý" and "Mở chương trình" for an item deleted since the log loaded show the not-found line', async ({ page }) => {
+  const state = journal();
+  state.log = [logRow(1, { program_id: pid(9), program_title: 'Trợ lý Chút · đợt cũ' }), fbLog(2, { feedback_id: fid(9) })];
+  await installFake(page, state);
+  await openOwnerTab(page, 'Nhật ký email');
+  const rows = () => page.getByRole('region', { name: 'Nhật ký email' }).locator('tbody tr');
+  await rows().nth(1).getByRole('button', { name: 'Mở góp ý' }).click();
+  await expect(page.getByRole('region', { name: 'Góp ý' }).getByRole('alert')).toHaveText('Góp ý này không còn (có thể đã bị xóa). Đã tải lại danh sách.');
+  await page.getByRole('button', { name: 'Nhật ký email', exact: true }).click();
+  await rows().nth(0).getByRole('button', { name: 'Mở chương trình' }).click();
+  await expect(page.getByRole('region', { name: 'Dùng thử sớm' }).getByText('Không còn thấy mục này. Đã tải lại danh sách.')).toBeVisible();
 });
 
 test('narrow screen: filters fold into "Lọc (n)"; choosing one reloads at once; rows become blocks', async ({ page }) => {
