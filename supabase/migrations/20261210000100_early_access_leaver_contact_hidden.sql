@@ -13,7 +13,7 @@
 -- Owner's payload, and could no longer switch contact off (mcy_program_set_contact answers PT409 member_not_live).
 -- Fix (expand-only, one function body): name and email only while allow_contact is on AND the member is 'active' or 'waitlist'.
 -- Every other key, the signature, language, volatility, search_path, owner and ACL stay as they are (CREATE OR REPLACE from the
--- live definition keeps owner and privileges; checked again at the end). The allow_contact flag itself is still returned, as is.
+-- live definition keeps owner and privileges; the end block re-checks that no client or service role can EXECUTE it). The allow_contact flag itself is still returned, as is.
 -- public.mcy_owner_copy_member_contact (20261209015848) already refuses a member that is not active or waiting (member_not_live).
 --
 -- Drift guard: the exact body of the applied 20261208172747 must occur exactly once in pg_get_functiondef, and each of the two
