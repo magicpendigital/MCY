@@ -34,12 +34,13 @@ const GROUPS: { id: GroupFilter; label: string }[] = [
 const GATE_NOTE = "Chương trình chỉ quyết ai thấy tính năng khi tính năng đã bật. Nó không bật AI, không thay các cổng ở “Cấu hình AI” (quyền riêng tư, model, giá, ngân sách, công tắc).";
 const BLOCK_NOTE = "Chỉ áp cho chương trình này; học viên thấy câu trung tính, không thấy lý do. Chặn gắn với mã tài khoản nên tài khoản mới vẫn đăng ký được.";
 
-export default function EarlyAccessOwnerPanel({ userId }: { userId: string }) {
+export default function EarlyAccessOwnerPanel({ userId, initialProgramId = null }: { userId: string; initialProgramId?: string | null }) {
   const { invoke } = useControlPlane(userId);
   const [list, setList] = useState<ListState>({ kind: "loading" });
   const [listReload, setListReload] = useState(0);
   const [group, setGroup] = useState<GroupFilter>("all");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // "Mở chương trình" from the email log opens that programme; a programme that no longer exists falls back to the first one.
+  const [selectedId, setSelectedId] = useState<string | null>(initialProgramId);
   const [detail, setDetail] = useState<DetailState>({ kind: "idle" });
   const [detailReload, setDetailReload] = useState(0);
   // True while the programme detail is being read again (after an action or "Tải lại"): the old detail stays on screen but

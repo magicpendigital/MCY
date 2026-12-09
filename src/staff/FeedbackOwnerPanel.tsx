@@ -25,7 +25,7 @@ type Notice = { tone: "ok" | "conflict" | "error"; text: string } | null;
 const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
 const SENDERS: { id: SenderFilter; label: string }[] = [{ id: "all", label: "Mọi người gửi" }, { id: "account", label: "Có tài khoản" }, { id: "guest", label: "Khách" }];
 
-export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
+export default function FeedbackOwnerPanel({ userId, initialFeedbackId = null }: { userId: string; initialFeedbackId?: string | null }) {
   const { invoke } = useControlPlane(userId);
   const [kind, setKind] = useState<FeedbackKind | null>(null);
   const [status, setStatus] = useState<FeedbackStatus | null>("new");
@@ -75,6 +75,19 @@ export default function FeedbackOwnerPanel({ userId }: { userId: string }) {
   const items = list.kind === "ready" ? list.items : [];
   const shown = items.filter(item => matchesSender(item, sender));
   const selectedId = selected ? selected.id : null;
+
+  // "Mở góp ý" from the email log: read that one item and show it, whatever the list filters (it may not be on page 1).
+  useEffect(() => {
+    if (!initialFeedbackId) return;
+    let active = true;
+    void (async () => {
+      const res = await invoke(ownerFeedbackGetBody(initialFeedbackId));
+      if (!active || res.code === "stale") return;
+      const item = res.code ? null : readOwnerFeedbackItem(res.data);
+      if (item) { setSelected(item); setNote(item.owner_note ?? ""); }
+    })();
+    return () => { active = false; };
+  }, [invoke, initialFeedbackId]);
 
   // A copied email never stays on screen once another signed-in account is shown.
   useEffect(() => { setCopyFallback(null); }, [userId]);
