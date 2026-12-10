@@ -83,6 +83,7 @@ Xét: giao diện (không), dữ liệu/API/schema (3 bảng, RPC mới), danh t
 
 ## Progress
 - [x] Kế hoạch (10/12)
-- [ ] Migration nháp + diễn tập PGlite
-- [ ] Edge + test handler
-- [ ] Kiểm R3, PLAN.md, báo cáo
+- [x] Migration nháp + diễn tập PGlite 21/21 (`123ea7d`, 10/12)
+- [x] Edge + test handler 6/6 (`7b227cf`, 10/12)
+- [x] Kiểm của tác giả, PLAN.md, báo cáo (10/12): `check:quick`, `npm test`, `test:live-classes` 25/25, `check:ios15` (tĩnh) PASS
+- [ ] Rà soát R3 độc lập (người khác), rồi gộp `main`; áp staging/deploy chỉ khi Owner yêu cầu
