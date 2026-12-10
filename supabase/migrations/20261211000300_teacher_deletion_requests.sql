@@ -39,7 +39,10 @@
 --    locks the proposal row first and then inserts a cohort for the teacher. The account delete cascades into those tables and would
 --    wait on such a writer while the writer waits on the account row (40P01). So execute now takes the SAME advisory keys before the
 --    account row, in one fixed order, and locks the teacher's class proposals (pending ones too) FOR UPDATE by id:
---    profile -> certificates -> portraits -> quota (mcy.live-quota:<teacher>) -> proposal rows (by id) -> teacher lock -> ...
+--    profile -> certificates (key, then the certificate rows by id: finish/delete take no key) -> portraits -> quota (mcy.live-quota:<teacher>)
+--    -> notifications key (mcy_notify:<teacher>, LC1a materialise) -> proposal rows (by id) -> teacher lock -> ...
+--    R3 round 3: certificate rows and the notifications key added; a deadlock_detected (40P01) in steps 2-5 is caught with the other
+--    blockers and answered {ok:false, error:'teacher_busy'} (request stays executing, last_error_code teacher_busy) for a retry.
 --    Choice for LC2: a pending proposal is NOT a blocker (the teacher asked to leave and it is removed with the account); execute waits
 --    for a decision in flight, and a class opened in the meantime is seen by the step 1 counts, which run after these locks.
 --    The proposal rows are locked through dynamic SQL only when the LC2 table exists, so this file stays independent of LC2.
@@ -51,7 +54,7 @@
 --    execute function); the name goes into the audit metadata key 'guard'. Any other 42501 is raised and rolls everything back.
 --  * R3 round 2 (N4): the closer of a request is kept in its own column closed_by (decided_by stays the approver).
 --  * Business conflicts are PT409, never 40001/40P01. Lock order of execute: request lock (mcy.teacher-deletion:<teacher>) -> request
---    row -> cohort rows (by id) -> profile, certificates, portraits advisory locks -> quota lock -> proposal rows (by id) -> teacher lock
+--    row -> cohort rows (by id) -> profile, certificates (+rows), portraits, quota, notifications locks -> proposal rows (by id) -> teacher lock
 --    -> consent lock -> display config -> item locks (sorted) -> invite hash locks (sorted) -> auth.users row -> rows.
 --  * Switch: Edge env MCY_LIVE_TEACHER_DELETION_ENABLED (default off); the SQL has no switch of its own beyond the LC0 settings row.
 do $guard$
@@ -70,7 +73,8 @@ begin
     or to_regclass('private.mcy_display_config') is null or to_regclass('private.mcy_display_events') is null
     or to_regclass('private.mcy_content_shares') is null or to_regclass('private.mcy_content_share_events') is null
     or to_regclass('private.audit_events') is null or to_regclass('private.role_assignments') is null
-    or to_regclass('private.workspace_invites') is null or to_regclass('public.teachers') is null then
+    or to_regclass('private.workspace_invites') is null or to_regclass('public.teachers') is null
+    or to_regclass('private.mcy_teacher_certificates') is null then
     raise exception 'teacher deletion: prerequisites missing (20261203141401_entitlements_and_cohorts.sql must be applied first)' using errcode = '55000';
   end if;
   -- A second run is refused first: the patched cohort guard below would otherwise show up as drift.
@@ -626,8 +630,12 @@ begin
     -- order: profile, certificates, portraits, quota, proposal rows by id), so the cascade of step 5 never waits on such a writer.
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-teacher-profile:' || v_teacher::text, 0));
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-teacher-certificates:' || v_teacher::text, 0));
+    -- Certificate finish and delete take NO advisory key: they lock the certificate row, update it and write an audit row for the teacher.
+    perform c.id from private.mcy_teacher_certificates c where c.teacher_id = v_teacher order by c.id for update;
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-teacher-portraits:' || v_teacher::text, 0));
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy.live-quota:' || v_teacher::text, 0));
+    -- LC1a notifications materialise under this key (same text as private.mcy_notify_lock; no dependency on the LC1a file).
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy_notify:' || v_teacher::text, 0));
     if pg_catalog.to_regclass('private.mcy_live_cohort_proposals') is not null then
       execute 'select p.id from private.mcy_live_cohort_proposals p where p.teacher_id = $1 order by p.id for update' using v_teacher;
     end if;
@@ -712,7 +720,7 @@ begin
       perform pg_catalog.set_config('mcy.teacher_deletion', '', true);
       perform private.mcy_live_audit(p_actor, 'teacher_deletion.execute_step', 'mcy_teacher_deletion_requests', r.id, null,
         jsonb_build_object('request_id', r.id, 'step', 5));
-    exception when foreign_key_violation or restrict_violation or check_violation or insufficient_privilege then
+    exception when foreign_key_violation or restrict_violation or check_violation or insufficient_privilege or deadlock_detected then
       -- R3 L2: a database blocker (a reference, a check) is 'blockers_remain'; an append-only guard that refused a cascade (42501) is
       -- 'guard_refused'. Both roll steps 2-5 back and are recorded on the request instead of vanishing with the transaction.
       -- R3 N3: a 42501 is recorded only when it carries one of the known append-only/immutable guard names (the audit keeps the name);
@@ -724,7 +732,9 @@ begin
         'certificate_change_not_allowed', 'certificate_public_change_not_allowed', 'deletion_request_change_not_allowed']) then
         raise;
       end if;
-      v_err := case when sqlstate = '42501' then 'guard_refused' else 'blockers_remain' end;
+      -- A deadlock (40P01) with a teacher write path nobody traced is never shown as 40P01 (INC-002): it is the retryable answer
+      -- 'teacher_busy'. Only this subtransaction is rolled back; the request stays 'executing' and the Owner presses execute again.
+      v_err := case when sqlstate = '42501' then 'guard_refused' when sqlstate = '40P01' then 'teacher_busy' else 'blockers_remain' end;
       update private.mcy_teacher_deletion_requests set last_error_code = v_err, executed_step = 1 where id = r.id returning * into r;
       perform private.mcy_live_audit(p_actor, 'teacher_deletion.failed', 'mcy_teacher_deletion_requests', r.id, v_err,
         case when v_err = 'guard_refused' then jsonb_build_object('request_id', r.id, 'step', v_step, 'guard', v_guard)

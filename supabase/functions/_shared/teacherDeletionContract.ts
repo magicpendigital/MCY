@@ -20,7 +20,7 @@ export const LEGACY_BLOCKER_KEYS = ["editorial_ai_grants", "editorial_publicatio
 /** Error names the Edge may answer for these actions, by HTTP status. Anything else becomes 503 deletion_unavailable. */
 export const TEACHER_DELETION_ERRORS = {
   conflict: ["stale_revision", "request_not_open", "request_not_approved", "no_open_request", "cohort_closed", "blockers_remain", "learners_not_notified",
-    "cohort_intake_closed", "teacher_not_found", "request_code_unavailable", "teacher_state_changed"],
+    "cohort_intake_closed", "teacher_not_found", "request_code_unavailable", "teacher_state_changed", "teacher_busy"],
   limit: ["deletion_limit_reached"],
   forbidden: ["teacher_required", "owner_required", "staff_required", "account_blocked", "actor_required", "deletion_access_required",
     "content_access_required", "cohort_access_required", "owner_cannot_be_subject"],
@@ -102,11 +102,11 @@ export function isDeletionChecklist(v: unknown): boolean {
   return plain(v) && onlyKeys(v, ["ok", "request", "counts", "blocked", "needs_learners_notified"]) && allKeys(v, ["ok", "request", "counts", "blocked", "needs_learners_notified"])
     && v.ok === true && isDeletionRequest(v.request, true) && orNull(v.counts, isDeletionCounts) && typeof v.blocked === "boolean" && typeof v.needs_learners_notified === "boolean";
 }
-/** execute: done (or replayed), or {ok:false, error:'blockers_remain'|'guard_refused'} with the request still executing (the Owner may refuse it). */
+/** execute: done (or replayed), or {ok:false, error:'blockers_remain'|'guard_refused'|'teacher_busy'} with the request still executing (the Owner may refuse it). */
 export function isExecuteAnswer(v: unknown): boolean {
   if (!plain(v) || !onlyKeys(v, ["ok", "replayed", "request", "error", "counts"])) return false;
   if (v.ok === true) return (!("replayed" in v) || v.replayed === true) && isDeletionRequest(v.request, true) && !("error" in v) && !("counts" in v);
-  return v.ok === false && (v.error === "blockers_remain" || v.error === "guard_refused") && isDeletionRequest(v.request, true) && orNull("counts" in v ? v.counts : null, isDeletionCounts);
+  return v.ok === false && (v.error === "blockers_remain" || v.error === "guard_refused" || v.error === "teacher_busy") && isDeletionRequest(v.request, true) && orNull("counts" in v ? v.counts : null, isDeletionCounts);
 }
 export function isTransferAnswer(v: unknown): boolean {
   return plain(v) && onlyKeys(v, ["ok", "moved", "already_there", "shares_closed", "item_ids", "snapshotSynced"]) && v.ok === true

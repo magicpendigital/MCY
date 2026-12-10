@@ -291,6 +291,11 @@ test('execute: a finished deletion (and a replay) sweeps the cleanup queues and 
   const gd = await guarded.run(staffBodies.teacher_deletion_execute);
   assert.deepEqual([gd.status, gd.body.ok, gd.body.error], [200, false, 'guard_refused']);
   assert.deepEqual(guarded.calls.map(c => c.name), ['mcy_owner_teacher_deletion_execute']);
+  const busy = ownerPlane({ storage: true, rpc: (n, a) => n === 'mcy_owner_teacher_deletion_execute'
+    ? { data: { ok: false, error: 'teacher_busy', request: ownerReq({ status: 'executing', decided_at: T0, last_error_code: 'teacher_busy', revision: 2 }) }, error: null }
+    : goodAnswer(n, a) });
+  const bz = await busy.run(staffBodies.teacher_deletion_execute);
+  assert.deepEqual([bz.status, bz.body.ok, bz.body.error], [200, false, 'teacher_busy']);
   const odd = ownerPlane({ storage: true, rpc: (n, a) => n === 'mcy_owner_teacher_deletion_execute'
     ? { data: { ok: false, error: 'something_else', request: ownerReq({ status: 'executing', decided_at: T0, revision: 2 }) }, error: null }
     : goodAnswer(n, a) });
@@ -349,7 +354,10 @@ test('migration and Edge agree: every RPC, argument name, error name and fixed l
   for (const name of ['teacher_required', 'owner_required', 'account_blocked', 'actor_required']) assert.ok(mapped.has(name), name);
   // Names the Edge lists but the migration never raises would be dead copy.
   const viaHelpers = new Set(['owner_required', 'staff_required', 'account_blocked', 'actor_required']);
-  for (const name of mapped) assert.ok(raised.has(name) || viaHelpers.has(name), `${name} is mapped but never raised`);
+  // R3 round 3: 'teacher_busy' is not raised; execute answers it ({ok:false}) after catching a deadlock, so it is never a 40P01 for the client (INC-002).
+  const answered = new Set(['teacher_busy']);
+  for (const name of answered) assert.match(MIGRATION, new RegExp(`'${name}'`), `${name} is answered by the migration`);
+  for (const name of mapped) assert.ok(raised.has(name) || viaHelpers.has(name) || answered.has(name), `${name} is mapped but never raised`);
   // No business conflict may use the retryable codes (INC-002).
   assert.doesNotMatch(MIGRATION, /errcode = '(40001|40P01)'/);
   // The migration is a local draft: nothing in it grants to a client role or touches the other private objects of other features.

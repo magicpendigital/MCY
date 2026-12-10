@@ -761,13 +761,15 @@ test('R3 N1: execute takes the keys of the teacher own write paths and the propo
   const def = await admin(() => q(db, `select pg_get_functiondef('public.mcy_owner_teacher_deletion_execute(uuid,uuid)'::regprocedure) as v`));
   const at = s => { const i = def.indexOf(s); assert.ok(i > 0, `${s} present`); return i; };
   const rowLock = at('from auth.users u where u.id = v_teacher for update');
-  const order = ["'mcy-teacher-profile:'", "'mcy-teacher-certificates:'", "'mcy-teacher-portraits:'", "'mcy.live-quota:'",
+  const order = ["'mcy-teacher-profile:'", "'mcy-teacher-certificates:'", 'from private.mcy_teacher_certificates c where c.teacher_id = v_teacher order by c.id for update',
+    "'mcy-teacher-portraits:'", "'mcy.live-quota:'", "'mcy_notify:'",
     'from private.mcy_live_cohort_proposals p where p.teacher_id = $1 order by p.id for update', 'mcy_live_teacher_lock(v_teacher)'];
   let last = at('from private.mcy_live_cohorts c where c.teacher_id = v_teacher order by c.id for update');
   for (const k of order) { const i = at(k); assert.ok(i > last, `${k} comes after the previous lock`); assert.ok(i < rowLock, `${k} comes before the account row lock`); last = i; }
   // The keys are the ones the teacher paths take (read in 20261129153526, 20261129161719, 20261130161223 and LC0/LC2): same text, same hash function.
   for (const m of [['20261129153526_teacher_profiles.sql', "'mcy-teacher-profile:'"], ['20261129161719_teacher_certificates.sql', "'mcy-teacher-certificates:'"],
-    ['20261130161223_teacher_portraits.sql', "'mcy-teacher-portraits:'"], ['20261210105118_lc2_teacher_proposals.sql', "'mcy.live-quota:'"]]) {
+    ['20261130161223_teacher_portraits.sql', "'mcy-teacher-portraits:'"], ['20261210105118_lc2_teacher_proposals.sql', "'mcy.live-quota:'"],
+    ['20261210105531_lc1a_notifications.sql', "'mcy_notify:'"]]) {
     assert.ok(read(m[0]).includes(m[1]), `${m[0]} takes ${m[1]}`);
   }
 });
@@ -787,4 +789,29 @@ test('R3 N1: a pending class proposal is not a blocker; execute removes it with 
   assert.deepEqual([done.ok, done.request.status], [true, 'done'], JSON.stringify(done));
   assert.equal(await count('private.mcy_live_cohort_proposals where teacher_id = $1', [f]), 0);
   assert.equal(ap.request.status, 'executing');
+});
+
+test('R3 round 3: a deadlock found by the database in steps 2-5 is answered teacher_busy (never 40P01), rolls steps 2-5 back and a retry finishes', async () => {
+  const f = randomUUID();
+  await admin(async () => {
+    await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,'busy.fictional@example.test',now())`, [f]);
+    await db.query(`insert into private.role_assignments(user_id,role,scope_type,reason) values($1,'teacher','global','Fictional fixture')`, [f]);
+    await db.query(`insert into public.teachers(user_id, public_name, active) values($1,'Fictional Teacher B',true)`, [f]);
+    // A probe that raises what a lost lock wait raises (40P01); PGlite has one connection, so a real deadlock cannot be produced.
+    await db.exec(`create table public.zz_busy(u uuid references auth.users(id) on delete cascade);
+      create function public.zz_busy_fn() returns trigger language plpgsql as $f$ begin raise exception using errcode = '40P01', message = 'deadlock detected'; end $f$;
+      create trigger zz_busy_t before delete on public.zz_busy for each row execute function public.zz_busy_fn();`);
+    await db.query('insert into public.zz_busy(u) values($1)', [f]);
+  });
+  const s = (await submit(f)).request;
+  await approve(O, s.id, s.request_code, false);
+  const b = await execute(O, s.id);
+  assert.deepEqual([b.ok, b.error, b.request.status, b.request.last_error_code], [false, 'teacher_busy', 'executing', 'teacher_busy']);
+  assert.equal(await count('auth.users where id = $1', [f]), 1, 'nothing deleted');
+  assert.equal(await count(`private.role_assignments where user_id = $1 and status = 'active'`, [f]), 1, 'step 4 rolled back');
+  assert.equal(await count(`private.audit_events where action = 'teacher_deletion.failed' and reason = 'teacher_busy'`), 1);
+  await admin(() => db.exec('drop table public.zz_busy; drop function public.zz_busy_fn();'));
+  const retry = await execute(O, s.id);
+  assert.deepEqual([retry.ok, retry.request.status, retry.request.last_error_code], [true, 'done', null]);
+  assert.equal(await count('auth.users where id = $1', [f]), 0);
 });
