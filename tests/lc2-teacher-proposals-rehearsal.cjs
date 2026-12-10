@@ -264,6 +264,12 @@ test('happy path: a teacher proposes a group class; the Owner opens it as an LC0
   assert.deepEqual([cohort.teacher_id, cohort.created_by], [T, O]);
   assert.equal(await count('private.mcy_live_sessions where cohort_id = $1', [opened.cohort_id]), 0, 'opening creates no session');
   assert.deepEqual([await audits('live.cohort_propose'), await audits('live.cohort_create'), await audits('live.cohort_proposal_open')], [1, 1, 1]);
+  // A late retry of the original create after the Owner opened it: the current (opened) proposal, replayed true, nothing written.
+  const retry = await save(T, { title: '  Lớp\tsáng\nthứ Bảy  ', note, key: 'happy-path-key-1' });
+  assert.deepEqual([retry.id, retry.replayed, retry.status, retry.cohort_id, retry.revision], [p.id, true, 'opened', opened.cohort_id, opened.revision]);
+  assert.equal('cohort' in retry || 'note' in retry || 'teacher_id' in retry, false, 'a teacher answer, not the Owner one');
+  assert.deepEqual([await audits('live.cohort_propose'), await audits('live.cohort_create'), await audits('live.cohort_proposal_open')], [1, 1, 1]);
+  assert.equal(await count(`${table} where teacher_id = $1`, [T]), 1, 'no second proposal');
   const openAudit = await admin(() => one(db, `select actor_id, object_id, reason, metadata from private.audit_events where action = 'live.cohort_proposal_open'`));
   assert.deepEqual(openAudit, { actor_id: O, object_id: p.id, reason: null, metadata: { kind: 'group', cohort_id: opened.cohort_id } });
   // The teacher sees the result and the cohort through the unchanged LC0 staff read.
@@ -391,17 +397,29 @@ test('input: titles, notes, dates and numbers are bounded; teacher text is clean
   const ch = String.fromCodePoint;
   const samples = ['', ' ', '\n\n', '\r\n', '\r', ' \n a \r\n b \t c \n ', 'Lớṕ sáng', ...marks.map(c => `a${String.fromCodePoint(c)}b`),
     ...marks.map(c => `${String.fromCodePoint(c)}x${String.fromCodePoint(c)}`), ...marks.map(c => `${ch(c)}\n${ch(c)}`),
-    `${ch(0x2764)}${ch(0xFE0F)} Lớp`, `${ch(0x1F3F4)}${ch(0xE0067)}${ch(0xE0062)}${ch(0xE007F)}`, `a${ch(0x2028)}${ch(0xA0)}\r\n${ch(0x85)}b`];
+    `${ch(0x2764)}${ch(0xFE0F)} Lớp`, `${ch(0x1F3F4)}${ch(0xE0067)}${ch(0xE0062)}${ch(0xE007F)}`, `a${ch(0x2028)}${ch(0xA0)}\r\n${ch(0x85)}b`,
+    // Second review THAP-3: NFC on both sides, after the drops (a removed joiner no longer blocks a composition).
+    'Lớp tối thứ Bảy'.normalize('NFD'), `o${ch(0x34F)}${ch(0x301)}`, `o${ch(0x200B)}${ch(0x31B)}${ch(0xFE0F)}${ch(0x301)}`, `${ch(0x1100)}${ch(0x1161)}`,
+    `${ch(0x1100)}${ch(0x1160)}${ch(0x1161)}`, `${ch(0x2126)}${ch(0x212B)}${ch(0x344)}`, ` ${ch(0x301)}x `, `${ch(0x2001)}a${ch(0x2000)}`];
   for (const multiline of [false, true]) for (const s of samples) {
     const sql = await admin(() => q(db, 'select private.mcy_live_clean_text($1, $2) as v', [s, multiline]));
     assert.equal(cleanProposalText(s, multiline), sql ?? '', `clean ${JSON.stringify(s)} multiline=${multiline}`);
   }
-  // A title needs a letter or digit. SQL [[:alnum:]] is authoritative (locale-dependent); the Edge check agrees on these samples.
-  const titles = ['abc', 'Lớp 1', '1', 'Ở', 'ớ', '日本', '١٢', 'Ⅻ', '〇', 'ß', '!!!', '...', '★', '²', '½', '_', '— –', ch(0x1F9D8),
-    ch(0x0301), `${ch(0x1F9D8)} 7`];
-  for (const s of titles) {
+  // A title needs a letter or digit. SQL [[:alnum:]] is authoritative and locale-dependent. The expectation below is the one valid on
+  // staging (ICU locale: u_isalnum = letters and decimal digits): Vietnamese letters and digits true, letter-numbers (Nl: Roman
+  // numerals, U+3007) false, on both sides (second review THAP-2).
+  const expected = [['abc', true], ['Lớp 1', true], ['1', true], ['Ở', true], ['ớ', true], ['ớ'.normalize('NFD'), true], ['日本', true],
+    ['١٢', true], ['ß', true], [`${ch(0x1F9D8)} 7`, true], ['!!!', false], ['...', false], ['★', false], ['²', false], ['½', false],
+    ['_', false], ['— –', false], [ch(0x1F9D8), false], [ch(0x0301), false]];
+  const letterNumbers = [ch(0x2160), ch(0x216B), ch(0x3007)];
+  const provider = await admin(() => q(db, 'select datlocprovider as v from pg_database where datname = current_database()'));
+  for (const [s, want] of [...expected, ...letterNumbers.map(s => [s, false])]) {
+    assert.equal(hasLetterOrDigit(s), want, `Edge letter or digit ${JSON.stringify(s)}`);
     const sql = await admin(() => q(db, "select $1 ~ '[[:alnum:]]' as v", [s]));
-    assert.equal(hasLetterOrDigit(s), sql, `letter or digit ${JSON.stringify(s)}`);
+    // PGlite runs a libc C.UTF-8 locale (provider 'c'), where [[:alnum:]] also takes letter-numbers. That is the only known
+    // difference from staging; the Edge refuses such a title first (400). On an ICU database the staging expectation is asserted.
+    const pgliteLibcNl = provider === 'c' && letterNumbers.includes(s);
+    assert.equal(sql, pgliteLibcNl ? true : want, `SQL letter or digit ${JSON.stringify(s)} (provider ${provider})`);
   }
   for (const title of ['!!!', '...', '★ — ★', ch(0x1F9D8), ch(0xA0).repeat(3), `${ch(0x3164)}${ch(0x115F)}${ch(0xFFA0)}${ch(0x2800)}`,
     `${ch(0xE0041)}${ch(0xFE0F)}${ch(0x34F)}`, `${ch(0x2028)}-${ch(0x85)}`]) {
@@ -414,6 +432,18 @@ test('input: titles, notes, dates and numbers are bounded; teacher text is clean
   assert.equal(spaced.title, 'Lớp tối');
   assert.equal((await readP(O)).proposals.find(x => x.id === spaced.id).note, 'Dòng\nhai\nba');
   await withdraw(T, spaced.id, 1);
+  // THAP-3: decomposed Vietnamese is stored NFC, and the 120 limit counts NFC code points (NFD here is 360).
+  const nfc120 = 'ớ'.normalize('NFC').repeat(120);
+  const long = await save(T, { title: nfc120.normalize('NFD'), note: 'Ghi chú dài'.normalize('NFD') });
+  assert.equal(long.title, nfc120);
+  assert.equal((await readP(O)).proposals.find(x => x.id === long.id).note, 'Ghi chú dài'.normalize('NFC'));
+  await withdraw(T, long.id, 1);
+  await refused(() => save(T, { title: `${nfc120}a`.normalize('NFD') }), '22023', 'invalid_request');
+  // The table refuses a decomposed title or note written by hand.
+  for (const [title, note] of [['Lớp'.normalize('NFD'), null], ['Lớp'.normalize('NFC'), 'chú'.normalize('NFD')]]) {
+    await admin(() => assert.rejects(() => db.query(`insert into ${table} (teacher_id, kind, title, course_item_id, note, idempotency_key, request_hash)
+      values ($1, 'group', $3, $2, $4, 'direct-key-02', repeat('0', 64))`, [T, CT, title, note]), e => e.code === '23514'));
+  }
   // Nothing of the title or the note is in the audit log.
   const text = await admin(() => q(db, `select coalesce(jsonb_agg(jsonb_build_object('r', reason, 'm', metadata)), '[]'::jsonb)::text as v from private.audit_events where action like 'live.cohort_propos%' or action = 'live.proposals_settings_update'`));
   for (const word of ['Lớp', 'chú', 'thảm', 'Kèm', 'sạch', 'Ghi', '@']) assert.equal(text.includes(word), false, `audit holds no "${word}"`);
@@ -455,6 +485,34 @@ test('idempotency: same key and request answers the first result; same key with 
   // The digest is in no answer and no read.
   assert.equal('request_hash' in late, false);
   assert.equal(JSON.stringify(await readP(O)).includes('request_hash'), false);
+});
+
+test('idempotency hash: exact to the microsecond, independent of extra_float_digits, and of NFC versus NFD text', async () => {
+  // A planned time with microseconds: 16 significant digits as epoch seconds, more than a float prints with extra_float_digits = 0.
+  const at = AT.replace(/\.(\d{3})Z$/, '.$1456Z');
+  const next = AT.replace(/\.(\d{3})Z$/, '.$1457Z');
+  assert.notEqual(at, AT);
+  const k = 'idem-key-micro-1';
+  const req = { course: CU, key: k, title: 'Lớp tối thứ Hai'.normalize('NFC'), note: 'Ghi chú'.normalize('NFC'), at };
+  const first = await save(U, req);
+  const writes = await audits('live.cohort_propose');
+  try {
+    for (const efd of [0, 1, 3, -15]) {
+      await db.exec(`set extra_float_digits = ${efd};`);
+      assert.deepEqual([(await save(U, req)).replayed, efd], [true, efd], 'same request, same hash');
+      // One microsecond later is another request (a float epoch with 15 digits made these two collide).
+      await refused(() => save(U, { ...req, at: next }), 'PT409', 'idempotency_key_reused');
+    }
+  } finally { await db.exec('reset extra_float_digits;'); }
+  // The same words decomposed (NFD) are the same request: same stored text, same hash.
+  const nfd = await save(U, { ...req, title: req.title.normalize('NFD'), note: req.note.normalize('NFD') });
+  assert.deepEqual([nfd.id, nfd.replayed, nfd.title], [first.id, true, req.title]);
+  assert.equal(await audits('live.cohort_propose'), writes, 'replays write nothing');
+  const stored = await admin(() => one(db, `select request_hash,
+      request_hash = encode(sha256(convert_to(jsonb_build_array('group', $2::text, $3::text, $4::text, 8, 12, extract(epoch from $5::timestamptz), 60)::text, 'UTF8')), 'hex') as same
+    from ${table} where id = $1`, [first.id, req.title, CU, req.note, at]));
+  assert.equal(stored.same, true, 'the hash is sha256 of the cleaned request with the exact numeric epoch');
+  await withdraw(U, first.id, 1);
 });
 
 test('limits: 10 pending and 20 proposal writes per 24 hours per teacher; withdraw never refused and not counted', async () => {

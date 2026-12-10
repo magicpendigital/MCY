@@ -39,15 +39,17 @@ const LINE_BREAKS = /[\u0085\u2028\u2029]/g;
 // Tab, CR and the Unicode space separators -> a plain space (LF too on one-line text).
 const SPACES = /[\t\r\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g;
 const SPACES_ONE_LINE = /[\n\t\r\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g;
-// A title must hold a letter or digit. SQL ([[:alnum:]]) is authoritative and depends on the database locale and its Unicode
-// version; this is the closest locale-free match. Where they differ, one side or the other answers 400 invalid_request.
-const LETTER_OR_DIGIT = /[\p{L}\p{Nd}\p{Nl}]/u;
+// A title must hold a letter or digit. SQL ([[:alnum:]]) is authoritative; on staging (ICU locale) it means letters and decimal
+// digits (u_isalnum: \p{L} and \p{Nd}), so letter-numbers such as Roman numerals (\p{Nl}) do not count on either side. Other
+// engines or Unicode versions may still differ on rare characters; then one side or the other answers 400 invalid_request.
+const LETTER_OR_DIGIT = /[\p{L}\p{Nd}]/u;
 export const codePoints = (value: string) => Array.from(value).length;
 
-/** Same rule as private.mcy_live_clean_text: '' when nothing is left (the database stores null). */
+/** Same rule and order as private.mcy_live_clean_text, NFC included (so length limits count NFC code points): '' when nothing is
+ *  left (the database stores null). */
 export function cleanProposalText(value: string, multiline: boolean): string {
   return value.replace(/\r\n/g, "\n").replace(INVISIBLE, "").replace(LINE_BREAKS, "\n").replace(multiline ? SPACES : SPACES_ONE_LINE, " ")
-    .replace(/^[ \n]+/, "").replace(/[ \n]+$/, "");
+    .normalize("NFC").replace(/^[ \n]+/, "").replace(/[ \n]+$/, "");
 }
 /** A cleaned title is usable only with at least one letter or digit (not only punctuation, symbols or emoji). */
 export const hasLetterOrDigit = (value: string) => LETTER_OR_DIGIT.test(value);

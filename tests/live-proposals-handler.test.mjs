@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createOwnerControlPlaneHandler } from '../supabase/functions/_shared/ownerControlPlane.ts';
 import { createTeacherCollaborationHandler } from '../supabase/functions/_shared/teacherCollaboration.ts';
 import { liveProposalFailure, liveProposalStaffActions, liveProposalTeacherActions, liveProposalsOpen } from '../supabase/functions/_shared/liveProposals.ts';
-import { cleanProposalText, LIVE_PROPOSAL_DECLINE_CODES, LIVE_PROPOSAL_ERRORS, LIVE_PROPOSAL_LIMITS } from '../supabase/functions/_shared/liveProposalsContract.ts';
+import { cleanProposalText, hasLetterOrDigit, LIVE_PROPOSAL_DECLINE_CODES, LIVE_PROPOSAL_ERRORS, LIVE_PROPOSAL_LIMITS } from '../supabase/functions/_shared/liveProposalsContract.ts';
 
 // LC2 part 2 Edge contract (plan 2026-12-11-lc2-proposals-backend). Fake rpc only: fixtures, not role, RLS, JWT or staging evidence.
 // The SQL side is proven by tests/lc2-teacher-proposals-rehearsal.cjs (PGlite); the static checks below tie the two files together.
@@ -209,8 +209,9 @@ test('errors: only named reasons leave; unknown codes (including real 40001/40P0
     ['22023', 'proposal_not_found', 404], ['22023', 'course_not_owned', 400], ['22023', 'course_not_reviewed', 400], ['22023', 'teacher_not_active', 400],
     ['22023', 'paid_sessions_required', 400], ['22023', 'auto_max_days_too_short', 400], ['22023', 'pt_1_1_max_is_one', 400], ['22023', 'course_not_found', 400],
     ['22023', 'invalid_request', 400], ['22023', 'raw database detail', 400, 'invalid_request'],
-    ['22007', 'invalid input syntax for type timestamp with time zone', 400, 'invalid_request'],
-    ['22008', 'date/time field value out of range', 400, 'invalid_request'],
+    // Outside save, a date error is not the caller's input: 503 (second review THAP-4).
+    ['22007', 'invalid input syntax for type timestamp with time zone', 503, 'live_unavailable'],
+    ['22008', 'date/time field value out of range', 503, 'live_unavailable'],
     ['40001', 'could not serialize', 503, 'live_unavailable'], ['40P01', 'deadlock', 503, 'live_unavailable'], ['23505', 'dup', 503, 'live_unavailable'],
     [undefined, undefined, 503, 'live_unavailable'],
   ];
@@ -218,6 +219,21 @@ test('errors: only named reasons leave; unknown codes (including real 40001/40P0
     assert.deepEqual(liveProposalFailure({ code, message }), { status, body: { error } }, `${code} ${message}`);
     const o = ownerPlane({ rpc: { data: null, error: { code, message } } });
     assert.deepEqual(await o.run(validStaff.live_proposal_withdraw), { status, body: { error } });
+  }
+  // The date backstop (22007/22008 -> 400) holds for save only, on both planes; every other action keeps 503.
+  for (const code of ['22007', '22008']) {
+    const err = { code, message: 'date problem' };
+    assert.deepEqual(liveProposalFailure(err, true), { status: 400, body: { error: 'invalid_request' } });
+    for (const [action, payload] of Object.entries(validStaff)) {
+      const o = ownerPlane({ rpc: { data: null, error: err } });
+      const expected = action === 'live_proposal_save' ? { status: 400, body: { error: 'invalid_request' } } : { status: 503, body: { error: 'live_unavailable' } };
+      assert.deepEqual(await o.run(payload), expected, `${code} ${action}`);
+    }
+    const t = teacherPlane({ rpc: { data: null, error: err } });
+    assert.deepEqual(await t.run('live_proposal_save', { kind: 'group', title: 'Lớp', course_item_id: 'course-t', idempotency_key: 'prop-key-0009',
+      expected_revision: 0 }), { status: 400, body: { error: 'invalid_request' } });
+    assert.deepEqual(await t.run('live_proposal_withdraw', { proposal_id: proposal, expected_revision: 1 }), { status: 503, body: { error: 'live_unavailable' } });
+    assert.deepEqual(await t.run('live_proposals_read', {}), { status: 503, body: { error: 'live_unavailable' } });
   }
 });
 
@@ -319,7 +335,20 @@ test('static: Edge cleaning uses the same four character classes as the SQL rule
   assert.deepEqual(sqlClasses, ['INVISIBLE', 'LINE_BREAKS', 'SPACES', 'SPACES_ONE_LINE'].map(edgeClass));
   // Titles need a letter or digit in both layers, and the table refuses one without.
   assert.match(body(MIGRATION, 'public.mcy_teacher_live_proposal_save'), /v_title !~ '\[\[:alnum:\]\]'/);
-  assert.match(MIGRATION, /title text not null check \(char_length\(btrim\(title\)\) between 1 and 120 and title ~ '\[\[:alnum:\]\]'\)/);
+  assert.match(MIGRATION, /title text not null check \(char_length\(btrim\(title\)\) between 1 and 120 and title ~ '\[\[:alnum:\]\]' and title is nfc normalized\)/);
+  assert.match(MIGRATION, /note text check \(note is null or \(char_length\(note\) between 1 and 300 and note is nfc normalized\)\)/);
+  // Second review THAP-2: letter-numbers (\p{Nl}) are not letters or digits, as under ICU on staging.
+  assert.match(edge, /const LETTER_OR_DIGIT = \/\[\\p\{L\}\\p\{Nd\}\]\/u;/);
+  for (const t of ['Lớp', 'Ở', '1', '١٢', '日本', 'ß']) assert.equal(hasLetterOrDigit(t), true, t);
+  for (const t of [ch(0x2160), ch(0x216B), ch(0x3007), '²', '½', '!!!', ch(0x1F9D8)]) assert.equal(hasLetterOrDigit(t), false, t);
+  // THAP-3: NFC on both sides, after the drops and before the trim; the hash takes the exact numeric epoch (THAP-1).
+  const clean = body(MIGRATION, 'private.mcy_live_clean_text', '$$;\n');
+  assert.match(clean, /pg_catalog\.btrim\(pg_catalog\.normalize\(pg_catalog\.regexp_replace\(/);
+  assert.match(clean, /' ', 'g'\), 'NFC'\), E' \\n'\)/);
+  assert.match(edge, /\.replace\(multiline \? SPACES : SPACES_ONE_LINE, " "\)\s*\.normalize\("NFC"\)\.replace\(\/\^\[ \\n\]\+\/, ""\)/);
+  const saveSql = body(MIGRATION, 'public.mcy_teacher_live_proposal_save');
+  assert.match(saveSql, /pg_catalog\.extract\('epoch', p_planned_first_session_at\)/);
+  assert.equal(/date_part\s*\(/.test(saveSql), false, 'no float epoch in the request hash');
   // The source files hold escapes, never the invisible or special-space characters themselves.
   const proposals = readFileSync(new URL('../supabase/functions/_shared/liveProposals.ts', import.meta.url), 'utf8');
   const literal = /[\u0085\u00A0\u00AD\u034F\u061C\u115F\u1160\u1680\u180E\u2000-\u200F\u2028-\u202F\u205F-\u2069\u2800\u3000\u3164\uFE00-\uFE0F\uFEFF\uFFA0\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
@@ -339,4 +368,25 @@ test('static: Edge cleaning uses the same four character classes as the SQL rule
   for (const c of [0x84, 0x86]) assert.equal(cleanProposalText(`x${ch(c)}`, false), 'x', c.toString(16));
   // Neighbours just outside the ranges stay.
   for (const c of [0x2801, 0xE0080, 0xE01F0, 0x1F9D8]) assert.equal(cleanProposalText(`x${ch(c)}`, false), `x${ch(c)}`, c.toString(16));
+  // NFD Vietnamese becomes NFC; a dropped grapheme joiner no longer blocks the composition.
+  const nfd = 'Lớp tối'.normalize('NFD');
+  assert.notEqual(nfd, 'Lớp tối'.normalize('NFC'));
+  assert.equal(cleanProposalText(nfd, false), 'Lớp tối'.normalize('NFC'));
+  assert.equal(cleanProposalText(`o${ch(0x34F)}${ch(0x301)}`, false), ch(0xF3));
+});
+
+test('NFC: decomposed Vietnamese is sent composed, and the 120 limit counts NFC code points', async () => {
+  const o = ownerPlane();
+  const nfc = 'ớ'.normalize('NFC').repeat(LIVE_PROPOSAL_LIMITS.titleMax);
+  const nfd = nfc.normalize('NFD');
+  assert.equal(Array.from(nfd).length, 3 * LIVE_PROPOSAL_LIMITS.titleMax);
+  assert.equal((await o.run(create({ title: nfd }))).status, 200);
+  assert.equal(o.calls[0].args.p_title, nfc);
+  await o.run(create({ title: 'Lớp sáng'.normalize('NFD'), note: 'Ghi chú'.normalize('NFD') }));
+  assert.equal(o.calls[1].args.p_title, 'Lớp sáng'.normalize('NFC'));
+  assert.equal(o.calls[1].args.p_note, 'Ghi chú'.normalize('NFC'));
+  assert.deepEqual(await o.run(create({ title: `${nfd}${'ớ'.normalize('NFD')}` })), { status: 400, body: { error: 'invalid_request' } });
+  assert.deepEqual(await o.run(create({ title: ch(0x216B) })), { status: 400, body: { error: 'invalid_request' } });
+  assert.deepEqual(await o.run(create({ title: ch(0x3007).repeat(2) })), { status: 400, body: { error: 'invalid_request' } });
+  assert.equal(o.calls.length, 2);
 });
