@@ -59,15 +59,16 @@ export function isDeletionRequest(v: unknown, owner: boolean): boolean {
     && orNull(v.counts_at_approval, plain);
 }
 
-/** The counts the Owner checks before approving (private.mcy_td_counts). */
+/** The counts the Owner checks before approving (private.mcy_td_counts). Round 5 (Owner 10/12): pending class proposals block too. */
+const COUNT_KEYS = ["open_cohorts", "pending_proposals", "open_cohort_learners", "cancelled_cohorts", "cancelled_learners", "finished_cohorts", "legacy",
+  "legacy_total", "blockers", "items", "visible_items"] as const;
 export function isDeletionCounts(v: unknown): boolean {
-  if (!plain(v) || !onlyKeys(v, ["open_cohorts", "open_cohort_learners", "cancelled_cohorts", "cancelled_learners", "finished_cohorts", "legacy",
-    "legacy_total", "blockers", "items", "visible_items"]) || !allKeys(v, ["open_cohorts", "open_cohort_learners", "cancelled_cohorts", "cancelled_learners",
-    "finished_cohorts", "legacy", "legacy_total", "blockers", "items", "visible_items"])) return false;
+  if (!plain(v) || !onlyKeys(v, COUNT_KEYS) || !allKeys(v, COUNT_KEYS)) return false;
   const legacy = v.legacy;
-  return count(v.open_cohorts) && count(v.open_cohort_learners) && count(v.cancelled_cohorts) && count(v.cancelled_learners) && count(v.finished_cohorts)
-    && plain(legacy) && onlyKeys(legacy, LEGACY_BLOCKER_KEYS) && allKeys(legacy, LEGACY_BLOCKER_KEYS) && LEGACY_BLOCKER_KEYS.every(k => count(legacy[k]))
-    && count(v.legacy_total) && count(v.blockers) && v.blockers === (v.open_cohorts as number) + (v.legacy_total as number) && count(v.items) && count(v.visible_items);
+  return count(v.open_cohorts) && count(v.pending_proposals) && count(v.open_cohort_learners) && count(v.cancelled_cohorts) && count(v.cancelled_learners)
+    && count(v.finished_cohorts) && plain(legacy) && onlyKeys(legacy, LEGACY_BLOCKER_KEYS) && allKeys(legacy, LEGACY_BLOCKER_KEYS) && LEGACY_BLOCKER_KEYS.every(k => count(legacy[k]))
+    && count(v.legacy_total) && count(v.blockers) && v.blockers === (v.open_cohorts as number) + (v.pending_proposals as number) + (v.legacy_total as number)
+    && count(v.items) && count(v.visible_items);
 }
 
 /** The answer of submit or withdraw (teacher view) and of approve, refuse or a replayed execute (owner view). */
@@ -75,11 +76,18 @@ export function isDeletionRequestAnswer(v: unknown, owner: boolean): boolean {
   return plain(v) && onlyKeys(v, ["ok", "replayed", "request"]) && v.ok === true && (!("replayed" in v) || v.replayed === true) && isDeletionRequest(v.request, owner);
 }
 
-/** mcy_teacher_deletion_request_read: the teacher's latest request (or none), their own classes with a head count, and content counts. */
+/** mcy_teacher_deletion_request_read: the teacher's latest request (or none), their own classes with a head count, content counts and
+ * what still blocks the deletion (numbers only: waiting or running classes, pending class proposals, other rows; total = their sum). */
+const READ_KEYS = ["ok", "request", "blockers", "cohorts", "items", "visible_items"] as const;
+const READ_BLOCKER_KEYS = ["open_cohorts", "pending_proposals", "other", "total"] as const;
 export function isTeacherDeletionRead(v: unknown): boolean {
-  if (!plain(v) || !onlyKeys(v, ["ok", "request", "cohorts", "items", "visible_items"]) || !allKeys(v, ["ok", "request", "cohorts", "items", "visible_items"])) return false;
+  if (!plain(v) || !onlyKeys(v, READ_KEYS) || !allKeys(v, READ_KEYS)) return false;
   const cohorts = v.cohorts;
-  return v.ok === true && orNull(v.request, x => isDeletionRequest(x, false)) && Array.isArray(cohorts) && cohorts.length <= TEACHER_DELETION_LIMITS.cohortsMax
+  const b = v.blockers;
+  return v.ok === true && orNull(v.request, x => isDeletionRequest(x, false))
+    && plain(b) && onlyKeys(b, READ_BLOCKER_KEYS) && allKeys(b, READ_BLOCKER_KEYS) && READ_BLOCKER_KEYS.every(k => count(b[k]))
+    && b.total === (b.open_cohorts as number) + (b.pending_proposals as number) + (b.other as number)
+    && Array.isArray(cohorts) && cohorts.length <= TEACHER_DELETION_LIMITS.cohortsMax
     && cohorts.every(c => plain(c) && onlyKeys(c, ["id", "title", "kind", "status", "intake_open", "revision", "learners"])
       && allKeys(c, ["id", "title", "kind", "status", "intake_open", "revision", "learners"]) && uuid(c.id) && typeof c.title === "string" && c.title.length <= 1000
       && oneOf(["group", "pt_1_1"])(c.kind) && oneOf(["open", "active", "finished", "cancelled"])(c.status) && typeof c.intake_open === "boolean"

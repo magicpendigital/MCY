@@ -238,7 +238,11 @@ test('guard: refused without LC0, on any drifted function, on a changed restrict
   } finally { await d.close(); }
   // Independence: without LC1a and LC2 the draft applies and a request flow works; applied before them they still apply.
   const solo = await chainDb(false);
-  try { await solo.exec(read(candidate)); } finally { await solo.close(); }
+  try {
+    await solo.exec(read(candidate));
+    // Round 5: without the LC2 table the pending-proposal count is 0 (the dynamic SQL is skipped, nothing fails).
+    assert.equal(await q(solo, `select (private.mcy_td_counts($1::uuid) ->> 'pending_proposals')::int as v`, [randomUUID()]), 0);
+  } finally { await solo.close(); }
   const reverse = await chainDb(false);
   try {
     await reverse.exec(read(candidate));
@@ -352,6 +356,8 @@ test('teacher content hide and stop intake: own items and own classes only, only
   const view = await readT(T);
   assert.deepEqual(view.cohorts.map(c => `${c.status}:${c.intake_open}`).sort(), ['cancelled:true', 'finished:true', 'open:false']);
   assert.deepEqual([view.items, view.visible_items], [5, 2]);
+  // Round 5: the teacher sees what still blocks (numbers only): the open class; the cancelled and finished ones do not count.
+  assert.deepEqual(view.blockers, { open_cohorts: 1, pending_proposals: 0, other: 0, total: 1 });
   const text = JSON.stringify(view);
   for (const word of [A, B, L, 'Fictional Learner', '@', 'example.test', 'refuse_note', 'counts_at_approval']) assert.equal(text.includes(word), false, `teacher read holds no ${word}`);
 });
@@ -371,8 +377,8 @@ test('Owner: the queue and checklist are Owner-only; refusing keeps a private no
   assert.ok(qv.requests.every(r => 'teacher_name' in r && !('teacher_id' in r)), 'the queue never returns a teacher id');
   assert.deepEqual(qv.requests.slice(0, 2).map(r => r.status), ['submitted', 'submitted'], 'open requests first');
   const cl = await checklist(O, mineT.id);
-  assert.deepEqual([cl.counts.open_cohorts, cl.counts.open_cohort_learners, cl.counts.cancelled_learners, cl.counts.legacy_total, cl.counts.blockers],
-    [1, 2, 1, 0, 1]);
+  assert.deepEqual([cl.counts.open_cohorts, cl.counts.pending_proposals, cl.counts.open_cohort_learners, cl.counts.cancelled_learners, cl.counts.legacy_total, cl.counts.blockers],
+    [1, 0, 2, 1, 0, 1]);
   assert.deepEqual([cl.blocked, cl.needs_learners_notified], [true, true]);
   assert.deepEqual([cl.counts.items, cl.counts.visible_items], [5, 2]);
   await refused(() => checklist(O, randomUUID()), '22023', 'request_not_found');
@@ -499,9 +505,37 @@ test('approve and execute: running classes moved away, cancelled learners marked
     await db.query(`insert into private.workspace_invites(email_hash, role, scope_type, token_hash, expires_at, accepted_at, accepted_by) values($1,'teacher','global',$2,now()+interval '10 days',now(),$3)`, ['a'.repeat(64), 'tok-accepted', T]);
     await db.query(`insert into private.workspace_invites(email_hash, role, scope_type, token_hash, expires_at) values($1,'teacher','global',$2,now()+interval '10 days')`, ['a'.repeat(64), 'tok-pending']);
     await db.query(`insert into private.workspace_invites(email_hash, role, scope_type, token_hash, expires_at) values($1,'teacher','global',$2,now()+interval '10 days')`, ['b'.repeat(64), 'tok-other-person']);
-    // LC2: a class proposal of T is removed by the account delete (its guard allows the cascade only once the account row is gone).
+    // LC2: a class proposal of T. Round 5: while pending it blocks; once closed it is removed by the account delete (its guard allows
+    // the cascade only once the account row is gone).
     await db.query(`insert into private.mcy_live_cohort_proposals(teacher_id, kind, title, course_item_id, idempotency_key, request_hash) values($1,'group','Đề xuất của T','course-t1','td-proposal-key-1',$2)`, [T, 'c'.repeat(64)]);
   });
+  const pend = await checklist(O, mineT.id);
+  assert.deepEqual([pend.counts.open_cohorts, pend.counts.pending_proposals, pend.counts.blockers, pend.blocked], [0, 1, 1, true], 'a pending proposal blocks');
+  assert.deepEqual((await readT(T)).blockers, { open_cohorts: 0, pending_proposals: 1, other: 0, total: 1 }, 'and the teacher sees it');
+  await refused(() => approve(O, mineT.id, mineT.request_code, true), 'PT409', 'blockers_remain');
+  // Closed by hand here (the LC2 RPCs are exercised in the round 5 test below); the guard allows a pending row to close.
+  await admin(() => db.query(`update private.mcy_live_cohort_proposals set status = 'withdrawn', closed_at = now() where idempotency_key = 'td-proposal-key-1'`));
+  // Round 5 (L4): fixture audit rows that carry a teacher UUID the way the certificate decision and profile submit RPCs write them,
+  // for T and for U (U's must stay). The LC0 cohort rows of T (cohortSave above) and of U's class already carry teacher_id.
+  await admin(async () => {
+    for (const who of [T, U]) {
+      await db.query(`insert into private.audit_events(actor_id, actor_type, action, object_schema, object_table, object_id, outcome, metadata)
+        values($1,'user','owner.teacher_certificate.approved','private','mcy_teacher_certificates',gen_random_uuid(),'success',jsonb_build_object('teacher_id',$2::uuid))`, [O, who]);
+      await db.query(`insert into private.audit_events(actor_id, actor_type, action, object_schema, object_table, object_id, outcome, metadata)
+        values(null,'system','teacher.profile.submitted','private','mcy_teacher_profile_versions',$1,'success','{"seq":1}'::jsonb)`, [who]);
+    }
+  });
+  const holdsT = `private.audit_events a where to_jsonb(a)::text like '%' || $1 || '%'`;
+  const tRows = await count(`private.audit_events a where a.metadata ->> 'teacher_id' = $1 or a.object_id = $1::uuid`, [T]);
+  assert.ok(tRows >= 6, `T's UUID is in the audit log before execute (${tRows} rows: LC0 cohort rows, certificate decision, profile submit)`);
+  assert.ok(await count(`private.audit_events where action in ('live.cohort_create','live.cohort_update') and metadata ->> 'teacher_id' = $1`, [T]) >= 4, 'LC0 cohort rows name T');
+  const uSnap = () => admin(() => q(db, `select jsonb_agg(to_jsonb(a) order by a.id) as v from private.audit_events a where a.metadata ->> 'teacher_id' = $1 or a.object_id = $1::uuid`, [U]));
+  const uBefore = await uSnap();
+  assert.ok(uBefore.length >= 3, 'U has its own rows');
+  // LC1a reads metadata ->> 'teacher_id': when U took over the class moved from T.
+  const sinceU = () => admin(() => q(db, `select private.mcy_notify_teacher_since($1::uuid, $2::uuid)::text as v`, [c1, U]));
+  const sinceUBefore = await sinceU();
+  assert.notEqual(sinceUBefore, '-infinity', 'U took over c1');
   // R3 H1: T created versions; while the account exists the guard still refuses any change of created_by (also to NULL).
   assert.equal(await count('private.mcy_content_versions where created_by = $1', [T]), 5, 'T created five versions');
   await admin(async () => {
@@ -510,7 +544,7 @@ test('approve and execute: running classes moved away, cancelled learners marked
     await assert.rejects(() => db.query(`update private.mcy_content_versions set title = 'x' where item_id = 'vid-t1'`), e => e.code === '42501' && e.message === 'content_versions_are_immutable');
   });
   const cl = await checklist(O, mineT.id);
-  assert.deepEqual([cl.counts.open_cohorts, cl.counts.blockers, cl.counts.cancelled_learners, cl.counts.finished_cohorts, cl.counts.items, cl.counts.visible_items], [0, 0, 1, 1, 2, 1]);
+  assert.deepEqual([cl.counts.open_cohorts, cl.counts.pending_proposals, cl.counts.blockers, cl.counts.cancelled_learners, cl.counts.finished_cohorts, cl.counts.items, cl.counts.visible_items], [0, 0, 0, 1, 1, 2, 1]);
   await refused(() => approve(O, mineT.id, mineT.request_code, false), 'PT409', 'learners_not_notified');
   assert.equal((await checklist(O, mineT.id)).request.status, 'submitted');
   const ap = await approve(O, mineT.id, mineT.request_code, true);
@@ -565,6 +599,16 @@ test('approve and execute: running classes moved away, cancelled learners marked
   assert.equal(await count('private.mcy_content_versions where created_by = $1', [T]), 0);
   assert.equal(await count('private.mcy_content_versions where created_by is null and item_id like $1', ['vid-u%']), 0, 'another teacher keeps the creator');
   assert.equal(await count('private.mcy_live_cohort_proposals where teacher_id = $1', [T]), 0, 'the proposal cascaded');
+  // Round 5 (L4): T's UUID appears nowhere in the audit log (metadata, object_id, actor_id); U's rows are byte-identical; the step 2 row
+  // records how many rows were cleared and holds no UUID of T; LC1a still finds when U took over the class that came from T.
+  assert.equal(await count(holdsT, [T]), 0, 'no audit row holds T');
+  assert.deepEqual(await uSnap(), uBefore, "U's audit rows untouched");
+  const step2 = await admin(() => one(db, `select metadata from private.audit_events where action = 'teacher_deletion.execute_step' and metadata ->> 'step' = '2' and metadata ->> 'request_id' = $1`, [mineT.id]));
+  assert.equal(step2.metadata.redacted, tRows, 'the redaction count is recorded');
+  assert.equal(JSON.stringify(step2.metadata).includes(T), false);
+  assert.ok(await count(`private.audit_events where action in ('live.cohort_create','live.cohort_update') and metadata ? 'teacher_id' and metadata -> 'teacher_id' = 'null'::jsonb`) >= 4, 'the key stays, as JSON null');
+  assert.equal(await sinceU(), sinceUBefore, 'LC1a teacher_since unchanged for U');
+  assert.equal(await admin(() => q(db, `select private.mcy_notify_teacher_since($1::uuid, $2::uuid)::text as v`, [c2, T])), '-infinity', 'the redacted teacher is nobody');
   await admin(async () => {
     await assert.rejects(() => db.query(`update private.mcy_content_versions set created_by = null where item_id = 'vid-u1'`), e => e.code === '42501', 'the exception is closed again');
   });
@@ -574,7 +618,8 @@ test('approve and execute: running classes moved away, cancelled learners marked
   const trail = JSON.stringify(await admin(() => db.query(`select actor_id, action, object_id, reason, metadata from private.audit_events where action like 'teacher_deletion.%' order by occurred_at, created_at`).then(r => r.rows)));
   for (const word of [T, '@', 'example.test', 'Fictional', 'Ghi chú']) assert.equal((trail + JSON.stringify(row.v)).includes(word), false, `no ${word} in the audit or the request`);
   for (const r of await admin(() => db.query(`select action, metadata from private.audit_events where action like 'teacher_deletion.%'`).then(r => r.rows))) {
-    for (const k of Object.keys(r.metadata)) assert.ok(['request_id', 'step', 'counts', 'hidden', 'requested', 'cohort_id', 'guard'].includes(k), `${r.action} metadata key ${k}`);
+    for (const k of Object.keys(r.metadata)) assert.ok(['request_id', 'step', 'counts', 'hidden', 'requested', 'cohort_id', 'guard', 'redacted'].includes(k), `${r.action} metadata key ${k}`);
+    if ('redacted' in r.metadata) assert.ok(Number.isInteger(r.metadata.redacted) && r.metadata.redacted >= 0, 'redacted is a count');
   }
   assert.equal(await count('private.audit_events where actor_id = $1', [T]), 0, 'the teacher left no actor reference in the audit log');
   assert.deepEqual(await Promise.all([audits('teacher_deletion.done'), audits('teacher_deletion.execute_step')]), [1, 4]);
@@ -777,21 +822,73 @@ test('R3 N1: execute takes the keys of the teacher own write paths and the propo
   }
 });
 
-test('R3 N1: a pending class proposal is not a blocker; execute removes it with the account', async () => {
+test('Round 5 (Owner 10/12): a pending class proposal blocks approve and execute; after the teacher withdraws it or the Owner decides it, deletion goes through', async () => {
   const f = randomUUID();
+  const proposal = keyName => admin(() => q(db, `insert into private.mcy_live_cohort_proposals(teacher_id, kind, title, course_item_id, idempotency_key, request_hash)
+    values($1,'group','Đề xuất của F','course-t1',$2,$3) returning id as v`, [f, keyName, 'd'.repeat(64)]));
+  const revOf = pid => admin(() => q(db, 'select revision as v from private.mcy_live_cohort_proposals where id = $1', [pid]));
   await admin(async () => {
     await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,'proposal.fictional@example.test',now())`, [f]);
     await db.query(`insert into private.role_assignments(user_id,role,scope_type,reason) values($1,'teacher','global','Fictional fixture')`, [f]);
     await db.query(`insert into public.teachers(user_id, public_name, active) values($1,'Fictional Teacher F',true)`, [f]);
-    await db.query(`insert into private.mcy_live_cohort_proposals(teacher_id, kind, title, course_item_id, idempotency_key, request_hash) values($1,'group','Đề xuất của F','course-t1','td-proposal-key-f',$2)`, [f, 'd'.repeat(64)]);
   });
+  const p1 = await proposal('td-proposal-key-f1');
   const s = (await submit(f)).request;
+  // Pending: the checklist is blocked, approve is refused, the teacher read says why (numbers only).
+  const cl = await checklist(O, s.id);
+  assert.deepEqual([cl.counts.pending_proposals, cl.counts.open_cohorts, cl.counts.blockers, cl.blocked], [1, 0, 1, true]);
+  assert.deepEqual((await readT(f)).blockers, { open_cohorts: 0, pending_proposals: 1, other: 0, total: 1 });
+  await refused(() => approve(O, s.id, s.request_code, false), 'PT409', 'blockers_remain');
+  assert.equal((await checklist(O, s.id)).request.status, 'submitted', 'a refused approval changes nothing');
+  // The teacher withdraws it through the LC2 RPC (the proposal switch must be on for a teacher to act).
+  const settingsRev = await admin(() => q(db, 'select revision as v from private.mcy_live_settings where id = 1'));
+  await q(db, 'select public.mcy_owner_live_proposals_settings_set($1::uuid,true,$2::int) as v', [O, settingsRev]);
+  const wd = await q(db, 'select public.mcy_teacher_live_proposal_withdraw($1::uuid,$2::uuid,$3::int) as v', [f, p1, await revOf(p1)]);
+  assert.equal(wd.status, 'withdrawn');
+  assert.equal((await checklist(O, s.id)).blocked, false, 'a withdrawn proposal no longer blocks');
   const ap = await approve(O, s.id, s.request_code, false);
-  assert.equal((await checklist(O, s.id)).blocked, false, 'a pending proposal does not block');
+  assert.equal(ap.request.status, 'executing');
+  // A new pending proposal after the approval is caught by the step 1 recount: recorded, nothing deleted.
+  const p2 = await proposal('td-proposal-key-f2');
+  const blocked = await execute(O, s.id);
+  assert.deepEqual([blocked.ok, blocked.error, blocked.request.status, blocked.counts.pending_proposals, blocked.counts.blockers], [false, 'blockers_remain', 'executing', 1, 1]);
+  assert.equal(await count('auth.users where id = $1', [f]), 1, 'nothing was deleted');
+  // The Owner declines it through the LC2 RPC; execute then finishes and the closed proposals go with the account.
+  const dc = await q(db, 'select public.mcy_owner_live_proposal_decide($1::uuid,$2::uuid,$3,$4,null,null,null,$5::int) as v', [O, p2, 'decline', 'other', await revOf(p2)]);
+  assert.equal(dc.status, 'declined');
   const done = await execute(O, s.id);
   assert.deepEqual([done.ok, done.request.status], [true, 'done'], JSON.stringify(done));
   assert.equal(await count('private.mcy_live_cohort_proposals where teacher_id = $1', [f]), 0);
-  assert.equal(ap.request.status, 'executing');
+  await q(db, 'select public.mcy_owner_live_proposals_settings_set($1::uuid,false,$2::int) as v', [O, settingsRev + 1]);
+});
+
+test('Round 5: approve locks the proposal rows after the cohort rows and before the teacher lock (execute order; reasoned from the text, PGlite has one connection)', async () => {
+  const def = await admin(() => q(db, `select pg_get_functiondef('public.mcy_owner_teacher_deletion_approve(uuid,uuid,text,boolean,integer)'::regprocedure) as v`));
+  const at = s => { const i = def.indexOf(s); assert.ok(i > 0, `${s} present`); return i; };
+  const order = ['from private.mcy_live_cohorts c where c.teacher_id = r.teacher_id order by c.id for update',
+    'from private.mcy_live_cohort_proposals p where p.teacher_id = $1 order by p.id for update', 'mcy_live_teacher_lock(r.teacher_id)', 'private.mcy_td_counts(r.teacher_id)'];
+  for (let i = 1; i < order.length; i += 1) assert.ok(at(order[i]) > at(order[i - 1]), `${order[i]} after ${order[i - 1]}`);
+  const exec = await admin(() => q(db, `select pg_get_functiondef('public.mcy_owner_teacher_deletion_execute(uuid,uuid)'::regprocedure) as v`));
+  assert.ok(exec.indexOf('private.mcy_td_counts(v_teacher)') > exec.indexOf('from private.mcy_live_cohort_proposals p where p.teacher_id = $1 order by p.id for update'), 'execute recounts after the proposal rows are locked');
+});
+
+test('Round 5: a cohort in any status but finished or cancelled blocks (open = waiting, active = running)', async () => {
+  const f = randomUUID();
+  await admin(async () => {
+    await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,'status.fictional@example.test',now())`, [f]);
+    await db.query(`insert into private.role_assignments(user_id,role,scope_type,reason) values($1,'teacher','global','Fictional fixture')`, [f]);
+    await db.query(`insert into public.teachers(user_id, public_name, active) values($1,'Fictional Teacher H',true)`, [f]);
+  });
+  const s = (await submit(f)).request;
+  const c = await cohortSave(O, { title: 'Lớp chờ của H', teacher: f });
+  for (const [status, blocks] of [['open', true], ['active', true], ['finished', false]]) {
+    const row = await cohortRow(c.id);
+    if (row.status !== status) await cohortSave(O, { id: c.id, title: 'Lớp chờ của H', teacher: f, status, rev: row.revision });
+    const cl = await checklist(O, s.id);
+    assert.deepEqual([cl.counts.open_cohorts > 0, cl.blocked], [blocks, blocks], status);
+    if (blocks) await refused(() => approve(O, s.id, s.request_code, false), 'PT409', 'blockers_remain');
+  }
+  await withdraw(f, s.id);
 });
 
 test('R3 round 3: a deadlock found by the database in steps 2-5 is answered teacher_busy (never 40P01), rolls steps 2-5 back and a retry finishes', async () => {

@@ -8,8 +8,12 @@
 --   teacher submits/withdraws -> Owner reads a live checklist, refuses (reason code) or approves (types the request code, marks
 --   "learners notified" when a cancelled class still has learners in force) -> Owner execute (idempotent, resumable) hides the
 --   teacher's remaining visible content, expires invites, ends the staff role and deletes the auth user in ONE transaction.
---  * Open or running cohorts (status open|active) and rows in the nine legacy tables that reference the teacher with ON DELETE RESTRICT
---    still BLOCK approval and execution. Ended (finished|cancelled) cohorts no longer block: mcy_live_cohorts.teacher_id becomes
+--  * Open or running cohorts (every status that is not finished|cancelled: today open = waiting, active = running), the teacher's
+--    PENDING class proposals (LC2) and rows in the nine legacy tables that reference the teacher with ON DELETE RESTRICT
+--    still BLOCK approval and execution (Owner 10/12 round 5: "Lớp đang chờ hoặc đang diễn ra thì chặn việc xóa tài khoản của Giảng
+--    viên. Yêu cầu Giảng viên hoàn thành khóa học mới được xóa tài khoản."). LC3 itself never cancels or moves a class: the Owner
+--    moves or ends it first through the LC0 RPCs. The teacher read (mcy_teacher_deletion_request_read) carries the blocker counts so
+--    a later screen can say "hoàn thành lớp trước khi xóa". Ended (finished|cancelled) cohorts no longer block: mcy_live_cohorts.teacher_id becomes
 --    nullable with ON DELETE SET NULL, and a CHECK keeps teacher_id NOT NULL for open|active cohorts (structural, not only in code).
 --    Learners keep their entitlement, schedule and history; a cohort without a teacher reads as "Giang vien MCY" (null-safe reads).
 --  * ONE narrow exception in private.mcy_live_cohorts_guard (drift guarded): a finished/cancelled cohort's teacher_id may go
@@ -43,9 +47,21 @@
 --    -> notifications key (mcy_notify:<teacher>, LC1a materialise) -> proposal rows (by id) -> teacher lock -> ...
 --    R3 round 3: certificate rows and the notifications key added; a deadlock_detected (40P01) in steps 2-5 is caught with the other
 --    blockers and answered {ok:false, error:'teacher_busy'} (request stays executing, last_error_code teacher_busy) for a retry.
---    Choice for LC2: a pending proposal is NOT a blocker (the teacher asked to leave and it is removed with the account); execute waits
---    for a decision in flight, and a class opened in the meantime is seen by the step 1 counts, which run after these locks.
---    The proposal rows are locked through dynamic SQL only when the LC2 table exists, so this file stays independent of LC2.
+--    Round 5 (Owner 10/12, replaces the round 2 choice): a PENDING proposal IS a blocker (pending_proposals in mcy_td_counts). The
+--    proposal rows stay locked before the step 1 recount, so a decision or withdraw racing the recount either committed before
+--    (counted as it ended) or waits behind execute; a new proposal takes the mcy.live-quota key, which execute holds, so it cannot
+--    appear between the lock and the recount. Approve locks the proposal rows too (after the cohort rows, before the teacher lock:
+--    the same order as execute, minus the keys it does not take). A class opened in the meantime is seen by the step 1 counts.
+--    The proposal rows are locked and counted through dynamic SQL only when the LC2 table exists, so this file stays independent of LC2.
+--  * Round 5 (Owner 10/12, L4 "dọn"): step 2 also clears the teacher's UUID from the audit log in the same transaction: every
+--    private.audit_events row whose metadata key teacher_id is the teacher (LC0 live.cohort_create/update, certificate, portrait and
+--    certificate-public decisions) gets teacher_id = JSON null, and every row whose object_id is the teacher (profile submit/withdraw,
+--    Owner profile decisions, internal notes) gets object_id = NULL; actor_id already goes NULL through its FK. audit_events has no
+--    guard trigger, so no guard text and no md5 pin changes. LC1a reads metadata ->> 'teacher_id' with "is distinct from" and "= p_user":
+--    a null reads as "no teacher", the change to or from another teacher is still seen (rehearsal test). The count goes into the step 2
+--    audit row as 'redacted' (a number, no UUID). LC2 and LC1a write no teacher UUID into audit metadata (read in both files).
+--  * Round 5 (Owner 10/12, L6 "đồng ý"): the intake trigger is INSERT-only by design; an Owner entitlement_update may renew a seat
+--    in a class whose intake is closed. Accepted as is, no code.
 --    PGlite has one connection: this order is reasoned and read in the text (rehearsal test), never proved by a concurrent run.
 --  * R3 round 2 (N2): the two guard exceptions (cohort teacher_id, content version created_by) additionally require a transaction-local
 --    marker (set_config 'mcy.teacher_deletion' = the request id) that only execute sets, immediately before the account delete. An
@@ -267,12 +283,14 @@ begin
     raise exception using errcode = 'PT429', message = 'deletion_limit_reached';
   end if;
 end $$;
--- Live counts for one teacher. blockers = running classes + rows of the legacy restrict tables; everything else is information.
+-- Live counts for one teacher. blockers = waiting or running classes (any status but finished|cancelled) + pending class proposals
+-- (LC2, read only when its table exists) + rows of the legacy restrict tables; everything else is information.
 create function private.mcy_td_counts(p_teacher uuid) returns jsonb language plpgsql stable set search_path = '' as $$
 declare
   v_legacy jsonb;
   v_total integer;
   v_open integer;
+  v_pending integer := 0;
 begin
   v_legacy := jsonb_build_object(
     'editorial_ai_grants', (select count(*) from public.editorial_ai_grants x where x.approved_by = p_teacher),
@@ -285,12 +303,17 @@ begin
     'session_suitability_rules', (select count(*) from public.session_suitability_rules x where x.reviewer_id = p_teacher),
     'sessions', (select count(*) from public.sessions x where x.owner_teacher_id = p_teacher));
   select pg_catalog.sum(v.value::integer)::integer into v_total from jsonb_each_text(v_legacy) v;
-  select count(*)::integer into v_open from private.mcy_live_cohorts c where c.teacher_id = p_teacher and c.status in ('open', 'active');
+  select count(*)::integer into v_open from private.mcy_live_cohorts c where c.teacher_id = p_teacher and c.status not in ('finished', 'cancelled');
+  if pg_catalog.to_regclass('private.mcy_live_cohort_proposals') is not null then
+    execute 'select count(*)::integer from private.mcy_live_cohort_proposals p where p.teacher_id = $1 and p.status = ''pending'''
+      into v_pending using p_teacher;
+  end if;
   return jsonb_build_object(
     'open_cohorts', v_open,
+    'pending_proposals', v_pending,
     'open_cohort_learners', (select count(distinct e.user_id)::integer from private.mcy_entitlements e
       join private.mcy_live_cohorts c on c.id = e.cohort_id
-      where c.teacher_id = p_teacher and c.status in ('open', 'active') and e.status = 'active'
+      where c.teacher_id = p_teacher and c.status not in ('finished', 'cancelled') and e.status = 'active'
         and (e.valid_until is null or e.valid_until > pg_catalog.now())),
     'cancelled_cohorts', (select count(*)::integer from private.mcy_live_cohorts c where c.teacher_id = p_teacher and c.status = 'cancelled'),
     'cancelled_learners', (select count(distinct e.user_id)::integer from private.mcy_entitlements e
@@ -300,7 +323,7 @@ begin
     'finished_cohorts', (select count(*)::integer from private.mcy_live_cohorts c where c.teacher_id = p_teacher and c.status = 'finished'),
     'legacy', v_legacy,
     'legacy_total', coalesce(v_total, 0),
-    'blockers', v_open + coalesce(v_total, 0),
+    'blockers', v_open + v_pending + coalesce(v_total, 0),
     'items', (select count(*)::integer from private.mcy_content_items i where i.author_kind = 'teacher' and i.author_id = p_teacher),
     'visible_items', (select count(distinct i.item_id)::integer from private.mcy_content_items i
       join private.mcy_content_visibility v on v.item_id = i.item_id and v.visible
@@ -397,14 +420,21 @@ begin
   return jsonb_build_object('ok', true, 'request', private.mcy_td_request_json(r, false));
 end $$;
 
--- The teacher's own latest request, own classes (counts only, no learner) and own content counts.
+-- The teacher's own latest request, own classes (counts only, no learner), own content counts and what still blocks the deletion
+-- (round 5: waiting or running classes, pending class proposals, other rows; numbers only) so a screen can say "hoàn thành lớp trước khi xóa".
 create function public.mcy_teacher_deletion_request_read(p_actor uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare r private.mcy_teacher_deletion_requests;
+declare
+  r private.mcy_teacher_deletion_requests;
+  v_counts jsonb;
 begin
   perform private.mcy_td_teacher(p_actor);
   select * into r from private.mcy_teacher_deletion_requests where teacher_id = p_actor order by submitted_at desc, id limit 1;
+  v_counts := private.mcy_td_counts(p_actor);
   return jsonb_build_object('ok', true,
+    'blockers', jsonb_build_object('open_cohorts', (v_counts ->> 'open_cohorts')::integer,
+      'pending_proposals', (v_counts ->> 'pending_proposals')::integer, 'other', (v_counts ->> 'legacy_total')::integer,
+      'total', (v_counts ->> 'blockers')::integer),
     'request', case when r.id is null then null else private.mcy_td_request_json(r, false) end,
     'cohorts', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'title', x.title, 'kind', x.kind, 'status', x.status,
         'intake_open', x.intake_open, 'revision', x.revision,
@@ -570,6 +600,10 @@ begin
   perform private.mcy_td_quota(p_actor, array['teacher_deletion.refuse', 'teacher_deletion.approve', 'content.transfer_owner',
     'live.cohort_intake_set'], 100);
   perform c.id from private.mcy_live_cohorts c where c.teacher_id = r.teacher_id order by c.id for update;
+  -- Round 5: pending proposals block; lock the teacher's proposal rows in execute's order (after the cohort rows, before the teacher lock).
+  if pg_catalog.to_regclass('private.mcy_live_cohort_proposals') is not null then
+    execute 'select p.id from private.mcy_live_cohort_proposals p where p.teacher_id = $1 order by p.id for update' using r.teacher_id;
+  end if;
   perform private.mcy_live_teacher_lock(r.teacher_id);
   v_counts := private.mcy_td_counts(r.teacher_id);
   if (v_counts ->> 'blockers')::integer > 0 then raise exception using errcode = 'PT409', message = 'blockers_remain'; end if;
@@ -602,6 +636,7 @@ declare
   v_gone boolean;
   v_step integer := 1;
   v_hidden integer;
+  v_redacted integer;
   v_err text;
   v_guard text;
 begin
@@ -630,6 +665,8 @@ begin
     -- R3 N1: the teacher's own writes take their advisory key first and insert a row that points at the account after; the Owner's
     -- open-a-class decision locks the proposal row first. Take the same keys, then the proposal rows, before the account row (fixed
     -- order: profile, certificates, portraits, quota, proposal rows by id), so the cascade of step 5 never waits on such a writer.
+    -- Round 5: pending proposals are blockers; holding these rows (and the quota key a new proposal needs) before the step 1 recount
+    -- means a decision or withdraw racing the recount is counted as it ended, never half way.
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-teacher-profile:' || v_teacher::text, 0));
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-teacher-certificates:' || v_teacher::text, 0));
     -- Certificate finish and delete take NO advisory key: they lock the certificate row, update it and write an audit row for the teacher.
@@ -696,8 +733,15 @@ begin
         where e.kind = 'transfer' and e.payload #>> '{from,author_id}' = v_teacher::text;
       update private.mcy_content_events e set payload = jsonb_set(e.payload, '{to,author_id}', 'null'::jsonb)
         where e.kind = 'transfer' and e.payload #>> '{to,author_id}' = v_teacher::text;
+      -- Round 5 (L4): the audit log keeps no UUID of the account either. A metadata teacher_id of this teacher becomes JSON null (the
+      -- key stays, so LC1a reads "no teacher"); an object_id that is this teacher becomes NULL. No guard on audit_events.
+      update private.audit_events a set
+        metadata = case when a.metadata ->> 'teacher_id' = v_teacher::text then jsonb_set(a.metadata, '{teacher_id}', 'null'::jsonb) else a.metadata end,
+        object_id = case when a.object_id = v_teacher then null else a.object_id end
+        where a.metadata ->> 'teacher_id' = v_teacher::text or a.object_id = v_teacher;
+      get diagnostics v_redacted = row_count;
       perform private.mcy_live_audit(p_actor, 'teacher_deletion.execute_step', 'mcy_teacher_deletion_requests', r.id, null,
-        jsonb_build_object('request_id', r.id, 'step', 2, 'hidden', v_hidden));
+        jsonb_build_object('request_id', r.id, 'step', 2, 'hidden', v_hidden, 'redacted', v_redacted));
       -- Step 3: invitations of the same person cannot be used again, and no invitation row keeps a hash of that email (accepted or
       -- still pending: both get a random hash of their own; the hash locks were taken above).
       v_step := 3;
@@ -745,12 +789,21 @@ begin
     end;
   end if;
 
+  -- Round 5 (L4): an account that went another way skipped step 2; its audit UUIDs are cleared here, the same way.
+  if v_gone then
+    update private.audit_events a set
+      metadata = case when a.metadata ->> 'teacher_id' = v_teacher::text then jsonb_set(a.metadata, '{teacher_id}', 'null'::jsonb) else a.metadata end,
+      object_id = case when a.object_id = v_teacher then null else a.object_id end
+      where a.metadata ->> 'teacher_id' = v_teacher::text or a.object_id = v_teacher;
+    get diagnostics v_redacted = row_count;
+  end if;
   -- Step 6: only the request code, the timestamps and the counts stay. The teacher's other requests lose the reference and the note too.
   update private.mcy_teacher_deletion_requests set teacher_id = null, refuse_note = null where teacher_id = v_teacher and id <> r.id;
   update private.mcy_teacher_deletion_requests set status = 'done', teacher_id = null, refuse_note = null, executed_step = 6,
     closed_by = p_actor, last_error_code = null, revision = revision + 1 where id = r.id returning * into r;
   perform private.mcy_live_audit(p_actor, 'teacher_deletion.done', 'mcy_teacher_deletion_requests', r.id, null,
-    jsonb_build_object('request_id', r.id, 'step', 6, 'counts', r.counts_at_approval));
+    jsonb_build_object('request_id', r.id, 'step', 6, 'counts', r.counts_at_approval)
+      || case when v_gone then jsonb_build_object('redacted', v_redacted) else '{}'::jsonb end);
   return jsonb_build_object('ok', true, 'request', private.mcy_td_request_json(r, true));
 end $$;
 

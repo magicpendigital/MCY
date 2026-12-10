@@ -26,10 +26,11 @@ const reqRow = (over = {}) => ({ id: request, request_code: 'XOA-1A2B3C', status
   revision: 1, refuse_reason_code: null, ...over });
 const ownerReq = (over = {}) => reqRow({ last_error_code: null, teacher_name: 'Cô T', refuse_note: 'Ghi chú riêng', counts_at_approval: null, ...over });
 const legacy = Object.fromEntries(LEGACY_BLOCKER_KEYS.map(k => [k, 0]));
-const counts = (over = {}) => ({ open_cohorts: 0, open_cohort_learners: 0, cancelled_cohorts: 1, cancelled_learners: 2, finished_cohorts: 1, legacy, legacy_total: 0,
+const counts = (over = {}) => ({ open_cohorts: 0, pending_proposals: 0, open_cohort_learners: 0, cancelled_cohorts: 1, cancelled_learners: 2, finished_cohorts: 1, legacy, legacy_total: 0,
   blockers: 0, items: 5, visible_items: 3, ...over });
-const teacherRead = { ok: true, request: reqRow(), cohorts: [{ id: cohort, title: 'Lớp T', kind: 'group', status: 'open', intake_open: true, revision: 2, learners: 4 }],
-  items: 5, visible_items: 3 };
+// Round 5: the teacher read carries the blocker numbers (an open class and a pending proposal here) so a screen can say "hoàn thành lớp trước khi xóa".
+const teacherRead = { ok: true, request: reqRow(), blockers: { open_cohorts: 1, pending_proposals: 1, other: 0, total: 2 },
+  cohorts: [{ id: cohort, title: 'Lớp T', kind: 'group', status: 'open', intake_open: true, revision: 2, learners: 4 }], items: 5, visible_items: 3 };
 // A plausible answer for each RPC, as the migration builds it.
 function goodAnswer(name, args) {
   switch (name) {
@@ -234,12 +235,26 @@ test('answers: a teacher-side answer holding the Owner note, counts, a name or a
   }
   const cohortLeak = { ...teacherRead, cohorts: [{ ...teacherRead.cohorts[0], learner_ids: [actor] }] };
   assert.equal((await teacherPlane({ rpc: (n, a) => n === 'mcy_teacher_deletion_request_read' ? { data: cohortLeak, error: null } : goodAnswer(n, a) }).run('teacher_deletion_read', {})).status, 503);
+  // Round 5: the teacher read's blocker numbers have a fixed key list, must add up, and are required; the Owner counts never ride along.
+  const readWith = data => teacherPlane({ rpc: (n, a) => n === 'mcy_teacher_deletion_request_read' ? { data, error: null } : goodAnswer(n, a) }).run('teacher_deletion_read', {});
+  const goodRead = await readWith(teacherRead);
+  assert.deepEqual([goodRead.status, goodRead.body.result.blockers], [200, { open_cohorts: 1, pending_proposals: 1, other: 0, total: 2 }]);
+  for (const bad of [{ ...teacherRead, blockers: { ...teacherRead.blockers, total: 1 } }, { ...teacherRead, blockers: { ...teacherRead.blockers, legacy: {} } },
+    { ...teacherRead, blockers: { open_cohorts: 1, other: 0, total: 1 } }, (({ blockers, ...rest }) => rest)(teacherRead), { ...teacherRead, counts: counts() },
+    { ...teacherRead, blockers: { ...teacherRead.blockers, pending_proposals: -1, total: 0 } }]) {
+    assert.equal((await readWith(bad)).status, 503, JSON.stringify(bad.blockers ?? null));
+  }
   // Shape checks: bad status, refused without a reason, executed step out of range, blockers that do not add up.
   const owner = (name, data, action) => ownerPlane({ rpc: (n, a) => n === name ? { data, error: null } : goodAnswer(n, a) }).run(staffBodies[action]);
   assert.equal((await owner('mcy_owner_teacher_deletion_refuse', { ok: true, request: ownerReq({ status: 'refused' }) }, 'teacher_deletion_refuse')).status, 503);
   assert.equal((await owner('mcy_owner_teacher_deletion_approve', { ok: true, request: ownerReq({ status: 'weird' }) }, 'teacher_deletion_approve')).status, 503);
   assert.equal((await owner('mcy_owner_teacher_deletion_execute', { ok: true, request: ownerReq({ executed_step: 9 }) }, 'teacher_deletion_execute')).status, 503);
   assert.equal((await owner('mcy_owner_teacher_deletion_checklist', { ok: true, request: ownerReq(), counts: counts({ blockers: 7 }), blocked: true, needs_learners_notified: false }, 'teacher_deletion_checklist')).status, 503);
+  // Round 5: pending proposals count in the sum and the key is required.
+  assert.equal((await owner('mcy_owner_teacher_deletion_checklist', { ok: true, request: ownerReq(), counts: counts({ pending_proposals: 2, blockers: 2 }), blocked: true, needs_learners_notified: false }, 'teacher_deletion_checklist')).status, 200);
+  assert.equal((await owner('mcy_owner_teacher_deletion_checklist', { ok: true, request: ownerReq(), counts: counts({ pending_proposals: 2, blockers: 0 }), blocked: false, needs_learners_notified: false }, 'teacher_deletion_checklist')).status, 503);
+  const { pending_proposals: _dropped, ...noPending } = counts();
+  assert.equal((await owner('mcy_owner_teacher_deletion_checklist', { ok: true, request: ownerReq(), counts: noPending, blocked: false, needs_learners_notified: false }, 'teacher_deletion_checklist')).status, 503);
   assert.equal((await owner('mcy_owner_teacher_deletion_queue_read', { ok: true, requests: [ownerReq({ request_code: 'abc' })] }, 'teacher_deletion_queue')).status, 503);
   assert.equal((await owner('mcy_content_transfer_owner', { ok: true, moved: 1, already_there: 0, shares_closed: 0, item_ids: ['BAD ID'] }, 'teacher_deletion_content_transfer')).status, 503);
   assert.equal((await owner('mcy_owner_live_cohort_intake_set', { ok: true, cohort_id: 'x', intake_open: true, revision: 1 }, 'teacher_deletion_intake_set')).status, 503);
