@@ -17,6 +17,8 @@ test('Owner opens the tab, the teacher select lists active teachers only, and cr
   const f = seeded();
   await installOwner(page, f);
   await openOwnerLive(page);
+  const tabs = await page.getByRole('navigation', { name: 'Các phần quản trị' }).getByRole('button').allTextContents();
+  expect(tabs.slice(-3)).toEqual(['Góp ý', 'Nhật ký email', 'Lớp trực tuyến']);
   const panel = page.getByRole('region', { name: 'Lớp trực tuyến' });
   await expect(panel.getByRole('heading', { name: 'Đợt học và ghi danh' })).toBeVisible();
   await expect(panel.getByText('Lớp trực tuyến: đang bật')).toBeVisible();
@@ -66,12 +68,13 @@ test('Owner grants, sees the enrolled row, revokes with a reason code, and the a
   await grant.getByLabel(COPY.grantConfirm).check();
   await page.screenshot({ path: 'test-results/lc0-owner-grant-dialog.png' });
   await grant.getByRole('button', { name: 'Ghi danh', exact: true }).click();
-  await expect(panel.getByText(/^Đã ghi danh /)).toBeVisible();
+  await expect(panel.getByRole('status').filter({ hasText: /^Đã ghi danh Tài khoản …/ })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Đã ghi danh (2)' })).toBeVisible();
   const g = writes(f).find(b => b.action === 'live_entitlement_grant')!;
   expect(Object.keys(g).sort()).toEqual(['action', 'idempotencyKey', 'reasonCode', 'source', 'subjectKind', 'subjectRef', 'userId', 'validUntilMode']);
   expect(g).toMatchObject({ userId: learner2Id, subjectKind: 'cohort', source: 'owner_grant', reasonCode: 'pilot_free', validUntilMode: 'auto' });
 
-  await panel.getByRole('button', { name: /^Đã ghi danh \(/ }).click();
+  await panel.getByRole('button', { name: 'Đã ghi danh (2)' }).click();
   const table = panel.getByRole('table', { name: 'Đã ghi danh' });
   await expect(table.getByRole('row')).toHaveCount(3);
   await expect(table).toContainText('Học viên An');
@@ -89,7 +92,7 @@ test('Owner grants, sees the enrolled row, revokes with a reason code, and the a
   expect(writes(f).find(b => b.action === 'live_entitlement_revoke')).toEqual({ action: 'live_entitlement_revoke',
     entitlementId: 'e1e1e1e1-0000-4000-8000-000000000001', reasonCode: 'learner_request', expectedRevision: 1 });
 
-  await panel.getByRole('button', { name: 'Nhật ký' }).click();
+  await panel.getByRole('button', { name: 'Nhật ký', exact: true }).click();
   const log = panel.getByRole('list', { name: 'Nhật ký, mới nhất ở trên' });
   await expect(log.getByRole('listitem')).toHaveCount(3);
   await expect(log).not.toContainText('Không được hiện');

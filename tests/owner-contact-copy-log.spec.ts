@@ -39,7 +39,10 @@ test('tab comes after "Góp ý"; rows show codes, names only where allowed, and 
   await installFake(page, state);
   await openOwnerTab(page, 'Nhật ký email');
   const tabs = await page.getByRole('navigation', { name: 'Các phần quản trị' }).getByRole('button').allTextContents();
-  expect(tabs.slice(-2)).toEqual(['Góp ý', 'Nhật ký email']);
+  // Board E0f: "Nhật ký email" right after "Góp ý" (LC0 "Lớp trực tuyến" comes after both; tests/owner-live-classes.spec.ts).
+  const feedbackAt = tabs.indexOf('Góp ý');
+  expect(feedbackAt).toBeGreaterThan(-1);
+  expect(tabs.slice(feedbackAt, feedbackAt + 2)).toEqual(['Góp ý', 'Nhật ký email']);
   const panel = page.getByRole('region', { name: 'Nhật ký email' });
   await expect(panel.getByRole('heading', { name: 'Nhật ký chép email' })).toBeVisible();
   await expect(panel.getByText('Hôm nay bạn đã chép 14 / 200')).toBeVisible();
