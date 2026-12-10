@@ -81,7 +81,7 @@ Mốc ngày và cỡ việc là ước tính của agent cho một người làm
 - `npm run check:plan` và `npm run check:quick`. Không chạy `check:ios15` hay Playwright vì không có thay đổi mã; ghi rõ đó là CHƯA CHẠY có chủ đích, không phải đã đạt.
 
 ## 11. Rủi ro còn lại
-- Tài liệu không ghi số tester và người dùng hiện có; mọi ngưỡng ở giai đoạn C–E thiếu mốc gốc. Owner cần xác nhận hiện trạng Closed testing (Q5) trước khi lập kế hoạch giai đoạn C.
+- Tài liệu không ghi số tester và người dùng hiện có; mọi ngưỡng ở giai đoạn C–E thiếu mốc gốc. Owner xác nhận 10/12: Closed testing đã mở, mục tiêu 12 tester, hiện 2 người thử thường xuyên (mốc gốc cho giai đoạn C).
 - Người duyệt chuyên môn cho clip và buổi AI chưa có tên; đường AI và phần gợi ý (Q1) nghẽn ở đây. Duyệt Q1 là duyệt hướng; chữ gợi ý và nhóm clip đủ điều kiện (clip đã duyệt, hoặc nhãn "gợi ý theo vùng, chưa phải chỉ định") vẫn do Owner chốt khi lập kế hoạch giai đoạn B.
 - 38 clip chưa có hồ sơ quyền, caption và duyệt chuyên môn (danh mục đã duyệt hôm nay: 0).
 - Một người làm; B và C chạy chồng nhau là lát cắt dày nhất.

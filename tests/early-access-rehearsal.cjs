@@ -604,7 +604,7 @@ test('retention: the Owner list purges member rows and member audit rows of wave
   } finally { await db.close(); }
 });
 
-// LOCAL DRAFT 20261210014754 (plans/active/2026-12-10-early-access-leaver-contact.md, Owner 10/12): the Owner payload carries a
+// LOCAL DRAFT 20261210014754 (plans/done/2026-12-10-early-access-leaver-contact.md, Owner 10/12): the Owner payload carries a
 // member's name and email only while contact is allowed AND the member is active or waiting.
 const leaverPatch = '20261210014754_early_access_leaver_contact_hidden.sql';
 const memberJsonKey = 'fn:private.mcy_program_member_json(m private.mcy_program_members)';

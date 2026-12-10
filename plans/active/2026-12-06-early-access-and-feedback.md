@@ -96,7 +96,7 @@ Owner duyệt bảng E0a–E0e và trả 8 mục cho 14 câu hỏi. Cách ghép 
 |---|---|---|---|
 | 1 | Lối vào | Cá nhân › "Dùng thử sớm" và "Góp ý", **thêm một thẻ ở Hôm nay** khi có chương trình mở | Owner |
 | 2 | Bấm là đồng ý | **Bấm "Tham gia" / "Vào hàng chờ" là đồng ý** dts-1. Điều kiện giữ: chữ và liên kết điều khoản hiện trước nút; máy chủ nhận mã phiên bản và từ chối nếu khác phiên bản hiện hành; ghi thời điểm | Owner + điều kiện của Claude |
-| 3 | Văn bản dts-1 | **Owner duyệt nội dung 8/12** ([EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md](../../docs/product/EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md)): mục 2 (có thể thành tính năng trả phí), mục 8 (giữ 12 tháng), mục 3 và 9 (đơn vị, kênh hỗ trợ) đồng ý. Chưa có duyệt pháp lý | Owner |
+| 3 | Văn bản dts-1 | **Owner duyệt nội dung 8/12** ([EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md](../../docs/product/EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md)): mục 2 (có thể thành tính năng trả phí), mục 8 (giữ 12 tháng), mục 3 và 9 (đơn vị, kênh hỗ trợ) đồng ý. Owner báo 10/12: gói pháp lý đã được duyệt, chữ giữ nguyên (chưa có bản duyệt trong repo; Owner tự lưu) | Owner |
 | 4 | Số chỗ | Trần **500** là hợp lý (kiểm tra 1–500). Số chỗ thật của từng đợt do Owner đặt; ngân sách AI vẫn là cổng riêng | Owner |
 | 5 | Thêm chỗ có tự nhận hàng chờ | Tự nhận theo thứ tự đăng ký, cùng giao dịch | Theo đề xuất |
 | 6 | Mở lại chương trình đã đóng | Owner đóng tay thì mở lại được (có nhật ký); đã quá ngày đóng thì tạo đợt mới ("Tạo đợt mới từ chương trình này") | Theo đề xuất |

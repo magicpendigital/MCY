@@ -1,5 +1,5 @@
 // Early access terms bundled in the app, by version. dts-1 is copied word for word from
-// docs/product/EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md (content approved by the Owner on 8/12; not a legal review). A programme whose
+// docs/product/EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md (content approved by the Owner on 8/12; the Owner reported the legal packet approved on 10/12, text unchanged). A programme whose
 // consentTextVersion is not here cannot be joined from this app version: the terms must be readable before the button.
 export type TermsSection = { heading: string; body: string };
 

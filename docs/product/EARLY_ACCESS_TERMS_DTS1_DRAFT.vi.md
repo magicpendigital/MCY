@@ -1,6 +1,6 @@
-# Điều khoản dùng thử sớm — phiên bản dts-1 (Owner đã duyệt nội dung 8/12; chưa duyệt pháp lý)
+# Điều khoản dùng thử sớm — phiên bản dts-1 (Owner đã duyệt nội dung 8/12; Owner báo đã được duyệt gói pháp lý 10/12, chưa có tên người duyệt trong repo)
 
-Trạng thái: **Owner đã duyệt nội dung trong chat ngày 8/12/2026** (không sửa chữ; mục 2, 3, 8, 9 đã được xác nhận). Đây vẫn **không phải văn bản pháp lý**: cần người có chuyên môn pháp lý xem lại trước bản rộng. Bản viết ban đầu do Claude soạn ngày 8/12/2026. Mã phiên bản `dts-1` chỉ gọi tên bản chữ này; đổi chữ thì đổi mã phiên bản.
+Trạng thái: **Owner đã duyệt nội dung trong chat ngày 8/12/2026** (không sửa chữ; mục 2, 3, 8, 9 đã được xác nhận). **Owner báo trong chat ngày 10/12/2026: gói pháp lý dts-1 đã được duyệt; chữ giữ nguyên, mã `dts-1` không đổi** (đây là lời Owner kể lại; repo chưa có tên người duyệt, ngày, phạm vi hay văn bản duyệt: Owner tự lưu bản gốc, agent không viết bản ghi duyệt thay). Chữ này vẫn là **bản của Owner, không phải ý kiến pháp lý do agent đưa ra**; nếu người duyệt có sửa chữ thì phải đổi mã phiên bản (mục D của gói pháp lý). Bản viết ban đầu do Claude soạn ngày 8/12/2026. Mã phiên bản `dts-1` chỉ gọi tên bản chữ này; đổi chữ thì đổi mã phiên bản.
 
 ## Bản đầy đủ (hiện khi bấm "Đọc điều khoản")
 

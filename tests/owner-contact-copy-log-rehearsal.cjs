@@ -2,7 +2,7 @@
 // files, 20261208172747, 20261208172917 and 20261209015848_owner_contact_copy_audit.sql, applied on staging 9/12), unchanged,
 // then the LOCAL DRAFT 20261210014845_owner_contact_copy_log_viewer.sql LAST, with fictional platform scaffolding and fictional
 // people (example.test).
-// Plan: plans/active/2026-12-09-contact-copy-log-viewer.md (R3 backend, board E0f approved by the Owner 10/12).
+// Plan: plans/done/2026-12-09-contact-copy-log-viewer.md (R3 backend, board E0f approved by the Owner 10/12).
 // LIMIT: ONE PGlite connection. It proves the role matrix, the keyset order and cursor continuity, the filters, the name rule,
 // that the answer holds no email / feedback text / full account id, that the read writes nothing, the privileges and the drift
 // guard. It supplements, and is not, live Supabase evidence.

@@ -28,7 +28,7 @@ const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20
 // Applied on mcy-staging 9/12 (E5); the candidate depends on both.
 const drafts = ['20261208172747_early_access_programs.sql', '20261208172917_user_feedback.sql'];
 const candidate = '20261209015848_owner_contact_copy_audit.sql';
-// LOCAL DRAFT applied after the candidate (plans/active/2026-12-10-early-access-leaver-contact.md): the Owner payload hides the
+// LOCAL DRAFT applied after the candidate (plans/done/2026-12-10-early-access-leaver-contact.md): the Owner payload hides the
 // name and email of members who left. Every test below runs with it, so the copy flows are proven unchanged by it.
 const leaverPatch = '20261210014754_early_access_leaver_contact_hidden.sql';
 const memberJsonKey = 'fn:private.mcy_program_member_json(m private.mcy_program_members)';

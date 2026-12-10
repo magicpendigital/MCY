@@ -1,13 +1,13 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Ẩn tên và email của người đã rời chương trình thử nghiệm
 
-Trạng thái: đã duyệt (Owner 10/12/2026 đồng ý sửa). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-10-early-access-leaver-contact.md`. Khi xong, cập nhật `PLAN.md` (việc của người điều phối).
+Trạng thái: **xong 10/12** (đã áp staging 10/12; Owner xác nhận cùng lượt với màn nhật ký). Lịch sử: đã duyệt (Owner 10/12/2026 đồng ý sửa). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-12-10-early-access-leaver-contact.md`. Khi xong, cập nhật `PLAN.md` (việc của người điều phối).
 
 ## 1. Mục tiêu
 `private.mcy_program_member_json` trả tên hiển thị và email của học viên mỗi khi `allow_contact` bật, không xét trạng thái. Danh sách "đã rời" (withdrawn/removed) trong `mcy_program_owner_get` vì vậy vẫn mang tên và email trong gói Owner nhận qua mạng, trong khi người đã rời không còn tắt được "cho phép liên hệ" (`mcy_program_set_contact` trả `member_not_live`). Sửa: chỉ trả tên và email khi `allow_contact` bật **và** trạng thái là `active` hoặc `waitlist`. Nguồn: [gói pháp lý dts-1](../../docs/product/EARLY_ACCESS_TERMS_DTS1_LEGAL_REVIEW_PACKET.vi.md) mục E3 và [backlog](../backlog/2026-12-09-dts1-text-vs-code-mismatches.md) mục 1; Owner đồng ý sửa 10/12/2026.
 
 ## 2. Tiêu chí xong
-- Migration mới, chỉ mở rộng, có drift guard: `supabase/migrations/20261210014754_early_access_leaver_contact_hidden.sql` (LOCAL DRAFT, chưa áp).
+- Migration mới, chỉ mở rộng, có drift guard: `supabase/migrations/20261210014754_early_access_leaver_contact_hidden.sql` (đã áp staging 10/12, [biên nhận](../../docs/status/receipts/2026-12-10-leaver-contact-and-copy-log-staging.md); Owner xác nhận 10/12, chuyển sang `plans/done/`).
 - Tập dượt PGlite: thành viên withdrawn và removed có `allow_contact` = true trả `display_name`/`email` = null trong danh sách "left"; active/waitlist vẫn trả; drift guard từ chối hàm đã đổi; chạy lần hai bị từ chối; quyền (ACL) của hàm không đổi.
 - `npm run check:quick`, `npm run test:unit`, hai tập dượt early-access và owner-contact-copy chạy xanh.
 

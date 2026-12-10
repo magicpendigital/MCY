@@ -1,4 +1,4 @@
-// "Nhật ký email" (plans/active/2026-12-09-contact-copy-log-viewer.md, board E0f): the owner-control-plane action
+// "Nhật ký email" (plans/done/2026-12-09-contact-copy-log-viewer.md, board E0f): the owner-control-plane action
 // owner_contact_copy_log, the strict answer reader shared by Edge and screen, and the screen's pure helpers. Fake rpc and
 // fictional data: fixtures, not RLS, Owner-role or staging evidence (the database side is
 // tests/owner-contact-copy-log-rehearsal.cjs, run with PGlite).
