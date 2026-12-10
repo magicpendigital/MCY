@@ -52,6 +52,7 @@
     "test:teacher-profile": "node --test tests/teacher-profile-handler.test.mjs tests/teacher-profile-save-send-handler.test.mjs",
     "test:teacher-certificates": "node --test tests/teacher-certificates-handler.test.mjs",
     "test:live-classes": "node --test tests/live-classes-handler.test.mjs tests/live-classes-migration-contract.test.mjs tests/teacher-collaboration.test.mjs",
+    "test:live-classes-client": "node --test tests/live-classes-client.test.mjs",
     "test:teacher-certificates-public": "node --test tests/teacher-certificates-public-handler.test.mjs",
     "test:teacher-certificate-image": "node --test tests/teacher-certificate-image.test.mjs",
     "test:teacher-portraits": "node --test tests/teacher-portraits-handler.test.mjs",

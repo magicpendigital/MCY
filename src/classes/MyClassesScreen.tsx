@@ -2,6 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { MobileScroll } from "../mobile";
 import { readClassFeedback, readClassList, type ClassEnrollment, type ClassFeedback, type ClassList, type FeedbackRead } from "./classApi";
+import type { LiveEntitlement, LiveOverviewRead } from "../backend/liveClassesClient";
+import { liveClassesOnThisDevice, readLiveClasses } from "./liveApi";
+import { visibleLiveEntitlements } from "./liveView";
+import { LiveClassCard, LiveClassDetail, useLiveText, useNow } from "./LiveClasses";
 import "./my-classes.css";
 
 const kindLabel = { session: "SAU MỘT BUỔI TẬP", course: "KẾT THÚC KHÓA" } as const;
@@ -17,8 +21,14 @@ function FeedbackCard({ item }: { item: ClassFeedback }) {
 }
 
 // Learners only see feedback a teacher has sent. This screen never creates anything.
+// LC0 (web only): online classes the server confirms for this account come first (board "Lớp của tôi", stop 6); with the feature
+// off, for other accounts and in the Android/iOS apps the screen stays exactly as before.
 export default function MyClassesScreen({ userId }: { userId: string; active?: boolean }) {
+  const t = useLiveText();
+  const now = useNow();
   const [list, setList] = useState<ClassList | null>(null);
+  const [live, setLive] = useState<LiveOverviewRead | null>(() => liveClassesOnThisDevice() ? null : { status: "off" });
+  const [liveSelected, setLiveSelected] = useState<LiveEntitlement | null>(null);
   const [selected, setSelected] = useState<{ enrollment: ClassEnrollment; index: number } | null>(null);
   const [detail, setDetail] = useState<FeedbackRead | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -30,9 +40,16 @@ export default function MyClassesScreen({ userId }: { userId: string; active?: b
     let current = true;
     setList(null);
     void readClassList(userId, attempt > 0).then(result => { if (current && account.current === userId) setList(result); });
+    if (liveClassesOnThisDevice()) {
+      setLive(null);
+      void readLiveClasses(userId, attempt > 0).then(result => { if (current && account.current === userId) setLive(result); });
+    }
     return () => { current = false; };
   }, [userId, attempt]);
+  useEffect(() => { setLiveSelected(null); }, [userId]);
 
+  const toTop = () => main.current?.closest(".mobile-page")?.querySelector<HTMLElement>(".mobile-scroll")?.scrollTo({ top: 0 });
+  const openLive = (choice: LiveEntitlement | null) => { setLiveSelected(choice); toTop(); };
   const open = useCallback((choice: { enrollment: ClassEnrollment; index: number } | null) => {
     setSelected(choice);
     setDetail(null);
@@ -42,8 +59,16 @@ export default function MyClassesScreen({ userId }: { userId: string; active?: b
     void readClassFeedback(actor, choice.enrollment.id).then(result => { if (account.current === actor) setDetail(result); });
   }, [userId]);
 
+  const liveItems = live?.status === "ok" ? visibleLiveEntitlements(live.entitlements) : [];
+  const liveWindow = live?.status === "ok" ? live.window : null;
+  const hasLive = liveItems.length > 0;
+  const loaded = list !== null && live !== null;
+  const failed = list?.status === "unavailable" || live?.status === "unavailable";
+  const hasFeedback = list?.status === "allowed" && list.enrollments.length > 0;
+
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-mc-page" ref={main}>
-    {selected ? <>
+    {liveSelected && liveWindow ? <LiveClassDetail userId={userId} entitlement={liveSelected} window={liveWindow} onBack={() => openLive(null)} />
+      : selected ? <>
       <button className="mcy-mc-back" onClick={() => open(null)}>← Tất cả lớp</button>
       <div className="mcy-eyebrow">NHẬN XÉT TỪ GIẢNG VIÊN</div>
       <h1>Lớp {selected.index + 1}</h1>
@@ -57,11 +82,16 @@ export default function MyClassesScreen({ userId }: { userId: string; active?: b
       <p className="mcy-mc-footnote">Nhận xét chỉ để tham khảo, không thay lời khuyên y tế. Nếu đau, tê hoặc chóng mặt, hãy dừng và hỏi người có chuyên môn. Bạn có thể đối chiếu với cảm nhận của chính mình trong Hành trình.</p>
     </> : <>
       <div className="mcy-eyebrow">LỚP CỦA TÔI</div>
-      <h1>Nhận xét từ giảng viên</h1>
-      <p className="mcy-lead">Chỉ hiện những nhận xét giảng viên đã gửi cho bạn.</p>
-      {!list && <p className="mcy-inline-note" role="status">Đang tải danh sách…</p>}
-      {list?.status === "unavailable" && <div className="mcy-form-error" role="alert">Chưa tải được danh sách. Hãy kiểm tra kết nối.<button className="mcy-quiet-link" onClick={() => setAttempt(value => value + 1)}>Thử lại</button></div>}
-      {list?.status === "denied" && <p className="mcy-inline-note" role="status">Tài khoản này chưa có lớp nào được kết nối.</p>}
+      <h1>{hasLive ? t("lc.title") : "Nhận xét từ giảng viên"}</h1>
+      {!hasLive && <p className="mcy-lead">Chỉ hiện những nhận xét giảng viên đã gửi cho bạn.</p>}
+      {!loaded && <p className="mcy-inline-note" role="status">Đang tải danh sách…</p>}
+      {loaded && failed && <div className="mcy-form-error" role="alert">Chưa tải được danh sách. Hãy kiểm tra kết nối.<button className="mcy-quiet-link" onClick={() => setAttempt(value => value + 1)}>Thử lại</button></div>}
+      {hasLive && liveWindow && <>
+        <span className="mcy-section-label">{t("lc.section.live")}</span>
+        <div className="mcy-mc-list">{liveItems.map(item => <LiveClassCard key={item.id} entitlement={item} window={liveWindow} now={now} onOpen={() => openLive(item)} />)}</div>
+      </>}
+      {loaded && !hasLive && list?.status === "denied" && <p className="mcy-inline-note" role="status">Tài khoản này chưa có lớp nào được kết nối.</p>}
+      {hasLive && hasFeedback && <span className="mcy-section-label">{t("lc.section.feedback")}</span>}
       {list?.status === "allowed" && <div className="mcy-mc-list">{list.enrollments.map((enrollment, index) => <button key={enrollment.id} className="mcy-account-row mcy-mc-row" onClick={() => open({ enrollment, index })}>
         <span><strong>Lớp {index + 1}</strong><small>{enrollment.sessions} buổi đã ghi nhận · {enrollment.completed ? "đã kết thúc khóa" : "đang học"}</small></span><ArrowRightIcon />
       </button>)}</div>}
