@@ -2,6 +2,8 @@
 // 20261209015848, 20261210014754 and 20261210014845), unchanged, then 20261210105118 (LC2) and 20261210105531 (LC1a), both APPLIED on staging (staging order),
 // then 20261210163215_teacher_deletion_requests.sql LAST, with fictional platform scaffolding and fictional people
 // (example.test). A second database applies it without LC1a and LC2 (independence) and a third applies it before them (any order).
+// Then the DRAFT C1 fix 20261211090000_lc3_execute_lock_timeout.sql (not applied on staging; plan 2026-12-11-lc3-c1-deadlock-fix.md),
+// which replaces only the execute body; every behaviour test below runs against the fixed body.
 // Plan: plans/active/2026-12-05-lc3-teacher-deletion-request.md (Owner approved the proposed approach on 10/12/2026).
 // LIMIT: ONE PGlite connection. It proves the role matrix (Owner, requesting teacher, other teacher, learner, expired role,
 // unconfirmed, banned, unknown, null), the checklist and the blockers (running classes and legacy rows block; ended classes do not),
@@ -32,6 +34,8 @@ const applied = ['20261208172747_early_access_programs.sql', '20261208172917_use
   '20261210014754_early_access_leaver_contact_hidden.sql', '20261210014845_owner_contact_copy_log_viewer.sql'];
 const drafts = ['20261210105118_lc2_teacher_proposals.sql', '20261210105531_lc1a_notifications.sql'];
 const candidate = '20261210163215_teacher_deletion_requests.sql';
+const fix = '20261211090000_lc3_execute_lock_timeout.sql';
+const executeKey = 'fn:public.mcy_owner_teacher_deletion_execute(p_actor uuid, p_request_id uuid)';
 const table = 'private.mcy_teacher_deletion_requests';
 const rpcs = ['public.mcy_teacher_deletion_request_submit(uuid,text)', 'public.mcy_teacher_deletion_request_withdraw(uuid,uuid,integer)',
   'public.mcy_teacher_deletion_request_read(uuid)', 'public.mcy_teacher_content_hide(uuid,text[])', 'public.mcy_teacher_live_cohort_stop_intake(uuid,uuid)',
@@ -56,7 +60,7 @@ const CONFIRM = 'REQUEST_ACCOUNT_DELETION';
 
 const q = (db, sql, args) => one(db, sql, args).then(r => r.v);
 const refused = (fn, code, message) => assert.rejects(fn, e => e.code === code && (!message || e.message === message), `${code} ${message ?? ''}`);
-let db, before0, after0;
+let db, before0, after0, after1;
 const admin = async f => { await db.exec('reset role;'); try { return await f(); } finally { await db.exec('set role service_role;'); } };
 const count = (sql, args) => admin(() => q(db, `select count(*)::int as v from ${sql}`, args));
 const audits = action => count('private.audit_events where action = $1', [action]);
@@ -131,6 +135,8 @@ before(async () => {
   before0 = await aclSnapshot(db);
   await db.exec(read(candidate));
   after0 = await aclSnapshot(db);
+  await db.exec(read(fix));
+  after1 = await aclSnapshot(db);
   const people = [[O, 'owner'], [O2, 'owner.two'], [O3, 'owner.three'], [T, 'teacher.t'], [U, 'teacher.u'], [E, 'teacher.ended'], [V, 'teacher.v'],
     [W, 'teacher.w'], [Q, 'teacher.q'], [R, 'teacher.r'], [S, 'teacher.s'], [P, 'teacher.p'], [K, 'teacher.k'], [Y, 'teacher.y'],
     [A, 'learner.a'], [B, 'learner.b'], [L, 'learner.l']];
@@ -797,7 +803,7 @@ test('R3 M3: execute takes every advisory lock before the account row lock and r
   const at = s => { const i = def.indexOf(s); assert.ok(i > 0, `${s} present`); return i; };
   const rowLock = at('from auth.users u where u.id = v_teacher for update');
   assert.equal(def.indexOf('from auth.users u where u.id = v_teacher for update', rowLock + 1), -1, 'one row lock only');
-  for (const s of ['mcy_live_teacher_lock(v_teacher)', "'mcy.consent-events:'", "'mcy-display-config'", "'mcy-content-item:'", 'hashtextextended(v_hash, 0)']) {
+  for (const s of ["'mcy.live-teacher:'", "'mcy.consent-events:'", "'mcy-display-config'", "'mcy-content-item:'", 'hashtextextended(v_hash, 0)']) {
     assert.ok(at(s) < rowLock, `${s} comes before the account row lock`);
   }
   assert.ok(at("'mcy-display-config'") < at("'mcy-content-item:'") && at("'mcy-content-item:'") < at('hashtextextended(v_hash, 0)'), 'fixed order: display config, items, invite hashes');
@@ -811,7 +817,7 @@ test('R3 N1: execute takes the keys of the teacher own write paths and the propo
   const rowLock = at('from auth.users u where u.id = v_teacher for update');
   const order = ["'mcy-teacher-profile:'", "'mcy-teacher-certificates:'", 'from private.mcy_teacher_certificates c where c.teacher_id = v_teacher order by c.id for update',
     "'mcy-teacher-portraits:'", "'mcy.live-quota:'", "'mcy_notify:'",
-    'from private.mcy_live_cohort_proposals p where p.teacher_id = $1 order by p.id for update', 'mcy_live_teacher_lock(v_teacher)'];
+    'from private.mcy_live_cohort_proposals p where p.teacher_id = $1 order by p.id for update', "'mcy.live-teacher:'"];
   let last = at('from private.mcy_live_cohorts c where c.teacher_id = v_teacher order by c.id for update');
   for (const k of order) { const i = at(k); assert.ok(i > last, `${k} comes after the previous lock`); assert.ok(i < rowLock, `${k} comes before the account row lock`); last = i; }
   // The keys are the ones the teacher paths take (read in 20261129153526, 20261129161719, 20261130161223 and LC0/LC2): same text, same hash function.
@@ -820,6 +826,9 @@ test('R3 N1: execute takes the keys of the teacher own write paths and the propo
     ['20261210105531_lc1a_notifications.sql', "'mcy_notify:'"]]) {
     assert.ok(read(m[0]).includes(m[1]), `${m[0]} takes ${m[1]}`);
   }
+  // C1: the fix tries the LC0 teacher lock by its text instead of calling private.mcy_live_teacher_lock; same text, same hash.
+  const teacherLock = await admin(() => q(db, `select pg_get_functiondef('private.mcy_live_teacher_lock(uuid)'::regprocedure) as v`));
+  assert.ok(teacherLock.includes("hashtextextended('mcy.live-teacher:' || p_teacher::text, 0)") || teacherLock.includes("hashtextextended('mcy.live-teacher:' || p_teacher_id::text, 0)"), teacherLock);
 });
 
 test('Round 5 (Owner 10/12): a pending class proposal blocks approve and execute; after the teacher withdraws it or the Owner decides it, deletion goes through', async () => {
@@ -891,15 +900,17 @@ test('Round 5: a cohort in any status but finished or cancelled blocks (open = w
   await withdraw(f, s.id);
 });
 
-test('R3 round 3: a deadlock found by the database in steps 2-5 is answered teacher_busy (never 40P01), rolls steps 2-5 back and a retry finishes', async () => {
+for (const [code, what] of [['40P01', 'deadlock detected'], ['55P03', 'canceling statement due to lock timeout'], ['40001', 'could not serialize access']]) test(`R3 round 3 / C1: a ${code} in steps 2-5 is answered teacher_busy (never raw), rolls steps 2-5 back and a retry finishes`, async () => {
   const f = randomUUID();
+  const before = await audits('teacher_deletion.failed');
   await admin(async () => {
-    await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,'busy.fictional@example.test',now())`, [f]);
+    await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,'busy.' || $2 || '.fictional@example.test',now())`, [f, code]);
     await db.query(`insert into private.role_assignments(user_id,role,scope_type,reason) values($1,'teacher','global','Fictional fixture')`, [f]);
     await db.query(`insert into public.teachers(user_id, public_name, active) values($1,'Fictional Teacher B',true)`, [f]);
-    // A probe that raises what a lost lock wait raises (40P01); PGlite has one connection, so a real deadlock cannot be produced.
+    // A probe that raises what a lost lock wait raises (40P01 deadlock, 55P03 lock_timeout, 40001); PGlite has one connection, so a
+    // real lock wait cannot be produced here (tests/teacher-deletion-concurrency.cjs does that on a real Postgres).
     await db.exec(`create table public.zz_busy(u uuid references auth.users(id) on delete cascade);
-      create function public.zz_busy_fn() returns trigger language plpgsql as $f$ begin raise exception using errcode = '40P01', message = 'deadlock detected'; end $f$;
+      create function public.zz_busy_fn() returns trigger language plpgsql as $f$ begin raise exception using errcode = '${code}', message = '${what}'; end $f$;
       create trigger zz_busy_t before delete on public.zz_busy for each row execute function public.zz_busy_fn();`);
     await db.query('insert into public.zz_busy(u) values($1)', [f]);
   });
@@ -909,10 +920,76 @@ test('R3 round 3: a deadlock found by the database in steps 2-5 is answered teac
   assert.deepEqual([b.ok, b.error, b.request.status, b.request.last_error_code], [false, 'teacher_busy', 'executing', 'teacher_busy']);
   assert.equal(await count('auth.users where id = $1', [f]), 1, 'nothing deleted');
   assert.equal(await count(`private.role_assignments where user_id = $1 and status = 'active'`, [f]), 1, 'step 4 rolled back');
-  assert.equal(await count(`private.audit_events where action = 'teacher_deletion.failed' and reason = 'teacher_busy'`), 1);
+  assert.equal(await audits('teacher_deletion.failed'), before + 1);
+  assert.equal(await count(`private.audit_events where action = 'teacher_deletion.failed' and reason = 'teacher_busy' and object_id = $1`, [s.id]), 1);
+  assert.equal(await q(db, `select current_setting('lock_timeout') as v`), '0', 'lock_timeout of the caller is untouched');
   assert.equal('last_error_code' in (await readT(f)).request, false, 'teacher view: no last_error_code');
   await admin(() => db.exec('drop table public.zz_busy; drop function public.zz_busy_fn();'));
   const retry = await execute(O, s.id);
   assert.deepEqual([retry.ok, retry.request.status, retry.request.last_error_code], [true, 'done', null]);
   assert.equal(await count('auth.users where id = $1', [f]), 0);
+});
+
+test('C1 catalog: the draft fix changes only the execute body; its ACL (service_role only), security definer and empty search_path stay', async () => {
+  const changed = Object.keys(after1).filter(k => after1[k] !== after0[k]).sort();
+  assert.deepEqual(changed, [executeKey], 'only the execute body changed');
+  assert.deepEqual(Object.keys(after1).sort(), Object.keys(after0).sort(), 'nothing added or removed');
+  const [acl0, def0, cfg0, md50] = after0[executeKey].split('|');
+  const [acl1, def1, cfg1, md51] = after1[executeKey].split('|');
+  assert.deepEqual([acl1, def1, cfg1], [acl0, def0, cfg0], 'ACL, security definer and search_path unchanged');
+  assert.deepEqual([def1, cfg1], ['true', 'search_path=""']);
+  assert.ok(read(fix).includes(`= '${md51}' then`), 'the already-applied md5 in the guard is the fixed body');
+  assert.ok(read(fix).includes(`is distinct from '${md50}' then`), 'the drift md5 in the guard is the applied body');
+  await admin(async () => {
+    const fn = 'public.mcy_owner_teacher_deletion_execute(uuid,uuid)';
+    for (const role of roles) {
+      const can = role === 'public'
+        ? await q(db, "select coalesce(proacl::text, '') ~ '(^|[{,])=X' as v from pg_proc where oid = $1::regprocedure", [fn])
+        : await q(db, "select has_function_privilege($1, $2, 'EXECUTE') as v", [role, fn]);
+      assert.equal(can, role === 'service_role', `execute ${role}`);
+    }
+  });
+});
+
+test('C1 guard: refused without LC3, on a drifted execute body and on a second run', async () => {
+  const d = await chainDb(true);
+  try {
+    await assert.rejects(d.exec(read(fix)), e => e.code === '55000' && /is missing/.test(e.message));
+    await d.exec(read(candidate));
+    const fn = 'public.mcy_owner_teacher_deletion_execute(uuid,uuid)';
+    const original = await q(d, 'select pg_get_functiondef($1::regprocedure) as v', [fn]);
+    const changed = original.replace(/\$function\$\s*$/, '-- drifted\n$function$\n');
+    assert.notEqual(changed, original);
+    await d.exec(changed);
+    await assert.rejects(d.exec(read(fix)), e => e.code === '55000' && /drift in public\.mcy_owner_teacher_deletion_execute/.test(e.message));
+    await d.exec(original);
+    await d.exec(read(fix));
+    await assert.rejects(d.exec(read(fix)), e => e.code === '55000' && /already applied/.test(e.message));
+  } finally { await d.close(); }
+});
+
+test('C1: after the request row, execute never waits for a lock (tried, NOWAIT, bounded retry) and steps 2-5 wait at most 300ms (reasoned from the text; PGlite has one connection)', async () => {
+  const def = await admin(() => q(db, `select pg_get_functiondef('public.mcy_owner_teacher_deletion_execute(uuid,uuid)'::regprocedure) as v`));
+  const at = s => { const i = def.indexOf(s); assert.ok(i > 0, `${s} present`); return i; };
+  const rowEnd = 'where id = p_request_id for update;';
+  const requestRow = at(rowEnd);
+  assert.ok(requestRow > at('private.mcy_td_lock(v_teacher)'), 'the request row is locked after the request lock (both wait; nothing else is held yet)');
+  const tail = def.slice(requestRow + rowEnd.length);
+  assert.equal((tail.match(/pg_advisory_xact_lock\(/g) || []).length, 0, 'no waiting advisory lock after the request row');
+  assert.equal((tail.match(/mcy_live_teacher_lock\(/g) || []).length, 0, 'no call of the waiting teacher lock');
+  const forUpdates = tail.match(/for update[^;']*/g) || [];
+  assert.equal(forUpdates.length, 4, 'cohort, certificate, proposal and account row locks');
+  for (const f of forUpdates) assert.match(f, /^for update nowait/, f);
+  const tries = (tail.match(/if not pg_catalog\.pg_try_advisory_xact_lock\([^;]*\) then raise exception using errcode = '55P03', message = 'teacher_busy'; end if;/g) || []).length;
+  assert.equal(tries, 10, 'profile, certificates, portraits, quota, notify, teacher, consent, display config, items, invite hashes');
+  const exit = at('exit when not v_busy or v_try >= 5;');
+  assert.ok(exit > at('from auth.users u where u.id = v_teacher for update nowait'), 'the account row is inside the attempt');
+  assert.ok(at('exception when lock_not_available or deadlock_detected or serialization_failure then') < exit);
+  assert.ok(at('private.mcy_td_counts(v_teacher)') > exit, 'the recount runs after every lock is held');
+  assert.ok(at('pg_catalog.pg_sleep(0.05 * v_try)') > exit, 'sleep only before another attempt');
+  const lt = at("perform pg_catalog.set_config('lock_timeout', '300ms', true);");
+  assert.ok(lt < at('v_step := 2;'), 'lock_timeout covers steps 2-5');
+  assert.ok(at("perform pg_catalog.set_config('lock_timeout', v_lock_timeout, true);") > at('delete from auth.users where id = v_teacher;'), 'restored after the delete');
+  assert.ok(def.includes("when sqlstate in ('40P01', '55P03', '40001') then 'teacher_busy'"), 'busy codes are teacher_busy');
+  assert.ok(def.includes('or lock_not_available or serialization_failure then'), 'steps 2-5 catch 55P03 and 40001');
 });
