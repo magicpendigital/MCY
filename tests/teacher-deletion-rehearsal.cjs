@@ -1,5 +1,5 @@
 // Replays the migration chain applied on mcy-staging (through 20261203141401, the AI files, 20261208172747, 20261208172917,
-// 20261209015848, 20261210014754 and 20261210014845), unchanged, then the LOCAL DRAFTS 20261210105531 (LC1a) and 20261210105118 (LC2),
+// 20261209015848, 20261210014754 and 20261210014845), unchanged, then 20261210105118 (LC2) and 20261210105531 (LC1a), both APPLIED on staging (staging order),
 // then the LOCAL DRAFT 20261211000300_teacher_deletion_requests.sql LAST, with fictional platform scaffolding and fictional people
 // (example.test). A second database applies it without LC1a and LC2 (independence) and a third applies it before them (any order).
 // Plan: plans/active/2026-12-05-lc3-teacher-deletion-request.md (Owner approved the proposed approach on 10/12/2026).
@@ -30,7 +30,7 @@ const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20
   '20261205111538_ai_layer2_catalog.sql', '20261205111626_ai_free_text_consent.sql'];
 const applied = ['20261208172747_early_access_programs.sql', '20261208172917_user_feedback.sql', '20261209015848_owner_contact_copy_audit.sql',
   '20261210014754_early_access_leaver_contact_hidden.sql', '20261210014845_owner_contact_copy_log_viewer.sql'];
-const drafts = ['20261210105531_lc1a_notifications.sql', '20261210105118_lc2_teacher_proposals.sql'];
+const drafts = ['20261210105118_lc2_teacher_proposals.sql', '20261210105531_lc1a_notifications.sql'];
 const candidate = '20261211000300_teacher_deletion_requests.sql';
 const table = 'private.mcy_teacher_deletion_requests';
 const rpcs = ['public.mcy_teacher_deletion_request_submit(uuid,text)', 'public.mcy_teacher_deletion_request_withdraw(uuid,uuid,integer)',
@@ -195,7 +195,7 @@ test('catalog: one locked table, twelve service-only definer RPCs, only the inte
       }
     }
     // No foreign key from the request to the teacher: the code stays when the account goes.
-    assert.equal(await q(db, `select count(*)::int as v from pg_constraint where conrelid = $1::regclass and contype = 'f'`, [table]), 1, 'only decided_by references auth.users');
+    assert.equal(await q(db, `select count(*)::int as v from pg_constraint where conrelid = $1::regclass and contype = 'f'`, [table]), 2, 'only decided_by and closed_by reference auth.users (both set null)');
     for (const role of ['anon', 'authenticated']) {
       await db.exec(`set role ${role};`);
       await refused(() => queue(O), '42501');
@@ -452,10 +452,21 @@ test('cohort guard: only the narrow exception exists; an open class keeps blocki
     assert.equal((await one(db, 'select teacher_id from private.mcy_live_cohorts where id = $1', [c])).teacher_id, g);
     const oc = await q(db, `insert into private.mcy_live_cohorts(kind,title,teacher_id,status) values('group','Lớp mở của G',$1,'open') returning id as v`, [g]);
     await db.query(`insert into ${table}(request_code, teacher_id, status, decided_at) values('XOA-CCCCCC', $1, 'executing', now())`, [g]);
+    const reqId = (await one(db, `select id from ${table} where request_code = 'XOA-CCCCCC'`)).id;
+    await db.query(`select set_config('mcy.teacher_deletion', $1, false)`, [reqId]);
     await assert.rejects(() => db.query('delete from auth.users where id = $1', [g]), e => e.code === '23514' && /open_needs_teacher/.test(e.message), 'even executing: an open class blocks');
+    await db.query(`select set_config('mcy.teacher_deletion', '', false)`);
     await db.query('update private.mcy_live_cohorts set status = $2 where id = $1', [oc, 'cancelled']);
+    // R3 N2: an executing request alone is not enough (an account removed any other way, e.g. delete_my_account after the role ended):
+    // the transaction-local marker that only execute sets must carry the request id.
+    await assert.rejects(() => db.query('delete from auth.users where id = $1', [g]), guard, 'executing request but no marker: refused');
+    await db.query(`select set_config('mcy.teacher_deletion', $1, false)`, [randomUUID()]);
+    await assert.rejects(() => db.query('delete from auth.users where id = $1', [g]), guard, 'a marker of another request: refused');
+    assert.equal((await one(db, 'select teacher_id from private.mcy_live_cohorts where id = $1', [c])).teacher_id, g);
+    await db.query(`select set_config('mcy.teacher_deletion', $1, false)`, [reqId]);
     await db.query('delete from auth.users where id = $1', [g]);
-    assert.equal((await one(db, 'select teacher_id, status from private.mcy_live_cohorts where id = $1', [c])).teacher_id, null, 'executing request, account gone: SET NULL allowed');
+    await db.query(`select set_config('mcy.teacher_deletion', '', false)`);
+    assert.equal((await one(db, 'select teacher_id, status from private.mcy_live_cohorts where id = $1', [c])).teacher_id, null, 'executing request, marker set, account gone: SET NULL allowed');
     await db.query(`update ${table} set status = 'done', teacher_id = null where request_code = 'XOA-CCCCCC'`);
   });
 });
@@ -563,7 +574,7 @@ test('approve and execute: running classes moved away, cancelled learners marked
   const trail = JSON.stringify(await admin(() => db.query(`select actor_id, action, object_id, reason, metadata from private.audit_events where action like 'teacher_deletion.%' order by occurred_at, created_at`).then(r => r.rows)));
   for (const word of [T, '@', 'example.test', 'Fictional', 'Ghi chú']) assert.equal((trail + JSON.stringify(row.v)).includes(word), false, `no ${word} in the audit or the request`);
   for (const r of await admin(() => db.query(`select action, metadata from private.audit_events where action like 'teacher_deletion.%'`).then(r => r.rows))) {
-    for (const k of Object.keys(r.metadata)) assert.ok(['request_id', 'step', 'counts', 'hidden', 'requested', 'cohort_id'].includes(k), `${r.action} metadata key ${k}`);
+    for (const k of Object.keys(r.metadata)) assert.ok(['request_id', 'step', 'counts', 'hidden', 'requested', 'cohort_id', 'guard'].includes(k), `${r.action} metadata key ${k}`);
   }
   assert.equal(await count('private.audit_events where actor_id = $1', [T]), 0, 'the teacher left no actor reference in the audit log');
   assert.deepEqual(await Promise.all([audits('teacher_deletion.done'), audits('teacher_deletion.execute_step')]), [1, 4]);
@@ -620,7 +631,11 @@ test('execute failures are recorded, not raised: a new running class blocks, a d
   // Resume: the account is already gone (a crash after the delete cannot happen in one transaction, but the path is safe).
   const w = (await submit(W)).request;
   await approve(O, w.id, w.request_code, false);
-  await admin(() => db.query('delete from auth.users where id = $1', [W]));
+  await admin(async () => {
+    await db.query(`select set_config('mcy.teacher_deletion', $1, false)`, [w.id]);
+    await db.query('delete from auth.users where id = $1', [W]);
+    await db.query(`select set_config('mcy.teacher_deletion', '', false)`);
+  });
   // R3 M1: once the account is gone the request can only be finished, not refused.
   await refused(() => refuse(O, w.id, 'other', null, 2), 'PT409', 'request_not_open');
   const resumed = await execute(O, w.id);
@@ -651,6 +666,8 @@ test('R3 M1: an approved request is not a dead end; the Owner refuses it or the 
   await refused(() => refuse(O, p.id, 'other', null, 99), 'PT409', 'stale_revision');
   const rf = await refuse(O, p.id, 'open_dispute', 'Ghi chú riêng', blocked.request.revision);
   assert.deepEqual([rf.ok, rf.request.status, rf.request.refuse_reason_code], [true, 'refused', 'open_dispute']);
+  // R3 N4: the Owner who refused is the closer; decided_by stays the approver (here the same Owner) and is not rewritten.
+  assert.deepEqual(await admin(() => one(db, `select decided_by, closed_by from ${table} where id = $1`, [p.id])), { decided_by: O, closed_by: O });
   assert.equal(await count('auth.users where id = $1', [P]), 1, 'the account stays');
   await refused(() => execute(O, p.id), 'PT409', 'request_not_approved');
   assert.equal((await refuse(O, p.id, 'open_dispute', null, rf.request.revision)).replayed, true);
@@ -663,6 +680,8 @@ test('R3 M1: an approved request is not a dead end; the Owner refuses it or the 
   await refused(() => withdraw(U, y.id, ay.request.revision), '42501', 'deletion_access_required');
   const wd = await withdraw(Y, y.id, ay.request.revision);
   assert.deepEqual([wd.ok, wd.request.status], [true, 'withdrawn']);
+  // R3 N4: the teacher closed it; the approver (the Owner) stays in decided_by.
+  assert.deepEqual(await admin(() => one(db, `select decided_by, closed_by from ${table} where id = $1`, [y.id])), { decided_by: O, closed_by: Y });
   await refused(() => execute(O, y.id), 'PT409', 'request_not_approved');
   assert.equal(await count('auth.users where id = $1', [Y]), 1);
   assert.equal((await withdraw(Y, y.id, wd.request.revision)).replayed, true);
@@ -691,8 +710,14 @@ test('R3 L2: a cascade that an append-only guard refuses (42501) is recorded on 
       create trigger zz_guard_t before delete on public.zz_guard for each row execute function public.zz_guard_fn();`);
     await db.query('insert into public.zz_guard(u) values($1)', [S]);
   });
+  // R3 N3: a 42501 whose message is not a known guard name is raised (and rolled back), never recorded as a business result.
+  await refused(() => execute(O, s.id), '42501', 'zz_append_only');
+  assert.equal(await count(`private.audit_events where action = 'teacher_deletion.failed' and reason = 'guard_refused'`), 0, 'nothing recorded for an unknown 42501');
+  assert.equal(await admin(() => q(db, `select last_error_code as v from ${table} where id = $1`, [s.id])), null);
+  await admin(() => db.exec(`create or replace function public.zz_guard_fn() returns trigger language plpgsql as $f$ begin raise exception using errcode = '42501', message = 'ai_ledger_append_only'; end $f$;`));
   const g = await execute(O, s.id);
   assert.deepEqual([g.ok, g.error, g.request.status, g.request.last_error_code], [false, 'guard_refused', 'executing', 'guard_refused']);
+  assert.deepEqual(await admin(() => q(db, `select metadata ->> 'guard' as v from private.audit_events where action = 'teacher_deletion.failed' and reason = 'guard_refused'`)), 'ai_ledger_append_only', 'the guard name is in the audit metadata');
   assert.equal(await count('auth.users where id = $1', [S]), 1);
   assert.equal(await count(`private.role_assignments where user_id = $1 and status = 'active'`, [S]), 1, 'step 4 rolled back');
   assert.equal(await count(`private.audit_events where action = 'teacher_deletion.failed' and reason = 'guard_refused'`), 1);
@@ -716,7 +741,7 @@ test('R3 H1 audit: every account reference that is set to NULL (or cascades a de
     'private.mcy_entitlements.revoked_by', 'private.mcy_live_cohort_proposals.decided_by', 'private.mcy_live_cohort_proposals.teacher_id',
     'private.mcy_live_cohorts.created_by', 'private.mcy_live_cohorts.teacher_id', 'private.mcy_live_sessions.created_by',
     'private.mcy_owner_contact_copies.owner_id', 'private.mcy_owner_contact_copies.subject_user_id', 'private.mcy_program_audit.actor_id',
-    'private.mcy_program_audit.subject_user_id', 'private.mcy_teacher_deletion_requests.decided_by'], 'a new guarded reference needs a read and a line in the plan');
+    'private.mcy_program_audit.subject_user_id', 'private.mcy_teacher_deletion_requests.closed_by', 'private.mcy_teacher_deletion_requests.decided_by'], 'a new guarded reference needs a read and a line in the plan');
 });
 
 test('R3 M3: execute takes every advisory lock before the account row lock and re-reads its sets after it (reasoned from the text; PGlite has one connection)', async () => {
@@ -730,4 +755,36 @@ test('R3 M3: execute takes every advisory lock before the account row lock and r
   assert.ok(at("'mcy-display-config'") < at("'mcy-content-item:'") && at("'mcy-content-item:'") < at('hashtextextended(v_hash, 0)'), 'fixed order: display config, items, invite hashes');
   assert.ok(at('teacher_state_changed') > rowLock && at('owner_cannot_be_subject') > rowLock, 'rechecked after the row lock');
   assert.ok(at('private.mcy_td_counts(v_teacher)') > rowLock, 'counts are read under the lock');
+});
+
+test('R3 N1: execute takes the keys of the teacher own write paths and the proposal rows before the account row, in one fixed order (reasoned from the text; PGlite has one connection)', async () => {
+  const def = await admin(() => q(db, `select pg_get_functiondef('public.mcy_owner_teacher_deletion_execute(uuid,uuid)'::regprocedure) as v`));
+  const at = s => { const i = def.indexOf(s); assert.ok(i > 0, `${s} present`); return i; };
+  const rowLock = at('from auth.users u where u.id = v_teacher for update');
+  const order = ["'mcy-teacher-profile:'", "'mcy-teacher-certificates:'", "'mcy-teacher-portraits:'", "'mcy.live-quota:'",
+    'from private.mcy_live_cohort_proposals p where p.teacher_id = $1 order by p.id for update', 'mcy_live_teacher_lock(v_teacher)'];
+  let last = at('from private.mcy_live_cohorts c where c.teacher_id = v_teacher order by c.id for update');
+  for (const k of order) { const i = at(k); assert.ok(i > last, `${k} comes after the previous lock`); assert.ok(i < rowLock, `${k} comes before the account row lock`); last = i; }
+  // The keys are the ones the teacher paths take (read in 20261129153526, 20261129161719, 20261130161223 and LC0/LC2): same text, same hash function.
+  for (const m of [['20261129153526_teacher_profiles.sql', "'mcy-teacher-profile:'"], ['20261129161719_teacher_certificates.sql', "'mcy-teacher-certificates:'"],
+    ['20261130161223_teacher_portraits.sql', "'mcy-teacher-portraits:'"], ['20261210105118_lc2_teacher_proposals.sql', "'mcy.live-quota:'"]]) {
+    assert.ok(read(m[0]).includes(m[1]), `${m[0]} takes ${m[1]}`);
+  }
+});
+
+test('R3 N1: a pending class proposal is not a blocker; execute removes it with the account', async () => {
+  const f = randomUUID();
+  await admin(async () => {
+    await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,'proposal.fictional@example.test',now())`, [f]);
+    await db.query(`insert into private.role_assignments(user_id,role,scope_type,reason) values($1,'teacher','global','Fictional fixture')`, [f]);
+    await db.query(`insert into public.teachers(user_id, public_name, active) values($1,'Fictional Teacher F',true)`, [f]);
+    await db.query(`insert into private.mcy_live_cohort_proposals(teacher_id, kind, title, course_item_id, idempotency_key, request_hash) values($1,'group','Đề xuất của F','course-t1','td-proposal-key-f',$2)`, [f, 'd'.repeat(64)]);
+  });
+  const s = (await submit(f)).request;
+  const ap = await approve(O, s.id, s.request_code, false);
+  assert.equal((await checklist(O, s.id)).blocked, false, 'a pending proposal does not block');
+  const done = await execute(O, s.id);
+  assert.deepEqual([done.ok, done.request.status], [true, 'done'], JSON.stringify(done));
+  assert.equal(await count('private.mcy_live_cohort_proposals where teacher_id = $1', [f]), 0);
+  assert.equal(ap.request.status, 'executing');
 });

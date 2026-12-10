@@ -25,7 +25,7 @@ const proposals = new Set(liveProposalTeacherActions);
 // LC3 (draft migration 20261211000300, not applied): a teacher's account deletion request, content hide and intake stop, behind
 // MCY_LIVE_TEACHER_DELETION_ENABLED and the LC0 switch.
 const deletion = new Set(teacherDeletionTeacherActions);
-// LC1a (draft migration 20261210105531, not applied): the caller's own notifications and preferences, behind the same LC0 gate.
+// LC1a (migration 20261210105531, applied on staging): the caller's own notifications and preferences, behind the same LC0 gate.
 const notify = new Set(notifyLearnerActionNames); for (const name of notify) actions.add(name);
 const headers = { 'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',
  'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info',
