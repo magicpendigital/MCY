@@ -1,5 +1,6 @@
 import { handleLiveLearner, liveClassesOpen, liveLearnerActions, liveUnavailable } from './liveClasses.ts';
 import { handleLiveProposalsTeacher, liveProposalTeacherActions } from './liveProposals.ts';
+import { handleNotificationsLearner, notifyLearnerActionNames } from './notifications.ts';
 type RpcResult = { data: unknown; error: { code?: string; message?: string } | null };
 export type CollaborationClients = {
  user: { auth: { getUser(token: string): Promise<{ data: { user: { id: string; email_confirmed_at?: string | null } | null }; error: unknown }> } };
@@ -20,6 +21,8 @@ const actions = new Set(['workspace','save_profile','invite_request','admit_memb
 const live = new Set(liveLearnerActions);
 // LC2: a teacher's class proposals (liveProposals.ts), behind MCY_LIVE_TEACHER_PROPOSALS_ENABLED and the LC0 switch.
 const proposals = new Set(liveProposalTeacherActions);
+// LC1a (draft migration 20261211000100, not applied): the caller's own notifications and preferences, behind the same LC0 gate.
+const notify = new Set(notifyLearnerActionNames); for (const name of notify) actions.add(name);
 const headers = { 'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',
  'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info',
  'Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin' };
@@ -53,6 +56,10 @@ export function createTeacherCollaborationHandler(deps: CollaborationDependencie
    if(live.has(body.action)){
     if(!liveOpen)return response(liveUnavailable.status,liveUnavailable.body);
     const answer=await handleLiveLearner(body.action,body.payload,actor.id,clients.server);
+    return answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body);
+   }
+   if(notify.has(body.action)){
+    const answer=await handleNotificationsLearner(body.action,body.payload,actor.id,clients.server,deps.env);
     return answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body);
    }
    if(!collaborationOpen)return response(404,{error:'collaboration_unavailable'});
