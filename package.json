@@ -98,6 +98,7 @@
     "test:entitlements-cohorts-rehearsal": "node --test tests/entitlements-cohorts-rehearsal.cjs",
     "test:lc2-teacher-proposals-rehearsal": "node --test tests/lc2-teacher-proposals-rehearsal.cjs",
     "test:teacher-deletion-rehearsal": "node --test tests/teacher-deletion-rehearsal.cjs",
+    "test:teacher-deletion-concurrency": "node --test tests/teacher-deletion-concurrency.cjs",
     "test:ai-budget-rehearsal": "node --test tests/ai-budget-rehearsal.cjs",
     "test:ai-free-tier-consent-rehearsal": "node --test tests/ai-free-tier-consent-rehearsal.cjs",
     "test:ai-free-text-consent-rehearsal": "node --test tests/ai-free-text-consent-rehearsal.cjs",
