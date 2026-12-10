@@ -156,7 +156,7 @@ test('catalog: three locked private tables, eight service-only definer RPCs, loc
     }
     const helpers = await db.query(`select p.oid::regprocedure::text as f, array_to_string(p.proconfig,',') as c, p.prosecdef as d from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'private' and p.proname like 'mcy_notif%'`);
-    assert.equal(helpers.rows.length, 16, 'guard, truncate guard and fourteen helpers');
+    assert.equal(helpers.rows.length, 17, 'guard, truncate guard and fifteen helpers');
     for (const { f, c, d } of helpers.rows) {
       assert.deepEqual([c, d], ['search_path=""', false], `${f}: empty search_path, not a definer`);
       assert.equal(await q(db, `select exists(select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = $1::regprocedure and a.grantee = 0) as v`, [f]), false, `${f} PUBLIC`);
@@ -189,7 +189,8 @@ test('guard: refused without LC0, on a drifted helper or producer, and on a seco
     for (const [fn, label] of [['private.mcy_live_actor(uuid)', 'private.mcy_live_actor'],
       ['public.mcy_live_session_save(uuid,uuid,uuid,timestamptz,integer,text,text,integer)', 'public.mcy_live_session_save'],
       ['public.mcy_owner_live_cohort_save(uuid,uuid,text,text,uuid,integer,text,integer,integer,text,integer)', 'public.mcy_owner_live_cohort_save'],
-      ['private.mcy_live_sharing_current(uuid,text)', 'private.mcy_live_sharing_current']]) {
+      ['private.mcy_live_sharing_current(uuid,text)', 'private.mcy_live_sharing_current'],
+      ['public.mcy_owner_live_settings_set(uuid,boolean,text,integer,integer,integer,integer,integer)', 'public.mcy_owner_live_settings_set']]) {
       const original = await q(bare, 'select pg_get_functiondef($1::regprocedure) as v', [fn]);
       const drifted = original.replace(/\n(end;?\s*)?\$([a-z_]*)\$\s*$/i, m => `\n  -- drifted${m}`);
       assert.notEqual(drifted, original, label);
@@ -269,12 +270,14 @@ test('enrolment: the learner is told, the teacher is told; the name only with cu
   assert.equal(b.unread, 1);
   let t = await list(T, 'staff');
   assert.deepEqual(kinds(t), ['teach.learner_joined']);
-  assert.deepEqual([t.items[0].learner_name, t.items[0].enrolled_count, t.items[0].subject_id], [null, 2, fx.entB.id], 'no teacher_sharing: no name');
+  const joined = i => [i.learner_name, i.enrolled_count, i.subject_kind, i.subject_id];
+  assert.deepEqual(joined(t.items[0]), [null, 2, 'cohort', fx.G], 'no teacher_sharing: no name and no entitlement id, the cohort only');
   await consentEvent(B, 'teacher_sharing', 'granted', fx.sharing);
   t = await list(T, 'staff');
-  assert.equal(t.items[0].learner_name, 'Học viên B', 'current teacher_sharing: the name, read live');
+  assert.deepEqual(joined(t.items[0]), ['Học viên B', 2, 'entitlement', fx.entB.id], 'current teacher_sharing: the name and id, read live');
   await consentEvent(B, 'teacher_sharing', 'revoked', fx.sharing);
-  assert.equal((await list(T, 'staff')).items[0].learner_name, null, 'revoked: gone again');
+  assert.deepEqual(joined((await list(T, 'staff')).items[0]), [null, 2, 'cohort', fx.G], 'revoked: gone again');
+  assert.ok(!JSON.stringify(await list(T, 'staff')).includes(fx.entB.id), 'the entitlement id appears nowhere in the answer');
   assert.deepEqual((await list(U, 'staff')).items, [], 'another teacher hears nothing');
   assert.deepEqual((await list(T, 'learner')).items, [], 'staff items never appear in the learner scope');
   assert.deepEqual((await list(B, 'learner')).items.length, 1);
@@ -421,6 +424,28 @@ test('PT 1-1: access ending (7 days, then the 1-day mark), one session left, use
   assert.deepEqual(ofKind(b, 'class.access_ending').map(i => i.payload.window), ['1d']);
   // The teacher U hears about B joining their PT cohort; the Owner hears nothing (the session has a link).
   assert.deepEqual(kinds(await list(U, 'staff')), ['teach.learner_joined']);
+  // Anchored to the event: the keys carry the grant time (one left) and the held time (used up); repeated reads add nothing.
+  const ptKeys = (await stored(B)).filter(r => r.kind === 'class.pt_left').map(r => r.dedupe_key).sort();
+  assert.equal(ptKeys.length, 2);
+  assert.match(ptKeys[0], new RegExp(`^class\\.pt_left:${fx.entP.id}:one-left:\\d+$`));
+  assert.match(ptKeys[1], new RegExp(`^class\\.pt_left:${fx.entP.id}:used-up:\\d+$`));
+  await list(B);
+  assert.deepEqual((await stored(B)).filter(r => r.kind === 'class.pt_left').map(r => r.dedupe_key).sort(), ptKeys);
+  // 91 days later (the items and the events they tell about: the grant and the held session): removed at the next read and never
+  // made again as new unread items.
+  await admin(async () => {
+    await db.exec('set session_replication_role = replica;');
+    try {
+      await db.query(`update private.mcy_notifications set created_at = created_at - interval '91 days' where recipient_id = $1 and kind = 'class.pt_left'`, [B]);
+      await db.query(`update private.mcy_entitlements set granted_at = granted_at - interval '91 days' where id = $1`, [fx.entP.id]);
+      await db.query(`update private.audit_events set occurred_at = occurred_at - interval '91 days' where object_id = $1 and action = 'live.session_held'`, [sp.id]);
+    } finally { await db.exec('set session_replication_role = origin;'); }
+  });
+  b = await list(B);
+  assert.deepEqual(ofKind(b, 'class.pt_left'), [], 'nothing shown');
+  assert.deepEqual((await stored(B)).filter(r => r.kind === 'class.pt_left'), [], 'purged and not re-created');
+  await unread(B);
+  assert.deepEqual((await stored(B)).filter(r => r.kind === 'class.pt_left'), [], 'still none on a second read');
 });
 
 test('daily limit: past the cap items are folded and counted per day; the Owner can change the cap', async () => {
@@ -496,6 +521,37 @@ test('kill switch: off answers disabled; what happens while off is never announc
   assert.equal((await nRead(O)).live_enabled, false);
   await liveSet(O, true, await liveRev());
   assert.equal((await list(A)).enabled, true);
+});
+
+test('LC0 off, LC1 on, changes, LC0 on: the first read announces none of what happened while LC0 was off', async () => {
+  const people = [[A, 'learner'], [T, 'staff'], [U, 'staff'], [O, 'staff']];
+  const seen = {};
+  for (const [u, scope] of people) { await list(u, scope); seen[u] = new Set((await stored(u)).map(r => r.id)); }
+  await liveSet(O, false, await liveRev());
+  // LC1 is switched on while LC0 is off (enabled_at moves to now, before the changes below).
+  await nSetNow({ on: false, cap: 10 });
+  const on = await nSetNow({ on: true, cap: 50 });
+  assert.deepEqual([on.in_app_enabled, on.live_enabled], [true, false]);
+  const k = (await cohortSave(O, { title: 'Lớp lập khi tắt', teacher: T })).id;
+  await grant(O, { user: A, ref: k });
+  const s = await sessionSave(O, { cohort: k, at: at(60) });
+  await sessionSave(O, { id: s.id, at: at(70), reason: REASON, rev: await sessionRev(s.id) });
+  fx.s4 = await sessionSave(O, { id: fx.s4.id, at: at(66), reason: REASON, rev: await sessionRev(fx.s4.id) });
+  const rev = await admin(() => q(db, 'select revision as v from private.mcy_live_cohorts where id = $1', [k]));
+  await cohortSave(O, { id: k, title: 'Lớp lập khi tắt', teacher: U, rev });
+  assert.equal((await list(A)).enabled, false, 'LC0 off: closed');
+  await liveSet(O, true, await liveRev());
+  // Only current-state items (a session inside its window) may appear; nothing about the cohort, grant, move or hand-over above.
+  const windowKinds = ['teach.tomorrow', 'owner.link_missing', 'class.reminder_day', 'class.access_ending'];
+  for (const [u, scope] of people) {
+    assert.equal((await list(u, scope)).enabled, true);
+    const fresh = (await stored(u)).filter(r => !seen[u].has(r.id));
+    assert.deepEqual(fresh.filter(r => r.cohort_id === k || !windowKinds.includes(r.kind)).map(r => r.kind), [], `${u}: nothing from while LC0 was off`);
+  }
+  // Control: a grant after LC0 is on again is announced.
+  await grant(O, { user: C, ref: k });
+  assert.equal(ofKind(await list(C), 'class.enrolled').filter(i => i.cohort_id === k).length, 1);
+  assert.equal(ofKind(await list(U, 'staff'), 'teach.learner_joined').filter(i => i.cohort_id === k).length, 1);
 });
 
 test('table rules: closed payload keys, scalars only, immutable identity, cancelled is final', async () => {

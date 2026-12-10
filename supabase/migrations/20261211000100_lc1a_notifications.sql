@@ -24,15 +24,17 @@
 --  * Payload holds only codes, session numbers and times (a closed key list, scalar values, checked by the table). Never a name,
 --    an email, a meeting link, a status reason or an Owner note. Prose is the UI's job. The read adds, at read time only: the
 --    cohort title, has_link (a boolean, never the link) for teach.tomorrow / owner.link_missing, and for teach.learner_joined the
---    learner's display name only while that learner's teacher_sharing consent is current (the rule of mcy_live_staff_read).
+--    learner's display name and entitlement id only while that learner's teacher_sharing consent is current (the rule of
+--    mcy_live_staff_read); otherwise the item names the cohort only.
 --  * Limit (Owner 5/12 question 8): at most in_app_daily_per_user (default 10, Owner-changeable 1..50) items per person per
 --    Asia/Ho_Chi_Minh calendar day. Items past it are stored 'folded' (deduplicated, never shown one by one); the read returns how
 --    many per day so the UI can say "and N other changes".
 --  * Retention (question 10): items older than 90 days are deleted at the person's next read; public.mcy_notify_purge_expired is a
 --    service-only sweep for people who never read. NOTHING CALLS IT YET (LC1b chooses the timer).
 --  * Switch: private.mcy_notify_settings.in_app_enabled, default OFF, AND private.mcy_live_settings.enabled. While either is off the
---    reads answer {"enabled": false} and the writes refuse with 42501 feature_disabled; nothing is created. Turning it on again
---    moves enabled_at, so nothing that happened while it was off is announced later.
+--    reads answer {"enabled": false} and the writes refuse with 42501 feature_disabled; nothing is created. Nothing that happened
+--    while EITHER switch was off is announced later: the window starts at the later of enabled_at (LC1 switched on) and the
+--    moment LC0 was last switched on (private.mcy_notify_live_since, read from LC0's live.settings_update audit rows).
 -- Codes: business conflicts PT409 (never 40001/40P01, INC-002); actor/role 42501; malformed input 22023.
 -- Tables live in private with RLS on, no policy, and every privilege revoked from public, anon, authenticated and service_role;
 -- TRUNCATE is refused by a statement trigger. RPCs are public.mcy_*notify*, security definer with an empty search_path and
@@ -48,9 +50,10 @@ begin
     raise exception 'notifications: prerequisites missing (20261203141401_entitlements_and_cohorts.sql must be applied first)' using errcode = '55000';
   end if;
   -- Drift guard. Who may read: the four role helpers of 20261203141401 (same md5 as 20261208172747) and the two state helpers.
-  -- What is derived: the audit metadata shape written by the three LC0 RPCs below (seq, starts_at_before/after, duration_minutes,
-  -- late_notice, by_role, teacher_id, status). md5 of pg_get_functiondef as replayed by the rehearsal; a changed body (LC2 or any
-  -- later edit) stops the apply until this migration is reviewed against it.
+  -- What is derived: the audit metadata shape written by the LC0 RPCs below (seq, starts_at_before/after, duration_minutes,
+  -- late_notice, by_role, teacher_id, status, and 'enabled' of live.settings_update through mcy_live_settings_json). md5 of
+  -- pg_get_functiondef as replayed by the rehearsal; a changed body (LC2 or any later edit) stops the apply until this migration
+  -- is reviewed against it.
   if pg_catalog.md5(pg_catalog.pg_get_functiondef(pg_catalog.to_regprocedure('private.mcy_live_actor(uuid)'))) is distinct from 'c78f8ebf29d845ae7c5967925fea2c0c' then
     raise exception 'notifications: drift in private.mcy_live_actor' using errcode = '55000';
   end if;
@@ -78,6 +81,12 @@ begin
   if pg_catalog.md5(pg_catalog.pg_get_functiondef(pg_catalog.to_regprocedure('public.mcy_owner_live_cohort_save(uuid,uuid,text,text,uuid,integer,text,integer,integer,text,integer)'))) is distinct from '7793c73aba72cce60991d843c2bd7e5d' then
     raise exception 'notifications: drift in public.mcy_owner_live_cohort_save' using errcode = '55000';
   end if;
+  if pg_catalog.md5(pg_catalog.pg_get_functiondef(pg_catalog.to_regprocedure('public.mcy_owner_live_settings_set(uuid,boolean,text,integer,integer,integer,integer,integer)'))) is distinct from '03e59446d2464c1c37494041255d7470' then
+    raise exception 'notifications: drift in public.mcy_owner_live_settings_set' using errcode = '55000';
+  end if;
+  if pg_catalog.md5(pg_catalog.pg_get_functiondef(pg_catalog.to_regprocedure('private.mcy_live_settings_json(private.mcy_live_settings)'))) is distinct from 'a1580247dff2ab44810f61c74a8dee63' then
+    raise exception 'notifications: drift in private.mcy_live_settings_json' using errcode = '55000';
+  end if;
   if to_regclass('private.mcy_notify_settings') is not null or to_regclass('private.mcy_notifications') is not null
     or to_regclass('private.mcy_notify_prefs') is not null then
     raise exception 'notifications: already applied' using errcode = '55000';
@@ -88,7 +97,8 @@ end $guard$;
 create table private.mcy_notify_settings (
   id smallint primary key default 1 check (id = 1),
   in_app_enabled boolean not null default false,
-  -- Set to now() each time the switch goes from off to on; nothing that happened before it is announced.
+  -- Set to now() each time the switch goes from off to on; nothing that happened before it (or before LC0 was last switched on,
+  -- private.mcy_notify_live_since) is announced.
   enabled_at timestamptz,
   -- The 'notifications' consent version a reminder needs (draft wording, Owner review pending).
   consent_version text not null default 'notifications-review-0.2' check (consent_version ~ '^[a-z0-9][a-z0-9.-]{2,80}$'),
@@ -177,6 +187,19 @@ create function private.mcy_notify_open() returns boolean language sql stable se
   select coalesce((select n.in_app_enabled from private.mcy_notify_settings n where n.id = 1), false)
     and coalesce((select l.enabled from private.mcy_live_settings l where l.id = 1), false)
 $$;
+-- When LC0 was last switched on: the latest live.settings_update audit row with enabled true whose previous row did not have it
+-- (the first such row included). If no audit row says so (switched on outside the RPC), the settings row's updated_at, the latest
+-- change known. Only public.mcy_owner_live_settings_set switches LC0 (both guarded by md5 above).
+create function private.mcy_notify_live_since() returns timestamptz language sql stable set search_path = '' as $$
+  select coalesce(
+    (select max(x.occurred_at) from (
+      select a.occurred_at, a.metadata ->> 'enabled' as e,
+        pg_catalog.lag(a.metadata ->> 'enabled') over (order by a.occurred_at, a.created_at, a.id) as pe
+      from private.audit_events a where a.object_table = 'mcy_live_settings' and a.object_id is null
+        and a.action = 'live.settings_update' and a.outcome = 'success') x
+      where x.e = 'true' and x.pe is distinct from 'true'),
+    (select l.updated_at from private.mcy_live_settings l where l.id = 1))
+$$;
 create function private.mcy_notify_in_scope(p_kind text, p_scope text) returns boolean language sql immutable set search_path = '' as $$
   select (p_scope = 'learner' and p_kind like 'class.%') or (p_scope = 'staff' and (p_kind like 'teach.%' or p_kind like 'owner.%'))
 $$;
@@ -245,7 +268,8 @@ declare
   r record;
 begin
   select * into st from private.mcy_notify_settings where id = 1;
-  v_since := greatest(st.enabled_at, v_now - interval '90 days');
+  -- Nothing older than either switch being turned on, nor than the retention window (so a purged item never comes back).
+  v_since := greatest(st.enabled_at, private.mcy_notify_live_since(), v_now - interval '90 days');
   v_consent := private.mcy_notify_consent_current(p_user, st.consent_version);
   select p.reminder_day, p.access_ending, p.pt_left into v_day, v_access, v_pt from private.mcy_notify_prefs p where p.user_id = p_user;
   v_day := coalesce(v_day, true); v_access := coalesce(v_access, true); v_pt := coalesce(v_pt, true);
@@ -388,13 +412,20 @@ begin
         and not (w.win = '7d' and exists (select 1 from private.mcy_notifications x where x.recipient_id = p_user
           and x.dedupe_key = 'class.access_ending:' || en.entitlement_id::text || ':' || private.mcy_notify_epoch(en.valid_until) || ':1d'))
       union all
-      -- PT 1-1: one paid session left, or all used.
+      -- PT 1-1: one paid session left, or all used. Anchored to the event that made it true: the latest session marked held in the
+      -- cohort (LC0 live.session_held audit), or the grant if later; created only when that is inside the window, so an item
+      -- removed after 90 days never comes back as new. A change of paid_sessions alone moves no anchor (told only if the anchor is
+      -- inside the window).
       select 'class.pt_left', 'entitlement', p.entitlement_id, p.cohort_id,
-        'class.pt_left:' || p.entitlement_id::text || ':' || case when p.rem <= 0 then 'used-up' else 'one-left' end,
-        jsonb_build_object('remaining', greatest(p.rem, 0)), 3, v_now
-      from (select en.entitlement_id, en.cohort_id, private.mcy_notify_pt_remaining(en.cohort_id, en.paid_sessions) as rem
+        'class.pt_left:' || p.entitlement_id::text || ':' || case when p.rem <= 0 then 'used-up' else 'one-left' end || ':'
+          || private.mcy_notify_epoch(p.since),
+        jsonb_build_object('remaining', greatest(p.rem, 0)), 3, p.since
+      from (select en.entitlement_id, en.cohort_id, private.mcy_notify_pt_remaining(en.cohort_id, en.paid_sessions) as rem,
+          greatest(en.granted_at, (select max(a.occurred_at) from private.mcy_live_sessions s
+            join private.audit_events a on a.object_table = 'mcy_live_sessions' and a.object_id = s.id
+            where s.cohort_id = en.cohort_id and a.action = 'live.session_held' and a.outcome = 'success')) as since
         from private.mcy_notify_ent(p_user) en where en.cohort_kind = 'pt_1_1' and en.state = 'active' and en.paid_sessions is not null) p
-      where v_consent and v_pt and p.rem <= 1
+      where v_consent and v_pt and p.rem <= 1 and p.since >= v_since
     ) due
     order by due.prio, due.due_at, due.dedupe_key
   loop
@@ -402,9 +433,10 @@ begin
       continue;
     end if;
     v_id := null;
-    insert into private.mcy_notifications (recipient_id, kind, subject_kind, subject_id, cohort_id, dedupe_key, payload, state)
+    -- clock_timestamp(): items made in one read keep the loop order (priority, then due time) in the newest-first list.
+    insert into private.mcy_notifications (recipient_id, kind, subject_kind, subject_id, cohort_id, dedupe_key, payload, state, created_at)
     values (p_user, r.kind, r.subject_kind, r.subject_id, r.cohort_id, r.dedupe_key, jsonb_strip_nulls(r.payload),
-      case when v_used < st.in_app_daily_per_user then 'shown' else 'folded' end)
+      case when v_used < st.in_app_daily_per_user then 'shown' else 'folded' end, pg_catalog.clock_timestamp())
     on conflict (recipient_id, dedupe_key) do nothing
     returning id into v_id;
     if v_id is not null and v_used < st.in_app_daily_per_user then v_used := v_used + 1; end if;
@@ -412,8 +444,12 @@ begin
 end $$;
 
 -- What a person sees for one item: stored codes plus live, non-private context. Never a link, a reason, a note or an email.
+-- teach.learner_joined names the learner's entitlement (id and name) only while that learner's teacher_sharing consent is current,
+-- as LC0's roster read does; otherwise the subject is the cohort and the name is null.
 create function private.mcy_notify_item_json(n private.mcy_notifications) returns jsonb language sql stable set search_path = '' as $$
-  select jsonb_build_object('id', n.id, 'kind', n.kind, 'subject_kind', n.subject_kind, 'subject_id', n.subject_id, 'cohort_id', n.cohort_id,
+  select jsonb_build_object('id', n.id, 'kind', n.kind,
+      'subject_kind', case when h.hidden then 'cohort' else n.subject_kind end,
+      'subject_id', case when h.hidden then n.cohort_id else n.subject_id end, 'cohort_id', n.cohort_id,
       'payload', n.payload, 'created_at', n.created_at, 'read', n.read_at is not null,
       'cohort_title', (select c.title from private.mcy_live_cohorts c where c.id = n.cohort_id),
       'cohort_kind', (select c.kind from private.mcy_live_cohorts c where c.id = n.cohort_id))
@@ -421,12 +457,14 @@ create function private.mcy_notify_item_json(n private.mcy_notifications) return
       then jsonb_build_object('has_link', exists (select 1 from private.mcy_live_meeting_links l where l.session_id = n.subject_id))
       else '{}'::jsonb end
     || case when n.kind = 'teach.learner_joined' then jsonb_build_object(
-        'learner_name', (select p.display_name from private.mcy_entitlements e join public.profiles p on p.user_id = e.user_id
-          where e.id = n.subject_id and private.mcy_live_sharing_current(e.user_id,
-            (select l.teacher_sharing_version from private.mcy_live_settings l where l.id = 1))),
+        'learner_name', case when not h.hidden then (select p.display_name from private.mcy_entitlements e
+          join public.profiles p on p.user_id = e.user_id where e.id = n.subject_id) end,
         'enrolled_count', (select count(*) from private.mcy_entitlements e where e.cohort_id = n.cohort_id and e.status = 'active'
           and private.mcy_entitlement_state(e.status, e.valid_from, e.valid_until) in ('active', 'scheduled')))
       else '{}'::jsonb end
+  from (select n.kind = 'teach.learner_joined' and not coalesce((select private.mcy_live_sharing_current(e.user_id,
+      (select l.teacher_sharing_version from private.mcy_live_settings l where l.id = 1))
+    from private.mcy_entitlements e where e.id = n.subject_id), false) as hidden) h
 $$;
 
 -- 4. RPCs: each person's own feed. p_scope 'learner' = class.*; 'staff' = teach.* and owner.* (a live teacher or Owner only).
@@ -601,7 +639,7 @@ end $$;
 
 -- 7. Privileges.
 revoke all on function private.mcy_notifications_guard(), private.mcy_notify_no_truncate(), private.mcy_notify_consent_current(uuid, text),
-  private.mcy_notify_open(), private.mcy_notify_in_scope(text, text), private.mcy_notify_epoch(timestamptz), private.mcy_notify_ts(jsonb),
+  private.mcy_notify_open(), private.mcy_notify_live_since(), private.mcy_notify_in_scope(text, text), private.mcy_notify_epoch(timestamptz), private.mcy_notify_ts(jsonb),
   private.mcy_notify_num(jsonb), private.mcy_notify_flag(jsonb), private.mcy_notify_ent(uuid), private.mcy_notify_pt_remaining(uuid, integer),
   private.mcy_notify_teacher_since(uuid, uuid), private.mcy_notify_lock(uuid), private.mcy_notify_settings_json(private.mcy_notify_settings), private.mcy_notify_materialise(uuid, text),
   private.mcy_notify_item_json(private.mcy_notifications)
