@@ -1,6 +1,6 @@
 // LC3 backend (plan plans/active/2026-12-05-lc3-teacher-deletion-request.md; Owner approved the approach on 10/12/2026): a teacher with
-// classes asks to delete their account, the Owner checks and approves. Edge actions for the LOCAL DRAFT migration
-// 20261211000300_teacher_deletion_requests.sql (not applied; not deployed). There is no screen yet (the design gate is not passed).
+// classes asks to delete their account, the Owner checks and approves. Edge actions for the migration
+// 20261210163215_teacher_deletion_requests.sql (not applied; not deployed). There is no screen yet (the design gate is not passed).
 // - Off unless MCY_LIVE_TEACHER_DELETION_ENABLED is exactly "true" AND the LC0 Edge switch is open (MCY_LIVE_CLASSES_ENABLED on the
 //   staging project). The Owner's actions and the teacher's are all behind the same pair, so the whole feature is one switch.
 // - The actor always comes from the verified JWT; there is no teacher parameter anywhere (the subject of a request is the caller, or

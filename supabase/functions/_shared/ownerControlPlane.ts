@@ -137,7 +137,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       const notify = await handleNotificationsStaff(payload, identity.user.id, server, dependencies.env);
       if (notify) return json(notify.status, notify.body);
 
-      // LC3 teacher account deletion request (draft migration 20261211000300, not applied): the Owner's queue, checklist, refuse, approve,
+      // LC3 teacher account deletion request (draft migration 20261210163215, not applied): the Owner's queue, checklist, refuse, approve,
       // execute, content transfer and intake switch; off unless MCY_LIVE_TEACHER_DELETION_ENABLED and the LC0 switch are "true".
       const teacherDeletion = await handleTeacherDeletionStaff(payload, identity.user.id, server, dependencies.env);
       if (teacherDeletion) return json(teacherDeletion.status, teacherDeletion.body);

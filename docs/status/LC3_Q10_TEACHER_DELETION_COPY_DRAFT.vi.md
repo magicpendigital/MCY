@@ -1,6 +1,8 @@
 # LC3 Q10: chữ nháp cho việc giảng viên xóa tài khoản (để Owner và người có chuyên môn pháp lý xem)
 
-Ngày soạn 10/12/2026. **Toàn bộ là chữ nháp, chưa duyệt, chưa vào mã.** Đây không phải ý kiến pháp lý. Chỉ Owner chốt chữ ("đã chốt"); chưa chốt thì không sửa `AccountDetailScreen.tsx`, `public/delete-account.html` hay màn giảng viên. Mỗi đoạn có chỗ đánh dấu ⚑ là điểm cần người có chuyên môn xem.
+Ngày soạn 10/12/2026.
+
+**Trạng thái: Owner đã chốt nội dung ngày 10/12/2026** (lời Owner: "Tôi thấy nội dung ok, hãy chốt nội dung này"). Đây là phê duyệt chữ của Owner, không phải ý kiến pháp lý: các điểm đánh dấu ⚑ (mốc 7 ngày so với Nghị định 13/2023 và Luật 2025, việc giữ mã yêu cầu và số đếm, việc giữ nội dung đã duyệt, lối xóa trên web cho Google Play) vẫn nên có người có chuyên môn xem trước khi dùng thật. **Chưa vào mã và chưa lên trang công khai**: các câu ở mục 1–2 nói "gửi yêu cầu trong trang giảng viên", nên chỉ sửa `AccountDetailScreen.tsx` và `public/delete-account.html` cùng lúc với lúc màn giảng viên (mục 3, cần vẽ và duyệt trên canvas theo cổng thiết kế) có thật, để không hứa một lối chưa tồn tại.
 
 Quyết định đã có (Owner): giảng viên tự gửi yêu cầu xóa; Owner xử lý trong **7 ngày** (Q5, 10/12); còn lớp đang chờ hoặc đang diễn ra, hoặc còn đề xuất lớp chờ duyệt, thì **chưa xóa được** (phải hoàn thành lớp trước); phê duyệt là xóa ngay; lớp cũ hiện "Giảng viên MCY" cho học viên; hệ thống tự gửi email cho học viên khi một lớp bị hủy (tính năng LC1b, làm riêng).
 

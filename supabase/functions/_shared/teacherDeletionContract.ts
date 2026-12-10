@@ -1,6 +1,6 @@
 // LC3 backend (plan plans/active/2026-12-05-lc3-teacher-deletion-request.md; Owner approved the approach on 10/12/2026): a teacher
 // with classes asks to delete their account, the Owner checks and approves. The names and answer shapes shared by the migration
-// 20261211000300_teacher_deletion_requests.sql (LOCAL DRAFT, not applied), the Edge actions in teacherDeletion.ts and a later staff
+// 20261210163215_teacher_deletion_requests.sql (applied to staging 10/12/2026), the Edge actions in teacherDeletion.ts and a later staff
 // screen (the design canvas gate is not passed, so there is no UI yet). No imports, so Deno, Vite and the Node tests all load it;
 // nothing here may use an API that iOS 15.0 Safari lacks (INC-001).
 // - A teacher-side answer never holds the Owner's private note, the Owner's counts, a learner or a teacher name: isDeletionRequest

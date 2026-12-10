@@ -1,6 +1,6 @@
 // Replays the migration chain applied on mcy-staging (through 20261203141401, the AI files, 20261208172747, 20261208172917,
 // 20261209015848, 20261210014754 and 20261210014845), unchanged, then 20261210105118 (LC2) and 20261210105531 (LC1a), both APPLIED on staging (staging order),
-// then the LOCAL DRAFT 20261211000300_teacher_deletion_requests.sql LAST, with fictional platform scaffolding and fictional people
+// then 20261210163215_teacher_deletion_requests.sql LAST, with fictional platform scaffolding and fictional people
 // (example.test). A second database applies it without LC1a and LC2 (independence) and a third applies it before them (any order).
 // Plan: plans/active/2026-12-05-lc3-teacher-deletion-request.md (Owner approved the proposed approach on 10/12/2026).
 // LIMIT: ONE PGlite connection. It proves the role matrix (Owner, requesting teacher, other teacher, learner, expired role,
@@ -31,7 +31,7 @@ const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20
 const applied = ['20261208172747_early_access_programs.sql', '20261208172917_user_feedback.sql', '20261209015848_owner_contact_copy_audit.sql',
   '20261210014754_early_access_leaver_contact_hidden.sql', '20261210014845_owner_contact_copy_log_viewer.sql'];
 const drafts = ['20261210105118_lc2_teacher_proposals.sql', '20261210105531_lc1a_notifications.sql'];
-const candidate = '20261211000300_teacher_deletion_requests.sql';
+const candidate = '20261210163215_teacher_deletion_requests.sql';
 const table = 'private.mcy_teacher_deletion_requests';
 const rpcs = ['public.mcy_teacher_deletion_request_submit(uuid,text)', 'public.mcy_teacher_deletion_request_withdraw(uuid,uuid,integer)',
   'public.mcy_teacher_deletion_request_read(uuid)', 'public.mcy_teacher_content_hide(uuid,text[])', 'public.mcy_teacher_live_cohort_stop_intake(uuid,uuid)',

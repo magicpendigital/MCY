@@ -1,4 +1,4 @@
--- LOCAL DRAFT, NOT APPLIED, never `supabase db push`. Plan: plans/active/2026-12-05-lc3-teacher-deletion-request.md (Owner approved the
+-- APPLIED to staging mhumbczqrzutdnraafhs on 10/12/2026 (remote version 20261210163215; apply content md5 4dfddceaec590408944b339fce123d1a before this header edit), never `supabase db push`. Plan: plans/active/2026-12-05-lc3-teacher-deletion-request.md (Owner approved the
 -- proposed approach on 10/12/2026). Rehearsal: tests/teacher-deletion-rehearsal.cjs (PGlite, evidence only; staging apply needs the
 -- Owner's request and the skill mcy-supabase-rollout). Order: after 20261203141401 (LC0), 20261210105531 (LC1a) and 20261210105118
 -- (LC2) by file name only; this file reads no table of LC1a or LC2 and the rehearsal also applies it without them.

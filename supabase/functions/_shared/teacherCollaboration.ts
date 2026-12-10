@@ -22,7 +22,7 @@ const actions = new Set(['workspace','save_profile','invite_request','admit_memb
 const live = new Set(liveLearnerActions);
 // LC2: a teacher's class proposals (liveProposals.ts), behind MCY_LIVE_TEACHER_PROPOSALS_ENABLED and the LC0 switch.
 const proposals = new Set(liveProposalTeacherActions);
-// LC3 (draft migration 20261211000300, not applied): a teacher's account deletion request, content hide and intake stop, behind
+// LC3 (draft migration 20261210163215, not applied): a teacher's account deletion request, content hide and intake stop, behind
 // MCY_LIVE_TEACHER_DELETION_ENABLED and the LC0 switch.
 const deletion = new Set(teacherDeletionTeacherActions);
 // LC1a (migration 20261210105531, applied on staging): the caller's own notifications and preferences, behind the same LC0 gate.

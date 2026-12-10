@@ -10,7 +10,7 @@ import { TEACHER_DELETION_CONFIRMATION, TEACHER_DELETION_ERRORS, TEACHER_DELETIO
 // LC3 backend Edge contract (plan 2026-12-05-lc3-teacher-deletion-request). Fake rpc only: fixtures, not role, RLS, JWT or staging evidence.
 // The SQL side is proven by tests/teacher-deletion-rehearsal.cjs (PGlite); the static checks below tie the two files together.
 const STAGING = 'https://mhumbczqrzutdnraafhs.supabase.co';
-const MIGRATION = readFileSync(new URL('../supabase/migrations/20261211000300_teacher_deletion_requests.sql', import.meta.url), 'utf8');
+const MIGRATION = readFileSync(new URL('../supabase/migrations/20261210163215_teacher_deletion_requests.sql', import.meta.url), 'utf8');
 const actor = '3c000000-0000-4000-8000-000000000001';
 const request = '3c000000-0000-4000-8000-0000000000a1';
 const cohort = '3c000000-0000-4000-8000-0000000000c1';
@@ -376,7 +376,7 @@ test('migration and Edge agree: every RPC, argument name, error name and fixed l
   // No business conflict may use the retryable codes (INC-002).
   assert.doesNotMatch(MIGRATION, /errcode = '(40001|40P01)'/);
   // The migration is a local draft: nothing in it grants to a client role or touches the other private objects of other features.
-  assert.match(MIGRATION, /LOCAL DRAFT, NOT APPLIED/);
+  assert.match(MIGRATION, /APPLIED to staging mhumbczqrzutdnraafhs/);
   assert.doesNotMatch(MIGRATION, /grant [^;]*\b(anon|authenticated)\b/i);
   assert.doesNotMatch(MIGRATION, /service_role_key|secret|password/i);
 });
