@@ -139,12 +139,13 @@ create trigger mcy_live_cohort_proposals_no_truncate before truncate on private.
 -- 3. Private helpers (no role may execute them directly).
 -- Untrusted teacher text: CRLF -> LF; drop C0 controls except tab/LF/CR, DEL, C1, soft hyphen, Arabic letter mark, Mongolian vowel
 -- separator, zero-width and bidi marks (U+200B-U+200F), bidi embeddings and overrides (U+202A-U+202E), word joiner, invisible operators
--- and bidi isolates (U+2060-U+2069) and BOM; tab and CR become a space (LF too on one-line text); trim; empty -> null.
--- liveProposals.ts cleans with the same list before the RPC; this is the second, authoritative pass.
+-- and bidi isolates (U+2060-U+2069) and BOM; tab and CR become a space (LF too on one-line text); spaces and line breaks trimmed
+-- from both ends; empty -> null. cleanProposalText in supabase/functions/_shared/liveProposalsContract.ts is the same rule (the
+-- rehearsal compares both); Edge cleans before the RPC and this is the second, authoritative pass.
 create function private.mcy_live_clean_text(p_text text, p_multiline boolean) returns text language sql immutable set search_path = '' as $$
   select nullif(pg_catalog.btrim(pg_catalog.regexp_replace(pg_catalog.regexp_replace(pg_catalog.replace(p_text, E'\r\n', E'\n'),
-      '[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F­؜᠎​-‏‪-‮⁠-⁩﻿]', '', 'g'),
-    case when p_multiline then '[\t\r]' else '[\t\r\n]' end, ' ', 'g')), '')
+      '[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]', '', 'g'),
+    case when p_multiline then '[\t\r]' else '[\t\r\n]' end, ' ', 'g'), E' \n'), '')
 $$;
 create function private.mcy_live_proposals_open() returns boolean language sql stable set search_path = '' as $$
   select coalesce((select s.enabled and s.teacher_proposals_enabled from private.mcy_live_settings s where s.id = 1), false)
