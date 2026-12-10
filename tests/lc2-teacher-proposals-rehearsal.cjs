@@ -379,16 +379,41 @@ test('input: titles, notes, dates and numbers are bounded; teacher text is clean
   const note = (await readP(O)).proposals.find(x => x.id === p.id).note;
   assert.equal(note, 'Ghichú ẩn ký tự\nhai dòng');
   assert.deepEqual([p.desired_sessions, p.desired_capacity, p.planned_first_session_at, p.duration_minutes], [null, null, null, null]);
-  // The Edge pre-clean (liveProposalsContract.ts) is the same rule as private.mcy_live_clean_text, for every boundary character.
-  const { cleanProposalText } = await import('../supabase/functions/_shared/liveProposalsContract.ts');
-  const marks = [0x01, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x1F, 0x20, 0x7E, 0x7F, 0x9F, 0xA0, 0xAD, 0xAE, 0x61B, 0x61C, 0x180E, 0x200A, 0x200B,
-    0x200F, 0x2010, 0x2029, 0x202A, 0x202E, 0x202F, 0x205F, 0x2060, 0x2069, 0x206A, 0xFEFF, 0x1F9D8, 0x0301];
+  // The Edge pre-clean (liveProposalsContract.ts) is the same rule as private.mcy_live_clean_text, for every boundary character
+  // (R3 finding 1 added NEL/LS/PS, the space separators, Hangul fillers, braille blank, the grapheme joiner, variation selectors
+  // and tag characters, with their neighbours just outside each range).
+  const { cleanProposalText, hasLetterOrDigit } = await import('../supabase/functions/_shared/liveProposalsContract.ts');
+  const marks = [0x01, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x1F, 0x20, 0x7E, 0x7F, 0x84, 0x85, 0x86, 0x9F, 0xA0, 0xA1, 0xAD, 0xAE,
+    0x34E, 0x34F, 0x350, 0x61B, 0x61C, 0x115E, 0x115F, 0x1160, 0x1161, 0x167F, 0x1680, 0x1681, 0x180E, 0x1FFF, 0x2000, 0x2005, 0x200A, 0x200B,
+    0x200F, 0x2010, 0x2027, 0x2028, 0x2029, 0x202A, 0x202E, 0x202F, 0x2030, 0x205E, 0x205F, 0x2060, 0x2069, 0x206A, 0x27FF, 0x2800, 0x2801,
+    0x2FFF, 0x3000, 0x3001, 0x3163, 0x3164, 0x3165, 0xFDFF, 0xFE00, 0xFE0F, 0xFE10, 0xFEFF, 0xFF9F, 0xFFA0, 0xFFA1, 0xDFFFF, 0xE0000, 0xE0001,
+    0xE0041, 0xE007F, 0xE0080, 0xE00FF, 0xE0100, 0xE01EF, 0xE01F0, 0x1F9D8, 0x0301];
+  const ch = String.fromCodePoint;
   const samples = ['', ' ', '\n\n', '\r\n', '\r', ' \n a \r\n b \t c \n ', 'Lớṕ sáng', ...marks.map(c => `a${String.fromCodePoint(c)}b`),
-    ...marks.map(c => `${String.fromCodePoint(c)}x${String.fromCodePoint(c)}`)];
+    ...marks.map(c => `${String.fromCodePoint(c)}x${String.fromCodePoint(c)}`), ...marks.map(c => `${ch(c)}\n${ch(c)}`),
+    `${ch(0x2764)}${ch(0xFE0F)} Lớp`, `${ch(0x1F3F4)}${ch(0xE0067)}${ch(0xE0062)}${ch(0xE007F)}`, `a${ch(0x2028)}${ch(0xA0)}\r\n${ch(0x85)}b`];
   for (const multiline of [false, true]) for (const s of samples) {
     const sql = await admin(() => q(db, 'select private.mcy_live_clean_text($1, $2) as v', [s, multiline]));
     assert.equal(cleanProposalText(s, multiline), sql ?? '', `clean ${JSON.stringify(s)} multiline=${multiline}`);
   }
+  // A title needs a letter or digit. SQL [[:alnum:]] is authoritative (locale-dependent); the Edge check agrees on these samples.
+  const titles = ['abc', 'Lớp 1', '1', 'Ở', 'ớ', '日本', '١٢', 'Ⅻ', '〇', 'ß', '!!!', '...', '★', '²', '½', '_', '— –', ch(0x1F9D8),
+    ch(0x0301), `${ch(0x1F9D8)} 7`];
+  for (const s of titles) {
+    const sql = await admin(() => q(db, "select $1 ~ '[[:alnum:]]' as v", [s]));
+    assert.equal(hasLetterOrDigit(s), sql, `letter or digit ${JSON.stringify(s)}`);
+  }
+  for (const title of ['!!!', '...', '★ — ★', ch(0x1F9D8), ch(0xA0).repeat(3), `${ch(0x3164)}${ch(0x115F)}${ch(0xFFA0)}${ch(0x2800)}`,
+    `${ch(0xE0041)}${ch(0xFE0F)}${ch(0x34F)}`, `${ch(0x2028)}-${ch(0x85)}`]) {
+    await refused(() => save(T, { title }), '22023', 'invalid_request');
+  }
+  // The table refuses such a title even without the RPC (fixture admin, direct insert).
+  await admin(() => assert.rejects(() => db.query(`insert into ${table} (teacher_id, kind, title, course_item_id, idempotency_key)
+    values ($1, 'group', '!!!', $2, 'direct-key-01')`, [T, CT]), e => e.code === '23514'));
+  const spaced = await save(T, { title: `${ch(0xA0)}Lớp${ch(0x2028)}tối${ch(0x3000)}`, note: `Dòng${ch(0x2029)}hai${ch(0x85)}ba` });
+  assert.equal(spaced.title, 'Lớp tối');
+  assert.equal((await readP(O)).proposals.find(x => x.id === spaced.id).note, 'Dòng\nhai\nba');
+  await withdraw(T, spaced.id, 1);
   // Nothing of the title or the note is in the audit log.
   const text = await admin(() => q(db, `select coalesce(jsonb_agg(jsonb_build_object('r', reason, 'm', metadata)), '[]'::jsonb)::text as v from private.audit_events where action like 'live.cohort_propos%' or action = 'live.proposals_settings_update'`));
   for (const word of ['Lớp', 'chú', 'thảm', 'Kèm', 'sạch', 'Ghi', '@']) assert.equal(text.includes(word), false, `audit holds no "${word}"`);

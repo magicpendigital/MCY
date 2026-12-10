@@ -30,16 +30,27 @@ export const LIVE_PROPOSAL_ERRORS = {
     "auto_max_days_too_short", "pt_1_1_max_is_one"],
 } as const;
 
-// C0 controls except tab/LF/CR, DEL, C1, soft hyphen, Arabic letter mark, Mongolian vowel separator, zero-width and bidi marks,
-// bidi embeddings/overrides, word joiner, invisible operators, bidi isolates, BOM.
-const INVISIBLE = /[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+// Dropped: C0 controls except tab/LF/CR, DEL, C1 except NEL, soft hyphen, combining grapheme joiner, Arabic letter mark, Hangul
+// fillers, Mongolian vowel separator, zero-width and bidi marks, bidi embeddings/overrides, word joiner, invisible operators, bidi
+// isolates, braille blank, variation selectors, BOM, tag characters. (The list in the migration comment, in the same order.)
+const INVISIBLE = /[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F-\u0084\u0086-\u009F\u00AD\u034F\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
+// NEL, line separator, paragraph separator -> LF.
+const LINE_BREAKS = /[\u0085\u2028\u2029]/g;
+// Tab, CR and the Unicode space separators -> a plain space (LF too on one-line text).
+const SPACES = /[\t\r\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g;
+const SPACES_ONE_LINE = /[\n\t\r\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g;
+// A title must hold a letter or digit. SQL ([[:alnum:]]) is authoritative and depends on the database locale and its Unicode
+// version; this is the closest locale-free match. Where they differ, one side or the other answers 400 invalid_request.
+const LETTER_OR_DIGIT = /[\p{L}\p{Nd}\p{Nl}]/u;
 export const codePoints = (value: string) => Array.from(value).length;
 
 /** Same rule as private.mcy_live_clean_text: '' when nothing is left (the database stores null). */
 export function cleanProposalText(value: string, multiline: boolean): string {
-  return value.replace(/\r\n/g, "\n").replace(INVISIBLE, "").replace(multiline ? /[\t\r]/g : /[\t\r\n]/g, " ")
+  return value.replace(/\r\n/g, "\n").replace(INVISIBLE, "").replace(LINE_BREAKS, "\n").replace(multiline ? SPACES : SPACES_ONE_LINE, " ")
     .replace(/^[ \n]+/, "").replace(/[ \n]+$/, "");
 }
+/** A cleaned title is usable only with at least one letter or digit (not only punctuation, symbols or emoji). */
+export const hasLetterOrDigit = (value: string) => LETTER_OR_DIGIT.test(value);
 
 export type LiveProposal = {
   id: string; kind: LiveProposalKind; title: string; course_item_id: string; course_title: string | null;

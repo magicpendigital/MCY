@@ -162,6 +162,9 @@ test('invalid input is refused with 400 before any RPC', async () => {
   const bad = [
     create({ teacherId: other }), create({ actorId: other }), create({ extra: 1 }),
     create({ kind: 'solo' }), create({ title: '' }), create({ title: `${ch(0x200B)}${ch(0x202E)} \n` }), create({ title: 'x'.repeat(121) }),
+    // R3 finding 1: nothing visible left, or no letter or digit.
+    create({ title: ch(0xA0).repeat(3) }), create({ title: `${ch(0x3164)}${ch(0x115F)}${ch(0xFFA0)}${ch(0x2800)}` }), create({ title: `${ch(0xE0041)}${ch(0xFE0F)}${ch(0x34F)}` }),
+    create({ title: '!!!' }), create({ title: '...' }), create({ title: ch(0x1F9D8) }), create({ title: '★ — ★' }), create({ title: `${ch(0x2028)}-${ch(0x85)}` }),
     create({ title: 7 }), create({ title: 'a'.repeat(LIVE_PROPOSAL_LIMITS.rawTextMax + 1) }), create({ note: 'n'.repeat(301) }), create({ note: 'a\u0000b' }),
     create({ courseItemId: 'Course T' }), create({ courseItemId: '' }), create({ desiredSessions: 0 }), create({ desiredSessions: 201 }),
     create({ desiredSessions: 1.5 }), create({ desiredSessions: '8' }), create({ desiredCapacity: 0 }), create({ desiredCapacity: 501 }),
@@ -307,13 +310,33 @@ test('static: RPC names, decline codes, limits, switch names and every raised er
   for (const [, message] of pairs) assert.ok(named.has(message), message);
 });
 
-test('static: Edge cleaning removes the same characters the SQL rule names (full SQL comparison runs in the PGlite rehearsal)', () => {
-  const sqlClass = MIGRATION.match(/create function private\.mcy_live_clean_text[\s\S]*?'\[(\\u0001[^\]]*)\]'/)[1];
+test('static: Edge cleaning uses the same four character classes as the SQL rule (full SQL comparison runs in the PGlite rehearsal)', () => {
+  // In order: dropped, line breaks -> LF, spaces (multi-line), spaces (one line). Postgres writes astral escapes as \U000XXXXX.
+  const sqlClasses = [...body(MIGRATION, 'private.mcy_live_clean_text', '$$;\n').matchAll(/'\[([^\]]*)\]'/g)]
+    .map(m => m[1].replace(/\\U000([0-9A-F]{5})/g, '\\u{$1}'));
   const edge = readFileSync(new URL('../supabase/functions/_shared/liveProposalsContract.ts', import.meta.url), 'utf8');
-  assert.equal(edge.match(/const INVISIBLE = \/\[([^\]]*)\]\/g;/)[1], sqlClass);
-  // The source files hold escapes, never the invisible characters themselves.
-  for (const text of [MIGRATION, edge]) assert.equal(/[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/.test(text), false);
+  const edgeClass = name => edge.match(new RegExp(`const ${name} = \\/\\[([^\\]]*)\\]\\/gu?;`))[1];
+  assert.deepEqual(sqlClasses, ['INVISIBLE', 'LINE_BREAKS', 'SPACES', 'SPACES_ONE_LINE'].map(edgeClass));
+  // Titles need a letter or digit in both layers, and the table refuses one without.
+  assert.match(body(MIGRATION, 'public.mcy_teacher_live_proposal_save'), /v_title !~ '\[\[:alnum:\]\]'/);
+  assert.match(MIGRATION, /title text not null check \(char_length\(btrim\(title\)\) between 1 and 120 and title ~ '\[\[:alnum:\]\]'\)/);
+  // The source files hold escapes, never the invisible or special-space characters themselves.
+  const proposals = readFileSync(new URL('../supabase/functions/_shared/liveProposals.ts', import.meta.url), 'utf8');
+  const literal = /[\u0085\u00A0\u00AD\u034F\u061C\u115F\u1160\u1680\u180E\u2000-\u200F\u2028-\u202F\u205F-\u2069\u2800\u3000\u3164\uFE00-\uFE0F\uFEFF\uFFA0\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
+  for (const text of [MIGRATION, edge, proposals]) assert.equal(literal.test(text), false);
   assert.equal(cleanProposalText(` \n${ch(0x200B)}a\r\n\tb${ch(0x2066)}\n `, true), 'a\n b');
   assert.equal(cleanProposalText(` \n${ch(0x200B)}a\r\n\tb${ch(0x2066)}\n `, false), 'a  b');
-  assert.equal(cleanProposalText(`${ch(0xA0)}x${ch(0xA0)}`, false), `${ch(0xA0)}x${ch(0xA0)}`);
+  // R3 finding 1: NBSP and other spaces become a plain space (then trimmed); NEL/LS/PS are line breaks; fillers, braille blank,
+  // variation selectors, the grapheme joiner and tag characters are dropped.
+  assert.equal(cleanProposalText(`${ch(0xA0)}x${ch(0x3000)}y${ch(0x202F)}`, false), 'x y');
+  for (const c of [0x85, 0x2028, 0x2029]) {
+    assert.equal(cleanProposalText(`a${ch(c)}b`, false), 'a b');
+    assert.equal(cleanProposalText(`a${ch(c)}b`, true), 'a\nb');
+  }
+  for (const c of [0x34F, 0x115F, 0x1160, 0x2800, 0x3164, 0xFE00, 0xFE0F, 0xFFA0, 0xE0000, 0xE0041, 0xE007F, 0xE0100, 0xE01EF]) {
+    assert.equal(cleanProposalText(`${ch(c)}x${ch(c)}y${ch(c)}`, false), 'xy', c.toString(16));
+  }
+  for (const c of [0x84, 0x86]) assert.equal(cleanProposalText(`x${ch(c)}`, false), 'x', c.toString(16));
+  // Neighbours just outside the ranges stay.
+  for (const c of [0x2801, 0xE0080, 0xE01F0, 0x1F9D8]) assert.equal(cleanProposalText(`x${ch(c)}`, false), `x${ch(c)}`, c.toString(16));
 });

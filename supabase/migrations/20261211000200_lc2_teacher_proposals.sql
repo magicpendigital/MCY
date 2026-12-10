@@ -80,7 +80,7 @@ create table private.mcy_live_cohort_proposals (
   id uuid primary key default gen_random_uuid(),
   teacher_id uuid not null references auth.users(id) on delete cascade,
   kind text not null check (kind in ('pt_1_1', 'group')),
-  title text not null check (char_length(btrim(title)) between 1 and 120),
+  title text not null check (char_length(btrim(title)) between 1 and 120 and title ~ '[[:alnum:]]'),
   course_item_id text not null references private.mcy_content_items(item_id) on delete restrict,
   -- For the Owner only (Q7); cleaned of control and invisible characters; never audited.
   note text check (note is null or char_length(note) between 1 and 300),
@@ -137,15 +137,26 @@ create trigger mcy_live_cohort_proposals_no_truncate before truncate on private.
   for each statement execute function private.mcy_live_no_truncate();
 
 -- 3. Private helpers (no role may execute them directly).
--- Untrusted teacher text: CRLF -> LF; drop C0 controls except tab/LF/CR, DEL, C1, soft hyphen, Arabic letter mark, Mongolian vowel
--- separator, zero-width and bidi marks (U+200B-U+200F), bidi embeddings and overrides (U+202A-U+202E), word joiner, invisible operators
--- and bidi isolates (U+2060-U+2069) and BOM; tab and CR become a space (LF too on one-line text); spaces and line breaks trimmed
--- from both ends; empty -> null. cleanProposalText in supabase/functions/_shared/liveProposalsContract.ts is the same rule (the
--- rehearsal compares both); Edge cleans before the RPC and this is the second, authoritative pass.
+-- Untrusted teacher text, in this order:
+-- 1. CRLF -> LF.
+-- 2. Dropped: C0 controls except tab/LF/CR, DEL, C1 except NEL (U+0085), soft hyphen, combining grapheme joiner (U+034F), Arabic
+--    letter mark, Hangul fillers (U+115F, U+1160, U+3164, U+FFA0), Mongolian vowel separator, zero-width and bidi marks
+--    (U+200B-U+200F), bidi embeddings and overrides (U+202A-U+202E), word joiner, invisible operators and bidi isolates
+--    (U+2060-U+2069), braille blank (U+2800), variation selectors (U+FE00-U+FE0F, U+E0100-U+E01EF), BOM and tag characters
+--    (U+E0000-U+E007F).
+-- 3. NEL, line separator and paragraph separator (U+0085, U+2028, U+2029) -> LF.
+-- 4. Tab, CR and the Unicode space separators (NBSP U+00A0, U+1680, U+2000-U+200A, U+202F, U+205F, U+3000) -> a plain space;
+--    LF too on one-line text (titles).
+-- 5. Spaces and line breaks trimmed from both ends; empty -> null.
+-- cleanProposalText in supabase/functions/_shared/liveProposalsContract.ts is the same rule (the rehearsal compares both); Edge
+-- cleans before the RPC and this is the second, authoritative pass. A title must also hold a letter or digit ([[:alnum:]]).
 create function private.mcy_live_clean_text(p_text text, p_multiline boolean) returns text language sql immutable set search_path = '' as $$
-  select nullif(pg_catalog.btrim(pg_catalog.regexp_replace(pg_catalog.regexp_replace(pg_catalog.replace(p_text, E'\r\n', E'\n'),
-      '[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]', '', 'g'),
-    case when p_multiline then '[\t\r]' else '[\t\r\n]' end, ' ', 'g'), E' \n'), '')
+  select nullif(pg_catalog.btrim(pg_catalog.regexp_replace(pg_catalog.regexp_replace(pg_catalog.regexp_replace(
+        pg_catalog.replace(p_text, E'\r\n', E'\n'),
+        '[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F-\u0084\u0086-\u009F\u00AD\u034F\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\U000E0000-\U000E007F\U000E0100-\U000E01EF]', '', 'g'),
+      '[\u0085\u2028\u2029]', E'\n', 'g'),
+    case when p_multiline then '[\t\r\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]' else '[\n\t\r\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]' end,
+    ' ', 'g'), E' \n'), '')
 $$;
 create function private.mcy_live_proposals_open() returns boolean language sql stable set search_path = '' as $$
   select coalesce((select s.enabled and s.teacher_proposals_enabled from private.mcy_live_settings s where s.id = 1), false)
@@ -199,7 +210,7 @@ declare
   v_error text;
 begin
   perform private.mcy_live_require_proposer(p_actor);
-  if coalesce(p_kind, '') not in ('pt_1_1', 'group') or v_title is null or char_length(v_title) > 120
+  if coalesce(p_kind, '') not in ('pt_1_1', 'group') or v_title is null or char_length(v_title) > 120 or v_title !~ '[[:alnum:]]'
     or coalesce(p_course_item_id, '') !~ '^[a-z0-9_-]{1,80}$' or (v_note is not null and char_length(v_note) > 300)
     or (p_desired_sessions is not null and p_desired_sessions not between 1 and 200)
     or (p_desired_capacity is not null and (p_desired_capacity not between 1 and 500 or (p_kind = 'pt_1_1' and p_desired_capacity <> 1)))

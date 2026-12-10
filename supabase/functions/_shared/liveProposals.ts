@@ -9,7 +9,7 @@
 //   length-checked here and again in SQL. Answers are checked against liveProposalsContract.ts; only named error codes leave.
 import { liveClassesOpen, type LiveResult, type LiveRpcError, type LiveServer } from "./liveClasses.ts";
 import {
-  cleanProposalText, codePoints, isLiveProposalAnswer, isLiveProposalSettings, isLiveProposalsRead, LIVE_PROPOSAL_DECLINE_CODES,
+  cleanProposalText, codePoints, hasLetterOrDigit, isLiveProposalAnswer, isLiveProposalSettings, isLiveProposalsRead, LIVE_PROPOSAL_DECLINE_CODES,
   LIVE_PROPOSAL_ERRORS, LIVE_PROPOSAL_KINDS, LIVE_PROPOSAL_LIMITS, LIVE_PROPOSAL_STATUSES,
 } from "./liveProposalsContract.ts";
 
@@ -99,7 +99,7 @@ const save: Operation = {
     const proposal = id(p.proposalId, true);
     const kind = pick(p.kind, LIVE_PROPOSAL_KINDS);
     const title = teacherText(p.title, LIVE_PROPOSAL_LIMITS.titleMax, false);
-    if (!title) fail();
+    if (!hasLetterOrDigit(title)) fail();
     const capacity = int(p.desiredCapacity, LIVE_PROPOSAL_LIMITS.capacity, true);
     if (kind === "pt_1_1" && capacity !== null && capacity !== 1) fail();
     // New: an idempotency key and revision 0. Edit: no key; the note absent = keep, '' = remove.
