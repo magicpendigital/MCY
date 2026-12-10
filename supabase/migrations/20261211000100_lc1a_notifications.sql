@@ -265,6 +265,7 @@ declare
   v_owner boolean := p_role = 'owner';
   v_used integer;
   v_id uuid;
+  v_at timestamptz;
   r record;
 begin
   select * into st from private.mcy_notify_settings where id = 1;
@@ -412,19 +413,24 @@ begin
         and not (w.win = '7d' and exists (select 1 from private.mcy_notifications x where x.recipient_id = p_user
           and x.dedupe_key = 'class.access_ending:' || en.entitlement_id::text || ':' || private.mcy_notify_epoch(en.valid_until) || ':1d'))
       union all
-      -- PT 1-1: one paid session left, or all used. Anchored to the event that made it true: the latest session marked held in the
-      -- cohort (LC0 live.session_held audit), or the grant if later; created only when that is inside the window, so an item
-      -- removed after 90 days never comes back as new. A change of paid_sessions alone moves no anchor (told only if the anchor is
-      -- inside the window).
+      -- PT 1-1: one paid session left, or all used. Anchored to the held mark that made the count cross the threshold: the
+      -- (paid - max(remaining, 0))-th LC0 live.session_held row of the cohort in time order (none = the grant), or the grant if
+      -- later. Extra sessions held beyond the paid ones never move it, so "used up" is told once. Created only when the anchor is
+      -- inside the window, so an item removed after 90 days never comes back as new. A change of paid_sessions alone may pick
+      -- another held mark; it is told only if that mark is inside the window.
       select 'class.pt_left', 'entitlement', p.entitlement_id, p.cohort_id,
         'class.pt_left:' || p.entitlement_id::text || ':' || case when p.rem <= 0 then 'used-up' else 'one-left' end || ':'
           || private.mcy_notify_epoch(p.since),
         jsonb_build_object('remaining', greatest(p.rem, 0)), 3, p.since
-      from (select en.entitlement_id, en.cohort_id, private.mcy_notify_pt_remaining(en.cohort_id, en.paid_sessions) as rem,
-          greatest(en.granted_at, (select max(a.occurred_at) from private.mcy_live_sessions s
-            join private.audit_events a on a.object_table = 'mcy_live_sessions' and a.object_id = s.id
-            where s.cohort_id = en.cohort_id and a.action = 'live.session_held' and a.outcome = 'success')) as since
-        from private.mcy_notify_ent(p_user) en where en.cohort_kind = 'pt_1_1' and en.state = 'active' and en.paid_sessions is not null) p
+      from (select q.entitlement_id, q.cohort_id, q.rem,
+          greatest(q.granted_at, (select h.occurred_at from (select a.occurred_at,
+              pg_catalog.row_number() over (order by a.occurred_at, a.created_at, a.id) as rn
+            from private.mcy_live_sessions s join private.audit_events a on a.object_table = 'mcy_live_sessions' and a.object_id = s.id
+            where s.cohort_id = q.cohort_id and a.action = 'live.session_held' and a.outcome = 'success') h
+            where h.rn = q.paid_sessions - greatest(q.rem, 0))) as since
+        from (select en.entitlement_id, en.cohort_id, en.granted_at, en.paid_sessions,
+            private.mcy_notify_pt_remaining(en.cohort_id, en.paid_sessions) as rem
+          from private.mcy_notify_ent(p_user) en where en.cohort_kind = 'pt_1_1' and en.state = 'active' and en.paid_sessions is not null) q) p
       where v_consent and v_pt and p.rem <= 1 and p.since >= v_since
     ) due
     order by due.prio, due.due_at, due.dedupe_key
@@ -433,10 +439,12 @@ begin
       continue;
     end if;
     v_id := null;
-    -- clock_timestamp(): items made in one read keep the loop order (priority, then due time) in the newest-first list.
+    -- Strictly increasing created_at within one read (clock_timestamp(), at least 1 microsecond after the previous item, so a
+    -- coarse clock cannot tie): items keep the loop order (priority, then due time); the newest-first list shows the last made first.
+    v_at := greatest(pg_catalog.clock_timestamp(), v_at + interval '1 microsecond');
     insert into private.mcy_notifications (recipient_id, kind, subject_kind, subject_id, cohort_id, dedupe_key, payload, state, created_at)
     values (p_user, r.kind, r.subject_kind, r.subject_id, r.cohort_id, r.dedupe_key, jsonb_strip_nulls(r.payload),
-      case when v_used < st.in_app_daily_per_user then 'shown' else 'folded' end, pg_catalog.clock_timestamp())
+      case when v_used < st.in_app_daily_per_user then 'shown' else 'folded' end, v_at)
     on conflict (recipient_id, dedupe_key) do nothing
     returning id into v_id;
     if v_id is not null and v_used < st.in_app_daily_per_user then v_used := v_used + 1; end if;

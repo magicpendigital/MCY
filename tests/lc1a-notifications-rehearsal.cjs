@@ -82,6 +82,8 @@ const purge = limit => q(db, 'select public.mcy_notify_purge_expired($1::int) as
 const kinds = page => page.items.map(i => i.kind).sort();
 const ofKind = (page, k) => page.items.filter(i => i.kind === k);
 const stored = user => admin(() => db.query('select * from private.mcy_notifications where recipient_id = $1 order by created_at, id', [user]).then(r => r.rows));
+// The pt_left key carries the anchor in whole seconds: wait so the next held mark falls in another second.
+const nextSecond = () => new Promise(resolve => setTimeout(resolve, 1100));
 const near = (actual, expected, message) => assert.ok(Math.abs(Date.parse(actual) - Date.parse(expected)) < 1000, `${message}: ${actual} vs ${expected}`);
 
 const aclSnapshot = d => q(d, `select jsonb_object_agg(k, v) as v from (
@@ -190,7 +192,8 @@ test('guard: refused without LC0, on a drifted helper or producer, and on a seco
       ['public.mcy_live_session_save(uuid,uuid,uuid,timestamptz,integer,text,text,integer)', 'public.mcy_live_session_save'],
       ['public.mcy_owner_live_cohort_save(uuid,uuid,text,text,uuid,integer,text,integer,integer,text,integer)', 'public.mcy_owner_live_cohort_save'],
       ['private.mcy_live_sharing_current(uuid,text)', 'private.mcy_live_sharing_current'],
-      ['public.mcy_owner_live_settings_set(uuid,boolean,text,integer,integer,integer,integer,integer)', 'public.mcy_owner_live_settings_set']]) {
+      ['public.mcy_owner_live_settings_set(uuid,boolean,text,integer,integer,integer,integer,integer)', 'public.mcy_owner_live_settings_set'],
+      ['private.mcy_live_settings_json(private.mcy_live_settings)', 'private.mcy_live_settings_json']]) {
       const original = await q(bare, 'select pg_get_functiondef($1::regprocedure) as v', [fn]);
       const drifted = original.replace(/\n(end;?\s*)?\$([a-z_]*)\$\s*$/i, m => `\n  -- drifted${m}`);
       assert.notEqual(drifted, original, label);
@@ -410,6 +413,14 @@ test('PT 1-1: access ending (7 days, then the 1-day mark), one session left, use
   assert.deepEqual(ofKind(b, 'class.pt_left').map(i => i.payload), [{ remaining: 1 }]);
   assert.equal(ofKind(b, 'class.enrolled').length, 2);
   assert.equal(ofKind(b, 'class.enrolled').find(i => i.cohort_id === fx.P).cohort_kind, 'pt_1_1');
+  // Items made in one read get distinct created_at (clock_timestamp) in the loop order: transactional (prio 1) first, then
+  // reminders; the newest-first list therefore shows them in the reverse order, the same on every read.
+  const madeTogether = await admin(() => db.query(`select kind, created_at::text as t from private.mcy_notifications
+    where recipient_id = $1 and cohort_id = $2 order by created_at, id`, [B, fx.P]).then(r => r.rows));
+  assert.equal(madeTogether.length, 3);
+  assert.equal(new Set(madeTogether.map(r => r.t)).size, 3, 'distinct created_at within one read');
+  assert.equal(madeTogether[0].kind, 'class.enrolled', 'prio 1 made first');
+  assert.equal(b.items.filter(i => i.cohort_id === fx.P).map(i => i.kind).slice(-1)[0], 'class.enrolled', 'listed last (newest first)');
   // The end moves inside the last day: the 7-day item is cancelled, the 1-day item appears.
   fx.entP = await entUpdate(O, fx.entP.id, at(20), fx.entP.revision);
   b = await list(B);
@@ -418,6 +429,7 @@ test('PT 1-1: access ending (7 days, then the 1-day mark), one session left, use
   const sp = await sessionSave(O, { cohort: fx.P, at: at(0.1), url: URL });
   await admin(() => db.query(`update private.mcy_live_sessions set starts_at = now() - interval '5 minutes' where id = $1`, [sp.id]));
   await setStatus(O, sp.id, 'held', await sessionRev(sp.id));
+  await nextSecond();
   b = await list(B);
   assert.deepEqual(ofKind(b, 'class.pt_left').map(i => i.payload.remaining).sort(), [0, 1]);
   // 1d needs sessions left: with none left the next read keeps the existing items and creates no 7d one.
@@ -431,6 +443,13 @@ test('PT 1-1: access ending (7 days, then the 1-day mark), one session left, use
   assert.match(ptKeys[1], new RegExp(`^class\\.pt_left:${fx.entP.id}:used-up:\\d+$`));
   await list(B);
   assert.deepEqual((await stored(B)).filter(r => r.kind === 'class.pt_left').map(r => r.dedupe_key).sort(), ptKeys);
+  // An extra session beyond the paid one is held (LC0 allows it; it does not count): "used up" is not told again.
+  const extra = await sessionSave(O, { cohort: fx.P, at: at(3), url: URL });
+  await admin(() => db.query(`update private.mcy_live_sessions set starts_at = now() - interval '2 hours' where id = $1`, [extra.id]));
+  await setStatus(O, extra.id, 'held', await sessionRev(extra.id));
+  b = await list(B);
+  assert.deepEqual(ofKind(b, 'class.pt_left').map(i => i.payload.remaining).sort(), [0, 1], 'still one item each');
+  assert.deepEqual((await stored(B)).filter(r => r.kind === 'class.pt_left').map(r => r.dedupe_key).sort(), ptKeys, 'anchor unchanged');
   // 91 days later (the items and the events they tell about: the grant and the held session): removed at the next read and never
   // made again as new unread items.
   await admin(async () => {
@@ -496,6 +515,30 @@ test('cohort changes: a new teacher is told only from the hand-over on; learners
   assert.deepEqual(ofKind(await list(U, 'staff'), 'teach.changed_by_owner').map(i => i.payload.change).sort(), ['assigned', 'cohort_cancelled']);
 });
 
+test('PT 1-1 with two paid sessions: one left, then used up, one item each; an extra held session tells nothing', async () => {
+  await nSetNow({ on: true, cap: 50 });
+  const p2 = (await cohortSave(O, { kind: 'pt_1_1', title: 'PT 1-1 hai buổi hư cấu', teacher: U, paid: 2 })).id;
+  const ent = await grant(O, { user: B, ref: p2 });
+  const ptOf = async () => (await stored(B)).filter(r => r.kind === 'class.pt_left' && r.subject_id === ent.id);
+  const hold = async minutesAgo => {
+    const s = await sessionSave(O, { cohort: p2, at: at(1 + minutesAgo / 60), url: URL });
+    await admin(() => db.query(`update private.mcy_live_sessions set starts_at = now() - make_interval(mins => $2) where id = $1`, [s.id, minutesAgo]));
+    await setStatus(O, s.id, 'held', await sessionRev(s.id));
+    await nextSecond();
+    return (await list(B), await ptOf());
+  };
+  await list(B);
+  assert.deepEqual(await ptOf(), [], 'two left: nothing');
+  let pt = await hold(30);
+  assert.deepEqual(pt.map(r => [r.dedupe_key.split(':')[2], r.payload.remaining]), [['one-left', 1]]);
+  pt = await hold(20);
+  assert.deepEqual(pt.map(r => [r.dedupe_key.split(':')[2], r.payload.remaining]).sort(), [['one-left', 1], ['used-up', 0]]);
+  const keys = pt.map(r => r.dedupe_key).sort();
+  pt = await hold(10);
+  assert.deepEqual(pt.map(r => r.dedupe_key).sort(), keys, 'extra held session: nothing new');
+  assert.equal(ofKind(await list(B), 'class.pt_left').filter(i => i.subject_id === ent.id).length, 2);
+});
+
 test('access ends: class items of that cohort are cancelled', async () => {
   await q(db, 'select public.mcy_owner_entitlement_revoke($1::uuid,$2::uuid,$3,$4,$5::int) as v', [O, fx.entB.id, 'refund', null, fx.entB.revision]);
   const b = await list(B);
@@ -551,6 +594,20 @@ test('LC0 off, LC1 on, changes, LC0 on: the first read announces none of what ha
   // Control: a grant after LC0 is on again is announced.
   await grant(O, { user: C, ref: k });
   assert.equal(ofKind(await list(C), 'class.enrolled').filter(i => i.cohort_id === k).length, 1);
+  assert.equal(ofKind(await list(U, 'staff'), 'teach.learner_joined').filter(i => i.cohort_id === k).length, 1);
+});
+
+test('LC0 settings saved while it stays on: the window start does not move; an unread event is still announced', async () => {
+  const since = () => admin(() => q(db, 'select private.mcy_notify_live_since()::text as v'));
+  const movedSince = () => admin(() => q(db, 'select (select l.updated_at from private.mcy_live_settings l where l.id = 1) > private.mcy_notify_live_since() as v'));
+  const before1 = await since();
+  const k = (await cohortSave(O, { title: 'Lớp trước khi lưu cài đặt', teacher: U })).id;
+  await grant(O, { user: C, ref: k });
+  // Only window values change; enabled stays true (an audit row live.settings_update with enabled true after enabled true).
+  await q(db, 'select public.mcy_owner_live_settings_set($1::uuid,true,null,$2::int,$3::int,null,null,$4::int) as v', [O, 25, 90, await liveRev()]);
+  assert.equal(await since(), before1, 'live_since unchanged');
+  assert.equal(await movedSince(), true, 'the settings row changed after it (a fallback to updated_at alone would hide the event)');
+  assert.equal(ofKind(await list(C), 'class.enrolled').filter(i => i.cohort_id === k).length, 1, 'the grant before the save is announced');
   assert.equal(ofKind(await list(U, 'staff'), 'teach.learner_joined').filter(i => i.cohort_id === k).length, 1);
 });
 

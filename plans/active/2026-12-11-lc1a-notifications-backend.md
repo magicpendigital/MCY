@@ -77,7 +77,9 @@ Xét: giao diện (không), dữ liệu/API/schema (3 bảng, RPC mới), danh t
 - Hình dạng metadata nhật ký LC0 là hợp đồng ngầm; khóa trôi md5 chặn áp nếu LC2 thay các hàm đó, khi ấy phải xem lại.
 - Chuỗi đồng ý `notifications-review-0.2` là chữ nháp, chờ Owner duyệt chữ.
 - **Trước khi bật cờ `in_app_enabled`, lát giao diện phải xử lý 0.1/0.2:** client vẫn ghi đồng ý `notifications-review-0.1` (`src/backend/learnerData.ts:38`) và dùng chung mục đích `notifications` với khung "Nhắc tập". Máy chủ chỉ nhận 0.2 cho nhắc lớp, nên người đã đồng ý 0.1 sẽ không nhận nhắc lớp; ghi 0.2 lại dùng chung mục đích với "Nhắc tập". Lát giao diện phải quyết cách hỏi lại và cách hai khung cùng dùng một mục đích.
-- PT 1-1: nếu Owner chỉ đổi số buổi đã trả (không có buổi "đã học" mới), mốc thời gian của mục vẫn là buổi "đã học" gần nhất hoặc lúc cấp quyền; mục chỉ hiện khi mốc đó nằm trong cửa sổ.
+- PT 1-1: mốc của mục là lần đánh dấu "đã học" làm số buổi còn lại chạm ngưỡng (lần thứ `đã trả − còn lại`, xếp theo thời gian), không có thì lúc cấp quyền. Buổi thêm ngoài số đã trả không dời mốc, nên "đã hết" chỉ báo một lần. Nếu Owner chỉ đổi số buổi đã trả, mốc có thể chuyển sang một lần "đã học" khác; mục chỉ hiện khi mốc đó nằm trong cửa sổ.
+- Bật lại LC0 (bảo thủ, chấp nhận): việc xảy ra lúc cả hai công tắc đang bật nhưng chưa ai đọc trước khi Owner tắt rồi bật lại LC0 sẽ không bao giờ được báo. Lưu cài đặt LC0 mà vẫn bật thì không dời mốc.
+- Mốc bật LC0 lấy từ nhật ký `live.settings_update`. Nếu ai đó bật LC0 bằng SQL tay (không có dòng nhật ký), mốc rơi về `mcy_live_settings.updated_at`; khi đó một lần lưu cài đặt sau đó sẽ dời mốc và ẩn việc chưa đọc.
 
 ## 12. Cần duyệt
 - Áp migration lên mcy-staging, deploy Edge `teacher-collaboration`/`owner-control-plane`, bật cờ `in_app_enabled`, push `main`: mỗi việc cần Owner yêu cầu riêng.
@@ -90,4 +92,6 @@ Xét: giao diện (không), dữ liệu/API/schema (3 bảng, RPC mới), danh t
 - [x] Kiểm của tác giả, PLAN.md, báo cáo (10/12): `check:quick`, `npm test`, `test:live-classes` 25/25, `check:ios15` (tĩnh) PASS
 - [x] Rà soát R3 độc lập lần 1 (10/12): CẦN SỬA TRƯỚC KHI GỘP, 1 TRUNG + 2 THẤP + 2 góp ý
 - [x] Sửa theo rà soát (`05b518d`, 10/12): bật lại LC0 không phát lại việc lúc tắt; `class.pt_left` gắn mốc sự kiện; `teach.learner_joined` không lộ id quyền khi chưa chia sẻ; `created_at` = `clock_timestamp()`; diễn tập 22/22
-- [ ] Rà soát lại phần sửa (người khác), rồi gộp `main`; áp staging/deploy chỉ khi Owner yêu cầu
+- [x] Rà soát lại lần 2 (10/12): 1 TRUNG (buổi thêm làm "đã hết" báo lại) + 3 THẤP + 1 ghi chú
+- [x] Sửa lần 2 (10/12): mốc `pt_left` = lần "đã học" thứ k; `created_at` tăng chặt trong một lần đọc; test khóa `clock_timestamp`, `mcy_notify_live_since`, trôi `mcy_live_settings_json`; mỗi sửa có thử đột biến ra đỏ; diễn tập 24/24
+- [ ] Rà soát lại phần sửa lần 2 (người khác), rồi gộp `main`; áp staging/deploy chỉ khi Owner yêu cầu
