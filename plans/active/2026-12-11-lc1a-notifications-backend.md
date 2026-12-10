@@ -76,6 +76,8 @@ Xét: giao diện (không), dữ liệu/API/schema (3 bảng, RPC mới), danh t
 - Tạo lúc đọc: người không mở app không có mục (đúng thiết kế LC1a); xóa mục quá 90 ngày của người không mở app cần lời gọi dọn (RPC có sẵn, chưa ai gọi).
 - Hình dạng metadata nhật ký LC0 là hợp đồng ngầm; khóa trôi md5 chặn áp nếu LC2 thay các hàm đó, khi ấy phải xem lại.
 - Chuỗi đồng ý `notifications-review-0.2` là chữ nháp, chờ Owner duyệt chữ.
+- **Trước khi bật cờ `in_app_enabled`, lát giao diện phải xử lý 0.1/0.2:** client vẫn ghi đồng ý `notifications-review-0.1` (`src/backend/learnerData.ts:38`) và dùng chung mục đích `notifications` với khung "Nhắc tập". Máy chủ chỉ nhận 0.2 cho nhắc lớp, nên người đã đồng ý 0.1 sẽ không nhận nhắc lớp; ghi 0.2 lại dùng chung mục đích với "Nhắc tập". Lát giao diện phải quyết cách hỏi lại và cách hai khung cùng dùng một mục đích.
+- PT 1-1: nếu Owner chỉ đổi số buổi đã trả (không có buổi "đã học" mới), mốc thời gian của mục vẫn là buổi "đã học" gần nhất hoặc lúc cấp quyền; mục chỉ hiện khi mốc đó nằm trong cửa sổ.
 
 ## 12. Cần duyệt
 - Áp migration lên mcy-staging, deploy Edge `teacher-collaboration`/`owner-control-plane`, bật cờ `in_app_enabled`, push `main`: mỗi việc cần Owner yêu cầu riêng.
@@ -86,4 +88,6 @@ Xét: giao diện (không), dữ liệu/API/schema (3 bảng, RPC mới), danh t
 - [x] Migration nháp + diễn tập PGlite 21/21 (`123ea7d`, 10/12)
 - [x] Edge + test handler 6/6 (`7b227cf`, 10/12)
 - [x] Kiểm của tác giả, PLAN.md, báo cáo (10/12): `check:quick`, `npm test`, `test:live-classes` 25/25, `check:ios15` (tĩnh) PASS
-- [ ] Rà soát R3 độc lập (người khác), rồi gộp `main`; áp staging/deploy chỉ khi Owner yêu cầu
+- [x] Rà soát R3 độc lập lần 1 (10/12): CẦN SỬA TRƯỚC KHI GỘP, 1 TRUNG + 2 THẤP + 2 góp ý
+- [x] Sửa theo rà soát (`05b518d`, 10/12): bật lại LC0 không phát lại việc lúc tắt; `class.pt_left` gắn mốc sự kiện; `teach.learner_joined` không lộ id quyền khi chưa chia sẻ; `created_at` = `clock_timestamp()`; diễn tập 22/22
+- [ ] Rà soát lại phần sửa (người khác), rồi gộp `main`; áp staging/deploy chỉ khi Owner yêu cầu
