@@ -284,8 +284,19 @@ test('execute: a finished deletion (and a replay) sweeps the cleanup queues and 
   const b = await blocked.run(staffBodies.teacher_deletion_execute);
   assert.deepEqual([b.status, b.body.ok, b.body.error, b.body.request.status], [200, false, 'blockers_remain', 'executing']);
   assert.deepEqual(blocked.calls.map(c => c.name), ['mcy_owner_teacher_deletion_execute']);
+  // R3 L2: a guard that refused the cascade is recorded by the database and answered the same way; any other error name is not accepted.
+  const guarded = ownerPlane({ storage: true, rpc: (n, a) => n === 'mcy_owner_teacher_deletion_execute'
+    ? { data: { ok: false, error: 'guard_refused', request: ownerReq({ status: 'executing', decided_at: T0, last_error_code: 'guard_refused', revision: 2 }) }, error: null }
+    : goodAnswer(n, a) });
+  const gd = await guarded.run(staffBodies.teacher_deletion_execute);
+  assert.deepEqual([gd.status, gd.body.ok, gd.body.error], [200, false, 'guard_refused']);
+  assert.deepEqual(guarded.calls.map(c => c.name), ['mcy_owner_teacher_deletion_execute']);
+  const odd = ownerPlane({ storage: true, rpc: (n, a) => n === 'mcy_owner_teacher_deletion_execute'
+    ? { data: { ok: false, error: 'something_else', request: ownerReq({ status: 'executing', decided_at: T0, revision: 2 }) }, error: null }
+    : goodAnswer(n, a) });
+  assert.equal((await odd.run(staffBodies.teacher_deletion_execute)).status, 503);
   // A database error on execute sweeps nothing either.
-  const refused = ownerPlane({ storage: true, rpc: () => ({ data: null, error: { code: 'PT409', message: 'request_not_approved' } }) });
+  const refused =ownerPlane({ storage: true, rpc: () => ({ data: null, error: { code: 'PT409', message: 'request_not_approved' } }) });
   const rr = await refused.run(staffBodies.teacher_deletion_execute);
   assert.deepEqual([rr.status, rr.body], [409, { error: 'request_not_approved' }]);
   assert.equal(refused.calls.length, 1);
@@ -329,7 +340,10 @@ test('migration and Edge agree: every RPC, argument name, error name and fixed l
   // Every business error the migration raises is a name the Edge maps (nothing falls through to the generic answer), and vice versa.
   const raised = new Set([...MIGRATION.matchAll(/errcode = '(PT409|PT429|42501|22023)', message = '([a-z0-9_]+)'/g)].map(m => m[2]));
   const mapped = new Set(Object.values(TEACHER_DELETION_ERRORS).flat());
-  const internal = new Set(['cohort_change_not_allowed', 'deletion_request_change_not_allowed', 'cohort_not_found_or_closed']);
+  // content_versions_are_immutable is the text of the patched immutable-versions guard: execute catches it and answers guard_refused.
+  const internal = new Set(['cohort_change_not_allowed', 'deletion_request_change_not_allowed', 'cohort_not_found_or_closed', 'content_versions_are_immutable']);
+  assert.match(MIGRATION, /'guard_refused'/);
+  assert.match(MIGRATION, /message = 'teacher_state_changed'/);
   for (const name of raised) assert.ok(mapped.has(name) || internal.has(name), `${name} is raised by the migration but not mapped`);
   // The LC0 helpers raise these and the Edge names them too.
   for (const name of ['teacher_required', 'owner_required', 'account_blocked', 'actor_required']) assert.ok(mapped.has(name), name);

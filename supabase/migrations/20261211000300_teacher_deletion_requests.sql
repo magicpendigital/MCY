@@ -22,8 +22,21 @@
 --  * Teachers stop intake of their own class (new column intake_open) through a RPC; a BEFORE INSERT trigger on private.mcy_entitlements
 --    refuses new enrolments of a closed intake with PT409 cohort_intake_closed without patching the LC0 grant function. Renewals and
 --    edits of an existing enrolment are not new intake and stay allowed. The Owner can reopen (mcy_owner_live_cohort_intake_set).
+--  * R3 round 1 (H1): the RI "set null" of private.mcy_content_versions.created_by was refused by the immutable-versions guard
+--    (42501) and aborted every execute. ONE more narrow exception, same shape and drift guarded: created_by old -> NULL only while the
+--    auth.users row is gone AND a request for that user is 'executing'. Audit of every other table with a SET NULL reference to
+--    auth.users (or public.teachers) and a BEFORE UPDATE/DELETE trigger: ai_budget_ledger, live_sessions, owner_contact_copies,
+--    program_audit, entitlements, live_cohort_proposals and live_cohorts already accept old -> NULL (read in the rehearsal's audit
+--    test, which fails if a new guarded table appears); content_versions was the only one that blocked.
+--  * R3 round 1 (M1): an 'executing' request is not a dead end: the Owner may refuse it and the teacher may withdraw it, as long as the
+--    account still exists (steps 2-5 are one transaction, so nothing is half done). M2: execute re-checks "not an Owner, not the actor"
+--    after the account row lock. M3: execute takes the display-config lock, the sorted item locks and the sorted invite email-hash
+--    locks BEFORE the auth.users row lock (a content save takes the item lock first and a key share on the account after), re-reads
+--    the item and hash sets under the row lock and answers PT409 teacher_state_changed when they moved.
+--    PGlite has one connection: the lock order is reasoned and read in the text, not proved by a concurrent run.
 --  * Business conflicts are PT409, never 40001/40P01. Lock order: request lock (mcy.teacher-deletion:<teacher>) -> actor quota ->
---    cohort rows (by id) -> teacher lock -> consent lock -> auth.users row -> display config -> item locks (sorted) -> rows.
+--    cohort rows (by id) -> teacher lock -> consent lock -> display config -> item locks (sorted) -> invite hash locks (sorted) ->
+--    auth.users row -> rows.
 --  * Switch: Edge env MCY_LIVE_TEACHER_DELETION_ENABLED (default off); the SQL has no switch of its own beyond the LC0 settings row.
 do $guard$
 declare
@@ -70,6 +83,7 @@ begin
     ('private.mcy_content_is_teacher(uuid)', '54a07461dcd369177c5c72268b02e67a'),
     -- patched below
     ('private.mcy_live_cohorts_guard()', 'eca8647d47908097cebc9a10f0469f34'),
+    ('private.mcy_content_versions_guard()', '177ab7ef17f1b5f7ae66d825178d9424'),
     -- relied on, not changed: the grant reads the cohort row FOR UPDATE before it inserts, and delete_my_account stays as it is
     ('public.mcy_owner_entitlement_grant(uuid,uuid,text,text,text,timestamptz,text,timestamptz,text,text,text)', '04ba39a5524ea18e43de2e5b3135a7b3'),
     ('public.delete_my_account(text)', '76a3d6f8607444fbcc7c83b11ae0a021')
@@ -147,7 +161,7 @@ begin
     or (new.teacher_id is distinct from old.teacher_id and not (new.teacher_id is null and old.teacher_id is not null))
     or (old.decided_by is not null and new.decided_by is distinct from old.decided_by and new.decided_by is not null)
     or not (old.status = new.status or (old.status = 'submitted' and new.status in ('executing', 'withdrawn', 'refused'))
-      or (old.status = 'executing' and new.status = 'done'))
+      or (old.status = 'executing' and new.status in ('done', 'withdrawn', 'refused')))
     or (old.status in ('done', 'withdrawn', 'refused') and (new.status, new.refuse_reason_code, new.decided_at, new.counts_at_approval,
         new.revision, new.executed_step, new.last_error_code)
       is distinct from (old.status, old.refuse_reason_code, old.decided_at, old.counts_at_approval, old.revision, old.executed_step, old.last_error_code)) then
@@ -175,6 +189,24 @@ begin
           and not exists (select 1 from auth.users u where u.id = old.teacher_id)
           and exists (select 1 from private.mcy_teacher_deletion_requests r where r.teacher_id = old.teacher_id and r.status = 'executing'))) then
     raise exception using errcode = '42501', message = 'cohort_change_not_allowed';
+  end if;
+  return new;
+end $$;
+
+-- 3b. Patch of the content-versions guard (drift guarded above; R3 H1): the only new allowance is created_by old -> NULL while the
+-- account is already gone and its request is executing (the RI action of the account delete). Everything else is the original text.
+create or replace function private.mcy_content_versions_guard() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' then raise exception using errcode = '42501', message = 'content_versions_are_immutable'; end if;
+  if new.item_id is distinct from old.item_id or new.seq is distinct from old.seq or new.content_hash is distinct from old.content_hash
+    or new.title is distinct from old.title or new.payload is distinct from old.payload or new.origin is distinct from old.origin
+    or (new.created_by is distinct from old.created_by
+        and not (new.created_by is null and old.created_by is not null
+          and not exists (select 1 from auth.users u where u.id = old.created_by)
+          and exists (select 1 from private.mcy_teacher_deletion_requests r where r.teacher_id = old.created_by and r.status = 'executing')))
+    or new.created_at is distinct from old.created_at
+    or not (old.status = new.status or (old.status = 'draft' and new.status = 'submitted')) then
+    raise exception using errcode = '42501', message = 'content_versions_are_immutable';
   end if;
   return new;
 end $$;
@@ -325,11 +357,12 @@ begin
   if r.status = 'withdrawn' then
     return jsonb_build_object('ok', true, 'replayed', true, 'request', private.mcy_td_request_json(r, false));
   end if;
-  if r.status <> 'submitted' then raise exception using errcode = 'PT409', message = 'request_not_open'; end if;
+  -- R3 M1: an approved request that has not been executed yet (status 'executing') may still be withdrawn by the teacher.
+  if r.status not in ('submitted', 'executing') then raise exception using errcode = 'PT409', message = 'request_not_open'; end if;
   if r.revision <> p_expected_revision then raise exception using errcode = 'PT409', message = 'stale_revision'; end if;
   perform private.mcy_td_quota(p_actor, array['teacher_deletion.submit', 'teacher_deletion.withdraw', 'teacher_deletion.content_hide',
     'teacher_deletion.stop_intake'], 20);
-  update private.mcy_teacher_deletion_requests set status = 'withdrawn', decided_at = pg_catalog.now(), decided_by = p_actor,
+  update private.mcy_teacher_deletion_requests set status = 'withdrawn', decided_at = pg_catalog.now(), decided_by = coalesce(decided_by, p_actor),
     revision = revision + 1 where id = r.id returning * into r;
   perform private.mcy_live_audit(p_actor, 'teacher_deletion.withdraw', 'mcy_teacher_deletion_requests', r.id, null,
     jsonb_build_object('request_id', r.id));
@@ -463,12 +496,16 @@ begin
   if r.status = 'refused' and r.refuse_reason_code = p_reason_code then
     return jsonb_build_object('ok', true, 'replayed', true, 'request', private.mcy_td_request_json(r, true));
   end if;
-  if r.status <> 'submitted' then raise exception using errcode = 'PT409', message = 'request_not_open'; end if;
+  -- R3 M1: the Owner may also refuse an approved request that failed or has not run yet (status 'executing'), while the account exists.
+  if r.status not in ('submitted', 'executing')
+    or (r.status = 'executing' and not exists (select 1 from auth.users u where u.id = r.teacher_id)) then
+    raise exception using errcode = 'PT409', message = 'request_not_open';
+  end if;
   if r.revision <> p_expected_revision then raise exception using errcode = 'PT409', message = 'stale_revision'; end if;
   perform private.mcy_td_quota(p_actor, array['teacher_deletion.refuse', 'teacher_deletion.approve', 'content.transfer_owner',
     'live.cohort_intake_set'], 100);
   update private.mcy_teacher_deletion_requests set status = 'refused', refuse_reason_code = p_reason_code, refuse_note = v_note,
-    decided_at = pg_catalog.now(), decided_by = p_actor, revision = revision + 1 where id = r.id returning * into r;
+    decided_at = pg_catalog.now(), decided_by = coalesce(decided_by, p_actor), revision = revision + 1 where id = r.id returning * into r;
   perform private.mcy_live_audit(p_actor, 'teacher_deletion.refuse', 'mcy_teacher_deletion_requests', r.id, p_reason_code,
     jsonb_build_object('request_id', r.id));
   return jsonb_build_object('ok', true, 'request', private.mcy_td_request_json(r, true));
@@ -528,10 +565,15 @@ declare
   v_teacher uuid;
   v_counts jsonb;
   v_ids text[];
+  v_ids_now text[];
   v_id text;
+  v_hashes text[];
+  v_hashes_now text[];
+  v_hash text;
   v_gone boolean;
   v_step integer := 1;
   v_hidden integer;
+  v_err text;
 begin
   perform private.mcy_live_require_owner(p_actor);
   if p_request_id is null then raise exception using errcode = '22023', message = 'invalid_request'; end if;
@@ -550,13 +592,46 @@ begin
   end if;
   if r.status <> 'executing' then raise exception using errcode = 'PT409', message = 'request_not_approved'; end if;
 
+  -- A repeat after the account is already gone (the delete committed, or the account was removed elsewhere) only finishes step 6.
+  -- Items and invites of an account that went elsewhere carry no author any more, so they cannot be found from here (plan: L1).
   v_gone := not exists (select 1 from auth.users u where u.id = v_teacher);
   if not v_gone then
     perform c.id from private.mcy_live_cohorts c where c.teacher_id = v_teacher order by c.id for update;
     perform private.mcy_live_teacher_lock(v_teacher);
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy.consent-events:' || v_teacher::text, 0));
+    -- R3 M3: a content save takes the item lock first and a key share on the account row after; an invite accept takes the account row
+    -- first. So every advisory lock this run needs goes BEFORE the account row lock, in one fixed order (display config, items by id,
+    -- invite hashes sorted). The sets are read now and compared again under the row lock.
+    select pg_catalog.array_agg(i.item_id order by i.item_id) into v_ids from private.mcy_content_items i
+      where i.author_kind = 'teacher' and i.author_id = v_teacher;
+    select pg_catalog.array_agg(h.email_hash order by h.email_hash) into v_hashes from
+      (select distinct a.email_hash from private.workspace_invites a where a.accepted_by = v_teacher) h;
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-display-config', 0));
+    if v_ids is not null then
+      foreach v_id in array v_ids loop
+        perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-content-item:' || v_id, 0));
+      end loop;
+    end if;
+    if v_hashes is not null then
+      foreach v_hash in array v_hashes loop
+        perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_hash, 0));
+      end loop;
+    end if;
     perform 1 from auth.users u where u.id = v_teacher for update;
     v_gone := not found;
+    if not v_gone then
+      -- R3 M2: the roles may have changed since the approval; the row lock keeps a new role assignment (it needs a key share) out.
+      if v_teacher = p_actor or private.mcy_live_is_owner(v_teacher) then
+        raise exception using errcode = '42501', message = 'owner_cannot_be_subject';
+      end if;
+      select pg_catalog.array_agg(i.item_id order by i.item_id) into v_ids_now from private.mcy_content_items i
+        where i.author_kind = 'teacher' and i.author_id = v_teacher;
+      select pg_catalog.array_agg(h.email_hash order by h.email_hash) into v_hashes_now from
+        (select distinct a.email_hash from private.workspace_invites a where a.accepted_by = v_teacher) h;
+      if v_ids_now is distinct from v_ids or v_hashes_now is distinct from v_hashes then
+        raise exception using errcode = 'PT409', message = 'teacher_state_changed';
+      end if;
+    end if;
   end if;
 
   if not v_gone then
@@ -567,14 +642,6 @@ begin
       perform private.mcy_live_audit(p_actor, 'teacher_deletion.failed', 'mcy_teacher_deletion_requests', r.id, 'blockers_remain',
         jsonb_build_object('request_id', r.id, 'step', 1, 'counts', v_counts));
       return jsonb_build_object('ok', false, 'error', 'blockers_remain', 'request', private.mcy_td_request_json(r, true), 'counts', v_counts);
-    end if;
-    select pg_catalog.array_agg(i.item_id order by i.item_id) into v_ids from private.mcy_content_items i
-      where i.author_kind = 'teacher' and i.author_id = v_teacher;
-    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-display-config', 0));
-    if v_ids is not null then
-      foreach v_id in array v_ids loop
-        perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-content-item:' || v_id, 0));
-      end loop;
     end if;
     begin
       -- Step 2: what is still shown goes off (the teacher's own content stays stored, unattributed after the account is gone).
@@ -587,13 +654,13 @@ begin
         where e.kind = 'transfer' and e.payload #>> '{to,author_id}' = v_teacher::text;
       perform private.mcy_live_audit(p_actor, 'teacher_deletion.execute_step', 'mcy_teacher_deletion_requests', r.id, null,
         jsonb_build_object('request_id', r.id, 'step', 2, 'hidden', v_hidden));
-      -- Step 3: invitations of the same person cannot be used again, and the accepted ones lose their email hash.
+      -- Step 3: invitations of the same person cannot be used again, and no invitation row keeps a hash of that email (accepted or
+      -- still pending: both get a random hash of their own; the hash locks were taken above).
       v_step := 3;
-      update private.workspace_invites i set expires_at = pg_catalog.now()
-        where i.accepted_at is null and i.expires_at > pg_catalog.now()
-          and i.email_hash in (select a.email_hash from private.workspace_invites a where a.accepted_by = v_teacher);
-      update private.workspace_invites a set email_hash = pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(gen_random_uuid()::text, 'utf8')), 'hex')
-        where a.accepted_by = v_teacher;
+      update private.workspace_invites i set
+        expires_at = case when i.accepted_at is null and i.expires_at > pg_catalog.now() then pg_catalog.now() else i.expires_at end,
+        email_hash = pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(gen_random_uuid()::text, 'utf8')), 'hex')
+        where i.email_hash = any (v_hashes);
       perform private.mcy_live_audit(p_actor, 'teacher_deletion.execute_step', 'mcy_teacher_deletion_requests', r.id, null,
         jsonb_build_object('request_id', r.id, 'step', 3));
       -- Step 4: the staff role ends and the teacher profile goes inactive.
@@ -608,11 +675,14 @@ begin
       delete from auth.users where id = v_teacher;
       perform private.mcy_live_audit(p_actor, 'teacher_deletion.execute_step', 'mcy_teacher_deletion_requests', r.id, null,
         jsonb_build_object('request_id', r.id, 'step', 5));
-    exception when foreign_key_violation or restrict_violation or check_violation then
-      update private.mcy_teacher_deletion_requests set last_error_code = 'blockers_remain', executed_step = 1 where id = r.id returning * into r;
-      perform private.mcy_live_audit(p_actor, 'teacher_deletion.failed', 'mcy_teacher_deletion_requests', r.id, 'blockers_remain',
+    exception when foreign_key_violation or restrict_violation or check_violation or insufficient_privilege then
+      -- R3 L2: a database blocker (a reference, a check) is 'blockers_remain'; an append-only guard that refused a cascade (42501) is
+      -- 'guard_refused'. Both roll steps 2-5 back and are recorded on the request instead of vanishing with the transaction.
+      v_err := case when sqlstate = '42501' then 'guard_refused' else 'blockers_remain' end;
+      update private.mcy_teacher_deletion_requests set last_error_code = v_err, executed_step = 1 where id = r.id returning * into r;
+      perform private.mcy_live_audit(p_actor, 'teacher_deletion.failed', 'mcy_teacher_deletion_requests', r.id, v_err,
         jsonb_build_object('request_id', r.id, 'step', v_step));
-      return jsonb_build_object('ok', false, 'error', 'blockers_remain', 'request', private.mcy_td_request_json(r, true));
+      return jsonb_build_object('ok', false, 'error', v_err, 'request', private.mcy_td_request_json(r, true));
     end;
   end if;
 
@@ -715,7 +785,7 @@ end $$;
 
 -- 8. Privileges: private helpers and trigger functions are callable by nobody; RPCs by service_role only.
 revoke all on function private.mcy_teacher_deletion_guard(), private.mcy_live_intake_guard(), private.mcy_live_cohorts_guard(),
-  private.mcy_td_teacher(uuid), private.mcy_td_lock(uuid), private.mcy_td_quota(uuid, text[], integer), private.mcy_td_counts(uuid),
+  private.mcy_content_versions_guard(), private.mcy_td_teacher(uuid), private.mcy_td_lock(uuid), private.mcy_td_quota(uuid, text[], integer), private.mcy_td_counts(uuid),
   private.mcy_td_request_json(private.mcy_teacher_deletion_requests, boolean), private.mcy_td_hide_items(uuid, text[])
   from public, anon, authenticated, service_role;
 revoke all on function public.mcy_teacher_deletion_request_submit(uuid, text), public.mcy_teacher_deletion_request_withdraw(uuid, uuid, integer),
