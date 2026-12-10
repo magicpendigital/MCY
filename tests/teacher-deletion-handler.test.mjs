@@ -23,8 +23,8 @@ function envOf({ live = true, deletion = true, collaboration = false, url = STAG
     : name === 'MCY_TEACHER_COLLABORATION_ENABLED' ? (collaboration ? 'true' : 'false') : undefined;
 }
 const reqRow = (over = {}) => ({ id: request, request_code: 'XOA-1A2B3C', status: 'submitted', submitted_at: T0, decided_at: null, executed_step: 0,
-  last_error_code: null, revision: 1, refuse_reason_code: null, ...over });
-const ownerReq = (over = {}) => reqRow({ teacher_name: 'Cô T', refuse_note: 'Ghi chú riêng', counts_at_approval: null, ...over });
+  revision: 1, refuse_reason_code: null, ...over });
+const ownerReq = (over = {}) => reqRow({ last_error_code: null, teacher_name: 'Cô T', refuse_note: 'Ghi chú riêng', counts_at_approval: null, ...over });
 const legacy = Object.fromEntries(LEGACY_BLOCKER_KEYS.map(k => [k, 0]));
 const counts = (over = {}) => ({ open_cohorts: 0, open_cohort_learners: 0, cancelled_cohorts: 1, cancelled_learners: 2, finished_cohorts: 1, legacy, legacy_total: 0,
   blockers: 0, items: 5, visible_items: 3, ...over });
@@ -221,7 +221,7 @@ test('errors: only named codes leave; a real 40001 or an unknown message is "una
 });
 
 test('answers: a teacher-side answer holding the Owner note, counts, a name or an unknown key is refused (503)', async () => {
-  const leaks = [{ refuse_note: 'Ghi chú riêng' }, { counts_at_approval: counts() }, { teacher_name: 'Cô T' }, { teacher_id: teacher }, { learner_id: actor }];
+  const leaks = [{ refuse_note: 'Ghi chú riêng' }, { counts_at_approval: counts() }, { teacher_name: 'Cô T' }, { teacher_id: teacher }, { learner_id: actor }, { last_error_code: 'blockers_remain' }, { last_error_code: null }];
   for (const leak of leaks) {
     for (const [action, name] of [['teacher_deletion_submit', 'mcy_teacher_deletion_request_submit'], ['teacher_deletion_withdraw', 'mcy_teacher_deletion_request_withdraw']]) {
       const t = teacherPlane({ rpc: (n, a) => n === name ? { data: { ok: true, request: { ...reqRow(), ...leak } }, error: null } : goodAnswer(n, a) });

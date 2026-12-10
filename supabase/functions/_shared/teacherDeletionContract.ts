@@ -42,19 +42,20 @@ const onlyKeys = (v: Record<string, unknown>, keys: readonly string[]) => Object
 const allKeys = (v: Record<string, unknown>, keys: readonly string[]) => keys.every(k => k in v);
 const count = (v: unknown) => int(v, 0, 1_000_000);
 
-const BASE_KEYS = ["id", "request_code", "status", "submitted_at", "decided_at", "executed_step", "last_error_code", "revision", "refuse_reason_code"] as const;
-const OWNER_KEYS = [...BASE_KEYS, "teacher_name", "refuse_note", "counts_at_approval"] as const;
+// The teacher view never carries last_error_code (an internal failure code); only the Owner view does (R3 round 4, L1).
+const BASE_KEYS = ["id", "request_code", "status", "submitted_at", "decided_at", "executed_step", "revision", "refuse_reason_code"] as const;
+const OWNER_KEYS = [...BASE_KEYS, "last_error_code", "teacher_name", "refuse_note", "counts_at_approval"] as const;
 
 /** One request as the database emits it for that view (extra keys allowed only where named, e.g. replayed). */
 export function isDeletionRequest(v: unknown, owner: boolean): boolean {
   if (!plain(v) || !onlyKeys(v, owner ? OWNER_KEYS : BASE_KEYS) || !allKeys(v, owner ? OWNER_KEYS : BASE_KEYS)) return false;
   const base = uuid(v.id) && typeof v.request_code === "string" && CODE.test(v.request_code) && oneOf(TEACHER_DELETION_STATUSES)(v.status)
-    && time(v.submitted_at) && orNull(v.decided_at, time) && int(v.executed_step, 0, 6) && orNull(v.last_error_code, x => typeof x === "string" && /^[a-z_]{1,60}$/.test(x))
+    && time(v.submitted_at) && orNull(v.decided_at, time) && int(v.executed_step, 0, 6)
     && int(v.revision, 1, 2147483647) && orNull(v.refuse_reason_code, oneOf(TEACHER_DELETION_REFUSE_CODES))
     && (v.status === "refused") === (v.refuse_reason_code !== null) && (v.status === "submitted") === (v.decided_at === null);
   if (!base) return false;
   if (!owner) return true;
-  return orNull(v.teacher_name, x => typeof x === "string" && x.length <= 10000) && orNull(v.refuse_note, x => typeof x === "string" && x.length <= TEACHER_DELETION_LIMITS.noteMax)
+  return orNull(v.last_error_code, x => typeof x === "string" && /^[a-z_]{1,60}$/.test(x)) && orNull(v.teacher_name, x => typeof x === "string" && x.length <= 10000) && orNull(v.refuse_note, x => typeof x === "string" && x.length <= TEACHER_DELETION_LIMITS.noteMax)
     && orNull(v.counts_at_approval, plain);
 }
 

@@ -308,9 +308,11 @@ begin
 end $$;
 create function private.mcy_td_request_json(r private.mcy_teacher_deletion_requests, p_owner boolean) returns jsonb language sql stable set search_path = '' as $$
   select jsonb_build_object('id', r.id, 'request_code', r.request_code, 'status', r.status, 'submitted_at', r.submitted_at,
-    'decided_at', r.decided_at, 'executed_step', r.executed_step, 'last_error_code', r.last_error_code, 'revision', r.revision,
+    'decided_at', r.decided_at, 'executed_step', r.executed_step, 'revision', r.revision,
     'refuse_reason_code', r.refuse_reason_code)
-    || case when p_owner then jsonb_build_object('teacher_name', (select t.public_name from public.teachers t where t.user_id = r.teacher_id),
+    -- R3 round 4 (L1): the internal failure code (blockers_remain, guard_refused, teacher_busy) is for the Owner only; the teacher view has no such key.
+    || case when p_owner then jsonb_build_object('last_error_code', r.last_error_code,
+      'teacher_name', (select t.public_name from public.teachers t where t.user_id = r.teacher_id),
       'refuse_note', r.refuse_note, 'counts_at_approval', r.counts_at_approval) else '{}'::jsonb end
 $$;
 -- Hide every visible version of the given items and drop them from the Editor's choice slots, as mcy_content_set_visibility does for

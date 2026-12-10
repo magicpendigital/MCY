@@ -606,6 +606,9 @@ test('execute failures are recorded, not raised: a new running class blocks, a d
   const blocked = await execute(O, s.id);
   assert.deepEqual([blocked.ok, blocked.error, blocked.request.status, blocked.request.last_error_code, blocked.counts.open_cohorts], [false, 'blockers_remain', 'executing', 'blockers_remain', 1]);
   assert.equal(await count('auth.users where id = $1', [R]), 1, 'nothing was deleted');
+  // R3 round 4 (L1): the failure code is the Owner's; the teacher read has no such key, the Owner queue keeps it.
+  assert.equal('last_error_code' in (await readT(R)).request, false, 'teacher view: no last_error_code');
+  assert.equal((await queue(O)).requests.find(x => x.id === s.id).last_error_code, 'blockers_remain', 'Owner view: kept');
   assert.equal(await visibleOf('vid-r1'), true, 'nothing was hidden');
   assert.equal(await audits('teacher_deletion.failed'), 1);
   await cohortSave(O, { id: cr.id, title: 'Lớp mới của R', teacher: R, status: 'cancelled', rev: cr.revision });
@@ -810,6 +813,7 @@ test('R3 round 3: a deadlock found by the database in steps 2-5 is answered teac
   assert.equal(await count('auth.users where id = $1', [f]), 1, 'nothing deleted');
   assert.equal(await count(`private.role_assignments where user_id = $1 and status = 'active'`, [f]), 1, 'step 4 rolled back');
   assert.equal(await count(`private.audit_events where action = 'teacher_deletion.failed' and reason = 'teacher_busy'`), 1);
+  assert.equal('last_error_code' in (await readT(f)).request, false, 'teacher view: no last_error_code');
   await admin(() => db.exec('drop table public.zz_busy; drop function public.zz_busy_fn();'));
   const retry = await execute(O, s.id);
   assert.deepEqual([retry.ok, retry.request.status, retry.request.last_error_code], [true, 'done', null]);
