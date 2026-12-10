@@ -56,6 +56,8 @@ async function backend(page: Page, handler: Handler) {
   return { calls, unexpected };
 }
 const reply = (route: Route, status: number, body: unknown) => route.fulfill({ status, json: body });
+// LC0: a signed-in web learner's Cá nhân also asks for online classes; here the live switch is off, so nothing new may appear.
+const liveOff = (route: Route) => reply(route, 404, { error: "live_classes_unavailable" });
 async function openProfile(page: Page) {
   await page.goto("/?mode=web");
   await page.locator('[data-testid="flow-fixed-footer"]').getByRole("button", { name: "Cá nhân", exact: true }).click();
@@ -63,7 +65,7 @@ async function openProfile(page: Page) {
 }
 
 test("an enrolled learner opens a class and sees only sent feedback, newest revision, with its source", async ({ page }) => {
-  const fixture = await backend(page, (body, route) => body.action === "workspace" ? reply(route, 200, { result: workspace }) : reply(route, 200, { result: feedback }));
+  const fixture = await backend(page, (body, route) => body.action === "live_my_entitlements" ? liveOff(route) : body.action === "workspace" ? reply(route, 200, { result: workspace }) : reply(route, 200, { result: feedback }));
   await openProfile(page);
   await page.getByRole("button", { name: /Lớp của tôi/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Nhận xét từ giảng viên" })).toBeVisible();
@@ -88,13 +90,15 @@ test("an enrolled learner opens a class and sees only sent feedback, newest revi
   // Read-only: no control to reply, send or enrol exists here.
   await expect(page.locator(".mcy-mc-page").getByRole("button", { name: /gửi|đăng ký|tham gia|trả lời/i })).toHaveCount(0);
 
-  expect(fixture.calls).toEqual([{ action: "workspace", payload: {} }, { action: "read_feedback", payload: { enrollment_id: E1 } }]);
+  expect(fixture.calls.filter(call => call.action !== "live_my_entitlements")).toEqual([{ action: "workspace", payload: {} }, { action: "read_feedback", payload: { enrollment_id: E1 } }]);
+  // The live overview is asked once (Cá nhân) and kept; no meeting link is ever asked here.
+  expect(fixture.calls.filter(call => call.action === "live_my_entitlements")).toEqual([{ action: "live_my_entitlements", payload: {} }]);
   expect(fixture.unexpected).toEqual([]);
 });
 
 test("a class with no sent feedback says so, and a failed read offers retry", async ({ page }) => {
   let failFeedback = true;
-  await backend(page, (body, route) => body.action === "workspace" ? reply(route, 200, { result: workspace }) : failFeedback ? reply(route, 503, { error: "collaboration_unavailable" }) : reply(route, 200, { result: [] }));
+  await backend(page, (body, route) => body.action === "live_my_entitlements" ? liveOff(route) : body.action === "workspace" ? reply(route, 200, { result: workspace }) : failFeedback ? reply(route, 503, { error: "collaboration_unavailable" }) : reply(route, 200, { result: [] }));
   await openProfile(page);
   await page.getByRole("button", { name: /Lớp của tôi/ }).click();
   await page.locator(".mcy-mc-row").nth(1).click();
@@ -116,7 +120,8 @@ test("a learner without a class never sees the entry: closed function, no cohort
     const fixture = await backend(page, (_body, route) => reply(route, response.status, response.body));
     await openProfile(page);
     await expect(page.getByRole("button", { name: /Bảo mật tài khoản/ })).toBeVisible();
-    await expect.poll(() => fixture.calls.length).toBe(1);
+    // One workspace probe and one live-class probe (same answer: the live part must stay hidden too), nothing else.
+    await expect.poll(() => fixture.calls.map(call => call.action).sort()).toEqual(["live_my_entitlements", "workspace"]);
     await expect(page.getByRole("button", { name: /Lớp của tôi/ })).toHaveCount(0);
     expect(fixture.unexpected).toEqual([]);
     await page.unrouteAll({ behavior: "ignoreErrors" });

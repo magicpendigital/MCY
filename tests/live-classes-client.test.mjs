@@ -173,3 +173,17 @@ test("client source stays iOS 15 safe and never stores the link", () => {
     }
   }
 });
+
+// Static check only (the Android/iOS build itself is not run here): every live-class call goes through the web-only guard.
+test("live classes stay web only: both calls check the native guard first", () => {
+  const source = readFileSync(new URL("../src/classes/liveApi.ts", import.meta.url), "utf8");
+  assert.match(source, /return backendConfigured && !Capacitor\.isNativePlatform\(\);/);
+  for (const name of ["readLiveClasses", "readMeetingLink"]) {
+    const body = source.slice(source.indexOf(`function ${name}`));
+    assert.match(body.split("\n").slice(0, 3).join("\n"), /if \(!liveClassesOnThisDevice\(\)\) return/, name);
+  }
+  const screen = readFileSync(new URL("../src/classes/MyClassesScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /if \(liveClassesOnThisDevice\(\)\) \{\s*setLive\(null\);\s*void readLiveClasses/);
+  const profile = readFileSync(new URL("../src/screens/account/ProfileScreen.tsx", import.meta.url), "utf8");
+  assert.match(profile, /if \(!liveClassesOnThisDevice\(\)\) return;\s*const \[result/);
+});

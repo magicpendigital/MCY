@@ -3,6 +3,7 @@ import { BottomSheet, MobileScroll, useFlow } from "../../mobile";
 import { backendConfigured, getSupabaseClient } from "../../backend/supabase";
 import { rememberedPace } from "../../practice/feedbackMemory";
 import { useDemo } from "../../app/state";
+import { msg } from "../../i18n";
 import { useRoutes } from "../../app/navigation";
 import { DemoNote, Eyebrow } from "../../app/ui/controls";
 import { AccountRow } from "../../app/ui/AccountRow";
@@ -40,6 +41,20 @@ export function ProfileScreen() {
     }).catch(() => undefined);
     return () => { current = false; };
   }, [previewUserId]);
+  // LC0 (web only, board "Lớp của tôi"): online classes the server confirms for this account also open "Lớp của tôi". Off, guest
+  // and the Android/iOS apps make no call and show nothing new.
+  const [liveCount, setLiveCount] = useState(0);
+  useEffect(() => {
+    setLiveCount(0);
+    if (!backendConfigured || !previewUserId) return;
+    let current = true;
+    void import("../../classes/liveApi").then(async ({ liveClassesOnThisDevice, readLiveClasses }) => {
+      if (!liveClassesOnThisDevice()) return;
+      const [result, { visibleLiveEntitlements }] = await Promise.all([readLiveClasses(previewUserId), import("../../classes/liveView")]);
+      if (current) setLiveCount(result.status === "ok" ? visibleLiveEntitlements(result.entitlements).length : 0);
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, [previewUserId]);
   const signOut = async () => {
     if (!backendConfigured) return;
     setSigningOut(true);
@@ -69,8 +84,8 @@ export function ProfileScreen() {
       <AccountRow title="Quyền riêng tư và đồng ý" detail="Mỗi mục đích, phiên bản và cách thay đổi" onClick={() => flow.push(routes.privacy)} />
       <AccountRow title="Bảo mật tài khoản" detail="Email, phiên đăng nhập và xác minh lại" onClick={() => flow.push(routes.security)} />
     </div>
-    {classCount > 0 && <div className="mcy-account-group"><span className="mcy-section-label">LỚP VÀ NHẬN XÉT</span>
-      <AccountRow title="Lớp của tôi" detail={`${classCount} lớp · nhận xét giảng viên đã gửi cho bạn`} onClick={() => flow.push(routes.myClasses)} />
+    {classCount + liveCount > 0 && <div className="mcy-account-group"><span className="mcy-section-label">LỚP VÀ NHẬN XÉT</span>
+      <AccountRow title="Lớp của tôi" detail={liveCount > 0 ? msg(state.locale, "lc.profile.detail").replace("{count}", String(classCount + liveCount)) : `${classCount} lớp · nhận xét giảng viên đã gửi cho bạn`} onClick={() => flow.push(routes.myClasses)} />
     </div>}
     {previewUnits > 0 && <div className="mcy-account-group"><span className="mcy-section-label">DÀNH CHO BIÊN TẬP</span>
       <AccountRow title="Xem trước nội dung" detail={`${previewUnits} bài đọc có hình · chỉ Owner hoặc người được giao thấy`} onClick={() => flow.push(routes.readingPreview)} />
