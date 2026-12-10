@@ -85,7 +85,7 @@ Xét: giao diện (không có), dữ liệu/API/schema (bảng, cột, RPC mới
 
 ## Progress
 - [x] Đọc LC0, kế hoạch LC2, mẫu diễn tập; lập kế hoạch (10/12)
-- [ ] Migration nháp + diễn tập PGlite
-- [ ] Edge + test handler + đăng ký
-- [ ] Cổng kiểm + commit
+- [x] Migration nháp + diễn tập PGlite 15/15 PASS (commit `12970d4`, sửa quy tắc lọc chữ ở `89ad3cb`)
+- [x] Edge + test handler 9/9 PASS + đăng ký (commit `89ad3cb`)
+- [x] Cổng kiểm + commit (10/12; kết quả từng lệnh trong báo cáo bàn giao)
 - [ ] QC độc lập R3
