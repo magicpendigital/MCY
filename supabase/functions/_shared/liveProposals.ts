@@ -34,6 +34,8 @@ export function liveProposalFailure(error: LiveRpcError): LiveResult {
     if (has(LIVE_PROPOSAL_ERRORS.notFound, message)) return { status: 404, body: { error: message } };
     return { status: 400, body: { error: has(LIVE_PROPOSAL_ERRORS.invalid, message) ? message : "invalid_request" } };
   }
+  // Backstop for a date the readers let through but Postgres refuses (invalid datetime format / field out of range).
+  if (code === "22007" || code === "22008") return invalid;
   return unavailable;
 }
 
@@ -41,7 +43,7 @@ export function liveProposalFailure(error: LiveRpcError): LiveResult {
 class Invalid extends Error {}
 const fail = (): never => { throw new Invalid(); };
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const timePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
+const timePattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(Z|[+-](\d{2}):(\d{2}))$/;
 const absent = (v: unknown) => v === undefined || v === null;
 
 function id(v: unknown, optional = false): string | null {
@@ -65,12 +67,21 @@ function teacherText(v: unknown, max: number, multiline: boolean): string {
   const clean = cleanProposalText(v, multiline);
   return codePoints(clean) <= max ? clean : fail();
 }
+/** ISO 8601 with an offset. The calendar parts are rebuilt as a UTC date and must come back unchanged, so an impossible date
+ *  (2027-02-30, 24:00, :60) is a 400 here and never reaches Postgres (which would raise 22008). */
 function plannedAt(v: unknown): string | null {
   if (absent(v)) return null;
-  if (typeof v !== "string" || !timePattern.test(v)) return fail();
-  const at = Date.parse(v);
+  const m = typeof v === "string" ? timePattern.exec(v) : null;
+  if (!m) return fail();
+  const [y, mo, d, h, mi, s] = [1, 2, 3, 4, 5, 6].map(i => Number(m[i] ?? "0"));
+  const parts = new Date(0);
+  parts.setUTCFullYear(y, mo - 1, d);
+  parts.setUTCHours(h, mi, s, 0);
+  if (y < 1 || parts.getUTCFullYear() !== y || parts.getUTCMonth() !== mo - 1 || parts.getUTCDate() !== d || parts.getUTCHours() !== h
+    || parts.getUTCMinutes() !== mi || parts.getUTCSeconds() !== s || (m[7] !== "Z" && (Number(m[8]) > 14 || Number(m[9]) > 59))) return fail();
+  const at = Date.parse(v as string);
   // Upper bound only: SQL decides "not in the past" with its own clock, and an edit may keep a stored date that has since passed.
-  return !Number.isNaN(at) && at < Date.now() + LIVE_PROPOSAL_LIMITS.planAheadDays * 86_400_000 ? v : fail();
+  return !Number.isNaN(at) && at < Date.now() + LIVE_PROPOSAL_LIMITS.planAheadDays * 86_400_000 ? v as string : fail();
 }
 const revision = (v: unknown) => int(v, [0, 2147483647]);
 const idempotencyKey = (v: unknown) => typeof v === "string" && /^[A-Za-z0-9_-]{8,100}$/.test(v) ? v : fail();

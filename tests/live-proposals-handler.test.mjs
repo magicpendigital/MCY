@@ -168,6 +168,10 @@ test('invalid input is refused with 400 before any RPC', async () => {
     create({ kind: 'pt_1_1', desiredCapacity: 2 }), create({ durationMinutes: 14 }), create({ durationMinutes: 241 }),
     create({ plannedFirstSessionAt: '2026-13-01' }), create({ plannedFirstSessionAt: '20 December' }), create({ plannedFirstSessionAt: '2026-12-20T10:00:00' }),
     create({ plannedFirstSessionAt: new Date(Date.now() + 367 * 86400e3).toISOString() }),
+    // Impossible calendar dates and times pass Date.parse in some engines but Postgres raises 22008: refused here (R3 finding 3).
+    ...['2027-02-30T10:00Z', '2027-02-29T10:00Z', '2027-04-31T10:00:00Z', '2027-01-01T24:00Z', '2027-01-01T10:60Z', '2027-01-01T10:00:60Z',
+      '2027-00-10T10:00Z', '2027-01-00T10:00Z', '0000-01-01T10:00Z', '2027-01-01T10:00+15:00', '2027-01-01T10:00+07:60']
+      .map(at => create({ plannedFirstSessionAt: at })),
     create({ idempotencyKey: 'short' }), create({ idempotencyKey: 'has space key' }), create({ idempotencyKey: undefined }),
     create({ proposalId: proposal }), create({ proposalId: 'not-a-uuid', idempotencyKey: undefined }), create({ expectedRevision: -1 }),
     create({ expectedRevision: '0' }), create({ expectedRevision: undefined }),
@@ -186,6 +190,11 @@ test('invalid input is refused with 400 before any RPC', async () => {
   const o = ownerPlane();
   for (const body of bad) assert.deepEqual(await o.run(body), { status: 400, body: { error: 'invalid_request' } }, JSON.stringify(body));
   assert.equal(o.calls.length, 0);
+  // Real dates still pass unchanged (past dates too: SQL decides "not in the past"; an edit may keep a stored date).
+  const good = ['2027-02-28T23:59:59.5+14:00', '2024-02-29T10:00Z', '2026-12-31T00:00-12:00', '2027-01-01T10:00:00.123456+07:00', future];
+  const ok = ownerPlane();
+  for (const at of good) assert.equal((await ok.run(create({ plannedFirstSessionAt: at }))).status, 200, at);
+  assert.deepEqual(ok.calls.map(c => c.args.p_planned_first_session_at), good);
 });
 
 test('errors: only named reasons leave; unknown codes (including real 40001/40P01) are 503', async () => {
@@ -197,6 +206,8 @@ test('errors: only named reasons leave; unknown codes (including real 40001/40P0
     ['22023', 'proposal_not_found', 404], ['22023', 'course_not_owned', 400], ['22023', 'course_not_reviewed', 400], ['22023', 'teacher_not_active', 400],
     ['22023', 'paid_sessions_required', 400], ['22023', 'auto_max_days_too_short', 400], ['22023', 'pt_1_1_max_is_one', 400], ['22023', 'course_not_found', 400],
     ['22023', 'invalid_request', 400], ['22023', 'raw database detail', 400, 'invalid_request'],
+    ['22007', 'invalid input syntax for type timestamp with time zone', 400, 'invalid_request'],
+    ['22008', 'date/time field value out of range', 400, 'invalid_request'],
     ['40001', 'could not serialize', 503, 'live_unavailable'], ['40P01', 'deadlock', 503, 'live_unavailable'], ['23505', 'dup', 503, 'live_unavailable'],
     [undefined, undefined, 503, 'live_unavailable'],
   ];
