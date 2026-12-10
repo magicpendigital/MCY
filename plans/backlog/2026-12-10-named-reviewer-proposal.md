@@ -3,6 +3,13 @@
 Câu hỏi của Owner: "Hãy phân tích và đề xuất phương án tối ưu nhất. Hiện tôi đã có người duyệt chuyên môn là 1 trong các tài khoản teacher đã được verify và có chứng chỉ được verify."
 Đây là **đề xuất của agent, chờ Owner quyết**. Không phải bản duyệt và không ghi tên ai. Agent không viết bản ghi duyệt thay Owner hay người duyệt (AGENTS.md cổng 3).
 
+## 0. Quyết định của Owner (10/12/2026)
+
+- **Chọn phương án B.** Bổ sung của Owner: nếu không tìm được giảng viên phù hợp thì **Owner vẫn là người quyết định duyệt cuối cùng** (quay về phương án A, ghi rõ "Owner tự duyệt, không độc lập").
+- Owner nêu **hai tài khoản giảng viên** làm người duyệt (email ghi trong chat 10/12, không chép vào repo; gọi là tài khoản A và B). Đọc chỉ-đọc trên staging 10/12: cả hai có email đã xác nhận, vai `teacher` toàn cục đang hoạt động, ít nhất một chứng chỉ đã được Owner nhận (A: 1 nhận, 1 thu hồi; B: 1 nhận, 1 đã xóa). **A đã được Owner giao 4 mục nội dung duyệt (hạn 27/12/2026, đã có trên staging)**, nên đường giao duyệt đã chạy được; B chưa có giao việc.
+- **Cần Owner xác nhận về độc lập:** tên tài khoản B trùng tên miền Magicpen Digital. Nếu B là người trong công ty, là chủ tài khoản Play hoặc là chính Owner, thì B chỉ là duyệt nội bộ, không tính là độc lập; khi đó A là người duyệt độc lập duy nhất và B là người duyệt thứ hai nội bộ. Agent không biết B là ai.
+- Phiếu duyệt trắng cho người duyệt tự điền: [CHUT_STOP_LIST_REVIEW_SHEET.vi.md](../../docs/product/CHUT_STOP_LIST_REVIEW_SHEET.vi.md). Nhãn `proposed_pending_named_reviewer` chưa đổi.
+
 ## 1. Người duyệt phải duyệt gì
 
 | Việc | Ở đâu trong mã | Rủi ro nếu sai |
