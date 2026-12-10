@@ -128,7 +128,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       const live = await handleLiveStaff(payload, identity.user.id, server, dependencies.env);
       if (live) return json(live.status, live.body);
 
-      // LC2 teacher class proposals (draft migration 20261211000200, not applied): off unless MCY_LIVE_TEACHER_PROPOSALS_ENABLED and the
+      // LC2 teacher class proposals (draft migration 20261210105118, not applied): off unless MCY_LIVE_TEACHER_PROPOSALS_ENABLED and the
       // LC0 switch are "true"; role, ownership, the DB switches and limits are re-checked inside the RPCs.
       const proposals = await handleLiveProposalsStaff(payload, identity.user.id, server, dependencies.env);
       if (proposals) return json(proposals.status, proposals.body);

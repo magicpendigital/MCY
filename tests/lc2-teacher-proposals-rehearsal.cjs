@@ -1,6 +1,6 @@
 // Replays the migration chain applied on mcy-staging (through 20261203141401, the AI files, 20261208172747, 20261208172917,
 // 20261209015848, 20261210014754 and 20261210014845, applied on staging by 10/12), unchanged, then the LOCAL DRAFT
-// 20261211000200_lc2_teacher_proposals.sql LAST, with fictional platform scaffolding and fictional people (example.test).
+// 20261210105118_lc2_teacher_proposals.sql LAST, with fictional platform scaffolding and fictional people (example.test).
 // Plan: plans/active/2026-12-11-lc2-proposals-backend.md (R3 backend; Owner answers Q1-Q7 on 5/12 in the LC2 parent plan).
 // LIMIT: ONE PGlite connection. It proves the role matrix (Owner, teacher, other teacher, learner, ended or inactive teacher,
 // unconfirmed, banned, unknown, null), the switches, the course rule, the limits, idempotent repeats, the note privacy, that opening
@@ -27,7 +27,7 @@ const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20
   '20261205111538_ai_layer2_catalog.sql', '20261205111626_ai_free_text_consent.sql'];
 const applied = ['20261208172747_early_access_programs.sql', '20261208172917_user_feedback.sql', '20261209015848_owner_contact_copy_audit.sql',
   '20261210014754_early_access_leaver_contact_hidden.sql', '20261210014845_owner_contact_copy_log_viewer.sql'];
-const candidate = '20261211000200_lc2_teacher_proposals.sql';
+const candidate = '20261210105118_lc2_teacher_proposals.sql';
 const table = 'private.mcy_live_cohort_proposals';
 const rpcs = ['public.mcy_teacher_live_proposal_save(uuid,uuid,text,text,text,text,integer,integer,timestamptz,integer,text,integer)',
   'public.mcy_teacher_live_proposal_withdraw(uuid,uuid,integer)', 'public.mcy_owner_live_proposal_decide(uuid,uuid,text,text,integer,integer,integer,integer)',

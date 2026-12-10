@@ -1,5 +1,4 @@
--- LOCAL DRAFT, NOT APPLIED to any cloud project. Applying it needs the Owner's request in that task (skill mcy-supabase-rollout);
--- the file is then renamed to the remote version. Never `supabase db push`.
+-- APPLIED to staging mcy-staging on 2026-12-10 as remote version 20261210105118 (Owner request 10/12; read-back OK, see plan). Never `supabase db push`.
 -- Plan: plans/active/2026-12-11-lc2-proposals-backend.md (R3), part 2 of plans/active/2026-12-05-lc2-teacher-created-classes.md
 -- (Owner answers Q1-Q7 on 5/12: "all as proposed"). Rehearsal: tests/lc2-teacher-proposals-rehearsal.cjs (PGlite, one connection: it
 -- cannot prove concurrent behaviour).

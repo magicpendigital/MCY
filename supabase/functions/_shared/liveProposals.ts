@@ -1,5 +1,5 @@
 // LC2 part 2 (plan plans/active/2026-12-11-lc2-proposals-backend.md): teachers propose classes, the Owner opens or declines them.
-// Edge actions for the LOCAL DRAFT migration 20261211000200_lc2_teacher_proposals.sql (not applied; not deployed).
+// Edge actions for the LOCAL DRAFT migration 20261210105118_lc2_teacher_proposals.sql (not applied; not deployed).
 // - Off unless MCY_LIVE_TEACHER_PROPOSALS_ENABLED is exactly "true" AND the LC0 Edge switch is open (MCY_LIVE_CLASSES_ENABLED on the
 //   staging project). The DB switches (private.mcy_live_settings.enabled and .teacher_proposals_enabled, both default off) are
 //   checked inside SQL; the Owner may read, decide and set the proposal switch while they are off.
