@@ -21,7 +21,7 @@ const actions = new Set(['workspace','save_profile','invite_request','admit_memb
 const live = new Set(liveLearnerActions);
 // LC2: a teacher's class proposals (liveProposals.ts), behind MCY_LIVE_TEACHER_PROPOSALS_ENABLED and the LC0 switch.
 const proposals = new Set(liveProposalTeacherActions);
-// LC1a (draft migration 20261211000100, not applied): the caller's own notifications and preferences, behind the same LC0 gate.
+// LC1a (draft migration 20261210105531, not applied): the caller's own notifications and preferences, behind the same LC0 gate.
 const notify = new Set(notifyLearnerActionNames); for (const name of notify) actions.add(name);
 const headers = { 'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',
  'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info',

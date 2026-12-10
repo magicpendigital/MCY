@@ -132,7 +132,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       // LC0 switch are "true"; role, ownership, the DB switches and limits are re-checked inside the RPCs.
       const proposals = await handleLiveProposalsStaff(payload, identity.user.id, server, dependencies.env);
       if (proposals) return json(proposals.status, proposals.body);
-      // LC1a in-app notifications (draft migration 20261211000100, not applied): own staff feed; settings Owner only; same LC0 gate.
+      // LC1a in-app notifications (draft migration 20261210105531, not applied): own staff feed; settings Owner only; same LC0 gate.
       const notify = await handleNotificationsStaff(payload, identity.user.id, server, dependencies.env);
       if (notify) return json(notify.status, notify.body);
 

@@ -1,5 +1,5 @@
 // Replays the migration chain applied on mcy-staging (through 20261203141401 LC0, the AI files, early access, feedback, contact copy
-// audit, leaver contact and the copy-log viewer), unchanged, then the LOCAL DRAFT 20261211000100_lc1a_notifications.sql LAST,
+// audit, leaver contact and the copy-log viewer), unchanged, then the applied 20261210105531_lc1a_notifications.sql LAST,
 // with fictional platform scaffolding and fictional people (example.test).
 // Plan: plans/active/2026-12-11-lc1a-notifications-backend.md (R3 backend, slice LC1a of plans/active/2026-12-05-lc1-reminders.md).
 // LIMIT: ONE PGlite connection. It proves the actor matrix, the producers (what is created, cancelled, never announced), the
@@ -28,7 +28,7 @@ const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20
 // Applied on mcy-staging 9/12 and 10/12.
 const applied = ['20261208172747_early_access_programs.sql', '20261208172917_user_feedback.sql', '20261209015848_owner_contact_copy_audit.sql',
   '20261210014754_early_access_leaver_contact_hidden.sql', '20261210014845_owner_contact_copy_log_viewer.sql'];
-const candidate = '20261211000100_lc1a_notifications.sql';
+const candidate = '20261210105531_lc1a_notifications.sql';
 
 const id = n => `1c1a0000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // Owner, cohort teacher, other teacher, teacher whose role ended, learners A..D, banned account, unknown id.
