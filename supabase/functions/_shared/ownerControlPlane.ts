@@ -10,6 +10,7 @@ import { handleTeacherCertificates } from "./teacherCertificates.ts";
 import { handleTeacherCertificatesPublic } from "./teacherCertificatesPublic.ts";
 import { handleTeacherPortraits } from "./teacherPortraits.ts";
 import { handleLiveStaff } from "./liveClasses.ts";
+import { handleNotificationsStaff } from "./notifications.ts";
 import { handleFeedbackOwner } from "./feedbackOwner.ts";
 import { handleEarlyAccessOwner } from "./earlyAccessOwner.ts";
 import { handleOwnerContactCopyLog } from "./ownerContactCopyLog.ts";
@@ -125,6 +126,10 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       // MCY_LIVE_CLASSES_ENABLED is "true"; roles, the DB switch and quotas are re-checked inside the RPCs.
       const live = await handleLiveStaff(payload, identity.user.id, server, dependencies.env);
       if (live) return json(live.status, live.body);
+
+      // LC1a in-app notifications (draft migration 20261211000100, not applied): own staff feed; settings Owner only; same LC0 gate.
+      const notify = await handleNotificationsStaff(payload, identity.user.id, server, dependencies.env);
+      if (notify) return json(notify.status, notify.body);
 
       // E4 user feedback inbox (draft migration 20261208172917, not applied): Owner only, re-checked inside the RPCs.
       const feedback = await handleFeedbackOwner(payload, identity.user.id, server);
