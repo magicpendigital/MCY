@@ -67,7 +67,7 @@ export function readOwnerProgram(v: unknown): OwnerProgram | null {
 }
 
 /** One member (mcy_program_member_json). No user id exists in the contract; name and email only while contact is allowed and the
- * member is active or waiting (migration 20261210000100: a member who left or was removed carries neither). */
+ * member is active or waiting (migration 20261210014754: a member who left or was removed carries neither). */
 export function readOwnerMember(v: unknown): OwnerMember | null {
   if (!plain(v) || !str(v.member_id) || !EARLY_ACCESS_UUID.test(v.member_id) || !oneOf(v.status, MEMBER_STATUSES)
     || !optStr(v.display_name) || !optStr(v.email) || typeof v.allow_contact !== "boolean" || !optStr(v.consent_version)

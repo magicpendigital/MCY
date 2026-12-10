@@ -1,6 +1,6 @@
 // Replays the migration chain applied on mcy-staging (as tests/owner-contact-copy-rehearsal.cjs: through 20261203141401, the AI
 // files, 20261208172747, 20261208172917 and 20261209015848_owner_contact_copy_audit.sql, applied on staging 9/12), unchanged,
-// then the LOCAL DRAFT 20261210000200_owner_contact_copy_log_viewer.sql LAST, with fictional platform scaffolding and fictional
+// then the LOCAL DRAFT 20261210014845_owner_contact_copy_log_viewer.sql LAST, with fictional platform scaffolding and fictional
 // people (example.test).
 // Plan: plans/active/2026-12-09-contact-copy-log-viewer.md (R3 backend, board E0f approved by the Owner 10/12).
 // LIMIT: ONE PGlite connection. It proves the role matrix, the keyset order and cursor continuity, the filters, the name rule,
@@ -27,7 +27,7 @@ const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20
   '20261205111538_ai_layer2_catalog.sql', '20261205111626_ai_free_text_consent.sql'];
 // Applied on mcy-staging 9/12; the candidate depends on all three.
 const applied = ['20261208172747_early_access_programs.sql', '20261208172917_user_feedback.sql', '20261209015848_owner_contact_copy_audit.sql'];
-const candidate = '20261210000200_owner_contact_copy_log_viewer.sql';
+const candidate = '20261210014845_owner_contact_copy_log_viewer.sql';
 const fn = 'public.mcy_owner_contact_copy_log(uuid,integer,timestamptz,uuid,text,timestamptz,uuid)';
 
 const id = n => `c1000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

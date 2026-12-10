@@ -134,7 +134,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       const earlyAccess = await handleEarlyAccessOwner(payload, identity.user.id, server);
       if (earlyAccess) return json(earlyAccess.status, earlyAccess.body);
 
-      // "Nhật ký email" (draft migration 20261210000200, not applied): read-only, Owner only, re-checked inside the RPC.
+      // "Nhật ký email" (draft migration 20261210014845, not applied): read-only, Owner only, re-checked inside the RPC.
       const contactLog = await handleOwnerContactCopyLog(payload, identity.user.id, server);
       if (contactLog) return json(contactLog.status, contactLog.body);
 

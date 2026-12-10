@@ -30,7 +30,7 @@ const drafts = ['20261208172747_early_access_programs.sql', '20261208172917_user
 const candidate = '20261209015848_owner_contact_copy_audit.sql';
 // LOCAL DRAFT applied after the candidate (plans/active/2026-12-10-early-access-leaver-contact.md): the Owner payload hides the
 // name and email of members who left. Every test below runs with it, so the copy flows are proven unchanged by it.
-const leaverPatch = '20261210000100_early_access_leaver_contact_hidden.sql';
+const leaverPatch = '20261210014754_early_access_leaver_contact_hidden.sql';
 const memberJsonKey = 'fn:private.mcy_program_member_json(m private.mcy_program_members)';
 
 const id = n => `cc000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

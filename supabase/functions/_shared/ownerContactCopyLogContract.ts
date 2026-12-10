@@ -1,5 +1,5 @@
 // "Nhật ký email" (plan plans/active/2026-12-09-contact-copy-log-viewer.md, board E0f approved by the Owner 10/12): the request
-// and answer shape shared by the migration 20261210000200_owner_contact_copy_log_viewer.sql (LOCAL DRAFT), the owner-control-plane
+// and answer shape shared by the migration 20261210014845_owner_contact_copy_log_viewer.sql (LOCAL DRAFT), the owner-control-plane
 // action `owner_contact_copy_log` and the Owner screen (src/staff/ContactCopyLogPanel.tsx).
 // No imports, so Deno, Vite and the Node tests all load it; nothing here may use an API that iOS 15.0 Safari lacks (INC-001).
 // The answer never holds an email, feedback text or a full account id; this reader refuses one that has a key outside the

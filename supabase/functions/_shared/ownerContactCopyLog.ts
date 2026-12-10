@@ -1,5 +1,5 @@
 // "Nhật ký email": the read-only owner-control-plane action `owner_contact_copy_log` (plan
-// plans/active/2026-12-09-contact-copy-log-viewer.md, LOCAL DRAFT migration 20261210000200). Owner only: the RPC re-checks the
+// plans/active/2026-12-09-contact-copy-log-viewer.md, LOCAL DRAFT migration 20261210014845). Owner only: the RPC re-checks the
 // actor with private.mcy_live_require_owner, so a teacher, a reviewer or a learner gets 403. The actor always comes from the
 // verified token, never the body. Reading the log is not itself logged. Database messages are never echoed.
 

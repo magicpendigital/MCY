@@ -5,7 +5,7 @@
 // LIMIT: this is ONE PGlite connection. It proves the allocation arithmetic under the programme row lock, the codes, the order of
 // promotion and the privileges, NOT concurrent behaviour: two learners racing for the last seat on separate connections must be
 // tried on staging (two parallel requests, with the Owner's leave). Supplements, and is not, live Supabase evidence.
-// The last two tests apply the LOCAL DRAFT 20261210000100_early_access_leaver_contact_hidden.sql on top (leaver name/email hidden).
+// The last two tests apply the LOCAL DRAFT 20261210014754_early_access_leaver_contact_hidden.sql on top (leaver name/email hidden).
 // Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH); not in run-suite for that reason.
 // Run: MCY_PGLITE_MODULE_PATH=<folder of @electric-sql/pglite> npm run test:early-access-rehearsal
 const { test } = require('node:test');
@@ -604,9 +604,9 @@ test('retention: the Owner list purges member rows and member audit rows of wave
   } finally { await db.close(); }
 });
 
-// LOCAL DRAFT 20261210000100 (plans/active/2026-12-10-early-access-leaver-contact.md, Owner 10/12): the Owner payload carries a
+// LOCAL DRAFT 20261210014754 (plans/active/2026-12-10-early-access-leaver-contact.md, Owner 10/12): the Owner payload carries a
 // member's name and email only while contact is allowed AND the member is active or waiting.
-const leaverPatch = '20261210000100_early_access_leaver_contact_hidden.sql';
+const leaverPatch = '20261210014754_early_access_leaver_contact_hidden.sql';
 const memberJsonKey = 'fn:private.mcy_program_member_json(m private.mcy_program_members)';
 const withoutContact = m => { const { display_name, email, ...rest } = m; return rest; };
 

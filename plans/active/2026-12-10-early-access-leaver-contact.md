@@ -7,12 +7,12 @@ Trạng thái: đã duyệt (Owner 10/12/2026 đồng ý sửa). Lập **trướ
 `private.mcy_program_member_json` trả tên hiển thị và email của học viên mỗi khi `allow_contact` bật, không xét trạng thái. Danh sách "đã rời" (withdrawn/removed) trong `mcy_program_owner_get` vì vậy vẫn mang tên và email trong gói Owner nhận qua mạng, trong khi người đã rời không còn tắt được "cho phép liên hệ" (`mcy_program_set_contact` trả `member_not_live`). Sửa: chỉ trả tên và email khi `allow_contact` bật **và** trạng thái là `active` hoặc `waitlist`. Nguồn: [gói pháp lý dts-1](../../docs/product/EARLY_ACCESS_TERMS_DTS1_LEGAL_REVIEW_PACKET.vi.md) mục E3 và [backlog](../backlog/2026-12-09-dts1-text-vs-code-mismatches.md) mục 1; Owner đồng ý sửa 10/12/2026.
 
 ## 2. Tiêu chí xong
-- Migration mới, chỉ mở rộng, có drift guard: `supabase/migrations/20261210000100_early_access_leaver_contact_hidden.sql` (LOCAL DRAFT, chưa áp).
+- Migration mới, chỉ mở rộng, có drift guard: `supabase/migrations/20261210014754_early_access_leaver_contact_hidden.sql` (LOCAL DRAFT, chưa áp).
 - Tập dượt PGlite: thành viên withdrawn và removed có `allow_contact` = true trả `display_name`/`email` = null trong danh sách "left"; active/waitlist vẫn trả; drift guard từ chối hàm đã đổi; chạy lần hai bị từ chối; quyền (ACL) của hàm không đổi.
 - `npm run check:quick`, `npm run test:unit`, hai tập dượt early-access và owner-contact-copy chạy xanh.
 
 ## 3. Phạm vi sửa
-- Backend: `supabase/migrations/20261210000100_early_access_leaver_contact_hidden.sql` (mới).
+- Backend: `supabase/migrations/20261210014754_early_access_leaver_contact_hidden.sql` (mới).
 - Tests: `tests/early-access-rehearsal.cjs`, `tests/owner-contact-copy-rehearsal.cjs`, `tests/early-access-sql-static.test.mjs`, `tests/support/earlyAccessOwnerFake.ts` (giả lập giống SQL mới).
 - Staff client: `src/staff/earlyAccessOwner.ts` (lớp phòng thủ thứ hai: chỉ giữ tên/email của thành viên active/waitlist).
 - Mức rủi ro cao nhất: R3 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì dữ liệu cá nhân (email, tên) trong RPC đặc quyền Owner.

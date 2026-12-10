@@ -134,7 +134,7 @@ test("readers keep only contract fields and drop name/email when contact is not 
   const shown = readOwnerMember({ ...member(), user_id: "should-not-survive" });
   assert.equal(shown.email, "lan@example.invalid");
   assert.equal("user_id" in shown, false);
-  // A member who left or was removed never keeps a name or an email, even with contact on (migration 20261210000100).
+  // A member who left or was removed never keeps a name or an email, even with contact on (migration 20261210014754).
   for (const status of ["withdrawn", "removed"]) {
     const left = readOwnerMember(member({ status, ended_at: "2026-12-05T01:00:00Z" }));
     assert.deepEqual([left.status, left.allow_contact, left.display_name, left.email], [status, true, null, null], status);

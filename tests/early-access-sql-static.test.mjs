@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 // connection and cannot prove locking, so these assertions make sure the locks that keep the seat count exact (and the lock order
 // that keeps account deletion from deadlocking with an RPC) cannot be removed without a failing test.
 const sql = readFileSync(new URL("../supabase/migrations/20261208172747_early_access_programs.sql", import.meta.url), "utf8");
-const leaver = readFileSync(new URL("../supabase/migrations/20261210000100_early_access_leaver_contact_hidden.sql", import.meta.url), "utf8");
+const leaver = readFileSync(new URL("../supabase/migrations/20261210014754_early_access_leaver_contact_hidden.sql", import.meta.url), "utf8");
 
 const functions = new Map();
 for (const match of sql.matchAll(/create function (\w+)\.(\w+)\(([\s\S]*?)\$\$([\s\S]*?)\$\$;/g)) {
@@ -73,7 +73,7 @@ test("the applied 20261208172747 body is the text the leaver patch pins (it must
   const member = body("mcy_program_member_json");
   assert.match(member, /'display_name', case when m\.allow_contact then/);
   assert.match(member, /'email', case when m\.allow_contact then/);
-  // 20261210000100 refuses to apply unless this exact body occurs once; keep the two files in step.
+  // 20261210014754 refuses to apply unless this exact body occurs once; keep the two files in step.
   const pinned = /v_old text := \$old\$([\s\S]*?)\$old\$;/.exec(leaver);
   assert.ok(pinned, "the leaver patch pins the old body");
   assert.equal(pinned[1], member, "pinned text equals the applied body");
