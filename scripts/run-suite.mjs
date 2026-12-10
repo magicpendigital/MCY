@@ -45,6 +45,7 @@ export const suites = {
     "test:learner-practice",
     "test:early-access",
     "test:owner-early-access-ui",
+    "test:owner-live-classes-ui",
     "test:owner-contact-copy",
     "test:owner-contact-copy-log",
     "test:early-access-ui",
