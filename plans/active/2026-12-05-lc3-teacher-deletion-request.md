@@ -133,7 +133,8 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng (hai màn nhân sự 
 ## Progress
 - [x] Bước 0: đọc quyết định 3/12, LC0 đã áp (20261203141401), `delete_my_account`, khóa ngoại tới `auth.users`, hàng dọn tệp, chuyển nội dung; lập kế hoạch này và ba bảng nháp (05/12)
 - [x] Bước 1: Owner trả lời Q1–Q10 và duyệt bảng (5/12: theo đề xuất; chữ pháp lý Q10 và số ngày Q5 vẫn chờ Owner)
-- [ ] Bước 2–5: đọc lại, migration nháp, diễn tập, handler
+- [x] Bước 2–5 (backend, 10/12): đọc lại; migration nháp `20261211000300_teacher_deletion_requests.sql` (chưa áp); diễn tập PGlite `tests/teacher-deletion-rehearsal.cjs` 11/11 + các diễn tập cũ vẫn xanh; Edge `teacherDeletion.ts` + hợp đồng `teacherDeletionContract.ts` (công tắc `MCY_LIVE_TEACHER_DELETION_ENABLED`, tắt mặc định) + `tests/teacher-deletion-handler.test.mjs`; chưa triển khai
+  - Khác dự thảo (cần R3 và Owner biết): tên công tắc Edge là `MCY_LIVE_TEACHER_DELETION_ENABLED`; thêm RPC Owner `mcy_owner_live_cohort_intake_set` (mở lại tiếp nhận, vì Q2 nói mở lại qua Owner); chặn ghi danh mới bằng trigger trên `private.mcy_entitlements` (không vá hàm cấp quyền LC0), gia hạn/sửa ghi danh cũ vẫn được; ẩn nội dung và dừng tiếp nhận chỉ khi đã có yêu cầu `submitted`; ghi chú từ chối chỉ Owner thấy; UUID giảng viên cũ còn trong metadata các dòng audit LC0 (`live.*`), không sửa audit.
 - [ ] Bước 6: QC độc lập R3
 - [ ] Bước 7–8: màn nhân sự, chữ học viên
 - [ ] Bước 9–10: áp staging (Owner yêu cầu), Owner thử
