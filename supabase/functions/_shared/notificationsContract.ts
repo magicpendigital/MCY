@@ -1,4 +1,4 @@
-// LC1a in-app notifications: the Edge contract for LOCAL DRAFT migration 20261211000100_lc1a_notifications.sql (NOT applied).
+// LC1a in-app notifications: the Edge contract for LOCAL DRAFT migration 20261210105531_lc1a_notifications.sql (NOT applied).
 // Plan: plans/active/2026-12-11-lc1a-notifications-backend.md. No imports, so tests and a later client can share these lists.
 // - The actor always comes from the verified JWT; every RPC re-checks the person, the role, the switches and the revision in SQL.
 // - Inputs are checked for shape and type before any RPC; unknown keys are refused. Only named error codes leave the Edge.

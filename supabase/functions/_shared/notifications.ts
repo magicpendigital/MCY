@@ -1,4 +1,4 @@
-// LC1a in-app notifications (LOCAL DRAFT migration 20261211000100_lc1a_notifications.sql, NOT applied; Edge NOT deployed).
+// LC1a in-app notifications (LOCAL DRAFT migration 20261210105531_lc1a_notifications.sql, NOT applied; Edge NOT deployed).
 // Same gate as LC0: MCY_LIVE_CLASSES_ENABLED === "true" on the staging project, else 404 live_classes_unavailable. The DB switches
 // (private.mcy_live_settings.enabled and private.mcy_notify_settings.in_app_enabled, both default off) are checked inside SQL.
 // Registered with one import and one branch in teacherCollaboration.ts (own feed and preferences) and ownerControlPlane.ts

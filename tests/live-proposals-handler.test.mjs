@@ -9,7 +9,7 @@ import { cleanProposalText, hasLetterOrDigit, LIVE_PROPOSAL_DECLINE_CODES, LIVE_
 // LC2 part 2 Edge contract (plan 2026-12-11-lc2-proposals-backend). Fake rpc only: fixtures, not role, RLS, JWT or staging evidence.
 // The SQL side is proven by tests/lc2-teacher-proposals-rehearsal.cjs (PGlite); the static checks below tie the two files together.
 const STAGING = 'https://mhumbczqrzutdnraafhs.supabase.co';
-const MIGRATION = readFileSync(new URL('../supabase/migrations/20261211000200_lc2_teacher_proposals.sql', import.meta.url), 'utf8');
+const MIGRATION = readFileSync(new URL('../supabase/migrations/20261210105118_lc2_teacher_proposals.sql', import.meta.url), 'utf8');
 const LC0 = readFileSync(new URL('../supabase/migrations/20261203141401_entitlements_and_cohorts.sql', import.meta.url), 'utf8');
 const actor = '6c200000-0000-4000-8000-000000000001';
 const other = '6c200000-0000-4000-8000-000000000002';

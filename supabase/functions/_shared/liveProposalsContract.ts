@@ -1,6 +1,6 @@
 // LC2 part 2: teachers propose classes, the Owner opens them (plan plans/active/2026-12-11-lc2-proposals-backend.md; Owner
 // answers Q1-Q7 on 5/12 in plans/active/2026-12-05-lc2-teacher-created-classes.md). The request rules and the answer shape shared
-// by the migration 20261211000200_lc2_teacher_proposals.sql (LOCAL DRAFT, not applied), the Edge actions in liveProposals.ts and
+// by the migration 20261210105118_lc2_teacher_proposals.sql (LOCAL DRAFT, not applied), the Edge actions in liveProposals.ts and
 // a later staff screen. No imports, so Deno, Vite and the Node tests all load it; nothing here may use an API that iOS 15.0 Safari
 // lacks (INC-001).
 // - The teacher's note is for the Owner only (Q7): a teacher-side answer that holds a note, a teacher id or a teacher name is

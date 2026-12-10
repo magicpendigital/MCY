@@ -1,5 +1,5 @@
--- LOCAL DRAFT, NOT APPLIED to any cloud project. Applying it needs the Owner's request in that task (skill mcy-supabase-rollout);
--- the file is then renamed to the remote version. Never `supabase db push`.
+-- APPLIED to staging mcy-staging on 2026-12-10 as remote version 20261210105531 (Owner's request 10/12; read-back OK: RLS on, no table privilege for anon/authenticated/service_role,
+-- 17 private helpers without EXECUTE, 8 RPCs security definer, empty search_path, EXECUTE service_role only; switches OFF, no rows). Never `supabase db push`.
 -- Plan: plans/active/2026-12-11-lc1a-notifications-backend.md (R3), slice LC1a of plans/active/2026-12-05-lc1-reminders.md
 -- (Owner answered its section 12 on 5/12: "tất cả theo phương án đề xuất").
 -- Rehearsal: tests/lc1a-notifications-rehearsal.cjs (PGlite, one connection: it cannot prove concurrent behaviour).

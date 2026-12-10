@@ -1,6 +1,6 @@
 -- LOCAL DRAFT, NOT APPLIED, never `supabase db push`. Plan: plans/active/2026-12-05-lc3-teacher-deletion-request.md (Owner approved the
 -- proposed approach on 10/12/2026). Rehearsal: tests/teacher-deletion-rehearsal.cjs (PGlite, evidence only; staging apply needs the
--- Owner's request and the skill mcy-supabase-rollout). Order: after 20261203141401 (LC0), 20261211000100 (LC1a) and 20261211000200
+-- Owner's request and the skill mcy-supabase-rollout). Order: after 20261203141401 (LC0), 20261210105531 (LC1a) and 20261210105118
 -- (LC2) by file name only; this file reads no table of LC1a or LC2 and the rehearsal also applies it without them.
 --
 -- LC3 (Owner 5/12 and 10/12): a teacher who has classes cannot use delete_my_account (it refuses staff roles) and the LC0 cohort FK

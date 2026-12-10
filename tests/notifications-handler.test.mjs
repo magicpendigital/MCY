@@ -5,14 +5,14 @@ import { createOwnerControlPlaneHandler } from '../supabase/functions/_shared/ow
 import { createTeacherCollaborationHandler } from '../supabase/functions/_shared/teacherCollaboration.ts';
 import { notifyFailure, notifyKinds, notifyLearnerActions, notifyStaffActions } from '../supabase/functions/_shared/notificationsContract.ts';
 
-// LC1a Edge contract (plan plans/active/2026-12-11-lc1a-notifications-backend.md) for LOCAL DRAFT migration
-// 20261211000100_lc1a_notifications.sql. Fake rpc only: fixtures, not role, RLS, JWT or staging evidence (the PGlite rehearsal
+// LC1a Edge contract (plan plans/active/2026-12-11-lc1a-notifications-backend.md) for migration
+// 20261210105531_lc1a_notifications.sql. Fake rpc only: fixtures, not role, RLS, JWT or staging evidence (the PGlite rehearsal
 // tests/lc1a-notifications-rehearsal.cjs covers the SQL).
 const STAGING = 'https://mhumbczqrzutdnraafhs.supabase.co';
 const me = '1c1a0000-0000-4000-8000-000000000001';
 const other = '1c1a0000-0000-4000-8000-000000000002';
 const item = '1c1a0000-0000-4000-8000-0000000000a1';
-const migration = readFileSync(new URL('../supabase/migrations/20261211000100_lc1a_notifications.sql', import.meta.url), 'utf8');
+const migration = readFileSync(new URL('../supabase/migrations/20261210105531_lc1a_notifications.sql', import.meta.url), 'utf8');
 const listAnswer = { data: { enabled: true, items: [{ id: item, kind: 'class.enrolled', payload: {} }], has_more: false, unread: 1, folded: [] }, error: null };
 
 function envOf({ live = true, collaboration = false, url = STAGING } = {}) {
@@ -186,7 +186,7 @@ test('contract matches the draft migration: kinds, RPC names, consent version, s
     assert.match(migration, new RegExp(`create function public\\.${rpc}\\(p_actor uuid`), rpc);
     assert.match(grants[0], new RegExp(`public\\.${rpc}\\(`), `${rpc} granted to service_role`);
   }
-  assert.match(migration, /LOCAL DRAFT/);
+  assert.match(migration, /APPLIED to staging/);
   assert.match(migration, /consent_version text not null default 'notifications-review-0\.2'/);
   const edge = ['notifications.ts', 'notificationsContract.ts', 'teacherCollaboration.ts', 'ownerControlPlane.ts']
     .map(f => readFileSync(new URL(`../supabase/functions/_shared/${f}`, import.meta.url), 'utf8')).join('\n');
