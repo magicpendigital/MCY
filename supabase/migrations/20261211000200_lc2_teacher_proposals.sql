@@ -94,6 +94,9 @@ create table private.mcy_live_cohort_proposals (
   -- One-way link: the cohort table gets no column.
   cohort_id uuid unique references private.mcy_live_cohorts(id) on delete restrict,
   idempotency_key text not null unique check (idempotency_key ~ '^[A-Za-z0-9_-]{8,100}$'),
+  -- sha256 of the whole cleaned create request (see mcy_teacher_live_proposal_save), fixed at creation: a create retried with
+  -- the same key must carry the same request. A digest only; it is in no answer and no audit.
+  request_hash text not null check (request_hash ~ '^[0-9a-f]{64}$'),
   revision integer not null default 1 check (revision >= 1),
   decided_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
@@ -120,7 +123,8 @@ begin
     end if;
     return old;
   end if;
-  if new.id <> old.id or new.teacher_id <> old.teacher_id or new.idempotency_key <> old.idempotency_key or new.created_at <> old.created_at
+  if new.id <> old.id or new.teacher_id <> old.teacher_id or new.idempotency_key <> old.idempotency_key or new.request_hash <> old.request_hash
+    or new.created_at <> old.created_at
     or (new.decided_by is distinct from old.decided_by and new.decided_by is not null and old.status <> 'pending')
     or (old.status <> 'pending' and (new.status, new.kind, new.title, new.course_item_id, new.note, new.desired_sessions, new.desired_capacity,
         new.planned_first_session_at, new.duration_minutes, new.decline_reason_code, new.cohort_id, new.revision, new.updated_at, new.closed_at)
@@ -207,6 +211,7 @@ declare
   v_title text := private.mcy_live_clean_text(p_title, false);
   v_note text := private.mcy_live_clean_text(p_note, true);
   v_new_note text;
+  v_hash text;
   v_error text;
 begin
   perform private.mcy_live_require_proposer(p_actor);
@@ -223,11 +228,17 @@ begin
 
   if p_proposal_id is null then
     if p_expected_revision <> 0 then raise exception using errcode = 'PT409', message = 'stale_revision'; end if;
-    -- Same key, same request: the first answer again. Same key, other request (or another teacher): conflict.
+    -- The whole cleaned request: kind, title, course, note, wishes; the planned time as epoch seconds (independent of TimeZone).
+    v_hash := pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.jsonb_build_array(p_kind, v_title, p_course_item_id,
+      v_note, p_desired_sessions, p_desired_capacity, pg_catalog.date_part('epoch', p_planned_first_session_at), p_duration_minutes)::text,
+      'UTF8')), 'hex');
+    -- Same key, same teacher, same request hash: no write; the proposal as it is NOW, replayed true (also after a later edit,
+    -- withdraw or decision: the key is spent and a late retry never makes a second proposal). Same key with any other request
+    -- (another note, wish or date included) or by another teacher: PT409 idempotency_key_reused.
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy.live-proposal:' || p_idempotency_key, 0));
     select * into p from private.mcy_live_cohort_proposals where idempotency_key = p_idempotency_key;
     if found then
-      if p.teacher_id = p_actor and p.kind = p_kind and p.title = v_title and p.course_item_id = p_course_item_id then
+      if p.teacher_id = p_actor and p.request_hash = v_hash then
         return private.mcy_live_proposal_json(p, false) || jsonb_build_object('replayed', true);
       end if;
       raise exception using errcode = 'PT409', message = 'idempotency_key_reused';
@@ -244,9 +255,9 @@ begin
     v_error := private.mcy_live_proposal_course_error(p_actor, p_course_item_id);
     if v_error is not null then raise exception using errcode = '22023', message = v_error; end if;
     insert into private.mcy_live_cohort_proposals (teacher_id, kind, title, course_item_id, note, desired_sessions, desired_capacity,
-      planned_first_session_at, duration_minutes, idempotency_key)
+      planned_first_session_at, duration_minutes, idempotency_key, request_hash)
     values (p_actor, p_kind, v_title, p_course_item_id, v_note, p_desired_sessions, p_desired_capacity, p_planned_first_session_at,
-      p_duration_minutes, p_idempotency_key)
+      p_duration_minutes, p_idempotency_key, v_hash)
     returning * into p;
     perform private.mcy_live_audit(p_actor, 'live.cohort_propose', 'mcy_live_cohort_proposals', p.id, null,
       jsonb_build_object('kind', p.kind, 'has_note', p.note is not null));

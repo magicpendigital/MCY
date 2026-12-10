@@ -408,8 +408,8 @@ test('input: titles, notes, dates and numbers are bounded; teacher text is clean
     await refused(() => save(T, { title }), '22023', 'invalid_request');
   }
   // The table refuses such a title even without the RPC (fixture admin, direct insert).
-  await admin(() => assert.rejects(() => db.query(`insert into ${table} (teacher_id, kind, title, course_item_id, idempotency_key)
-    values ($1, 'group', '!!!', $2, 'direct-key-01')`, [T, CT]), e => e.code === '23514'));
+  await admin(() => assert.rejects(() => db.query(`insert into ${table} (teacher_id, kind, title, course_item_id, idempotency_key, request_hash)
+    values ($1, 'group', '!!!', $2, 'direct-key-01', repeat('0', 64))`, [T, CT]), e => e.code === '23514'));
   const spaced = await save(T, { title: `${ch(0xA0)}Lớp${ch(0x2028)}tối${ch(0x3000)}`, note: `Dòng${ch(0x2029)}hai${ch(0x85)}ba` });
   assert.equal(spaced.title, 'Lớp tối');
   assert.equal((await readP(O)).proposals.find(x => x.id === spaced.id).note, 'Dòng\nhai\nba');
@@ -422,14 +422,39 @@ test('input: titles, notes, dates and numbers are bounded; teacher text is clean
 
 test('idempotency: same key and request answers the first result; same key with another request or teacher is a conflict', async () => {
   const k = 'idem-key-0001';
-  const first = await save(U, { course: CU, key: k, title: 'Lớp lặp' });
+  const req = { course: CU, key: k, title: 'Lớp lặp', note: 'Ghi chú riêng', sessions: 8, capacity: 12, at: AT, minutes: 60 };
+  const first = await save(U, req);
   const writes = await audits('live.cohort_propose');
-  const again = await save(U, { course: CU, key: k, title: 'Lớp lặp' });
+  const again = await save(U, req);
   assert.deepEqual([again.id, again.replayed, again.revision], [first.id, true, 1]);
+  // The hash is over the CLEANED request: the same text with extra spaces or invisible marks is the same request.
+  const sameClean = await save(U, { ...req, title: ` Lớp\u00A0lặp\u200B `, note: 'Ghi chú riêng\n', at: new Date(AT).toISOString().replace('Z', '+00:00') });
+  assert.deepEqual([sameClean.id, sameClean.replayed], [first.id, true]);
+  // The planned time is hashed as epoch seconds: another session TimeZone is still the same request.
+  await db.exec("set timezone to 'Asia/Ho_Chi_Minh';");
+  try { assert.equal((await save(U, req)).replayed, true); } finally { await db.exec('reset timezone;'); }
   assert.equal(await audits('live.cohort_propose'), writes, 'a replay writes nothing');
-  await refused(() => save(U, { course: CU, key: k, title: 'Lớp khác' }), 'PT409', 'idempotency_key_reused');
-  await refused(() => save(T, { course: CT, key: k, title: 'Lớp lặp' }), 'PT409', 'idempotency_key_reused');
-  await withdraw(U, first.id);
+  // R3 finding 2: every field of the request counts, not only kind, title and course.
+  for (const change of [{ title: 'Lớp khác' }, { note: 'Ghi chú khác' }, { note: null }, { sessions: 9 }, { sessions: null }, { capacity: 13 },
+    { at: hours(24 * 15) }, { at: null }, { minutes: 45 }, { kind: 'pt_1_1', capacity: 1 }, { course: CT }]) {
+    await refused(() => save(U, { ...req, ...change }), 'PT409', 'idempotency_key_reused');
+  }
+  await refused(() => save(T, { ...req, course: CT }), 'PT409', 'idempotency_key_reused');
+  await refused(() => save(T, req), 'PT409', 'idempotency_key_reused');
+  assert.equal(await audits('live.cohort_propose'), writes, 'a refused reuse writes nothing');
+  // A late retry of the create after the proposal was edited: no second proposal, no write; the CURRENT proposal, replayed true.
+  const edited = await save(U, { ...req, id: first.id, key: null, title: 'Lớp lặp đã sửa', rev: 1 });
+  assert.equal(edited.revision, 2);
+  const late = await save(U, req);
+  assert.deepEqual([late.id, late.replayed, late.revision, late.title], [first.id, true, 2, 'Lớp lặp đã sửa']);
+  // ...and after it was withdrawn: the withdrawn proposal.
+  await withdraw(U, first.id, 2);
+  const afterWithdraw = await save(U, req);
+  assert.deepEqual([afterWithdraw.id, afterWithdraw.replayed, afterWithdraw.status], [first.id, true, 'withdrawn']);
+  assert.equal(await count(`${table} where teacher_id = $1 and idempotency_key = $2`, [U, k]), 1);
+  // The digest is in no answer and no read.
+  assert.equal('request_hash' in late, false);
+  assert.equal(JSON.stringify(await readP(O)).includes('request_hash'), false);
 });
 
 test('limits: 10 pending and 20 proposal writes per 24 hours per teacher; withdraw never refused and not counted', async () => {
@@ -474,6 +499,7 @@ test('history guard: identity and closed rows never change; no hand delete or TR
     await q(db, `select id as v from ${table} where status = 'declined' order by created_at limit 1`)]);
   await admin(async () => {
     for (const [sql, args] of [[`update ${table} set teacher_id = $2 where id = $1`, [pending, U]], [`update ${table} set idempotency_key = 'other-key-1' where id = $1`, [pending]],
+      [`update ${table} set request_hash = repeat('a', 64) where id = $1`, [pending]],
       [`update ${table} set created_at = now() - interval '1 day' where id = $1`, [pending]], [`update ${table} set title = 'Sửa tay' where id = $1`, [closed]],
       [`update ${table} set status = 'pending', closed_at = null, decline_reason_code = null where id = $1`, [closed]],
       [`update ${table} set decided_by = $2 where id = $1`, [closed, T]], [`delete from ${table} where id = $1`, [pending]]]) {
