@@ -32,7 +32,7 @@ Học viên có tài khoản, trên web, thấy lớp trực tuyến mình đư�
 | Lối vào / phụ thuộc | Thứ thay đổi | Ai dùng / hành vi kề cần giữ | Bằng chứng hoặc lý do loại trừ |
 |---|---|---|---|
 | Cá nhân → "Lớp của tôi" | Dòng hiện thêm khi có lớp trực tuyến (web, đã đăng nhập) | Học viên có lớp nhận xét: dòng như cũ | Spec mới + `my-classes.spec.ts` |
-| Màn "Lớp của tôi" | Khối "LỚP TRỰC TUYẾN" + màn lịch | Danh sách/nhận xét cũ, nút Thử lại | `my-classes.spec.ts` không đổi, spec mới |
+| Màn "Lớp của tôi" | Khối "LỚP TRỰC TUYẾN" + màn lịch | Danh sách/nhận xét cũ, nút Thử lại | `my-classes.spec.ts`: mọi khẳng định cũ giữ nguyên; fixture trả thêm `live_my_entitlements` = tắt (404) và khẳng định rõ lời gọi đó (đếm `calls.length` = 1 đổi thành đúng hai hành động `workspace` + `live_my_entitlements`), spec mới |
 | Edge `teacher-collaboration` | Gọi thêm `live_my_entitlements` (1 lần/tài khoản/phiên) và `live_meeting_link` (chỉ khi bấm) | Hạn mức 60 lần lấy link/24 giờ | Test client: không gọi link khi chưa tới giờ/chưa có link |
 | Native Android/iOS | Không gọi, không hiện | Bản Android chỉ có nhận xét | Kiểm `Capacitor.isNativePlatform()` trước mọi lời gọi |
 | iOS 15 (INC-001) | TS/CSS mới | Không `.at()`, lookbehind, `structuredClone`; giờ VN tính bằng UTC+7, không phụ thuộc Intl | `check:quick`, `check:ios15` |
@@ -81,6 +81,7 @@ Học viên có tài khoản, trên web, thấy lớp trực tuyến mình đư�
 
 ## Progress
 - [x] 1 Kế hoạch này
-- [ ] 2 Client + test node
-- [ ] 3 Giao diện + nối
-- [ ] 4 Spec Playwright + cổng
+- [x] 2 Client + test node (`0c9a6cf`)
+- [x] 3 Giao diện + nối (`d1a3224`)
+- [x] 4 Spec Playwright + cổng (10/12, worktree, msedge): `npm test` PASS; `check:ios15` PASS (tĩnh); spec mới 5/5 + `my-classes` 4/4 PASS; `learner-ux`, `account-sync`, `practice-sync`, `early-access-learner`, `feedback-learner`, `account-deletion` 71/72 PASS, 1 FAIL lần đầu (`learner-ux` "short portrait and landscape…", luồng check-in của khách, không đụng lớp) rồi PASS khi chạy riêng 1 + 3 lần → coi là chập chờn khi 2 worker, ghi lại.
+- [ ] 5 Owner duyệt lệch nút vào phòng + chữ nháp (mục 12) trước khi bật công tắc DB
