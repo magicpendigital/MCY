@@ -1,6 +1,7 @@
 import { handleLiveLearner, liveClassesOpen, liveLearnerActions, liveUnavailable } from './liveClasses.ts';
 import { handleLiveProposalsTeacher, liveProposalTeacherActions } from './liveProposals.ts';
 import { handleNotificationsLearner, notifyLearnerActionNames } from './notifications.ts';
+import { handleTeacherDeletionTeacher, teacherDeletionTeacherActions } from './teacherDeletion.ts';
 type RpcResult = { data: unknown; error: { code?: string; message?: string } | null };
 export type CollaborationClients = {
  user: { auth: { getUser(token: string): Promise<{ data: { user: { id: string; email_confirmed_at?: string | null } | null }; error: unknown }> } };
@@ -16,12 +17,15 @@ export type CollaborationDependencies = {
 const actions = new Set(['workspace','save_profile','invite_request','admit_member','admin_report','revoke_member','decide_invite_request',
  'read_document','save_document','submit_document','withdraw_document','assign_reviewer','review_document',
  'approved_catalog','admin_enrollment','admin_completion','read_feedback','save_feedback','send_feedback',
- 'live_my_entitlements','live_meeting_link',...liveProposalTeacherActions]);
+ 'live_my_entitlements','live_meeting_link',...liveProposalTeacherActions,...teacherDeletionTeacherActions]);
 // LC0: these go to the F0 RPCs (liveClasses.ts) behind MCY_LIVE_CLASSES_ENABLED; the rest stays on the candidate dispatch.
 const live = new Set(liveLearnerActions);
 // LC2: a teacher's class proposals (liveProposals.ts), behind MCY_LIVE_TEACHER_PROPOSALS_ENABLED and the LC0 switch.
 const proposals = new Set(liveProposalTeacherActions);
-// LC1a (draft migration 20261210105531, not applied): the caller's own notifications and preferences, behind the same LC0 gate.
+// LC3 (draft migration 20261211000300, not applied): a teacher's account deletion request, content hide and intake stop, behind
+// MCY_LIVE_TEACHER_DELETION_ENABLED and the LC0 switch.
+const deletion = new Set(teacherDeletionTeacherActions);
+// LC1a (migration 20261210105531, applied on staging): the caller's own notifications and preferences, behind the same LC0 gate.
 const notify = new Set(notifyLearnerActionNames); for (const name of notify) actions.add(name);
 const headers = { 'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',
  'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info',
@@ -49,6 +53,10 @@ export function createTeacherCollaborationHandler(deps: CollaborationDependencie
    if(!record(body) || Object.keys(body).some(key=>!['action','payload'].includes(key)) || typeof body.action!=='string' || !actions.has(body.action) || !record(body.payload)
     || Object.keys(body.payload).some(key=>['actor_id','user_id','role','expert_verified','publish','publication_enabled'].includes(key)))
     return response(400,{error:'invalid_collaboration_request'});
+   if(deletion.has(body.action)){
+    const answer=await handleTeacherDeletionTeacher(body.action,body.payload,actor.id,clients.server,deps.env);
+    return answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body);
+   }
    if(proposals.has(body.action)){
     const answer=await handleLiveProposalsTeacher(body.action,body.payload,actor.id,clients.server,deps.env);
     return answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body);

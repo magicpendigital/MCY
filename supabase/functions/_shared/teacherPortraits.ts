@@ -70,7 +70,7 @@ async function publish(server: Server, actor: string, teacherId: string, id: str
 }
 
 // The Owner's visit also empties the removal queue a little (deleted, replaced or removed portraits, deleted accounts).
-async function sweep(server: Server, actor: string) {
+export async function sweep(server: Server, actor: string) {
   try {
     const queued = await server.rpc("mcy_owner_portrait_cleanup_claim", { p_actor_id: actor });
     if (queued.error || !plain(queued.data) || !Array.isArray(queued.data.items)) return;
