@@ -24,8 +24,9 @@ const invalid: LiveResult = { status: 400, body: { error: "invalid_request" } };
 const unavailable: LiveResult = { status: 503, body: { error: "live_unavailable" } };
 
 const has = (list: readonly string[], value: string) => list.indexOf(value) >= 0;
-/** Maps an RPC error to a public answer. Unknown codes (including a real 40001) are "unavailable", never a business conflict. */
-export function liveProposalFailure(error: LiveRpcError): LiveResult {
+/** Maps an RPC error to a public answer. Unknown codes (including a real 40001) are "unavailable", never a business conflict.
+ *  takesDate: only save sends a date, so only there may 22007/22008 mean bad input; elsewhere they stay 503. */
+export function liveProposalFailure(error: LiveRpcError, takesDate = false): LiveResult {
   const code = error?.code, message = error?.message ?? "";
   if (code === "PT409") return { status: 409, body: { error: has(LIVE_PROPOSAL_ERRORS.conflict, message) ? message : "live_conflict" } };
   if (code === "PT429") return { status: 429, body: { error: has(LIVE_PROPOSAL_ERRORS.limit, message) ? message : "live_limit_reached" } };
@@ -34,8 +35,8 @@ export function liveProposalFailure(error: LiveRpcError): LiveResult {
     if (has(LIVE_PROPOSAL_ERRORS.notFound, message)) return { status: 404, body: { error: message } };
     return { status: 400, body: { error: has(LIVE_PROPOSAL_ERRORS.invalid, message) ? message : "invalid_request" } };
   }
-  // Backstop for a date the readers let through but Postgres refuses (invalid datetime format / field out of range).
-  if (code === "22007" || code === "22008") return invalid;
+  // Backstop for a planned date the readers let through but Postgres refuses (invalid datetime format / field out of range).
+  if (takesDate && (code === "22007" || code === "22008")) return invalid;
   return unavailable;
 }
 
@@ -156,7 +157,7 @@ async function run(operation: Operation, payload: Record<string, unknown>, actor
     throw error;
   }
   const { data, error } = await server.rpc(operation.rpc, { p_actor: actor, ...args });
-  if (error) return liveProposalFailure(error);
+  if (error) return liveProposalFailure(error, operation === save);
   return answerOk(operation.view, data) ? { status: 200, body: data as Record<string, unknown> } : unavailable;
 }
 

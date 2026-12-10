@@ -80,10 +80,11 @@ create table private.mcy_live_cohort_proposals (
   id uuid primary key default gen_random_uuid(),
   teacher_id uuid not null references auth.users(id) on delete cascade,
   kind text not null check (kind in ('pt_1_1', 'group')),
-  title text not null check (char_length(btrim(title)) between 1 and 120 and title ~ '[[:alnum:]]'),
+  -- Stored NFC (lengths count NFC code points).
+  title text not null check (char_length(btrim(title)) between 1 and 120 and title ~ '[[:alnum:]]' and title is nfc normalized),
   course_item_id text not null references private.mcy_content_items(item_id) on delete restrict,
-  -- For the Owner only (Q7); cleaned of control and invisible characters; never audited.
-  note text check (note is null or char_length(note) between 1 and 300),
+  -- For the Owner only (Q7); cleaned of control and invisible characters, NFC; never audited.
+  note text check (note is null or (char_length(note) between 1 and 300 and note is nfc normalized)),
   -- The teacher's wishes; the Owner sets the real limits when opening.
   desired_sessions integer check (desired_sessions between 1 and 200),
   desired_capacity integer check (desired_capacity between 1 and 500),
@@ -151,16 +152,19 @@ create trigger mcy_live_cohort_proposals_no_truncate before truncate on private.
 -- 3. NEL, line separator and paragraph separator (U+0085, U+2028, U+2029) -> LF.
 -- 4. Tab, CR and the Unicode space separators (NBSP U+00A0, U+1680, U+2000-U+200A, U+202F, U+205F, U+3000) -> a plain space;
 --    LF too on one-line text (titles).
--- 5. Spaces and line breaks trimmed from both ends; empty -> null.
+-- 5. Unicode NFC (a decomposed "ớ" and a composed one are the same text, the same length and the same request hash). After the
+--    drops, so a removed mark (e.g. U+034F) no longer blocks a composition.
+-- 6. Spaces and line breaks trimmed from both ends; empty -> null.
 -- cleanProposalText in supabase/functions/_shared/liveProposalsContract.ts is the same rule (the rehearsal compares both); Edge
--- cleans before the RPC and this is the second, authoritative pass. A title must also hold a letter or digit ([[:alnum:]]).
+-- cleans before the RPC and this is the second, authoritative pass. A title must also hold a letter or digit ([[:alnum:]]; under
+-- the ICU locale of staging that is letters and decimal digits, not letter-numbers such as U+216B; Edge uses \p{L}\p{Nd}).
 create function private.mcy_live_clean_text(p_text text, p_multiline boolean) returns text language sql immutable set search_path = '' as $$
-  select nullif(pg_catalog.btrim(pg_catalog.regexp_replace(pg_catalog.regexp_replace(pg_catalog.regexp_replace(
+  select nullif(pg_catalog.btrim(pg_catalog.normalize(pg_catalog.regexp_replace(pg_catalog.regexp_replace(pg_catalog.regexp_replace(
         pg_catalog.replace(p_text, E'\r\n', E'\n'),
         '[\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F-\u0084\u0086-\u009F\u00AD\u034F\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\U000E0000-\U000E007F\U000E0100-\U000E01EF]', '', 'g'),
       '[\u0085\u2028\u2029]', E'\n', 'g'),
     case when p_multiline then '[\t\r\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]' else '[\n\t\r\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]' end,
-    ' ', 'g'), E' \n'), '')
+    ' ', 'g'), 'NFC'), E' \n'), '')
 $$;
 create function private.mcy_live_proposals_open() returns boolean language sql stable set search_path = '' as $$
   select coalesce((select s.enabled and s.teacher_proposals_enabled from private.mcy_live_settings s where s.id = 1), false)
@@ -228,9 +232,10 @@ begin
 
   if p_proposal_id is null then
     if p_expected_revision <> 0 then raise exception using errcode = 'PT409', message = 'stale_revision'; end if;
-    -- The whole cleaned request: kind, title, course, note, wishes; the planned time as epoch seconds (independent of TimeZone).
+    -- The whole cleaned request: kind, title, course, note, wishes; the planned time as exact numeric epoch seconds with
+    -- microseconds (extract, not the float date_part, so neither TimeZone nor extra_float_digits changes the hash).
     v_hash := pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.jsonb_build_array(p_kind, v_title, p_course_item_id,
-      v_note, p_desired_sessions, p_desired_capacity, pg_catalog.date_part('epoch', p_planned_first_session_at), p_duration_minutes)::text,
+      v_note, p_desired_sessions, p_desired_capacity, pg_catalog.extract('epoch', p_planned_first_session_at), p_duration_minutes)::text,
       'UTF8')), 'hex');
     -- Same key, same teacher, same request hash: no write; the proposal as it is NOW, replayed true (also after a later edit,
     -- withdraw or decision: the key is spent and a late retry never makes a second proposal). Same key with any other request
