@@ -1,0 +1,28 @@
+/* LC0 staff screens (Owner tab "Lớp trực tuyến", teacher "Đợt học của tôi"). Builds on the .eao look of owner-early-access.css
+   (same buttons, chips, cards, tables, notes). Plain selectors only (iOS 15, INC-001): no :has, @container, @layer, color-mix,
+   native nesting, no viewport units. Targets at least 44px; text fields 16px. */
+.lco {
+  --owner-ink: var(--color-ink, #283d31); --owner-leaf: var(--color-forest, #425d48); --owner-muted: var(--color-text-muted, #5f6b62);
+  --owner-border: var(--color-border, #dedbd0); --owner-clay: var(--color-terracotta-action, #8e4b35); --owner-paper: var(--color-surface, #fffdf9);
+}
+.lco-switch { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--owner-border); border-radius: 14px; background: #fff; }
+.lco-switch p { margin: 0; color: var(--owner-ink); font-size: 14px; line-height: 1.5; }
+.lco-switch .eao-muted { margin: 0; flex-basis: 100%; }
+
+.lco-warn { margin: 0; padding: 10px 12px; border: 1px dashed #b4643f; border-radius: 12px; background: #fbefe8; color: #4d2a1d; font-size: 13px; line-height: 1.5; }
+.lco-roster { display: grid; gap: 6px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--owner-border); border-radius: 12px; background: #fffdf8; color: var(--owner-ink); font-size: 13px; line-height: 1.5; }
+.lco-roster strong { font-size: 14px; }
+.lco-roster ul { margin: 0; padding-left: 18px; }
+
+.lco-time-off { text-decoration: line-through; color: var(--owner-muted); }
+.lco-small { display: block; margin-top: 3px; color: var(--owner-muted); font-size: 12px; font-weight: 450; line-height: 1.4; overflow-wrap: anywhere; }
+.lco-row-note { display: block; max-width: 260px; color: var(--owner-muted); font-size: 12px; line-height: 1.4; }
+
+.lco .eao-field input[type="url"], .lco-dlg .eao-field input[type="url"], .lco-dlg .eao-field textarea {
+  width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #c9cfc4; border-radius: 10px; background: #fff;
+  color: var(--owner-ink); font: inherit; font-size: 16px; font-weight: 450;
+}
+.lco-dlg .eao-field textarea { min-height: 76px; resize: vertical; }
+.lco-dlg .eao-field input[aria-invalid="true"], .lco-dlg .eao-field textarea[aria-invalid="true"] { border-color: #a5432a; }
+.lco-radios { display: grid; gap: 2px; }
+.lco-radios small { margin: -6px 0 4px 32px; }

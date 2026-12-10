@@ -17,6 +17,7 @@ const AiCatalogPanel = lazy(() => import("./AiCatalogPanel"));
 const EarlyAccessOwnerPanel = lazy(() => import("./EarlyAccessOwnerPanel"));
 const FeedbackOwnerPanel = lazy(() => import("./FeedbackOwnerPanel"));
 const ContactCopyLogPanel = lazy(() => import("./ContactCopyLogPanel"));
+const LiveClassesOwnerPanel = lazy(() => import("./LiveClassesOwnerPanel"));
 
 // Board AI10 places "Cho AI chọn" beside the review lists; the existing review panel keeps its own pending/approved views.
 type ReviewView = "review" | "catalog";
@@ -25,11 +26,12 @@ const reviewViews: { id: ReviewView; label: string }[] = [{ id: "review", label:
 // W2 (Owner 28/11, Q5): the page opens on Nội dung; the invite box lives with the teacher list.
 // E3 wave 2b (boards E0a, E0d, Owner 8/12): "Dùng thử sớm" and "Góp ý" come after "Cấu hình AI".
 // Board E0f (Owner 10/12): "Nhật ký email" comes after "Góp ý".
-type OwnerTab = "content" | "teachers" | "display" | "review" | "ai" | "early" | "feedback" | "log";
+// LC0 (boards LC0 Owner 3/12, LC2 5/12): "Lớp trực tuyến" comes last.
+type OwnerTab = "content" | "teachers" | "display" | "review" | "ai" | "early" | "feedback" | "log" | "live";
 const ownerTabs: { id: OwnerTab; label: string }[] = [
   { id: "content", label: "Nội dung" }, { id: "teachers", label: "Giảng viên" }, { id: "display", label: "Hiển thị" },
   { id: "review", label: "Duyệt nội dung" }, { id: "ai", label: "Cấu hình AI" }, { id: "early", label: "Dùng thử sớm" }, { id: "feedback", label: "Góp ý" },
-  { id: "log", label: "Nhật ký email" },
+  { id: "log", label: "Nhật ký email" }, { id: "live", label: "Lớp trực tuyến" },
 ];
 
 // read_ai stays the Owner gate: the workspace opens only after the server confirms the Owner and returns the configuration.
@@ -224,6 +226,7 @@ export function OwnerWorkspace() {
         </>
         : tab === "early" ? <Suspense fallback={<p role="status">Đang mở dùng thử sớm…</p>}><EarlyAccessOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialProgramId={focus.program} /></Suspense>
         : tab === "feedback" ? <Suspense fallback={<p role="status">Đang mở hộp góp ý…</p>}><FeedbackOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialFeedbackId={focus.feedback} /></Suspense>
+        : tab === "live" ? <Suspense fallback={<p role="status">Đang mở lớp trực tuyến…</p>}><LiveClassesOwnerPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "log" ? <Suspense fallback={<p role="status">Đang mở nhật ký email…</p>}><ContactCopyLogPanel key={sessionUserId} userId={sessionUserId!} onOpenProgram={openProgram} onOpenFeedback={openFeedback} /></Suspense>
         : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
         <Suspense fallback={<p role="status">Đang mở cổng và ngân sách AI…</p>}><AiOwnerPanel key={sessionUserId} userId={sessionUserId!} initialConfig={config} environment={environment} onConfigChange={setConfig} /></Suspense>
