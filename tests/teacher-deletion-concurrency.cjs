@@ -7,6 +7,9 @@
 // so a session stops half way through its lock order, sequenced by watching pg_stat_activity. Both orders run, then N runs with random
 // jitter and no sleep. The test-only schema zz_test and its triggers exist only in the scratch databases.
 // Plan: plans/active/2026-12-05-lc3-teacher-deletion-request.md (Owner 10/12: "Thử hai phiên", real Postgres in Docker, no staging).
+// C1 (found here 11/12, Owner 11/12 "Sửa C1"): every race runs against the DRAFT fix 20261211090000_lc3_execute_lock_timeout.sql
+// (plan 2026-12-11-lc3-c1-deadlock-fix.md); a deterministic C1 reproduction at the end runs against BOTH the applied body (it must
+// deadlock: the reproduction is real) and the fixed body (no raw error, the request finishes).
 // Run: MCY_PG_URL=postgres://postgres:<pw>@127.0.0.1:<port>/postgres MCY_PG_MODULE_PATH=<folder of the pg driver>
 //      [MCY_PG_DOCKER_CONTAINER=<name> for deadlock lines] [MCY_CONC_RUNS=20] [MCY_CONC_OUT=<json file>] npm run test:teacher-deletion-concurrency
 // Not in scripts/run-suite.mjs and not in CI: it needs a scratch Postgres superuser.
@@ -51,6 +54,7 @@ const applied = ['20261208172747_early_access_programs.sql', '20261208172917_use
   '20261210014754_early_access_leaver_contact_hidden.sql', '20261210014845_owner_contact_copy_log_viewer.sql'];
 const drafts = ['20261210105118_lc2_teacher_proposals.sql', '20261210105531_lc1a_notifications.sql'];
 const candidate = '20261210163215_teacher_deletion_requests.sql';
+const fix = '20261211090000_lc3_execute_lock_timeout.sql';
 // Roles are cluster-wide on a real server: create them only once.
 const bootstrap = `do $r$ begin
    if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
@@ -90,6 +94,7 @@ const sha = s => createHash('sha256').update(s).digest('hex');
 const profile = { displayName: 'Fictional Teacher', tagline: 'Gentle yoga for desk days.', story: '', style: '', suitedFor: '', cautions: '',
   yearsTeaching: 6, languages: ['vi'], expertise: ['hatha'], introVideoId: null, socialLinks: [] };
 const TEMPLATE = 'mcy_lc3_tpl';
+const TEMPLATE_BASE = 'mcy_lc3_tpl_base'; // the applied LC3 body, without the C1 fix (only for the C1 reproduction)
 const created = [];
 let admin; // superuser on the postgres database
 let pgVersion = '';
@@ -102,8 +107,9 @@ const v = async (c, sql, args = []) => (await c.query(sql, args)).rows[0]?.v;
 
 async function buildTemplate() {
   await admin.query(`drop database if exists ${TEMPLATE} with (force)`);
-  await admin.query(`create database ${TEMPLATE}`);
-  const c = await connect(TEMPLATE);
+  await admin.query(`drop database if exists ${TEMPLATE_BASE} with (force)`);
+  await admin.query(`create database ${TEMPLATE_BASE}`);
+  const c = await connect(TEMPLATE_BASE);
   try {
     await c.query(bootstrap);
     for (const f of chain) await c.query(read(f));
@@ -129,12 +135,21 @@ async function buildTemplate() {
     const nRev = await v(c, 'select (public.mcy_owner_notify_settings_read($1::uuid) ->> \'revision\')::int as v', [O]);
     await c.query('select public.mcy_owner_notify_settings_set($1::uuid,true,$2,10,$3::int)', [O, 'notifications-review-0.2', nRev]);
   } finally { await c.end(); }
+  await admin.query(`create database ${TEMPLATE} template ${TEMPLATE_BASE}`);
+  const f = await connect(TEMPLATE);
+  try {
+    const md5 = () => v(f, `select md5(pg_get_functiondef('public.mcy_owner_teacher_deletion_execute(uuid,uuid)'::regprocedure)) as v`);
+    console.log(`# execute md5 before the fix (this server): ${await md5()}`);
+    await f.query(read(fix));
+    console.log(`# execute md5 after the fix (this server): ${await md5()}`);
+    await assert.rejects(f.query(read(fix)), e => e.code === '55000' && /already applied/.test(e.message));
+  } finally { await f.end(); }
 }
 
-async function freshDb(name) {
+async function freshDb(name, template = TEMPLATE) {
   const db = `mcy_lc3_${name}`;
   await admin.query(`drop database if exists ${db} with (force)`);
-  await admin.query(`create database ${db} template ${TEMPLATE}`);
+  await admin.query(`create database ${db} template ${template}`);
   created.push(db);
   return db;
 }
@@ -221,7 +236,7 @@ const outcome = r => {
   if (x && typeof x === 'object' && x.status) return `ok ${x.status}`;
   return 'ok';
 };
-const raw = r => r && !r.ok && ['40P01', '40001'].includes(r.code);
+const raw = r => r && !r.ok && ['40P01', '40001', '55P03'].includes(r.code);
 const unexpected = r => r && !r.ok && !/^(PT\d{3}|22023|42501|23505)$/.test(r.code || '');
 
 // Final state: the request ends done, or (retryable) execute is pressed again; blockers (pending proposal) are closed by the scenario's
@@ -310,11 +325,12 @@ async function race(db, sc, modeIn, order, n) {
       overlap = 'random';
     } else {
       p1 = call(s1, first.sql, first.args);
-      const w = await waitFor(mon, s1.pid, mode === 'sleep' ? ['sleep', 'lock'] : ['lock'], first.sql);
+      // C1 fix: execute no longer waits on a lock after the request row; when a lock is busy it sleeps (PgSleep) before trying again.
+      const w = await waitFor(mon, s1.pid, ['sleep', 'lock'], first.sql);
       offset = Date.now() - t0;
       p2 = call(s2, second.sql, second.args);
       if (mode === 'held') {
-        const w2 = await waitFor(mon, s2.pid, ['lock'], second.sql, 1500);
+        const w2 = await waitFor(mon, s2.pid, ['lock', 'sleep'], second.sql, 1500);
         overlap = `first:${w} second:${w2}`;
         await conductor.query('commit');
       } else overlap = `first:${w}`;
@@ -468,16 +484,12 @@ after(async () => {
   if (process.env.MCY_CONC_OUT) fs.writeFileSync(process.env.MCY_CONC_OUT, JSON.stringify({ pgVersion, runs: RUNS, results, summary, deadlocks }, null, 2));
 });
 
-// Known finding C1 (this test, 10/12): the teacher write paths call private.mcy_content_review_actor FIRST, which takes FOR SHARE on the
-// teacher's auth.users row, and only THEN their advisory key (profile, certificates, portraits) or row/item lock. Execute takes those keys
-// first and the account row FOR UPDATE last (line 701, before the 40P01 safety net of steps 2-5). With execute already holding the key
-// and not yet at line 701, the teacher waits on the key while holding the row share; execute then waits on the share: a real deadlock.
-// The detector picks one victim; its 40P01 reaches that caller raw (the teacher RPC, or execute outside its exception block). INC-002.
-const C1_PATHS = new Set(['profile_save', 'profile_submit', 'certificate_begin', 'certificate_finish', 'certificate_delete', 'portrait_begin',
-  'portrait_finish', 'content_save']);
-
+// Finding C1 (this test, 11/12): the teacher write paths call private.mcy_content_review_actor FIRST, which takes FOR SHARE on the
+// teacher's auth.users row, and only THEN their advisory key (profile, certificates, portraits) or row/item lock; the applied execute took
+// those keys first and the account row FOR UPDATE last, so the two deadlocked and a raw 40P01 reached a caller (INC-002). With the draft
+// fix every scenario must show NO raw 40P01/40001/55P03 to any caller, and the request must end (never left on teacher_busy).
 for (const sc of scenarios) {
-  test(`${sc.name}: execute${sc.exec ? '/approve' : ''} races ${sc.other({ t: 'T', rid: 'R', hash: 'H', course: 'C', video: 'V', code: 'X' }, {}).label}`, async t => {
+  test(`${sc.name}: execute${sc.exec ? '/approve' : ''} races ${sc.other({ t: 'T', rid: 'R', hash: 'H', course: 'C', video: 'V', code: 'X' }, {}).label}`, async () => {
     const dbName = await freshDb(sc.name.split(' ')[0].replace(/[^a-z0-9]/gi, '').toLowerCase());
     const c = await connect(dbName);
     dbAdmins.set(dbName, c);
@@ -486,21 +498,126 @@ for (const sc of scenarios) {
     if (sc.otherKey) modes.push(['held', 'other-first']);
     for (const [mode, order] of modes) await race(dbName, sc, mode, order, n += 1);
     for (let i = 0; i < RUNS; i += 1) await race(dbName, sc, 'jitter', Math.random() < 0.5 ? 'exec-first' : 'other-first', n += 1);
-    const mine = results.filter(r => r.scenario === sc.name);
-    for (const r of mine) {
+    for (const r of results.filter(x => x.scenario === sc.name)) {
       assert.deepEqual(r.problems, [], `${r.mode}/${r.order}: invariants ${JSON.stringify(r)}`);
       assert.ok(['', '<unset>'].includes(r.marker), `marker left in the execute session: ${r.marker}`);
-      const otherLabel = sc.other({ t: 'T', rid: 'R', hash: 'H', course: 'C', video: 'V', code: 'X' }, {}).label;
-      // Raw 40P01 is allowed only where finding C1 explains it (reported, not hidden); any other raw 40P01/40001 fails.
-      const unexplained = r.rawDeadlock.filter(x => !(C1_PATHS.has(otherLabel) && /40P01/.test(x)));
-      assert.deepEqual(unexplained, [], `raw deadlock/serialization error reached a caller (INC-002): ${JSON.stringify(r)}`);
-      assert.deepEqual(r.unexpected.filter(x => !/40P01/.test(x)), [], `unexpected SQLSTATE: ${JSON.stringify(r)}`);
+      assert.deepEqual(r.rawDeadlock, [], `raw deadlock/serialization/lock-timeout error reached a caller (INC-002, C1): ${JSON.stringify(r)}`);
+      assert.deepEqual(r.unexpected, [], `unexpected SQLSTATE: ${JSON.stringify(r)}`);
+      assert.notEqual(r.last_error_code, 'teacher_busy', `the request stayed busy after the retries: ${JSON.stringify(r)}`);
     }
-    const c1 = mine.filter(r => r.rawDeadlock.length);
-    if (c1.length) t.diagnostic(`KNOWN FAILING C1: ${c1.length} run(s) with a raw 40P01: ${[...new Set(c1.map(r => `${r.mode}/${r.order} ${r.rawDeadlock.join(',')}`))].join('; ')}`);
   });
 }
-test('C1 (known failing, finding of 10/12): no raw 40P01 reaches any caller in any scenario', { todo: 'C1: teacher write paths take FOR SHARE on auth.users before their advisory key; see the comment above C1_PATHS' }, () => {
-  const bad = results.filter(r => r.rawDeadlock.length);
-  assert.equal(bad.length, 0, JSON.stringify(bad.map(r => ({ scenario: r.scenario, mode: r.mode, order: r.order, raw: r.rawDeadlock }))));
+
+// Deterministic C1 reproduction. A copy of execute with ONE added line (a pause, set per session by zz.pause_ms) right after the key
+// of the teacher path under test holds that key while the teacher path takes its share on the account row and then waits on the key.
+// On the applied body execute then waits on the account row: a cycle, a real deadlock, a raw 40P01. On the fixed body the account row
+// is tried (NOWAIT), the attempt rolls back and frees the key, the teacher finishes, and execute's next attempt finishes the deletion.
+const pauseLine = "  perform pg_catalog.pg_sleep(coalesce(nullif(pg_catalog.current_setting('zz.pause_ms', true), ''), '0')::int / 1000.0);";
+async function instrument(c, original, keyText) {
+  const lines = original.split('\n');
+  const at = lines.findIndex(l => l.includes(keyText));
+  assert.ok(at > 0, `${keyText} line found`);
+  lines.splice(at + 1, 0, pauseLine);
+  await c.query(lines.join('\n'));
+}
+const c1Paths = [
+  { label: 'profile_save', key: "'mcy-teacher-profile:'", sql: 'select public.mcy_teacher_profile_save($1::uuid,$2::jsonb,0) as v', args: f => [f.t, JSON.stringify(profile)] },
+  { label: 'certificate_begin', key: "'mcy-teacher-certificates:'", sql: 'select public.mcy_teacher_certificate_begin($1::uuid,$2,$3,2020,$4,$5,2048,$6) as v',
+    args: f => [f.t, 'RYT 200 (fictional)', 'Fictional School', '', 'image/jpeg', 'teacher-certificate-2026-12-03'] },
+  { label: 'portrait_begin', key: "'mcy-teacher-portraits:'", sql: 'select public.mcy_teacher_portrait_begin($1::uuid,40960,$2) as v', args: f => [f.t, 'teacher-portrait-2026-12-03'] },
+];
+const C1_REPEAT = 3;
+const c1Results = [];
+for (const body of ['applied', 'fixed']) {
+  test(`C1 reproduction on the ${body} execute body (execute pauses holding the teacher path key; the path waits on it holding its account-row share)`, async () => {
+    const dbName = await freshDb(`c1${body}`, body === 'applied' ? TEMPLATE_BASE : TEMPLATE);
+    const c = await connect(dbName);
+    dbAdmins.set(dbName, c);
+    const original = await v(c, `select pg_get_functiondef('public.mcy_owner_teacher_deletion_execute(uuid,uuid)'::regprocedure) as v`);
+    let n = 100;
+    for (const p of c1Paths) {
+      await instrument(c, original, p.key);
+      for (let i = 0; i < C1_REPEAT; i += 1) {
+        const f = await teacherFixture(c, n += 1);
+        const mon = await connect(dbName);
+        const s1 = await session(dbName);
+        const s2 = await session(dbName);
+        await s1.c.query(`select set_config('zz.pause_ms', '600', false)`);
+        let res;
+        try {
+          const p1 = call(s1, EXEC, [O, f.rid]);
+          const w1 = await waitFor(mon, s1.pid, ['sleep'], EXEC);
+          const p2 = call(s2, p.sql, p.args(f));
+          const w2 = await waitFor(mon, s2.pid, ['lock'], p.sql, 1500);
+          const [re, ro] = await Promise.all([p1, p2]);
+          res = { w1, w2, exec: outcome(re), other: outcome(ro), execMs: re.ms, otherMs: ro.ms,
+            raw: [raw(re) && `execute:${re.code}`, raw(ro) && `${p.label}:${ro.code}`].filter(Boolean),
+            unexpected: [unexpected(re) && `execute:${re.code}`, unexpected(ro) && `${p.label}:${ro.code}`].filter(Boolean) };
+        } finally { await Promise.all([s1.c.end(), s2.c.end(), mon.end()]); }
+        const retries = await settle(dbName, f, null);
+        const inv = await invariants(c, f);
+        c1Results.push({ body, path: p.label, ...res, retries, ...inv });
+      }
+    }
+    await c.query(original);
+    const mine = c1Results.filter(r => r.body === body);
+    for (const r of mine) assert.deepEqual(r.problems, [], JSON.stringify(r));
+    if (body === 'applied') {
+      // The reproduction is real: on the applied body every path deadlocks at least once and the 40P01 reaches a caller raw.
+      for (const p of c1Paths) assert.ok(mine.some(r => r.path === p.label && r.raw.some(x => /40P01/.test(x))), `${p.label}: the applied body did not deadlock: ${JSON.stringify(mine)}`);
+    } else {
+      for (const r of mine) {
+        assert.equal(r.w1, 'sleep', 'execute paused while holding the key');
+        assert.equal(r.w2, 'lock', 'the teacher path waited on the key (holding its account-row share)');
+        assert.deepEqual(r.raw, [], `raw error to a caller: ${JSON.stringify(r)}`);
+        assert.deepEqual(r.unexpected, [], `unexpected SQLSTATE: ${JSON.stringify(r)}`);
+        assert.equal(r.status, 'done', JSON.stringify(r));
+      }
+    }
+  });
+}
+// The fixed body when a lock stays busy past every attempt: a conductor holds the teacher's invitation hash key (the last advisory key)
+// for longer than the five attempts; execute must answer teacher_busy within about one second without ever waiting in the lock
+// manager, record it (executed_step 1, one failed audit row with step 1, no step rows), leave everything else as it was, and finish
+// on the next press once the key is free.
+test('C1 fixed body: a lock busy past the five attempts is answered teacher_busy (no wait, recorded), the next press finishes', async () => {
+  const dbName = await freshDb('c1busy');
+  const c = await connect(dbName);
+  dbAdmins.set(dbName, c);
+  for (let i = 0; i < 3; i += 1) {
+    const f = await teacherFixture(c, 200 + i);
+    const conductor = await connect(dbName);
+    const mon = await connect(dbName);
+    const s = await session(dbName);
+    let r, lockWaits = 0;
+    try {
+      await conductor.query('begin');
+      await conductor.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [f.hash]);
+      const p = call(s, EXEC, [O, f.rid]);
+      for (let k = 0; k < 400; k += 1) {
+        const st = await state(mon, s.pid);
+        if (st.wait_event_type === 'Lock') lockWaits += 1;
+        if (st.state === 'idle' && st.query === EXEC) break;
+        await delay(3);
+      }
+      r = await p;
+    } finally { await conductor.query('rollback').catch(() => {}); await Promise.all([conductor.end(), mon.end(), s.c.end()]); }
+    assert.equal(outcome(r), 'ok:false teacher_busy', JSON.stringify(r));
+    assert.ok(r.ms < 2000, `answered in ${r.ms} ms`);
+    assert.equal(lockWaits, 0, 'execute never waited in the lock manager');
+    const req = (await c.query('select status, last_error_code, executed_step from private.mcy_teacher_deletion_requests where id = $1', [f.rid])).rows[0];
+    assert.deepEqual(req, { status: 'executing', last_error_code: 'teacher_busy', executed_step: 1 });
+    const failed = (await c.query(`select metadata from private.audit_events where action = 'teacher_deletion.failed' and object_id = $1`, [f.rid])).rows;
+    assert.deepEqual(failed.map(x => x.metadata), [{ request_id: f.rid, step: 1 }]);
+    const inv = await invariants(c, f);
+    assert.deepEqual([inv.status, inv.stepRows, inv.problems], ['executing', 0, []]);
+    const retries = await settle(dbName, f, null);
+    const done = await invariants(c, f);
+    assert.deepEqual([retries, done.status, done.last_error_code, done.problems], [['ok done'], 'done', null, []]);
+    c1Results.push({ body: 'fixed', path: 'busy-past-retries', w1: '-', w2: '-', exec: outcome(r), execMs: r.ms, other: 'conductor holds the invite hash key', otherMs: '-', raw: [], retries, status: done.status });
+  }
+});
+test('C1 reproduction summary', () => {
+  for (const r of c1Results) console.log(`# C1 ${r.body} | ${r.path} | first:${r.w1} second:${r.w2} | execute ${r.exec} (${r.execMs} ms) | ${r.path} ${r.other} (${r.otherMs} ms) | raw ${JSON.stringify(r.raw)} | retries ${JSON.stringify(r.retries)} | final ${r.status}`);
+  if (process.env.MCY_CONC_OUT) fs.writeFileSync(process.env.MCY_CONC_OUT.replace(/\.json$/, '') + '.c1.json', JSON.stringify(c1Results, null, 2));
 });

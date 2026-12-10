@@ -84,7 +84,9 @@ Chứng minh gì / không:
 
 ## Progress
 - [x] 1 Kế hoạch
-- [ ] 2 Migration nháp
-- [ ] 3 Diễn tập PGlite
-- [ ] 4 Thử hai phiên Docker
-- [ ] 5 PLAN.md, cổng, commit
+- [x] 2 Migration nháp `20261211090000_lc3_execute_lock_timeout.sql` (CHƯA ÁP; chỉ thay thân execute; guard md5 thân cũ `692b74ab…` / thân mới `597587c5…`, PGlite 0.5.17 và Postgres 17.12 cho cùng giá trị)
+- [x] 3 Diễn tập PGlite: 26/26 PASS (21 cũ + probe 55P03 và 40001 + catalog/guard/văn bản C1)
+- [x] 4 Thử hai phiên Docker Postgres 17.12 cục bộ (11/12), mỗi giá trị 25/25 PASS, 513 lần đua (21 kịch bản × sleep/held hai chiều + 20 jitter):
+  - `deadlock_timeout` 1s: 0 lỗi thô (40P01/40001/55P03) tới người gọi, 0 `teacher_busy` trong các lần đua, 0 lỗi bất biến; tái hiện C1 tất định trên thân ĐÃ ÁP: 9/9 deadlock thật (giảng viên nhận 40P01 thô); trên thân SỬA: 9/9 không lỗi, giảng viên xong ~0,6s, execute xong ~1,3s; khóa bận quá 5 lần thử: 3/3 `teacher_busy` trong ~0,52s, không chờ trong bộ quản lý khóa, ghi `executed_step 1` + một audit `failed`, bấm lại xong.
+  - `deadlock_timeout` 200ms: như trên; thân ĐÃ ÁP 9/9 deadlock (lần này execute nhận 40P01 thô), thân SỬA 9/9 không lỗi. Nhật ký máy chủ: 9 deadlock mỗi lượt, tất cả từ phần tái hiện trên thân đã áp, 0 từ thân sửa.
+- [x] 5 PLAN.md, cổng, commit
