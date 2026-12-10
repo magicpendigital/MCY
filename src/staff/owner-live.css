@@ -14,6 +14,7 @@
 .lco-roster strong { font-size: 14px; }
 .lco-roster ul { margin: 0; padding-left: 18px; }
 
+.lco-sessions .eao-table thead th { white-space: nowrap; }
 .lco-time-off { text-decoration: line-through; color: var(--owner-muted); }
 .lco-small { display: block; margin-top: 3px; color: var(--owner-muted); font-size: 12px; font-weight: 450; line-height: 1.4; overflow-wrap: anywhere; }
 .lco-row-note { display: block; max-width: 260px; color: var(--owner-muted); font-size: 12px; line-height: 1.4; }

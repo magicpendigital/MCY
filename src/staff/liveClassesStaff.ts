@@ -319,7 +319,7 @@ export const COPY = {
   conflict: "Dữ liệu vừa được sửa ở nơi khác. Đã tải lại bản mới nhất; hãy kiểm lại rồi lưu.",
   notFound: "Không còn thấy mục này. Đã tải lại danh sách.",
   cohortClosed: "Đợt này đã kết thúc hoặc đã hủy nên không sửa được nữa.",
-  cohortFull: "Đợt này đã đủ chỗ theo sĩ số tối đa giảng viên đặt. Ghi danh vào đợt sau, hoặc nhờ giảng viên tăng sĩ số.",
+  cohortFull: "Đợt này đã đủ chỗ theo sĩ số tối đa. Tăng sĩ số ở “Sửa đợt học”, hoặc ghi danh vào đợt khác.",
   sessionOverlap: "Giờ này trùng một buổi khác của đợt hoặc của giảng viên. Chọn giờ khác.",
   notice24: "Theo quy tắc báo trước 24 giờ, buổi bắt đầu trong vòng 24 giờ tới không thêm, dời hay hủy được ở đây. Cần gấp, liên hệ quản trị viên.",
   notice24Row: "Còn dưới 24 giờ: liên hệ quản trị viên để dời hay hủy.",
@@ -343,6 +343,8 @@ export const COPY = {
   ptMaxOne: "PT 1 kèm 1 chỉ có 1 học viên.",
   kindFixed: "Không đổi hình thức của đợt đã tạo được.",
   courseNotFound: "Không còn thấy khóa trực tuyến này. Chọn khóa khác hoặc để trống.",
+  sourceNotOpen: "Nguồn ghi danh này chưa mở trong bản thử. Chọn nguồn khác.",
+  limitReached: "Đã tới hạn mức trong 24 giờ. Thử lại sau.",
   invalid: "Có ô chưa hợp lệ. Kiểm lại rồi lưu.",
   meetingUrl: "Link phòng học phải bắt đầu bằng https://, không có khoảng trắng, không có tên đăng nhập hay mật khẩu trong link, không dùng localhost.",
 } as const;
@@ -386,6 +388,67 @@ export function validateCohortForm(input: CohortFormInput, enrolled: number): { 
   return { errors, value: { kind: input.kind, title, teacherId: input.teacherId, maxLearners, courseItemId: input.courseItemId || null, paidSessions,
     autoMaxDays, status: input.status } };
 }
+/** live_cohort_save body: keys the server reads as "keep" or "none" are left out (an absent maxLearners means no limit). */
+export function cohortSaveBody(v: CohortPayload, cohort: { id: string; revision: number } | null): Record<string, unknown> {
+  const body: Record<string, unknown> = { action: "live_cohort_save", kind: v.kind, title: v.title, teacherId: v.teacherId, autoMaxDays: v.autoMaxDays,
+    status: v.status, expectedRevision: cohort ? cohort.revision : 0 };
+  if (cohort) body.cohortId = cohort.id;
+  if (v.kind === "group" && v.maxLearners !== null) body.maxLearners = v.maxLearners;
+  if (v.courseItemId) body.courseItemId = v.courseItemId;
+  if (v.kind === "pt_1_1" && v.paidSessions !== null) body.paidSessions = v.paidSessions;
+  return body;
+}
+
+export type GrantInput = { account: string; source: GrantSourceId; from: string; mode: "auto" | "date"; until: string; note: string; confirmed: boolean };
+export type GrantErrors = Partial<Record<"account" | "from" | "until" | "confirm" | "note", string>>;
+/** live_entitlement_grant body for one cohort (board LC0 Owner). The note is the Owner's own and never reaches the audit. */
+export function validateGrant(input: GrantInput, ctx: { cohortId: string; key: string; now: number }): { errors: GrantErrors; body: Record<string, unknown> | null } {
+  const errors: GrantErrors = {};
+  if (!isAccountId(input.account)) errors.account = "Mã tài khoản có dạng 8-4-4-4-12 ký tự (chữ a–f và số).";
+  const validFrom = input.from ? fromVnInput(input.from) : null;
+  if (input.from && !validFrom) errors.from = "Ngày bắt đầu chưa hợp lệ.";
+  else if (validFrom && Date.parse(validFrom) > ctx.now + 366 * DAY) errors.from = COPY.invalidPeriod;
+  const validUntil = input.mode === "date" ? fromVnInput(input.until) : null;
+  if (input.mode === "date" && !validUntil) errors.until = "Hãy chọn ngày hết hạn.";
+  else if (validUntil && (Date.parse(validUntil) <= ctx.now || (validFrom !== null && Date.parse(validUntil) <= Date.parse(validFrom)))) errors.until = COPY.invalidPeriod;
+  const note = input.note.trim();
+  if (note.length > 300) errors.note = "Ghi chú tối đa 300 ký tự.";
+  if (!input.confirmed) errors.confirm = "Hãy đánh dấu ô xác nhận trước khi ghi danh.";
+  if (Object.keys(errors).length) return { errors, body: null };
+  const choice = GRANT_SOURCES.find(s => s.id === input.source) ?? GRANT_SOURCES[0];
+  const body: Record<string, unknown> = { action: "live_entitlement_grant", userId: input.account.trim().toLowerCase(), subjectKind: "cohort",
+    subjectRef: ctx.cohortId, source: choice.source, validUntilMode: input.mode, reasonCode: choice.reason, idempotencyKey: ctx.key };
+  if (validFrom) body.validFrom = validFrom;
+  if (validUntil) body.validUntil = validUntil;
+  if (note) body.note = note;
+  return { errors, body };
+}
+
+export type UpdateInput = { mode: "auto" | "date"; until: string; reason: LiveReasonCode; note: string };
+/** live_entitlement_update body ("Gia hạn"); an empty note is left out so the stored one stays. */
+export function validateUpdate(input: UpdateInput, e: { id: string; valid_from: string; revision: number }, now: number):
+  { errors: Partial<Record<"until" | "note", string>>; body: Record<string, unknown> | null } {
+  const errors: Partial<Record<"until" | "note", string>> = {};
+  const validUntil = input.mode === "date" ? fromVnInput(input.until) : null;
+  if (input.mode === "date" && !validUntil) errors.until = "Hãy chọn ngày hết hạn.";
+  else if (validUntil && (Date.parse(validUntil) <= now || Date.parse(validUntil) <= Date.parse(e.valid_from))) errors.until = COPY.invalidPeriod;
+  const note = input.note.trim();
+  if (note.length > 300) errors.note = "Ghi chú tối đa 300 ký tự.";
+  if (Object.keys(errors).length) return { errors, body: null };
+  const body: Record<string, unknown> = { action: "live_entitlement_update", entitlementId: e.id, validUntilMode: input.mode, reasonCode: input.reason,
+    expectedRevision: e.revision };
+  if (validUntil) body.validUntil = validUntil;
+  if (note) body.note = note;
+  return { errors, body };
+}
+
+/** live_entitlement_revoke body; the reason code is required, the note optional. */
+export function revokeBody(e: { id: string; revision: number }, reasonCode: LiveReasonCode, note: string): Record<string, unknown> {
+  const body: Record<string, unknown> = { action: "live_entitlement_revoke", entitlementId: e.id, reasonCode, expectedRevision: e.revision };
+  if (note.trim()) body.note = note.trim();
+  return body;
+}
+
 /** QC N4: lowering the cap ends automatic rows at once; how many learners that would hit (shown before saving). */
 export function expiringNowIfCap(roster: RosterRow[], days: number, now: number): number {
   return roster.filter(r => r.valid_until_mode === "auto" && r.state === "active" && r.valid_from !== null
@@ -485,6 +548,8 @@ export function liveErrorView(code: string, ctx: { online: boolean; role: StaffR
     teacher_notice_24h: COPY.notice24,
     session_not_started: COPY.sessionNotStarted,
     entitlement_limit_reached: COPY.grantLimit,
+    live_limit_reached: COPY.limitReached,
+    source_not_open: COPY.sourceNotOpen,
     learner_not_found: COPY.learnerNotFound,
     course_not_found: COPY.courseNotFound,
     teacher_not_active: COPY.teacherNotActive,

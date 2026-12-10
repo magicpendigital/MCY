@@ -3,12 +3,12 @@ import { AiDialog } from "./AiDialog";
 import LiveSessions, { useLiveRunner, type PanelSignal } from "./LiveSessionsPanel";
 import { useControlPlane } from "./useControlPlane";
 import {
-  accountCode, auditFor, auditLine, cohortClosed, cohortIn, COHORT_STATUS_LABEL, COPY, entitlementStatus, expiringNowIfCap, fromVnInput,
-  GRANT_SOURCES, grantKey, isAccountId, KIND_LABEL, liveErrorView, periodLine, readActiveTeachers, readAudit, readCohort, readCourseOptions,
-  readEntitlement, readEntitlements, readSettings, readStaffRead, REASON_LABEL, sourceLabel, toVnInput, UPDATE_REASONS, validateCohortForm,
-  vnDay, vnDayTime,
+  accountCode, auditFor, auditLine, cohortClosed, cohortIn, cohortSaveBody, COHORT_STATUS_LABEL, COPY, entitlementStatus, expiringNowIfCap,
+  GRANT_SOURCES, grantKey, KIND_LABEL, liveErrorView, periodLine, readActiveTeachers, readAudit, readCohort, readCourseOptions,
+  readEntitlement, readEntitlements, readSettings, readStaffRead, REASON_LABEL, revokeBody, sourceLabel, toVnInput, UPDATE_REASONS, validateCohortForm,
+  validateGrant, validateUpdate, vnDay, vnDayTime,
   type AuditEvent, type CohortFilter, type CohortFormErrors, type CohortFormInput, type CohortKind, type CohortStatus, type CourseOption,
-  type Entitlement, type GrantSourceId, type LiveCohort, type LiveReasonCode, type LiveSettings, type StaffRead, type TeacherOption,
+  type Entitlement, type GrantErrors, type GrantSourceId, type LiveCohort, type LiveReasonCode, type LiveSettings, type StaffRead, type TeacherOption,
 } from "./liveClassesStaff";
 import "./owner.css";
 import "./owner-ai.css";
@@ -237,8 +237,7 @@ export default function LiveClassesOwnerPanel({ userId }: { userId: string }) {
     {dialog?.kind === "update" && <UpdateDialog entitlement={dialog.entitlement} name={dialog.name} busy={busy} error={dialogError} onCancel={closeDialog}
       onSubmit={body => void act(body, "entitlement", data => (readEntitlement(data) ? `Đã lưu hiệu lực của ${dialog.name}.` : null))} />}
     {dialog?.kind === "revoke" && <RevokeDialog name={dialog.name} busy={busy} error={dialogError} onCancel={closeDialog}
-      onSubmit={(reasonCode, note) => void act({ action: "live_entitlement_revoke", entitlementId: dialog.entitlement.id, reasonCode, ...(note ? { note } : {}),
-        expectedRevision: dialog.entitlement.revision }, "entitlement", data => (readEntitlement(data) ? `Đã thu hồi ghi danh của ${dialog.name}.` : null))} />}
+      onSubmit={(reasonCode, note) => void act(revokeBody(dialog.entitlement, reasonCode, note), "entitlement", data => (readEntitlement(data) ? `Đã thu hồi ghi danh của ${dialog.name}.` : null))} />}
   </section>;
 }
 
@@ -338,14 +337,7 @@ function CohortDialog({ cohort, invoke, busy, error, onCancel, onSubmit }: {
     const checked = validateCohortForm(form, cohort ? cohort.enrolled_count : 0);
     setErrors(checked.errors);
     if (!checked.value) return;
-    const v = checked.value;
-    const body: Record<string, unknown> = { action: "live_cohort_save", kind: v.kind, title: v.title, teacherId: v.teacherId, autoMaxDays: v.autoMaxDays,
-      status: v.status, expectedRevision: cohort ? cohort.revision : 0 };
-    if (cohort) body.cohortId = cohort.id;
-    if (v.kind === "group" && v.maxLearners !== null) body.maxLearners = v.maxLearners;
-    if (v.courseItemId) body.courseItemId = v.courseItemId;
-    if (v.kind === "pt_1_1" && v.paidSessions !== null) body.paidSessions = v.paidSessions;
-    onSubmit(body);
+    onSubmit(cohortSaveBody(checked.value, cohort));
   };
   const err = (key: keyof CohortFormErrors) => (errors[key] ? <span className="eao-field-error" id={`lco-c-err-${key}`}>{errors[key]}</span> : null);
   const statuses: CohortStatus[] = editing ? ["open", "active", "finished", "cancelled"] : ["open", "active"];
@@ -410,28 +402,13 @@ function GrantDialog({ cohort, busy, error, onCancel, onSubmit }: {
   const [until, setUntil] = useState("");
   const [note, setNote] = useState("");
   const [confirmed, setConfirmed] = useState(false);
-  const [errors, setErrors] = useState<Partial<Record<"account" | "from" | "until" | "confirm" | "note", string>>>({});
+  const [errors, setErrors] = useState<GrantErrors>({});
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const next: typeof errors = {};
-    if (!isAccountId(account)) next.account = "Mã tài khoản có dạng 8-4-4-4-12 ký tự (chữ a–f và số).";
-    const validFrom = from ? fromVnInput(from) : null;
-    if (from && !validFrom) next.from = "Ngày bắt đầu chưa hợp lệ.";
-    const validUntil = mode === "date" ? fromVnInput(until) : null;
-    if (mode === "date" && !validUntil) next.until = "Hãy chọn ngày hết hạn.";
-    else if (validUntil && (Date.parse(validUntil) <= Date.now() || (validFrom && Date.parse(validUntil) <= Date.parse(validFrom)))) next.until = COPY.invalidPeriod;
-    if (note.trim().length > 300) next.note = "Ghi chú tối đa 300 ký tự.";
-    if (!confirmed) next.confirm = "Hãy đánh dấu ô xác nhận trước khi ghi danh.";
-    setErrors(next);
-    if (Object.keys(next).length) return;
-    const choice = GRANT_SOURCES.find(s => s.id === source) ?? GRANT_SOURCES[0];
-    const body: Record<string, unknown> = { action: "live_entitlement_grant", userId: account.trim().toLowerCase(), subjectKind: "cohort", subjectRef: cohort.id,
-      source: choice.source, validUntilMode: mode, reasonCode: choice.reason, idempotencyKey: key };
-    if (validFrom) body.validFrom = validFrom;
-    if (validUntil) body.validUntil = validUntil;
-    if (note.trim()) body.note = note.trim();
-    onSubmit(body);
+    const checked = validateGrant({ account, source, from, mode, until, note, confirmed }, { cohortId: cohort.id, key, now: Date.now() });
+    setErrors(checked.errors);
+    if (checked.body) onSubmit(checked.body);
   };
   const err = (k: keyof typeof errors) => (errors[k] ? <span className="eao-field-error" id={`lco-g-err-${k}`}>{errors[k]}</span> : null);
 
@@ -482,18 +459,9 @@ function UpdateDialog({ entitlement, name, busy, error, onCancel, onSubmit }: {
   const [errors, setErrors] = useState<Partial<Record<"until" | "note", string>>>({});
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const next: typeof errors = {};
-    const validUntil = mode === "date" ? fromVnInput(until) : null;
-    if (mode === "date" && !validUntil) next.until = "Hãy chọn ngày hết hạn.";
-    else if (validUntil && (Date.parse(validUntil) <= Date.now() || Date.parse(validUntil) <= Date.parse(entitlement.valid_from))) next.until = COPY.invalidPeriod;
-    if (note.trim().length > 300) next.note = "Ghi chú tối đa 300 ký tự.";
-    setErrors(next);
-    if (Object.keys(next).length) return;
-    const body: Record<string, unknown> = { action: "live_entitlement_update", entitlementId: entitlement.id, validUntilMode: mode, reasonCode: reason,
-      expectedRevision: entitlement.revision };
-    if (validUntil) body.validUntil = validUntil;
-    if (note.trim()) body.note = note.trim();
-    onSubmit(body);
+    const checked = validateUpdate({ mode, until, reason, note }, entitlement, Date.now());
+    setErrors(checked.errors);
+    if (checked.body) onSubmit(checked.body);
   };
   return <AiDialog titleId="lco-update-title" title={`Gia hạn ghi danh của ${name}`} onCancel={onCancel} lock={busy}>
     <form className="eao-dlg lco-dlg" noValidate onSubmit={submit}>
