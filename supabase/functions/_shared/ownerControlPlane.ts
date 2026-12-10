@@ -10,6 +10,7 @@ import { handleTeacherCertificates } from "./teacherCertificates.ts";
 import { handleTeacherCertificatesPublic } from "./teacherCertificatesPublic.ts";
 import { handleTeacherPortraits } from "./teacherPortraits.ts";
 import { handleLiveStaff } from "./liveClasses.ts";
+import { handleLiveProposalsStaff } from "./liveProposals.ts";
 import { handleFeedbackOwner } from "./feedbackOwner.ts";
 import { handleEarlyAccessOwner } from "./earlyAccessOwner.ts";
 import { handleOwnerContactCopyLog } from "./ownerContactCopyLog.ts";
@@ -125,6 +126,11 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       // MCY_LIVE_CLASSES_ENABLED is "true"; roles, the DB switch and quotas are re-checked inside the RPCs.
       const live = await handleLiveStaff(payload, identity.user.id, server, dependencies.env);
       if (live) return json(live.status, live.body);
+
+      // LC2 teacher class proposals (draft migration 20261211000200, not applied): off unless MCY_LIVE_TEACHER_PROPOSALS_ENABLED and the
+      // LC0 switch are "true"; role, ownership, the DB switches and limits are re-checked inside the RPCs.
+      const proposals = await handleLiveProposalsStaff(payload, identity.user.id, server, dependencies.env);
+      if (proposals) return json(proposals.status, proposals.body);
 
       // E4 user feedback inbox (draft migration 20261208172917, not applied): Owner only, re-checked inside the RPCs.
       const feedback = await handleFeedbackOwner(payload, identity.user.id, server);

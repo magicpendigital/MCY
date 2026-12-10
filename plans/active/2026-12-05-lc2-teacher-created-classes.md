@@ -124,8 +124,8 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng (màn staff mới, ch
 ## Progress
 - [x] Đọc LC0 (migration đã áp, Edge, bảng vẽ LC0), lập kế hoạch và bảng vẽ nháp (03/12/2026)
 - [x] Owner duyệt bảng vẽ `LC2-Tao-lop` và trả lời Q1–Q7 (5/12: theo đề xuất)
-- [ ] Migration nháp + diễn tập PGlite
-- [ ] Edge + test handler
+- [x] Migration nháp + diễn tập PGlite (phần 2, kế hoạch con `2026-12-11-lc2-proposals-backend.md`; nhánh `worktree-agent-af92331c45a83ab5b`, chưa merge, chưa áp)
+- [x] Edge + test handler (phần 2, cùng nhánh; chưa deploy, env tắt)
 - [ ] Staff UI + Playwright
 - [ ] QC độc lập R3
 - [ ] Áp staging / deploy (khi Owner yêu cầu)
