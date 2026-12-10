@@ -43,8 +43,9 @@ Xét: giao diện (không có), dữ liệu/API/schema (bảng, cột, RPC mới
 - Bảng mới trong `private`: RLS bật, không chính sách, thu hồi mọi quyền của `public`, `anon`, `authenticated`, `service_role`; hàm phụ private thu hồi khỏi mọi vai; RPC `security definer`, `search_path = ''`, đối tượng ghi đủ schema, EXECUTE chỉ `service_role`. Kiểm quyền hiệu lực kể cả `TRUNCATE` và `PUBLIC`.
 - Danh tính lấy từ JWT đã xác minh (Edge), kiểm lại trong SQL bằng `private.mcy_live_actor`: giảng viên = vai `teacher` còn hạn + hồ sơ đang hoạt động; Owner không đề xuất (`teacher_required`); tài khoản bị cấm/xóa mềm → `account_blocked`. Không có tham số giảng viên: `teacher_id := p_actor`.
 - Khóa: `course_group` của chính giảng viên (`course_not_owned`, không lộ khóa của người khác có tồn tại hay không) và có bản Owner duyệt đang hiện (`course_not_reviewed`); kiểm lại khi mở.
-- Đầu vào không tin cậy: tiêu đề 1–120 ký tự, ghi chú ≤ 300; bỏ ký tự điều khiển và ký tự vô hình (C0/C1, zero-width, bidi, BOM) ở cả Edge và SQL; ghi chú chỉ nằm trên dòng đề xuất, chỉ RPC đọc của Owner trả về, không vào nhật ký, giảng viên chỉ thấy cờ `has_note`.
-- Khóa và mã lỗi: khóa idempotency → `mcy.live-quota:<actor>` → dòng đề xuất `for update` → (LC0 bên trong) dòng đợt học. Xung đột `PT409` (`stale_revision`, `proposal_closed`, `idempotency_key_reused`), hạn mức `PT429 proposal_limit_reached`, không bao giờ `40001`/`40P01`.
+- Đầu vào không tin cậy: tiêu đề 1–120 ký tự và phải có ít nhất một chữ hoặc số (SQL `[[:alnum:]]` ở RPC và ở ràng buộc bảng là chuẩn; Edge dùng `[\p{L}\p{Nd}\p{Nl}]`, gần nhất mà không phụ thuộc locale; chỗ hai bên lệch thì bên nào cũng trả 400 `invalid_request`), ghi chú ≤ 300. Lọc chữ cùng một quy tắc, cùng thứ tự ở Edge và SQL: bỏ ký tự điều khiển C0/C1 (trừ tab, LF, CR, NEL), zero-width, bidi, BOM, soft hyphen, CGJ U+034F, ký tự lấp Hangul (U+115F, U+1160, U+3164, U+FFA0), braille trống U+2800, variation selector (U+FE00–FE0F, U+E0100–E01EF), ký tự tag U+E0000–E007F; NEL/U+2028/U+2029 thành xuống dòng; NBSP và các dấu cách Unicode khác thành dấu cách thường (tiêu đề một dòng: xuống dòng cũng thành dấu cách); cắt khoảng trắng hai đầu. Ghi chú chỉ nằm trên dòng đề xuất, chỉ RPC đọc của Owner trả về, không vào nhật ký, giảng viên chỉ thấy cờ `has_note`.
+- Idempotency (sửa sau QC R3): lúc tạo, lưu `request_hash` = sha256 của toàn bộ yêu cầu đã lọc (loại lớp, tiêu đề, khóa, ghi chú, số buổi, sĩ số, giờ dự kiến tính bằng giây epoch nên không phụ thuộc múi giờ phiên, thời lượng); cột này không đổi được (trigger chặn), không nằm trong câu trả lời hay nhật ký. Cùng khóa + cùng giảng viên + cùng hash: không ghi gì, trả đề xuất **như hiện tại** với `replayed: true`, kể cả khi đề xuất đã được sửa, rút, từ chối hoặc mở sau đó (khóa đã dùng, gửi lại muộn không tạo đề xuất thứ hai). Cùng khóa nhưng khác bất kỳ trường nào (kể cả ghi chú, số buổi, giờ) hoặc của giảng viên khác: `PT409 idempotency_key_reused`.
+- Khóa và mã lỗi: khóa idempotency → `mcy.live-quota:<actor>` → dòng đề xuất `for update` → (LC0 bên trong) dòng đợt học. Xung đột `PT409` (`stale_revision`, `proposal_closed`, `idempotency_key_reused`), hạn mức `PT429 proposal_limit_reached`, không bao giờ `40001`/`40P01`. Ngày giờ không có thật (vd. 30/02, 24:00) bị Edge trả 400 trước khi gọi RPC; mã Postgres `22007`/`22008` nếu lọt vẫn ra 400, không ra 503.
 - Không bí mật, không khóa dịch vụ trong mã, tài liệu, commit.
 
 ## 7. Hoàn tác
@@ -75,17 +76,21 @@ Xét: giao diện (không có), dữ liệu/API/schema (bảng, cột, RPC mới
 ## 11. Rủi ro còn lại
 - PGlite một kết nối: không chứng minh được hành vi đồng thời (hai giảng viên/hai lần gửi cùng lúc); thứ tự khóa theo LC0.
 - md5 chặn lệch lấy từ chuỗi PGlite; trước khi áp phải đọc lại md5 trên staging (skill `mcy-supabase-rollout`).
+- `[[:alnum:]]` theo locale của CSDL (PGlite: `C.UTF-8`, chữ Việt, CJK, số Ả Rập đều được nhận); trước khi áp đọc `datctype` của staging và thử vài tiêu đề tiếng Việt. Edge và SQL có thể lệch với ký tự hiếm, khi đó vẫn ra 400, không ra 503.
 - Ghi chú tự do có thể chứa thông tin học viên dù đã nhắc; giảm bằng giới hạn, lọc ký tự và chỉ Owner đọc.
 - Giảng viên bị xóa tài khoản: đề xuất tự mất; đợt đã mở vẫn chặn xóa (LC3, chưa làm).
 - Thật trên staging, quyền hiệu lực trên máy chủ, iPhone/iOS 15: CHƯA CHẠY.
 
 ## 12. Cần duyệt
 - Áp migration lên mcy-staging, deploy Edge `owner-control-plane` và `teacher-collaboration`, đặt env `MCY_LIVE_TEACHER_PROPOSALS_ENABLED`, bật cờ DB, push `main`: mỗi việc cần Owner yêu cầu riêng.
-- Hạn mức 10/20 đang là hằng số trong SQL (không chỉnh được trên màn); rút đề xuất không bị hạn mức chặn và không tính vào 20 lần ghi. Owner muốn khác thì báo.
+- Hạn mức 10/20 đang là hằng số trong SQL (không chỉnh được trên màn).
+- **Cần Owner xác nhận (mở, QC R3 nêu):** Owner trả lời Q5 là "20 lần ghi mỗi 24 giờ". Mã hiện tại chỉ đếm **tạo mới và sửa** vào 20 lần đó; **rút đề xuất không bị đếm và không bao giờ bị chặn** (để giảng viên luôn rút được đề xuất sai, kể cả khi đã hết lượt). Như vậy một giảng viên có thể tạo, rút, tạo lại tối đa 20 lần tạo/sửa mỗi 24 giờ, cộng thêm số lần rút không giới hạn. Owner giữ cách này, hay muốn tính cả lần rút vào 20 lần ghi? Chưa đổi mã cho tới khi Owner trả lời.
 
 ## Progress
 - [x] Đọc LC0, kế hoạch LC2, mẫu diễn tập; lập kế hoạch (10/12)
 - [x] Migration nháp + diễn tập PGlite 15/15 PASS (commit `12970d4`, sửa quy tắc lọc chữ ở `89ad3cb`)
 - [x] Edge + test handler 9/9 PASS + đăng ký (commit `89ad3cb`)
 - [x] Cổng kiểm + commit (10/12; kết quả từng lệnh trong báo cáo bàn giao)
-- [ ] QC độc lập R3
+- [x] QC độc lập R3 (coordinator, trên `d72b485`): ĐƯỢC GỘP, 4 điểm thấp
+- [x] Sửa 4 điểm QC trên nhánh (10/12): ngày không có thật → 400 (`6b15b49`); lọc chữ rộng hơn + tiêu đề phải có chữ/số (`cf8ab9b`); idempotency so hash toàn bộ yêu cầu (`9d39db3`); lần rút không tính vào 20 lần ghi ghi rõ ở mục 12 chờ Owner xác nhận
+- [ ] Coordinator merge vào `main`
