@@ -46,6 +46,14 @@ async function sweep(server: Server, actor: string, paths: string[]) {
   if (!error) await server.rpc("mcy_storage_cleanup_done", { p_actor_id: actor, p_paths: paths });
 }
 
+// LC3: after an account was deleted the database queued its private certificate files; the Owner's execute empties that queue.
+export async function sweepOwnerCertificateFiles(server: Server, actor: string): Promise<void> {
+  try {
+    const queued = await server.rpc("mcy_owner_storage_cleanup_claim", { p_actor_id: actor });
+    if (!queued.error && plain(queued.data) && Array.isArray(queued.data.paths)) await sweep(server, actor, queued.data.paths.filter(p => pathOf(p)) as string[]);
+  } catch { /* stays queued */ }
+}
+
 export async function handleTeacherCertificates(payload: Record<string, unknown>, actor: string, server: Server): Promise<Result | null> {
   const action = payload.action;
   if (typeof action !== "string" || !(action in allowedKeys)) return null;

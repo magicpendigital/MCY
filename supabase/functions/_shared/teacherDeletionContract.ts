@@ -1,0 +1,116 @@
+// LC3 backend (plan plans/active/2026-12-05-lc3-teacher-deletion-request.md; Owner approved the approach on 10/12/2026): a teacher
+// with classes asks to delete their account, the Owner checks and approves. The names and answer shapes shared by the migration
+// 20261211000300_teacher_deletion_requests.sql (LOCAL DRAFT, not applied), the Edge actions in teacherDeletion.ts and a later staff
+// screen (the design canvas gate is not passed, so there is no UI yet). No imports, so Deno, Vite and the Node tests all load it;
+// nothing here may use an API that iOS 15.0 Safari lacks (INC-001).
+// - A teacher-side answer never holds the Owner's private note, the Owner's counts, a learner or a teacher name: isDeletionRequest
+//   refuses any key outside its list, so a database mistake cannot leak it (the Edge then answers 503).
+
+/** The exact text the teacher's confirmation must carry (the database checks it again). */
+export const TEACHER_DELETION_CONFIRMATION = "REQUEST_ACCOUNT_DELETION";
+export const TEACHER_DELETION_STATUSES = ["submitted", "executing", "done", "withdrawn", "refused"] as const;
+export type TeacherDeletionStatus = typeof TEACHER_DELETION_STATUSES[number];
+/** The fixed refusal reasons (same list as the table check and mcy_owner_teacher_deletion_refuse). */
+export const TEACHER_DELETION_REFUSE_CODES = ["identity_unclear", "not_requested_by_teacher", "open_dispute", "duplicate", "other"] as const;
+export type TeacherDeletionRefuseCode = typeof TEACHER_DELETION_REFUSE_CODES[number];
+export const TEACHER_DELETION_LIMITS = { itemIds: 100, noteMax: 300, queueMax: 100, cohortsMax: 100 } as const;
+export const LEGACY_BLOCKER_KEYS = ["editorial_ai_grants", "editorial_publication_events", "editorial_review_events", "editorial_versions",
+  "session_alternatives", "session_publication_events", "session_review_events", "session_suitability_rules", "sessions"] as const;
+
+/** Error names the Edge may answer for these actions, by HTTP status. Anything else becomes 503 deletion_unavailable. */
+export const TEACHER_DELETION_ERRORS = {
+  conflict: ["stale_revision", "request_not_open", "request_not_approved", "no_open_request", "cohort_closed", "blockers_remain", "learners_not_notified",
+    "cohort_intake_closed", "teacher_not_found", "request_code_unavailable"],
+  limit: ["deletion_limit_reached"],
+  forbidden: ["teacher_required", "owner_required", "staff_required", "account_blocked", "actor_required", "deletion_access_required",
+    "content_access_required", "cohort_access_required", "owner_cannot_be_subject"],
+  notFound: ["request_not_found", "cohort_not_found", "content_item_not_found"],
+  invalid: ["invalid_request", "code_mismatch", "invalid_transfer", "content_kind_not_transferable", "content_not_teacher_authored", "teacher_not_active"],
+} as const;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:\d{2})?)$/;
+const CODE = /^XOA-[0-9A-F]{6}$/;
+const ITEM_ID = /^[a-z0-9_-]{1,80}$/;
+const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const orNull = (v: unknown, test: (x: unknown) => boolean) => v === null || test(v);
+const int = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+const uuid = (v: unknown) => typeof v === "string" && UUID.test(v);
+const time = (v: unknown) => typeof v === "string" && TIME.test(v);
+const oneOf = (list: readonly string[]) => (v: unknown) => typeof v === "string" && list.indexOf(v) >= 0;
+const onlyKeys = (v: Record<string, unknown>, keys: readonly string[]) => Object.keys(v).every(k => keys.indexOf(k) >= 0);
+const allKeys = (v: Record<string, unknown>, keys: readonly string[]) => keys.every(k => k in v);
+const count = (v: unknown) => int(v, 0, 1_000_000);
+
+const BASE_KEYS = ["id", "request_code", "status", "submitted_at", "decided_at", "executed_step", "last_error_code", "revision", "refuse_reason_code"] as const;
+const OWNER_KEYS = [...BASE_KEYS, "teacher_name", "refuse_note", "counts_at_approval"] as const;
+
+/** One request as the database emits it for that view (extra keys allowed only where named, e.g. replayed). */
+export function isDeletionRequest(v: unknown, owner: boolean): boolean {
+  if (!plain(v) || !onlyKeys(v, owner ? OWNER_KEYS : BASE_KEYS) || !allKeys(v, owner ? OWNER_KEYS : BASE_KEYS)) return false;
+  const base = uuid(v.id) && typeof v.request_code === "string" && CODE.test(v.request_code) && oneOf(TEACHER_DELETION_STATUSES)(v.status)
+    && time(v.submitted_at) && orNull(v.decided_at, time) && int(v.executed_step, 0, 6) && orNull(v.last_error_code, x => typeof x === "string" && /^[a-z_]{1,60}$/.test(x))
+    && int(v.revision, 1, 2147483647) && orNull(v.refuse_reason_code, oneOf(TEACHER_DELETION_REFUSE_CODES))
+    && (v.status === "refused") === (v.refuse_reason_code !== null) && (v.status === "submitted") === (v.decided_at === null);
+  if (!base) return false;
+  if (!owner) return true;
+  return orNull(v.teacher_name, x => typeof x === "string" && x.length <= 10000) && orNull(v.refuse_note, x => typeof x === "string" && x.length <= TEACHER_DELETION_LIMITS.noteMax)
+    && orNull(v.counts_at_approval, plain);
+}
+
+/** The counts the Owner checks before approving (private.mcy_td_counts). */
+export function isDeletionCounts(v: unknown): boolean {
+  if (!plain(v) || !onlyKeys(v, ["open_cohorts", "open_cohort_learners", "cancelled_cohorts", "cancelled_learners", "finished_cohorts", "legacy",
+    "legacy_total", "blockers", "items", "visible_items"]) || !allKeys(v, ["open_cohorts", "open_cohort_learners", "cancelled_cohorts", "cancelled_learners",
+    "finished_cohorts", "legacy", "legacy_total", "blockers", "items", "visible_items"])) return false;
+  const legacy = v.legacy;
+  return count(v.open_cohorts) && count(v.open_cohort_learners) && count(v.cancelled_cohorts) && count(v.cancelled_learners) && count(v.finished_cohorts)
+    && plain(legacy) && onlyKeys(legacy, LEGACY_BLOCKER_KEYS) && allKeys(legacy, LEGACY_BLOCKER_KEYS) && LEGACY_BLOCKER_KEYS.every(k => count(legacy[k]))
+    && count(v.legacy_total) && count(v.blockers) && v.blockers === (v.open_cohorts as number) + (v.legacy_total as number) && count(v.items) && count(v.visible_items);
+}
+
+/** The answer of submit or withdraw (teacher view) and of approve, refuse or a replayed execute (owner view). */
+export function isDeletionRequestAnswer(v: unknown, owner: boolean): boolean {
+  return plain(v) && onlyKeys(v, ["ok", "replayed", "request"]) && v.ok === true && (!("replayed" in v) || v.replayed === true) && isDeletionRequest(v.request, owner);
+}
+
+/** mcy_teacher_deletion_request_read: the teacher's latest request (or none), their own classes with a head count, and content counts. */
+export function isTeacherDeletionRead(v: unknown): boolean {
+  if (!plain(v) || !onlyKeys(v, ["ok", "request", "cohorts", "items", "visible_items"]) || !allKeys(v, ["ok", "request", "cohorts", "items", "visible_items"])) return false;
+  const cohorts = v.cohorts;
+  return v.ok === true && orNull(v.request, x => isDeletionRequest(x, false)) && Array.isArray(cohorts) && cohorts.length <= TEACHER_DELETION_LIMITS.cohortsMax
+    && cohorts.every(c => plain(c) && onlyKeys(c, ["id", "title", "kind", "status", "intake_open", "revision", "learners"])
+      && allKeys(c, ["id", "title", "kind", "status", "intake_open", "revision", "learners"]) && uuid(c.id) && typeof c.title === "string" && c.title.length <= 1000
+      && oneOf(["group", "pt_1_1"])(c.kind) && oneOf(["open", "active", "finished", "cancelled"])(c.status) && typeof c.intake_open === "boolean"
+      && int(c.revision, 0, 2147483647) && count(c.learners)) && count(v.items) && count(v.visible_items);
+}
+
+export function isHideAnswer(v: unknown): boolean {
+  return plain(v) && onlyKeys(v, ["ok", "hidden", "already_hidden", "snapshotSynced"]) && v.ok === true && int(v.hidden, 0, TEACHER_DELETION_LIMITS.itemIds)
+    && int(v.already_hidden, 0, TEACHER_DELETION_LIMITS.itemIds) && (!("snapshotSynced" in v) || typeof v.snapshotSynced === "boolean");
+}
+/** stop_intake (teacher) and intake_set (Owner): the class, its intake flag and revision. */
+export function isIntakeAnswer(v: unknown, wantOpen?: boolean): boolean {
+  return plain(v) && onlyKeys(v, ["ok", "replayed", "cohort_id", "intake_open", "revision"]) && v.ok === true && (!("replayed" in v) || v.replayed === true)
+    && uuid(v.cohort_id) && typeof v.intake_open === "boolean" && (wantOpen === undefined || v.intake_open === wantOpen) && int(v.revision, 1, 2147483647);
+}
+export function isDeletionQueue(v: unknown): boolean {
+  return plain(v) && onlyKeys(v, ["ok", "requests"]) && v.ok === true && Array.isArray(v.requests) && v.requests.length <= TEACHER_DELETION_LIMITS.queueMax
+    && v.requests.every(r => isDeletionRequest(r, true));
+}
+export function isDeletionChecklist(v: unknown): boolean {
+  return plain(v) && onlyKeys(v, ["ok", "request", "counts", "blocked", "needs_learners_notified"]) && allKeys(v, ["ok", "request", "counts", "blocked", "needs_learners_notified"])
+    && v.ok === true && isDeletionRequest(v.request, true) && orNull(v.counts, isDeletionCounts) && typeof v.blocked === "boolean" && typeof v.needs_learners_notified === "boolean";
+}
+/** execute: done (or replayed), or {ok:false, error:'blockers_remain'} with the request still executing. */
+export function isExecuteAnswer(v: unknown): boolean {
+  if (!plain(v) || !onlyKeys(v, ["ok", "replayed", "request", "error", "counts"])) return false;
+  if (v.ok === true) return (!("replayed" in v) || v.replayed === true) && isDeletionRequest(v.request, true) && !("error" in v) && !("counts" in v);
+  return v.ok === false && v.error === "blockers_remain" && isDeletionRequest(v.request, true) && orNull("counts" in v ? v.counts : null, isDeletionCounts);
+}
+export function isTransferAnswer(v: unknown): boolean {
+  return plain(v) && onlyKeys(v, ["ok", "moved", "already_there", "shares_closed", "item_ids", "snapshotSynced"]) && v.ok === true
+    && int(v.moved, 0, TEACHER_DELETION_LIMITS.itemIds) && int(v.already_there, 0, TEACHER_DELETION_LIMITS.itemIds) && int(v.shares_closed, 0, 100000)
+    && Array.isArray(v.item_ids) && v.item_ids.length <= TEACHER_DELETION_LIMITS.itemIds && v.item_ids.every(x => typeof x === "string" && ITEM_ID.test(x))
+    && (!("snapshotSynced" in v) || typeof v.snapshotSynced === "boolean");
+}

@@ -12,6 +12,7 @@ import { handleTeacherPortraits } from "./teacherPortraits.ts";
 import { handleLiveStaff } from "./liveClasses.ts";
 import { handleLiveProposalsStaff } from "./liveProposals.ts";
 import { handleNotificationsStaff } from "./notifications.ts";
+import { handleTeacherDeletionStaff } from "./teacherDeletion.ts";
 import { handleFeedbackOwner } from "./feedbackOwner.ts";
 import { handleEarlyAccessOwner } from "./earlyAccessOwner.ts";
 import { handleOwnerContactCopyLog } from "./ownerContactCopyLog.ts";
@@ -135,6 +136,11 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       // LC1a in-app notifications (draft migration 20261211000100, not applied): own staff feed; settings Owner only; same LC0 gate.
       const notify = await handleNotificationsStaff(payload, identity.user.id, server, dependencies.env);
       if (notify) return json(notify.status, notify.body);
+
+      // LC3 teacher account deletion request (draft migration 20261211000300, not applied): the Owner's queue, checklist, refuse, approve,
+      // execute, content transfer and intake switch; off unless MCY_LIVE_TEACHER_DELETION_ENABLED and the LC0 switch are "true".
+      const teacherDeletion = await handleTeacherDeletionStaff(payload, identity.user.id, server, dependencies.env);
+      if (teacherDeletion) return json(teacherDeletion.status, teacherDeletion.body);
 
       // E4 user feedback inbox (draft migration 20261208172917, not applied): Owner only, re-checked inside the RPCs.
       const feedback = await handleFeedbackOwner(payload, identity.user.id, server);

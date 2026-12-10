@@ -27,7 +27,7 @@ export const liveReasonCodes = ["bank_transfer", "pilot_free", "gift", "extensio
 // ---- error mapping -------------------------------------------------------------------------------------------------------
 const conflicts = new Set(["stale_revision", "cohort_closed", "cohort_over_capacity", "session_overlap", "idempotency_key_reused",
   "entitlement_exists", "cohort_full", "entitlement_revoked", "too_many_sessions", "teacher_notice_24h", "session_closed",
-  "session_not_started"]);
+  "session_not_started", "cohort_intake_closed"]);
 const limits = new Set(["entitlement_limit_reached", "link_limit_reached"]);
 const forbidden = new Set(["owner_required", "staff_required", "feature_disabled", "account_blocked", "actor_required"]);
 const notFound = new Set(["cohort_not_found", "session_not_found", "entitlement_not_found", "learner_not_found", "course_not_found"]);
