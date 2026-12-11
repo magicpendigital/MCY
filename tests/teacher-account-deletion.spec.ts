@@ -23,7 +23,8 @@ test('"Tài khoản" is the last sidebar entry; the page reads nothing until ope
   expect(f.calls).toHaveLength(0);
   await last.click();
   await expect(page.getByRole('heading', { name: T.title })).toBeVisible();
-  expect([...new Set(f.calls.map(c => c.name))]).toEqual(['mcy_teacher_deletion_request_read']);
+  // The heading is static, so wait for the read itself (React dev mode may read twice; only reads are allowed).
+  await expect.poll(() => [...new Set(f.calls.map(c => c.name))]).toEqual(['mcy_teacher_deletion_request_read']);
 });
 
 test('no request: what is deleted and kept, legal flags, the XÓA dialog, then the submitted view with blockers', async ({ page }) => {

@@ -148,7 +148,7 @@ test('stale approve reloads the queue; empty queue and switch off', async ({ pag
   await expect(panel.getByText(O.stale)).toBeVisible();
 
   f.requests = [];
-  await panel.getByRole('button', { name: O.reload }).click();
+  await panel.getByRole('button', { name: O.reload, exact: true }).click();
   await expect(panel).toContainText(O.empty);
   await expect(panel.getByRole('button', { name: O.seeClosed })).toBeVisible();
   await page.screenshot({ path: 'test-results/lc3-owner-7-empty.png', fullPage: true });
