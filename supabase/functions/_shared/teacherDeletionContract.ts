@@ -125,7 +125,7 @@ export function isTransferAnswer(v: unknown): boolean {
     && (!("snapshotSynced" in v) || typeof v.snapshotSynced === "boolean");
 }
 
-// ---- LC3d (plan plans/active/2026-12-12-lc3d-backend-r3.md; migration 20261212090000, NOT APPLIED): the Owner's list of one teacher's
+// ---- LC3d (plan plans/active/2026-12-12-lc3d-backend-r3.md; migration 20261211190055, NOT APPLIED): the Owner's list of one teacher's
 // content for an open deletion request. Rows carry item ids, titles, kinds, version numbers, review decisions and switches only:
 // never an account id, an email, a teacher name or another teacher's item (a course row counts those as other_lessons).
 export const CONTENT_ROW_KINDS = ["course_group", "video_lesson", "reading_unit"] as const;

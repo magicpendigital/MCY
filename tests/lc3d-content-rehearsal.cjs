@@ -1,8 +1,8 @@
 // LC3d R3 rehearsal (plan plans/active/2026-12-12-lc3d-backend-r3.md; design approved by the Owner on 12/12/2026, Q1-Q7).
 // Replays the staging chain the LC3 rehearsal replays, through 20261210163215 and its C1 fix 20261211040058 (both APPLIED on staging),
-// then the two LOCAL, NOT APPLIED candidates:
-//   A 20261212090000_lc3d_owner_teacher_content_list.sql  (L1: the Owner's read-only list of one teacher's content)
-//   B 20261212090100_lc3d_transfer_reading_units_and_byline_flag.sql  (L2: reading units to MCY; byline_mcy_teacher in the snapshot)
+// then the two LC3d migrations (applied to staging 12/12/2026):
+//   A 20261211190055_lc3d_owner_teacher_content_list.sql  (L1: the Owner's read-only list of one teacher's content)
+//   B 20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql  (L2: reading units to MCY; byline_mcy_teacher in the snapshot)
 // with fictional people (example.test). LIMIT: ONE PGlite connection; it proves the role matrix, the paging, the answers, the ACL and
 // search_path, the drift guards and the flag, not concurrency, real Supabase Auth, the Edge or staging. Evidence only.
 // Run: MCY_PGLITE_MODULE_PATH=<folder of @electric-sql/pglite> npm run test:lc3d-rehearsal
@@ -11,8 +11,8 @@ const { createHash } = require('node:crypto');
 const { assert, one } = require('./support/pglite-chain.cjs');
 const { lc3Db, read } = require('./support/lc3d-chain.cjs');
 
-const fileA = '20261212090000_lc3d_owner_teacher_content_list.sql';
-const fileB = '20261212090100_lc3d_transfer_reading_units_and_byline_flag.sql';
+const fileA = '20261211190055_lc3d_owner_teacher_content_list.sql';
+const fileB = '20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql';
 const listFn = 'public.mcy_owner_teacher_deletion_content(uuid,uuid,text,integer)';
 const transferFn = 'public.mcy_content_transfer_owner(uuid,text[],uuid)';
 const snapshotFn = 'private.mcy_content_snapshot_build()';

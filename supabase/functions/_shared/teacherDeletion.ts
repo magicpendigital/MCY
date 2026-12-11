@@ -118,7 +118,7 @@ const queue: Operation = {
 const checklist: Operation = {
   keys: ["requestId"], rpc: "mcy_owner_teacher_deletion_checklist", actorParam: "p_actor", view: "checklist", args: p => ({ p_request_id: id(p.requestId) }),
 };
-// LC3d (migration 20261212090000, NOT APPLIED): the Owner's read-only list of one teacher's content for a deletion request. No quota (a read).
+// LC3d (migration 20261211190055, NOT APPLIED): the Owner's read-only list of one teacher's content for a deletion request. No quota (a read).
 const contentList: Operation = {
   keys: ["requestId", "cursor", "limit"], rpc: "mcy_owner_teacher_deletion_content", actorParam: "p_actor", view: "content",
   args: p => ({ p_request_id: id(p.requestId), p_cursor: cursor(p.cursor), p_limit: pageSize(p.limit) }),

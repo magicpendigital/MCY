@@ -21,7 +21,7 @@ const clean = (...texts: unknown[]) => texts.every(t => typeof t === "string" &&
 const strings = (v: unknown): string[] => Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 
 // The byline never names anyone who is not an active teacher at publish time, and never labels imported content.
-// LC3d (migration 20261212090100, NOT APPLIED): byline_mcy_teacher === true (moved teacher -> MCY, or the teacher is deleted or ended)
+// LC3d (migration 20261211190157, NOT APPLIED): byline_mcy_teacher === true (moved teacher -> MCY, or the teacher is deleted or ended)
 // shows "Giảng viên MCY" while teacher names are shown, and nothing otherwise: never the old name, never "MCY biên soạn", never a page link.
 // Absent (older database) keeps the earlier rule.
 function byline(item: SnapshotItem, showTeacherNames: boolean): string | null {

@@ -1,6 +1,6 @@
 # LC3d R3 — kết quả rà soát độc lập (12/12/2026): OK TO APPLY
 
-Hai migration `20261212090000_lc3d_owner_teacher_content_list.sql` và `20261212090100_lc3d_transfer_reading_units_and_byline_flag.sql` chưa áp staging. Không có lỗi High. Việc phải làm khi áp / khi code giao diện:
+Hai migration `20261211190055_lc3d_owner_teacher_content_list.sql` và `20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql` chưa áp staging. Không có lỗi High. Việc phải làm khi áp / khi code giao diện:
 
 ## Medium
 - **M1 (khi áp):** sau khi áp A, B và deploy Edge `owner-control-plane`, manifest học viên vẫn giữ nhãn cũ tới lần republish kế tiếp (`byline()` chỉ chạy lúc `syncContentSnapshot`). Cần Owner yêu cầu thêm: chạy `sync_content_snapshot`, rồi đọc lại manifest. Báo Owner trước: các mục đã chuyển giảng viên → MCY trên staging sẽ đổi từ "Lựa chọn của biên tập · MCY biên soạn" sang "Giảng viên MCY". Đọc lại md5 thân hàm trên staging trước khi áp (guard dừng an toàn nếu lệch). Vai giảng viên hết hạn theo `ends_at` không tự kích hoạt republish (có từ trước).

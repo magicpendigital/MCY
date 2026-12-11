@@ -11,8 +11,8 @@ import { TEACHER_DELETION_CONFIRMATION, TEACHER_DELETION_ERRORS, TEACHER_DELETIO
 // The SQL side is proven by tests/teacher-deletion-rehearsal.cjs (PGlite); the static checks below tie the two files together.
 const STAGING = 'https://mhumbczqrzutdnraafhs.supabase.co';
 const MIGRATION = readFileSync(new URL('../supabase/migrations/20261210163215_teacher_deletion_requests.sql', import.meta.url), 'utf8');
-// LC3d (plan 2026-12-12-lc3d-backend-r3): the Owner's content list, a LOCAL migration NOT APPLIED to staging yet.
-const LIST_MIGRATION = readFileSync(new URL('../supabase/migrations/20261212090000_lc3d_owner_teacher_content_list.sql', import.meta.url), 'utf8');
+// LC3d (plan 2026-12-12-lc3d-backend-r3): the Owner's content list, migration applied to staging 12/12/2026 (remote version 20261211190055).
+const LIST_MIGRATION = readFileSync(new URL('../supabase/migrations/20261211190055_lc3d_owner_teacher_content_list.sql', import.meta.url), 'utf8');
 const actor = '3c000000-0000-4000-8000-000000000001';
 const request = '3c000000-0000-4000-8000-0000000000a1';
 const cohort = '3c000000-0000-4000-8000-0000000000c1';
@@ -33,7 +33,7 @@ const counts = (over = {}) => ({ open_cohorts: 0, pending_proposals: 0, open_coh
 // Round 5: the teacher read carries the blocker numbers (an open class and a pending proposal here) so a screen can say "hoàn thành lớp trước khi xóa".
 const teacherRead = { ok: true, request: reqRow(), blockers: { open_cohorts: 1, pending_proposals: 1, other: 0, total: 2 },
   cohorts: [{ id: cohort, title: 'Lớp T', kind: 'group', status: 'open', intake_open: true, revision: 2, learners: 4 }], items: 5, visible_items: 3 };
-// LC3d: one page of the Owner's content list, as migration 20261212090000 builds it (a course with one own lesson, a reading unit).
+// LC3d: one page of the Owner's content list, as migration 20261211190055 builds it (a course with one own lesson, a reading unit).
 const row = (id, over = {}) => ({ item_id: id, kind: 'video_lesson', title: `Bài ${id}`, latest_seq: 2, latest_status: 'submitted', latest_decision: 'pending',
   approved_seq: 1, shown_seq: 1, learner_visible: true, visible: true, ...over });
 const contentPage = (over = {}) => ({ ok: true, request_id: request, open: true,
@@ -414,7 +414,7 @@ test('migration and Edge agree: every RPC, argument name, error name and fixed l
   schema('mcy_content_transfer_owner', 'p_actor_id uuid, p_item_ids text\\[\\], p_to_teacher_id uuid');
   schema('mcy_owner_live_cohort_intake_set', 'p_actor uuid, p_cohort_id uuid, p_open boolean, p_expected_revision integer');
   assert.match(LIST_MIGRATION.replace(/\s+/g, ' '), /create function public\.mcy_owner_teacher_deletion_content\(p_actor uuid, p_request_id uuid, p_cursor text, p_limit integer\)/);
-  assert.match(LIST_MIGRATION, /NOT APPLIED/);
+  assert.match(LIST_MIGRATION, /^-- APPLIED to staging mhumbczqrzutdnraafhs on 12\/12\/2026 \(remote version 20261211190055;/);
   assert.doesNotMatch(LIST_MIGRATION, /grant [^;]*\b(anon|authenticated)\b/i);
   assert.doesNotMatch(LIST_MIGRATION, /errcode = '(40001|40P01)'/);
   assert.ok(MIGRATION.includes(`'${TEACHER_DELETION_CONFIRMATION}'`));
