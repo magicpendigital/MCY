@@ -81,4 +81,6 @@ Xét: giao diện/điều hướng/trợ năng (có, nhãn đọc màn hình, �
 - [x] 3 Màn Owner (`020b187`)
 - [x] 4 Học viên: "Giảng viên MCY" cho lớp (`020b187`); video cần đổi Edge (Q7), chưa làm
 - [x] 5 Kiểm + tự rà soát R2 (Playwright fixture, `check:quick`, `test:unit`, `check:ios15`; iPhone thật CHƯA CHẠY)
+- [x] 5b Owner duyệt hai câu chữ mới 12/12/2026 ("Duyệt 2 câu chữ trên"): "Hàng đợi xóa tài khoản giảng viên chưa có trên máy chủ này. Ô mời và danh sách giảng viên vẫn dùng được." và "Chức năng xóa tài khoản giảng viên đang tắt." Vẫn là chữ nháp, chưa qua người hiểu luật
+- [ ] 5c Owner yêu cầu 12/12: bước 2 Owner phải xem danh sách khóa học và nội dung từng bài trước khi quyết định chuyển giao (cần vẽ lại bảng, Owner duyệt, rồi mới code); Q7 video: Owner đồng ý đổi Edge (chưa deploy, cần yêu cầu riêng)
 - [ ] 6 Owner thử trên staging
