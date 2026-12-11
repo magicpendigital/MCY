@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createOwnerControlPlaneHandler} from '../supabase/functions/_shared/ownerControlPlane.ts';
-import {buildManifest, syncContentSnapshot, EDITORS_CHOICE_LABEL} from '../supabase/functions/_shared/contentPublication.ts';
+import {buildManifest, syncContentSnapshot, EDITORS_CHOICE_LABEL, MCY_TEACHER_LABEL} from '../supabase/functions/_shared/contentPublication.ts';
 import {videoCatalogItems} from '../supabase/functions/_shared/videoCatalogCandidates.ts';
 const actor='56000000-0000-4000-8000-000000000001';
 const display=()=>({discover_order:['editors_choice','video_groups','quick_find','reading'],policies:{show_teacher_names:true,ai_image_label:true},editors_choice:[]});
@@ -159,6 +159,23 @@ test('Owner rule 3/12: a teacher without an accepted certificate is not shown at
   // The snapshot does not say why: a teacher whose page is absent from the snapshot (no approved profile) is also unnamed.
   const bare=buildManifest(withTeachers([tLesson('video-x',null,{author_label:'Unverified Teacher'}),group('group-x',['video-x'])],[]));
   assert.deepEqual([bare.lessons[0].byline,'teacher_ref' in bare.lessons[0]],[null,false]);
+});
+test('LC3d Q3: byline_mcy_teacher shows "Giảng viên MCY" (names on) or nothing (names off), never the old name, "MCY biên soạn" or a page link; absent keeps the old rule',()=>{
+  const items=[lesson('video-moved',{byline_mcy_teacher:true}),tLesson('video-ended','t-aaaaaaaaaaaa',{author_label:'Ended Teacher',byline_mcy_teacher:true}),
+    tLesson('video-live','t-bbbbbbbbbbbb',{byline_mcy_teacher:false}),lesson('video-mcy',{byline_mcy_teacher:false}),lesson('video-old'),
+    group('group-moved',['video-moved','video-ended','video-live','video-mcy','video-old'],{byline_mcy_teacher:true})];
+  const m=buildManifest(withTeachers(items,[page('t-aaaaaaaaaaaa',{name:'Ended Teacher'}),page('t-bbbbbbbbbbbb')]));
+  assert.equal(MCY_TEACHER_LABEL,'Giảng viên MCY');
+  assert.deepEqual(Object.fromEntries(m.lessons.map(l=>[l.id,[l.byline,l.teacher_ref??null]])),{'video-moved':[MCY_TEACHER_LABEL,null],'video-ended':[MCY_TEACHER_LABEL,null],
+    'video-live':['Fictional Teacher','t-bbbbbbbbbbbb'],'video-mcy':[EDITORS_CHOICE_LABEL,null],'video-old':[EDITORS_CHOICE_LABEL,null]});
+  assert.deepEqual([m.groups[0].byline,m.groups[0].teacher_ref??null],[MCY_TEACHER_LABEL,null]);
+  assert.deepEqual(m.teachers.map(t=>t.ref),['t-bbbbbbbbbbbb'],'the ended teacher page is no longer linked, so it is not published');
+  assert.equal(JSON.stringify(m).includes('Ended Teacher'),false);
+  const off={...display(),policies:{show_teacher_names:false,ai_image_label:true}};
+  const quiet=buildManifest(withTeachers(items,[page('t-aaaaaaaaaaaa')],off));
+  assert.deepEqual(Object.fromEntries(quiet.lessons.map(l=>[l.id,l.byline])),{'video-moved':null,'video-ended':null,'video-live':null,'video-mcy':EDITORS_CHOICE_LABEL,'video-old':EDITORS_CHOICE_LABEL});
+  assert.equal(quiet.groups[0].byline,null);
+  for(const odd of ['true',1,null]) assert.equal(buildManifest(source([lesson('video-x',{byline_mcy_teacher:odd}),group('g',['video-x'])])).lessons[0].byline,EDITORS_CHOICE_LABEL,String(odd));
 });
 test('approving a profile and deciding a certificate republish the snapshot; a refused decision does not',async()=>{
   const teacher='59300000-0000-4000-8000-000000000002';
