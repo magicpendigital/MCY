@@ -131,7 +131,8 @@ export function LiveClassDetail({ userId, entitlement, window, onBack }: { userI
   const pt = cohort.kind === "pt_1_1";
   const joinable = entitlement.state === "active" && (cohort.status === "open" || cohort.status === "active");
   const next = joinable ? nextSession(cohort.sessions, window, now) : null;
-  const meta = [cohort.teacherName ?? "",
+  // LC3 Q7 (Owner 11/12): a class whose teacher account was deleted keeps showing a neutral byline, never an empty slot.
+  const meta = [cohort.teacherName ?? t("lc.teacher.mcy"),
     entitlement.state === "scheduled" ? t("lc.from", { date: dayMonthVN(entitlement.validFrom) })
       : entitlement.validUntil ? t(pt ? "lc.until.pt" : "lc.until.group", { date: dayMonthVN(entitlement.validUntil) }) : "",
     t("lc.vnTime")].filter(Boolean).join(" · ");
