@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
   approveDeletion, confirmWordMatches, deletionFailure, executeDeletion, hideOwnContent, itemBatches, ownerNoteValid, ownTeacherItemIds,
-  readDeletionChecklist, readDeletionQueue, readTeacherDeletion, refuseDeletion, stopCohortIntake, submitTeacherDeletion, typedCodeMatches,
+  readDeletionChecklist, readDeletionContent, readDeletionQueue, readTeacherDeletion, refuseDeletion, stopCohortIntake, submitTeacherDeletion, typedCodeMatches,
   validItemIds, withdrawTeacherDeletion,
 } from "../src/backend/teacherDeletionClient.ts";
 import { handleTeacherDeletionStaff, handleTeacherDeletionTeacher } from "../supabase/functions/_shared/teacherDeletion.ts";
@@ -226,11 +226,58 @@ test("error mapping covers every name the Edge may send; unknown names are unava
   const expected = {
     stale_revision: "stale", request_not_open: "stale", request_not_approved: "stale", teacher_state_changed: "stale", teacher_busy: "busy",
     cohort_closed: "busy", cohort_intake_closed: "busy", deletion_conflict: "busy", no_open_request: "no_open_request", blockers_remain: "blocked",
-    learners_not_notified: "not_notified", code_mismatch: "code_mismatch", deletion_limit_reached: "limit", teacher_deletion_unavailable: "off",
+    learners_not_notified: "not_notified", code_mismatch: "code_mismatch", content_list_changed: "stale", deletion_limit_reached: "limit", teacher_deletion_unavailable: "off",
     deletion_unavailable: "unavailable", request_not_found: "not_found", teacher_not_found: "not_found", invalid_request: "invalid", owner_required: "forbidden",
     deletion_access_denied: "forbidden", made_up_code: "unavailable", "": "unavailable",
   };
   for (const [code, reason] of Object.entries(expected)) assert.equal(deletionFailure(code), reason, code);
+});
+
+// LC3d (plan 2026-12-12-lc3d-backend-r3): the Owner's content list, through the real Edge handler.
+const row = (id, over = {}) => ({ item_id: id, kind: "video_lesson", title: `Bài ${id}`, latest_seq: 1, latest_status: "submitted", latest_decision: "approved",
+  approved_seq: 1, shown_seq: 1, learner_visible: true, visible: true, ...over });
+const contentPage = (over = {}) => ({ ok: true, request_id: REQ, open: true,
+  rows: [row("course-t", { kind: "course_group", title: "  Khóa T ", lessons: [row("vid-a", { latest_seq: 2, latest_decision: "pending" })], other_lessons: 1 }),
+    row("read-t", { kind: "reading_unit", title: "", latest_decision: null, approved_seq: null, shown_seq: null, learner_visible: false, visible: false })],
+  next_cursor: "read-t", transferred: [{ item_id: "vid-z", kind: "video_lesson", title: "Bài đã chuyển", to: "mcy", at: T1 }],
+  summary: { courses: 1, lessons: 1, reading_units: 1, visible: 2, hidden: 1, pending_review: 1, transferred: 1 }, ...over });
+
+test("LC3d content list: pages by cursor, parses rows, lessons and moved items; a moved cursor is 'stale'; a bad answer is unavailable", async () => {
+  const { invoke, calls } = ownerInvoke({ mcy_owner_teacher_deletion_content: ok(contentPage()) });
+  const p = await readDeletionContent(invoke, REQ);
+  assert.equal(p.ok, true);
+  assert.deepEqual(calls[0].args, { p_actor: ACTOR, p_request_id: REQ, p_cursor: null, p_limit: null });
+  assert.deepEqual([p.value.open, p.value.nextCursor, p.value.rows.map(r => [r.itemId, r.kind, r.title])],
+    [true, "read-t", [["course-t", "course_group", "Khóa T"], ["read-t", "reading_unit", "—"]]]);
+  assert.deepEqual(p.value.rows[0].lessons.map(l => [l.itemId, l.latestSeq, l.latestDecision, l.shownSeq, l.learnerVisible]), [["vid-a", 2, "pending", 1, true]]);
+  assert.equal(p.value.rows[0].otherLessons, 1);
+  assert.equal("lessons" in p.value.rows[1], false);
+  assert.deepEqual(p.value.transferred, [{ itemId: "vid-z", kind: "video_lesson", title: "Bài đã chuyển", to: "mcy", at: T1 }]);
+  assert.deepEqual(p.value.summary, { courses: 1, lessons: 1, readingUnits: 1, visible: 2, hidden: 1, pendingReview: 1, transferred: 1 });
+  // The next page: cursor and size go through; a later page must not carry the moved list.
+  const next = ownerInvoke({ mcy_owner_teacher_deletion_content: ok(contentPage({ rows: [], next_cursor: null, transferred: [] })) });
+  const n = await readDeletionContent(next.invoke, REQ, "read-t", 50);
+  assert.deepEqual([n.ok, n.value.rows.length], [true, 0]);
+  assert.deepEqual(next.calls[0].args, { p_actor: ACTOR, p_request_id: REQ, p_cursor: "read-t", p_limit: 50 });
+  assert.deepEqual(await readDeletionContent(async () => ({ data: contentPage(), code: "" }), REQ, "read-t"), { ok: false, reason: "unavailable" });
+  // Refused before sending: a bad request id, cursor or page size.
+  const never = async () => { throw new Error("must not call"); };
+  for (const args of [["x"], [REQ, "Bad Cursor"], [REQ, ""], [REQ, null, 0], [REQ, null, 51], [REQ, null, 2.5]]) {
+    assert.deepEqual(await readDeletionContent(never, ...args), { ok: false, reason: "invalid" }, JSON.stringify(args));
+  }
+  // Errors and answers outside the contract.
+  assert.deepEqual(await readDeletionContent(ownerInvoke({ mcy_owner_teacher_deletion_content: err("PT409", "content_list_changed") }).invoke, REQ, "course-t"), { ok: false, reason: "stale" });
+  assert.deepEqual(await readDeletionContent(ownerInvoke({ mcy_owner_teacher_deletion_content: err("22023", "request_not_found") }).invoke, REQ), { ok: false, reason: "not_found" });
+  assert.deepEqual(await readDeletionContent(ownerInvoke({ mcy_owner_teacher_deletion_content: err("42501", "owner_required") }).invoke, REQ), { ok: false, reason: "forbidden" });
+  assert.deepEqual(await readDeletionContent(ownerInvoke({}, offEnv).invoke, REQ), { ok: false, reason: "off" });
+  for (const bad of [contentPage({ request_id: COHORT }), contentPage({ teacher_id: ACTOR }), contentPage({ rows: [row("x", { author_id: ACTOR })], next_cursor: null }),
+    contentPage({ transferred: [{ item_id: "vid-z", kind: "video_lesson", title: "x", to: ACTOR, at: T1 }] })]) {
+    assert.deepEqual(await readDeletionContent(async () => ({ data: bad, code: "" }), REQ), { ok: false, reason: "unavailable" });
+  }
+  // A closed request (withdrawn, done) is an empty list, not an error.
+  const closed = { ok: true, request_id: REQ, open: false, rows: [], next_cursor: null, transferred: [], summary: { courses: 0, lessons: 0, reading_units: 0, visible: 0, hidden: 0, pending_review: 0, transferred: 0 } };
+  const c = await readDeletionContent(async () => ({ data: closed, code: "" }), REQ);
+  assert.deepEqual([c.ok, c.value.open, c.value.rows], [true, false, []]);
 });
 
 test("iOS 15 source scan and no storage, logging or raw codes in the client", () => {

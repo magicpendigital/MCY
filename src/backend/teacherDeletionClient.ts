@@ -4,7 +4,7 @@
 // request it answers (same id, same cohort); anything else is "unavailable", never guessed. Error codes are mapped to a small set of
 // reasons here and never reach a screen raw. iOS 15 safe (INC-001 list, see the source scan in tests/teacher-deletion-client.test.mjs).
 import {
-  isDeletionChecklist, isDeletionQueue, isDeletionRequestAnswer, isExecuteAnswer, isHideAnswer, isIntakeAnswer, isTeacherDeletionRead,
+  isDeletionChecklist, isDeletionContentList, isDeletionQueue, isDeletionRequestAnswer, isExecuteAnswer, isHideAnswer, isIntakeAnswer, isTeacherDeletionRead,
   LEGACY_BLOCKER_KEYS, TEACHER_DELETION_CONFIRMATION, TEACHER_DELETION_LIMITS,
   type TeacherDeletionRefuseCode, type TeacherDeletionStatus,
 } from "../../supabase/functions/_shared/teacherDeletionContract.ts";
@@ -59,7 +59,8 @@ export type DeletionFailure =
   | "invalid";         // refused before or by the server as malformed
 export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: DeletionFailure };
 
-const STALE = ["stale_revision", "request_not_open", "request_not_approved", "teacher_state_changed"];
+// content_list_changed (LC3d): the cursor no longer names a row of the list; the screen reloads from the first page.
+const STALE = ["stale_revision", "request_not_open", "request_not_approved", "teacher_state_changed", "content_list_changed"];
 const BUSY = ["teacher_busy", "cohort_closed", "cohort_intake_closed", "deletion_conflict"];
 const FORBIDDEN = ["teacher_required", "owner_required", "staff_required", "account_blocked", "actor_required", "deletion_access_required",
   "content_access_required", "cohort_access_required", "owner_cannot_be_subject", "deletion_access_denied", "owner_access_required",
@@ -301,3 +302,47 @@ export async function executeDeletion(invoke: OwnerDeletionInvoke, requestId: st
 
 /** Number of legacy editorial record kinds the counts cover (shown as "9 loại"). */
 export const LEGACY_KINDS = LEGACY_BLOCKER_KEYS.length;
+
+// ---- LC3d (plan plans/active/2026-12-12-lc3d-backend-r3.md): the Owner's list of one teacher's content for a deletion request -------
+// Read only, one page at a time (cursor = the last row's item id). Filters (Đang hiện / Đã ẩn) are applied on the rows of the page;
+// the counts come from `summary`. No account id, email or teacher name is in the answer (the contract refuses any).
+export type ContentRowKind = "course_group" | "video_lesson" | "reading_unit";
+export type ContentReviewDecision = "pending" | "approved" | "changes_requested" | "withdrawn";
+export type DeletionContentRow = {
+  itemId: string; kind: ContentRowKind; title: string;
+  latestSeq: number | null; latestStatus: "draft" | "submitted" | null; latestDecision: ContentReviewDecision | null;
+  approvedSeq: number | null; shownSeq: number | null; learnerVisible: boolean; visible: boolean;
+  /** A course only: the teacher's own lessons in course order, and how many other lessons it holds (MCY or another teacher). */
+  lessons?: DeletionContentRow[]; otherLessons?: number;
+};
+export type DeletionContentMoved = { itemId: string; kind: ContentRowKind; title: string; to: "mcy" | "teacher"; at: string };
+export type DeletionContentSummary = { courses: number; lessons: number; readingUnits: number; visible: number; hidden: number; pendingReview: number; transferred: number };
+export type DeletionContentPage = { open: boolean; rows: DeletionContentRow[]; nextCursor: string | null; transferred: DeletionContentMoved[]; summary: DeletionContentSummary };
+
+function toContentRow(v: Record<string, unknown>): DeletionContentRow {
+  const row: DeletionContentRow = { itemId: v.item_id as string, kind: v.kind as ContentRowKind, title: (v.title as string).trim() || "—",
+    latestSeq: v.latest_seq as number | null, latestStatus: v.latest_status as DeletionContentRow["latestStatus"],
+    latestDecision: v.latest_decision as ContentReviewDecision | null, approvedSeq: v.approved_seq as number | null, shownSeq: v.shown_seq as number | null,
+    learnerVisible: v.learner_visible as boolean, visible: v.visible as boolean };
+  if (Array.isArray(v.lessons)) { row.lessons = (v.lessons as Record<string, unknown>[]).map(toContentRow); row.otherLessons = v.other_lessons as number; }
+  return row;
+}
+
+/** One page of the list. `cursor` is null for the first page; `limit` 1..50 (absent = 20). A moved cursor answers "stale". */
+export async function readDeletionContent(invoke: OwnerDeletionInvoke, requestId: string, cursor: string | null = null, limit?: number): Promise<Outcome<DeletionContentPage>> {
+  if (!UUID.test(requestId) || (cursor !== null && !ITEM_ID.test(cursor))
+    || (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= TEACHER_DELETION_LIMITS.contentPageMax))) return fail("invalid");
+  const res = await ownerCall(invoke, { action: "teacher_deletion_content_list", requestId, ...(cursor !== null ? { cursor } : {}), ...(limit !== undefined ? { limit } : {}) });
+  if (!res.ok) return res;
+  const v = res.value;
+  if (!isDeletionContentList(v, cursor === null) || !plain(v) || v.request_id !== requestId) return fail("unavailable");
+  const s = v.summary as Record<string, number>;
+  return { ok: true, value: {
+    open: v.open as boolean,
+    rows: (v.rows as Record<string, unknown>[]).map(toContentRow),
+    nextCursor: v.next_cursor as string | null,
+    transferred: (v.transferred as Record<string, unknown>[]).map(t => ({ itemId: t.item_id as string, kind: t.kind as ContentRowKind,
+      title: (t.title as string).trim() || "—", to: t.to as "mcy" | "teacher", at: t.at as string })),
+    summary: { courses: s.courses, lessons: s.lessons, readingUnits: s.reading_units, visible: s.visible, hidden: s.hidden, pendingReview: s.pending_review, transferred: s.transferred },
+  } };
+}

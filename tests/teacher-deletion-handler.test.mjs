@@ -5,12 +5,14 @@ import { createOwnerControlPlaneHandler } from '../supabase/functions/_shared/ow
 import { createTeacherCollaborationHandler } from '../supabase/functions/_shared/teacherCollaboration.ts';
 import { liveFailure } from '../supabase/functions/_shared/liveClasses.ts';
 import { teacherDeletionFailure, teacherDeletionOpen, teacherDeletionStaffActions, teacherDeletionTeacherActions } from '../supabase/functions/_shared/teacherDeletion.ts';
-import { TEACHER_DELETION_CONFIRMATION, TEACHER_DELETION_ERRORS, TEACHER_DELETION_REFUSE_CODES, LEGACY_BLOCKER_KEYS } from '../supabase/functions/_shared/teacherDeletionContract.ts';
+import { TEACHER_DELETION_CONFIRMATION, TEACHER_DELETION_ERRORS, TEACHER_DELETION_REFUSE_CODES, LEGACY_BLOCKER_KEYS, isDeletionContentList } from '../supabase/functions/_shared/teacherDeletionContract.ts';
 
 // LC3 backend Edge contract (plan 2026-12-05-lc3-teacher-deletion-request). Fake rpc only: fixtures, not role, RLS, JWT or staging evidence.
 // The SQL side is proven by tests/teacher-deletion-rehearsal.cjs (PGlite); the static checks below tie the two files together.
 const STAGING = 'https://mhumbczqrzutdnraafhs.supabase.co';
 const MIGRATION = readFileSync(new URL('../supabase/migrations/20261210163215_teacher_deletion_requests.sql', import.meta.url), 'utf8');
+// LC3d (plan 2026-12-12-lc3d-backend-r3): the Owner's content list, a LOCAL migration NOT APPLIED to staging yet.
+const LIST_MIGRATION = readFileSync(new URL('../supabase/migrations/20261212090000_lc3d_owner_teacher_content_list.sql', import.meta.url), 'utf8');
 const actor = '3c000000-0000-4000-8000-000000000001';
 const request = '3c000000-0000-4000-8000-0000000000a1';
 const cohort = '3c000000-0000-4000-8000-0000000000c1';
@@ -31,6 +33,14 @@ const counts = (over = {}) => ({ open_cohorts: 0, pending_proposals: 0, open_coh
 // Round 5: the teacher read carries the blocker numbers (an open class and a pending proposal here) so a screen can say "hoàn thành lớp trước khi xóa".
 const teacherRead = { ok: true, request: reqRow(), blockers: { open_cohorts: 1, pending_proposals: 1, other: 0, total: 2 },
   cohorts: [{ id: cohort, title: 'Lớp T', kind: 'group', status: 'open', intake_open: true, revision: 2, learners: 4 }], items: 5, visible_items: 3 };
+// LC3d: one page of the Owner's content list, as migration 20261212090000 builds it (a course with one own lesson, a reading unit).
+const row = (id, over = {}) => ({ item_id: id, kind: 'video_lesson', title: `Bài ${id}`, latest_seq: 2, latest_status: 'submitted', latest_decision: 'pending',
+  approved_seq: 1, shown_seq: 1, learner_visible: true, visible: true, ...over });
+const contentPage = (over = {}) => ({ ok: true, request_id: request, open: true,
+  rows: [row('course-t', { kind: 'course_group', title: 'Khóa T', latest_seq: 1, latest_decision: 'approved', lessons: [row('vid-a')], other_lessons: 2 }),
+    row('read-t', { kind: 'reading_unit', latest_seq: 1, latest_decision: null, approved_seq: null, shown_seq: null, learner_visible: false, visible: false })],
+  next_cursor: null, transferred: [{ item_id: 'vid-z', kind: 'video_lesson', title: 'Bài đã chuyển', to: 'mcy', at: T0 }],
+  summary: { courses: 1, lessons: 1, reading_units: 1, visible: 2, hidden: 1, pending_review: 1, transferred: 1 }, ...over });
 // A plausible answer for each RPC, as the migration builds it.
 function goodAnswer(name, args) {
   switch (name) {
@@ -42,6 +52,7 @@ function goodAnswer(name, args) {
     case 'mcy_owner_live_cohort_intake_set': return { data: { ok: true, cohort_id: args.p_cohort_id, intake_open: args.p_open, revision: 4 }, error: null };
     case 'mcy_owner_teacher_deletion_queue_read': return { data: { ok: true, requests: [ownerReq()] }, error: null };
     case 'mcy_owner_teacher_deletion_checklist': return { data: { ok: true, request: ownerReq(), counts: counts(), blocked: false, needs_learners_notified: true }, error: null };
+    case 'mcy_owner_teacher_deletion_content': return { data: contentPage(), error: null };
     case 'mcy_owner_teacher_deletion_refuse': return { data: { ok: true, request: ownerReq({ status: 'refused', decided_at: T0, refuse_reason_code: args.p_reason_code, revision: 2 }) }, error: null };
     case 'mcy_owner_teacher_deletion_approve': return { data: { ok: true, request: ownerReq({ status: 'executing', decided_at: T0, revision: 2, counts_at_approval: counts() }) }, error: null };
     case 'mcy_owner_teacher_deletion_execute': return { data: { ok: true, request: ownerReq({ status: 'done', decided_at: T0, executed_step: 6, revision: 3 }) }, error: null };
@@ -84,6 +95,7 @@ function teacherPlane(options = {}) {
 const staffBodies = {
   teacher_deletion_queue: { action: 'teacher_deletion_queue' },
   teacher_deletion_checklist: { action: 'teacher_deletion_checklist', requestId: request },
+  teacher_deletion_content_list: { action: 'teacher_deletion_content_list', requestId: request, cursor: null, limit: 20 },
   teacher_deletion_refuse: { action: 'teacher_deletion_refuse', requestId: request, reasonCode: 'identity_unclear', note: '  Ghi chú riêng  ', expectedRevision: 1 },
   teacher_deletion_approve: { action: 'teacher_deletion_approve', requestId: request, typedCode: 'XOA-1A2B3C', learnersNotified: true, expectedRevision: 1 },
   teacher_deletion_execute: { action: 'teacher_deletion_execute', requestId: request },
@@ -120,6 +132,7 @@ test('owner actions: the actor comes from the token, arguments map one to one, t
   const expected = {
     teacher_deletion_queue: ['mcy_owner_teacher_deletion_queue_read', { p_actor: actor }],
     teacher_deletion_checklist: ['mcy_owner_teacher_deletion_checklist', { p_actor: actor, p_request_id: request }],
+    teacher_deletion_content_list: ['mcy_owner_teacher_deletion_content', { p_actor: actor, p_request_id: request, p_cursor: null, p_limit: 20 }],
     teacher_deletion_refuse: ['mcy_owner_teacher_deletion_refuse', { p_actor: actor, p_request_id: request, p_reason_code: 'identity_unclear', p_note: 'Ghi chú riêng', p_expected_revision: 1 }],
     teacher_deletion_approve: ['mcy_owner_teacher_deletion_approve', { p_actor: actor, p_request_id: request, p_typed_code: 'XOA-1A2B3C', p_learners_notified: true, p_expected_revision: 1 }],
     teacher_deletion_execute: ['mcy_owner_teacher_deletion_execute', { p_actor: actor, p_request_id: request }],
@@ -197,6 +210,17 @@ test('inputs: wrong types, bad ids, bad codes and oversized lists are 400 before
     ['teacher_deletion_withdraw', { request_id: request }], ['teacher_deletion_withdraw', { request_id: request, expected_revision: 0 }],
     ['teacher_deletion_hide_content', { item_ids: [] }], ['teacher_deletion_hide_content', { item_ids: ['a', 'a'] }], ['teacher_deletion_hide_content', { item_ids: ['A'] }],
     ['teacher_deletion_stop_intake', { cohort_id: 'x' }], ['teacher_deletion_read', { anything: 1 }]];
+  // LC3d content list: a cursor is an item id, a page is 1..50; both are optional (absent = first page, 20 rows).
+  for (const body of [{ ...staffBodies.teacher_deletion_content_list, cursor: 'Bad Cursor' }, { ...staffBodies.teacher_deletion_content_list, cursor: 'x'.repeat(81) },
+    { ...staffBodies.teacher_deletion_content_list, cursor: 5 }, { ...staffBodies.teacher_deletion_content_list, cursor: '' },
+    { ...staffBodies.teacher_deletion_content_list, limit: 0 }, { ...staffBodies.teacher_deletion_content_list, limit: 51 }, { ...staffBodies.teacher_deletion_content_list, limit: 2.5 },
+    { ...staffBodies.teacher_deletion_content_list, limit: '20' }, { ...staffBodies.teacher_deletion_content_list, requestId: 'x' }, { action: 'teacher_deletion_content_list' },
+    { ...staffBodies.teacher_deletion_content_list, teacherId: teacher }, { ...staffBodies.teacher_deletion_content_list, filter: 'visible' }]) {
+    const o = ownerPlane();
+    assert.equal((await o.run(body)).status, 400, JSON.stringify(body));
+    assert.equal(o.calls.length, 0);
+  }
+  assert.equal((await teacherPlane().run('teacher_deletion_content_list', { request_id: request })).status, 400, 'not on the teacher plane');
   for (const [action, payload] of badTeacher) {
     const t = teacherPlane();
     assert.equal((await t.run(action, payload)).status, 400, `${action} ${JSON.stringify(payload)}`);
@@ -327,6 +351,43 @@ test('execute: a finished deletion (and a replay) sweeps the cleanup queues and 
   assert.equal('snapshotSynced' in (await none.run(staffBodies.teacher_deletion_content_transfer)).body, false);
 });
 
+test('LC3d content list: paging arguments pass through, the answer is checked key by key, nothing is written or rebuilt', async () => {
+  const first = ownerPlane({ storage: true });
+  const r = await first.run({ action: 'teacher_deletion_content_list', requestId: request.toUpperCase() });
+  assert.equal(r.status, 200);
+  assert.deepEqual(first.calls, [{ name: 'mcy_owner_teacher_deletion_content', args: { p_actor: actor, p_request_id: request, p_cursor: null, p_limit: null } }], 'a read: no snapshot rebuild');
+  assert.deepEqual(r.body, contentPage());
+  const next = ownerPlane();
+  await next.run({ action: 'teacher_deletion_content_list', requestId: request, cursor: 'course-t', limit: 50 });
+  assert.deepEqual(next.calls[0].args, { p_actor: actor, p_request_id: request, p_cursor: 'course-t', p_limit: 50 });
+  const list = (data, body = staffBodies.teacher_deletion_content_list) => ownerPlane({ rpc: (n, a) => n === 'mcy_owner_teacher_deletion_content' ? { data, error: null } : goodAnswer(n, a) }).run(body);
+  const page = contentPage();
+  const [course, reading] = page.rows;
+  const bad = {
+    'an account id': { ...page, teacher_id: teacher }, 'a teacher name': { ...page, rows: [{ ...course, teacher_name: 'Cô T' }, reading] },
+    'an author on a row': { ...page, rows: [{ ...course, author_id: teacher }, reading] }, 'an email on a moved item': { ...page, transferred: [{ ...page.transferred[0], to_email: 'u@example.invalid' }] },
+    'who received a moved item': { ...page, transferred: [{ ...page.transferred[0], to: teacher }] }, 'a lesson that is a course': { ...page, rows: [{ ...course, lessons: [{ ...course }] }, reading] },
+    'lessons on a lesson': { ...page, rows: [course, { ...reading, kind: 'video_lesson', lessons: [] }] }, 'a learner-visible row without a switch': { ...page, rows: [course, { ...reading, learner_visible: true }] },
+    'a shown version above the latest': { ...page, rows: [course, { ...reading, shown_seq: 4, learner_visible: true, visible: true }] }, 'a bad kind': { ...page, rows: [{ ...course, kind: 'screen_text' }, reading] },
+    'a cursor that is not the last row': { ...page, next_cursor: 'course-t' }, 'a cursor on an empty page': { ...page, rows: [], next_cursor: 'read-t' },
+    'counts that do not add up': { ...page, summary: { ...page.summary, hidden: 0 } }, 'a missing count': { ...page, summary: { ...page.summary, pending_review: undefined } },
+    'another request': { ...page, request_id: teacher }, 'too many rows': { ...page, rows: Array.from({ length: 51 }, (_, i) => row(`v-${i}`)) },
+    'a closed request with rows': { ...page, open: false }, 'ok false': { ...page, ok: false },
+  };
+  for (const [why, data] of Object.entries(bad)) assert.equal((await list(JSON.parse(JSON.stringify(data)))).status, 503, why);
+  // A later page never carries the moved-away list; a closed request is an empty answer.
+  assert.equal((await list(page, { ...staffBodies.teacher_deletion_content_list, cursor: 'course-t' })).status, 503);
+  assert.equal((await list({ ...page, transferred: [] }, { ...staffBodies.teacher_deletion_content_list, cursor: 'course-t' })).status, 200);
+  const closed = { ok: true, request_id: request, open: false, rows: [], next_cursor: null, transferred: [], summary: { courses: 0, lessons: 0, reading_units: 0, visible: 0, hidden: 0, pending_review: 0, transferred: 0 } };
+  assert.equal((await list(closed)).status, 200);
+  assert.equal(isDeletionContentList({ ...page, next_cursor: 'read-t' }), true);
+  // Errors: a moved cursor is a conflict the screen answers by starting again; an unknown request is 404; a teacher is 403.
+  const err = (code, message) => ownerPlane({ rpc: () => ({ data: null, error: { code, message } }) }).run(staffBodies.teacher_deletion_content_list);
+  assert.deepEqual(await err('PT409', 'content_list_changed'), { status: 409, body: { error: 'content_list_changed' } });
+  assert.deepEqual(await err('22023', 'request_not_found'), { status: 404, body: { error: 'request_not_found' } });
+  assert.deepEqual(await err('42501', 'owner_required'), { status: 403, body: { error: 'owner_required' } });
+});
+
 test('teacher hide: rebuilds the learner snapshot only when something was hidden', async () => {
   const t = teacherPlane({ storage: true });
   const r = await t.run('teacher_deletion_hide_content', teacherBodies.teacher_deletion_hide_content);
@@ -352,13 +413,17 @@ test('migration and Edge agree: every RPC, argument name, error name and fixed l
   schema('mcy_owner_teacher_deletion_execute', 'p_actor uuid, p_request_id uuid');
   schema('mcy_content_transfer_owner', 'p_actor_id uuid, p_item_ids text\\[\\], p_to_teacher_id uuid');
   schema('mcy_owner_live_cohort_intake_set', 'p_actor uuid, p_cohort_id uuid, p_open boolean, p_expected_revision integer');
+  assert.match(LIST_MIGRATION.replace(/\s+/g, ' '), /create function public\.mcy_owner_teacher_deletion_content\(p_actor uuid, p_request_id uuid, p_cursor text, p_limit integer\)/);
+  assert.match(LIST_MIGRATION, /NOT APPLIED/);
+  assert.doesNotMatch(LIST_MIGRATION, /grant [^;]*\b(anon|authenticated)\b/i);
+  assert.doesNotMatch(LIST_MIGRATION, /errcode = '(40001|40P01)'/);
   assert.ok(MIGRATION.includes(`'${TEACHER_DELETION_CONFIRMATION}'`));
   // The refuse reasons: the table check, the RPC check and the Edge list are the same five.
   for (const code of TEACHER_DELETION_REFUSE_CODES) assert.equal(MIGRATION.split(`'${code}'`).length - 1 >= 2, true, code);
   // The nine legacy tables the checklist counts are the ones the guard expects (the Edge list is the checklist's key list).
   for (const key of LEGACY_BLOCKER_KEYS) assert.ok(MIGRATION.includes(`'${key}', (select count(*) from public.${key} x`), key);
   // Every business error the migration raises is a name the Edge maps (nothing falls through to the generic answer), and vice versa.
-  const raised = new Set([...MIGRATION.matchAll(/errcode = '(PT409|PT429|42501|22023)', message = '([a-z0-9_]+)'/g)].map(m => m[2]));
+  const raised = new Set([...(MIGRATION + LIST_MIGRATION).matchAll(/errcode = '(PT409|PT429|42501|22023)', message = '([a-z0-9_]+)'/g)].map(m => m[2]));
   const mapped = new Set(Object.values(TEACHER_DELETION_ERRORS).flat());
   // content_versions_are_immutable is the text of the patched immutable-versions guard: execute catches it and answers guard_refused.
   const internal = new Set(['cohort_change_not_allowed', 'deletion_request_change_not_allowed', 'cohort_not_found_or_closed', 'content_versions_are_immutable']);

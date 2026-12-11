@@ -13,14 +13,15 @@ export type TeacherDeletionStatus = typeof TEACHER_DELETION_STATUSES[number];
 /** The fixed refusal reasons (same list as the table check and mcy_owner_teacher_deletion_refuse). */
 export const TEACHER_DELETION_REFUSE_CODES = ["identity_unclear", "not_requested_by_teacher", "open_dispute", "duplicate", "other"] as const;
 export type TeacherDeletionRefuseCode = typeof TEACHER_DELETION_REFUSE_CODES[number];
-export const TEACHER_DELETION_LIMITS = { itemIds: 100, noteMax: 300, queueMax: 100, cohortsMax: 100 } as const;
+export const TEACHER_DELETION_LIMITS = { itemIds: 100, noteMax: 300, queueMax: 100, cohortsMax: 100, contentPageMax: 50, contentPageDefault: 20,
+  courseLessonsMax: 100, transferredMax: 100 } as const;
 export const LEGACY_BLOCKER_KEYS = ["editorial_ai_grants", "editorial_publication_events", "editorial_review_events", "editorial_versions",
   "session_alternatives", "session_publication_events", "session_review_events", "session_suitability_rules", "sessions"] as const;
 
 /** Error names the Edge may answer for these actions, by HTTP status. Anything else becomes 503 deletion_unavailable. */
 export const TEACHER_DELETION_ERRORS = {
   conflict: ["stale_revision", "request_not_open", "request_not_approved", "no_open_request", "cohort_closed", "blockers_remain", "learners_not_notified",
-    "cohort_intake_closed", "teacher_not_found", "request_code_unavailable", "teacher_state_changed", "teacher_busy"],
+    "cohort_intake_closed", "teacher_not_found", "request_code_unavailable", "teacher_state_changed", "teacher_busy", "content_list_changed"],
   limit: ["deletion_limit_reached"],
   forbidden: ["teacher_required", "owner_required", "staff_required", "account_blocked", "actor_required", "deletion_access_required",
     "content_access_required", "cohort_access_required", "owner_cannot_be_subject"],
@@ -122,4 +123,51 @@ export function isTransferAnswer(v: unknown): boolean {
     && int(v.moved, 0, TEACHER_DELETION_LIMITS.itemIds) && int(v.already_there, 0, TEACHER_DELETION_LIMITS.itemIds) && int(v.shares_closed, 0, 100000)
     && Array.isArray(v.item_ids) && v.item_ids.length <= TEACHER_DELETION_LIMITS.itemIds && v.item_ids.every(x => typeof x === "string" && ITEM_ID.test(x))
     && (!("snapshotSynced" in v) || typeof v.snapshotSynced === "boolean");
+}
+
+// ---- LC3d (plan plans/active/2026-12-12-lc3d-backend-r3.md; migration 20261212090000, NOT APPLIED): the Owner's list of one teacher's
+// content for an open deletion request. Rows carry item ids, titles, kinds, version numbers, review decisions and switches only:
+// never an account id, an email, a teacher name or another teacher's item (a course row counts those as other_lessons).
+export const CONTENT_ROW_KINDS = ["course_group", "video_lesson", "reading_unit"] as const;
+const DECISIONS = ["pending", "approved", "changes_requested", "withdrawn"] as const;
+const ROW_KEYS = ["item_id", "kind", "title", "latest_seq", "latest_status", "latest_decision", "approved_seq", "shown_seq", "learner_visible", "visible"] as const;
+const COURSE_KEYS = [...ROW_KEYS, "lessons", "other_lessons"] as const;
+const SUMMARY_KEYS = ["courses", "lessons", "reading_units", "visible", "hidden", "pending_review", "transferred"] as const;
+const LIST_KEYS = ["ok", "request_id", "open", "rows", "next_cursor", "transferred", "summary"] as const;
+const seq = (v: unknown) => int(v, 1, 2147483647);
+const itemId = (v: unknown) => typeof v === "string" && ITEM_ID.test(v);
+const title = (v: unknown) => typeof v === "string" && v.length <= 1000;
+
+function isContentRow(v: unknown, child: boolean): boolean {
+  if (!plain(v)) return false;
+  const course = !child && v.kind === "course_group";
+  const keys = course ? COURSE_KEYS : ROW_KEYS;
+  if (!onlyKeys(v, keys) || !allKeys(v, keys)) return false;
+  const base = itemId(v.item_id) && (child ? v.kind === "video_lesson" : oneOf(CONTENT_ROW_KINDS)(v.kind)) && title(v.title)
+    // An item without any version (not expected) reads latest_seq and latest_status null; then nothing is approved or shown.
+    && (v.latest_seq === null ? v.latest_status === null && v.latest_decision === null && v.approved_seq === null && v.shown_seq === null
+      : seq(v.latest_seq) && oneOf(["draft", "submitted"])(v.latest_status))
+    && orNull(v.latest_decision, oneOf(DECISIONS)) && orNull(v.approved_seq, seq) && orNull(v.shown_seq, seq)
+    && typeof v.learner_visible === "boolean" && typeof v.visible === "boolean"
+    && (v.approved_seq === null || (v.approved_seq as number) <= (v.latest_seq as number)) && (v.shown_seq === null || (v.shown_seq as number) <= (v.latest_seq as number))
+    && v.learner_visible === (v.shown_seq !== null)
+    && (!v.learner_visible || v.visible === true);
+  if (!base || !course) return base;
+  const lessons = v.lessons;
+  return Array.isArray(lessons) && lessons.length <= TEACHER_DELETION_LIMITS.courseLessonsMax && lessons.every(l => isContentRow(l, true))
+    && count(v.other_lessons);
+}
+
+/** mcy_owner_teacher_deletion_content: one page of rows (cursor = the last row's item id), the moved-away list on the first page only, counts. */
+export function isDeletionContentList(v: unknown, firstPage = true): boolean {
+  if (!plain(v) || !onlyKeys(v, LIST_KEYS) || !allKeys(v, LIST_KEYS) || v.ok !== true || !uuid(v.request_id) || typeof v.open !== "boolean") return false;
+  const rows = v.rows, moved = v.transferred, sum = v.summary;
+  if (!Array.isArray(rows) || rows.length > TEACHER_DELETION_LIMITS.contentPageMax || !rows.every(r => isContentRow(r, false))) return false;
+  if (!orNull(v.next_cursor, itemId) || (v.next_cursor !== null && (rows.length === 0 || v.next_cursor !== (rows[rows.length - 1] as Record<string, unknown>).item_id))) return false;
+  if (!Array.isArray(moved) || moved.length > TEACHER_DELETION_LIMITS.transferredMax || (!firstPage && moved.length > 0)) return false;
+  const movedOk = moved.every(t => plain(t) && onlyKeys(t, ["item_id", "kind", "title", "to", "at"]) && allKeys(t, ["item_id", "kind", "title", "to", "at"])
+    && itemId(t.item_id) && oneOf(CONTENT_ROW_KINDS)(t.kind) && title(t.title) && oneOf(["mcy", "teacher"])(t.to) && time(t.at));
+  if (!movedOk || !plain(sum) || !onlyKeys(sum, SUMMARY_KEYS) || !allKeys(sum, SUMMARY_KEYS) || !SUMMARY_KEYS.every(k => count(sum[k]))) return false;
+  if (!v.open) return rows.length === 0 && moved.length === 0 && v.next_cursor === null;
+  return (sum.visible as number) + (sum.hidden as number) === (sum.courses as number) + (sum.lessons as number) + (sum.reading_units as number);
 }

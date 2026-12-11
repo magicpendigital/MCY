@@ -11,15 +11,21 @@ export type { ContentManifest, PublishedCertificate, PublishedGroup, PublishedLe
 export const CONTENT_BUCKET = "content-published";
 export const MANIFEST_PATH = "manifest.json";
 export const EDITORS_CHOICE_LABEL = "Lựa chọn của biên tập · MCY biên soạn";
+/** LC3d Q3 (Owner 12/12/2026, option a): the byline of an item a teacher handed to MCY, or of a deleted or ended teacher. */
+export const MCY_TEACHER_LABEL = "Giảng viên MCY";
 
-export type SnapshotItem = { item_id: string; kind: string; seq: number; content_hash: string; title: string; payload: Record<string, unknown>; author_kind: string; origin: string; author_label: string | null; author_ref?: string | null };
+export type SnapshotItem = { item_id: string; kind: string; seq: number; content_hash: string; title: string; payload: Record<string, unknown>; author_kind: string; origin: string; author_label: string | null; author_ref?: string | null; byline_mcy_teacher?: boolean };
 export type SnapshotSource = { display: { discover_order: string[]; policies: { show_teacher_names: boolean; ai_image_label: boolean }; editors_choice: string[] }; display_version: number; items: SnapshotItem[]; teachers?: unknown[] };
 const plain = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === "object" && !Array.isArray(v));
 const clean = (...texts: unknown[]) => texts.every(t => typeof t === "string" && t.length > 0 && !internalWording.test(t));
 const strings = (v: unknown): string[] => Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 
 // The byline never names anyone who is not an active teacher at publish time, and never labels imported content.
+// LC3d (migration 20261212090100, NOT APPLIED): byline_mcy_teacher === true (moved teacher -> MCY, or the teacher is deleted or ended)
+// shows "Giảng viên MCY" while teacher names are shown, and nothing otherwise: never the old name, never "MCY biên soạn", never a page link.
+// Absent (older database) keeps the earlier rule.
 function byline(item: SnapshotItem, showTeacherNames: boolean): string | null {
+  if (item.byline_mcy_teacher === true) return showTeacherNames ? MCY_TEACHER_LABEL : null;
   if (item.author_kind === "teacher") return showTeacherNames && typeof item.author_label === "string" && item.author_label.trim() ? item.author_label.trim().slice(0, 80) : null;
   return item.author_kind === "mcy" && item.origin === "authored" ? EDITORS_CHOICE_LABEL : null;
 }
@@ -81,8 +87,8 @@ export function buildManifest(source: SnapshotSource, now = new Date()): Content
   // approved profile, decided in the database). A teacher without a verified page gets no byline and no page, so the name never reaches a learner.
   const pages = new Map<string, PublishedTeacher>();
   if (show && Array.isArray(source.teachers)) for (const raw of source.teachers) { const p = teacherPage(raw, now); if (p && p.verified && !pages.has(p.ref)) pages.set(p.ref, p); }
-  const nameOf = (item: SnapshotItem): string | null => item.author_kind === "teacher" && !(typeof item.author_ref === "string" && pages.has(item.author_ref)) ? null : byline(item, show);
-  const refOf = (item: SnapshotItem, label: string | null) => label && item.author_kind === "teacher" && typeof item.author_ref === "string" && pages.has(item.author_ref) ? { teacher_ref: item.author_ref } : {};
+  const nameOf = (item: SnapshotItem): string | null => item.byline_mcy_teacher !== true && item.author_kind === "teacher" && !(typeof item.author_ref === "string" && pages.has(item.author_ref)) ? null : byline(item, show);
+  const refOf = (item: SnapshotItem, label: string | null) => label && item.byline_mcy_teacher !== true && item.author_kind === "teacher" && typeof item.author_ref === "string" && pages.has(item.author_ref) ? { teacher_ref: item.author_ref } : {};
   const lessons: PublishedLesson[] = [];
   for (const item of source.items) {
     if (item.kind !== "video_lesson" || !validPayload("video_lesson", item.payload)) continue;

@@ -16,7 +16,7 @@ import { sweepPublicFiles } from "./teacherCertificatesPublic.ts";
 import { sweepOwnerCertificateFiles } from "./teacherCertificates.ts";
 import { sweep as sweepPortraitFiles } from "./teacherPortraits.ts";
 import {
-  isDeletionChecklist, isDeletionQueue, isDeletionRequestAnswer, isExecuteAnswer, isHideAnswer, isIntakeAnswer, isTeacherDeletionRead,
+  isDeletionChecklist, isDeletionContentList, isDeletionQueue, isDeletionRequestAnswer, isExecuteAnswer, isHideAnswer, isIntakeAnswer, isTeacherDeletionRead,
   isTransferAnswer, TEACHER_DELETION_CONFIRMATION, TEACHER_DELETION_ERRORS, TEACHER_DELETION_LIMITS, TEACHER_DELETION_REFUSE_CODES,
 } from "./teacherDeletionContract.ts";
 
@@ -58,6 +58,15 @@ function id(v: unknown, optional = false): string | null {
   if (absent(v)) return optional ? null : fail();
   return typeof v === "string" && uuidPattern.test(v) ? v.toLowerCase() : fail();
 }
+/** LC3d paging: an optional cursor (the last item id of the previous page) and an optional page size 1..50 (absent = 20). */
+function cursor(v: unknown): string | null {
+  if (absent(v)) return null;
+  return typeof v === "string" && itemPattern.test(v) ? v : fail();
+}
+function pageSize(v: unknown): number | null {
+  if (absent(v)) return null;
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= TEACHER_DELETION_LIMITS.contentPageMax ? v : fail();
+}
 function revision(v: unknown): number {
   return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 2147483647 ? v : fail();
 }
@@ -83,7 +92,7 @@ function ownerNote(v: unknown): string | null {
 }
 
 // ---- operations ------------------------------------------------------------------------------------------------------
-type View = "request_teacher" | "request_owner" | "read" | "hide" | "intake" | "queue" | "checklist" | "execute" | "transfer";
+type View = "request_teacher" | "request_owner" | "read" | "hide" | "intake" | "queue" | "checklist" | "content" | "execute" | "transfer";
 type Operation = { keys: string[]; rpc: string; actorParam: string; view: View; args(p: Record<string, unknown>): Record<string, unknown> };
 
 const submit: Operation = {
@@ -108,6 +117,11 @@ const queue: Operation = {
 };
 const checklist: Operation = {
   keys: ["requestId"], rpc: "mcy_owner_teacher_deletion_checklist", actorParam: "p_actor", view: "checklist", args: p => ({ p_request_id: id(p.requestId) }),
+};
+// LC3d (migration 20261212090000, NOT APPLIED): the Owner's read-only list of one teacher's content for a deletion request. No quota (a read).
+const contentList: Operation = {
+  keys: ["requestId", "cursor", "limit"], rpc: "mcy_owner_teacher_deletion_content", actorParam: "p_actor", view: "content",
+  args: p => ({ p_request_id: id(p.requestId), p_cursor: cursor(p.cursor), p_limit: pageSize(p.limit) }),
 };
 const refuse: Operation = {
   keys: ["requestId", "reasonCode", "note", "expectedRevision"], rpc: "mcy_owner_teacher_deletion_refuse", actorParam: "p_actor", view: "request_owner",
@@ -140,6 +154,7 @@ function answerOk(view: View, data: unknown): boolean {
     case "intake": return isIntakeAnswer(data);
     case "queue": return isDeletionQueue(data);
     case "checklist": return isDeletionChecklist(data);
+    case "content": return isDeletionContentList(data);
     case "execute": return isExecuteAnswer(data);
     default: return isTransferAnswer(data);
   }
@@ -166,6 +181,10 @@ async function run(operation: Operation, payload: Record<string, unknown>, actor
   const { data, error } = await server.rpc(operation.rpc, { [operation.actorParam]: actor, ...args });
   if (error) return teacherDeletionFailure(error);
   if (!answerOk(operation.view, data)) return unavailable;
+  // A later content page never carries the moved-away list (it belongs to the first page).
+  // The answer must be about the request asked for.
+  if (operation.view === "content" && ((args.p_cursor !== null && !isDeletionContentList(data, false))
+    || (data as Record<string, unknown>).request_id !== args.p_request_id)) return unavailable;
   const body = data as Record<string, unknown>;
   // A finished deletion (also a replay: an earlier call may have stopped before the sweep) and a content move rebuild the learner view.
   if ((operation.view === "execute" && body.ok === true) || (operation.view === "transfer" && (body.moved as number) > 0)) {
@@ -181,7 +200,7 @@ async function run(operation: Operation, payload: Record<string, unknown>, actor
 
 // ---- owner-control-plane (staff workspace): the Owner's actions, payload {action, ...camelCase fields} -----------------------
 const staffOperations: Record<string, Operation> = {
-  teacher_deletion_queue: queue, teacher_deletion_checklist: checklist, teacher_deletion_refuse: refuse, teacher_deletion_approve: approve,
+  teacher_deletion_queue: queue, teacher_deletion_checklist: checklist, teacher_deletion_content_list: contentList, teacher_deletion_refuse: refuse, teacher_deletion_approve: approve,
   teacher_deletion_execute: execute, teacher_deletion_content_transfer: transfer, teacher_deletion_intake_set: intakeSet,
 };
 export const teacherDeletionStaffActions = Object.keys(staffOperations);
