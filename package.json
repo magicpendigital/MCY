@@ -56,6 +56,7 @@
     "test:teacher-deletion": "node --test tests/teacher-deletion-handler.test.mjs",
     "test:live-classes-client": "node --test tests/live-classes-client.test.mjs",
     "test:teacher-deletion-client": "node --test tests/teacher-deletion-client.test.mjs",
+    "test:teacher-deletion-content": "node --test tests/teacher-deletion-content-model.test.mjs",
     "test:teacher-certificates-public": "node --test tests/teacher-certificates-public-handler.test.mjs",
     "test:teacher-certificate-image": "node --test tests/teacher-certificate-image.test.mjs",
     "test:teacher-portraits": "node --test tests/teacher-portraits-handler.test.mjs",

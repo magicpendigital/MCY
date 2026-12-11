@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
   approveDeletion, confirmWordMatches, deletionFailure, executeDeletion, hideOwnContent, itemBatches, ownerNoteValid, ownTeacherItemIds,
-  readDeletionChecklist, readDeletionContent, readDeletionQueue, readTeacherDeletion, refuseDeletion, stopCohortIntake, submitTeacherDeletion, typedCodeMatches,
+  readDeletionChecklist, readDeletionContent, readDeletionQueue, readMoreDeletionContent, transferDeletionContent, uniqueItemIds, readTeacherDeletion, refuseDeletion, stopCohortIntake, submitTeacherDeletion, typedCodeMatches,
   validItemIds, withdrawTeacherDeletion,
 } from "../src/backend/teacherDeletionClient.ts";
 import { handleTeacherDeletionStaff, handleTeacherDeletionTeacher } from "../supabase/functions/_shared/teacherDeletion.ts";
@@ -278,6 +278,74 @@ test("LC3d content list: pages by cursor, parses rows, lessons and moved items; 
   const closed = { ok: true, request_id: REQ, open: false, rows: [], next_cursor: null, transferred: [], summary: { courses: 0, lessons: 0, reading_units: 0, visible: 0, hidden: 0, pending_review: 0, transferred: 0 } };
   const c = await readDeletionContent(async () => ({ data: closed, code: "" }), REQ);
   assert.deepEqual([c.ok, c.value.open, c.value.rows], [true, false, []]);
+});
+
+// LC3d L4 (plan 2026-12-12-lc3d-owner-content-ui): every page for the filter, and the move in batches.
+test("LC3d read more: pages until the end or the cap, no row twice; a moved cursor stops as 'stale'", async () => {
+  const pages = { "": contentPage({ rows: [row("a"), row("b")], next_cursor: "b" }), b: contentPage({ rows: [row("b"), row("c")], next_cursor: "c", transferred: [] }),
+    c: contentPage({ rows: [row("d")], next_cursor: null, transferred: [] }) };
+  const { invoke, calls } = ownerInvoke({ mcy_owner_teacher_deletion_content: args => ok(pages[args.p_cursor ?? ""]) });
+  const all = await readMoreDeletionContent(invoke, REQ, [], null, 1000, 2);
+  assert.equal(all.ok, true);
+  assert.deepEqual([all.value.rows.map(r => r.itemId), all.value.nextCursor, all.value.first.transferred.length], [["a", "b", "c", "d"], null, 1]);
+  assert.deepEqual(calls.map(c => [c.args.p_cursor, c.args.p_limit]), [[null, 2], ["b", 2], ["c", 2]]);
+  // The cap stops early and leaves the cursor, so the screen can say the list is not complete; "Xem thêm" goes on from it.
+  const capped = await readMoreDeletionContent(ownerInvoke({ mcy_owner_teacher_deletion_content: args => ok(pages[args.p_cursor ?? ""]) }).invoke, REQ, [], null, 2, 2);
+  assert.deepEqual([capped.value.rows.map(r => r.itemId), capped.value.nextCursor], [["a", "b"], "b"]);
+  const more = await readMoreDeletionContent(ownerInvoke({ mcy_owner_teacher_deletion_content: args => ok(pages[args.p_cursor ?? ""]) }).invoke, REQ, capped.value.rows, "b", 4, 2);
+  assert.deepEqual([more.value.rows.map(r => r.itemId), more.value.nextCursor, more.value.first], [["a", "b", "c", "d"], null, null]);
+  // A server that never ends cannot loop forever.
+  let k = 0;
+  const endless = ownerInvoke({ mcy_owner_teacher_deletion_content: args => { k += 1; return ok(contentPage({ rows: [row(`x${k}`)], next_cursor: `x${k}`, ...(args.p_cursor ? { transferred: [] } : {}) })); } });
+  const e = await readMoreDeletionContent(endless.invoke, REQ, [], null, 4, 2);
+  assert.equal(e.ok, true);
+  assert.ok(endless.calls.length <= 3, String(endless.calls.length));
+  assert.deepEqual(await readMoreDeletionContent(ownerInvoke({ mcy_owner_teacher_deletion_content: err("PT409", "content_list_changed") }).invoke, REQ, [p0Row()], "a", 10), { ok: false, reason: "stale" });
+});
+const p0Row = () => ({ itemId: "a", kind: "video_lesson", title: "A", latestSeq: 1, latestStatus: "submitted", latestDecision: "approved", approvedSeq: 1, shownSeq: 1, learnerVisible: true, visible: true });
+
+test("LC3d unique ids: first-seen order, each once", () => {
+  assert.deepEqual(uniqueItemIds(["vid-a", "course-t", "vid-a", "read-t", "course-t"]), ["vid-a", "course-t", "read-t"]);
+  assert.deepEqual(uniqueItemIds([]), []);
+});
+
+const TEACHER_D = "3c000000-0000-4000-8000-0000000000d1";
+test("LC3d transfer: de-duplicated, batches of 100 in order, stops at the failing batch and says which", async () => {
+  const ids = Array.from({ length: 230 }, (_, i) => `vid-${i}`);
+  const answer = args => ok({ ok: true, moved: args.p_item_ids.length - 1, already_there: 1, shares_closed: 0, item_ids: args.p_item_ids.slice(1) });
+  const { invoke, calls } = ownerInvoke({ mcy_content_transfer_owner: answer, mcy_learner_snapshot_rebuild: ok(null) });
+  const r = await transferDeletionContent(invoke, ids.concat(ids.slice(0, 20)), null);
+  assert.deepEqual(r, { ok: true, moved: 227, alreadyThere: 3, batches: 3 });
+  const sent = calls.filter(c => c.name === "mcy_content_transfer_owner");
+  assert.deepEqual(sent.map(c => [c.args.p_item_ids.length, c.args.p_to_teacher_id]), [[100, null], [100, null], [30, null]]);
+  assert.deepEqual(sent.flatMap(c => c.args.p_item_ids), ids);
+  // To another teacher: the id goes through; the second batch fails and nothing after it is sent.
+  let n = 0;
+  const second = ownerInvoke({ mcy_content_transfer_owner: args => (++n === 2 ? err("22023", "teacher_not_active") : answer(args)), mcy_learner_snapshot_rebuild: ok(null) });
+  const f = await transferDeletionContent(second.invoke, ids, TEACHER_D);
+  assert.deepEqual(f, { ok: false, reason: "teacher_not_active", failedBatch: 2, batches: 3, moved: 99, alreadyThere: 1 });
+  assert.equal(second.calls.filter(c => c.name === "mcy_content_transfer_owner").length, 2);
+  assert.equal(second.calls[0].args.p_to_teacher_id, TEACHER_D);
+  // Each reason the screen names on its own.
+  const one = ["vid-1", "read-t"];
+  const fails = [[err("22023", "content_kind_not_transferable"), "not_transferable"], [err("PT429", "deletion_limit_reached"), "limit"],
+    [err("22023", "content_item_not_found"), "not_found"], [err("22023", "invalid_transfer"), "invalid"], [err("22023", "content_not_teacher_authored"), "unavailable"]];
+  for (const [e, reason] of fails) {
+    const x = await transferDeletionContent(ownerInvoke({ mcy_content_transfer_owner: e }).invoke, one, null);
+    assert.deepEqual([x.ok, x.reason, x.failedBatch], [false, reason, 1], reason);
+  }
+  assert.deepEqual((await transferDeletionContent(ownerInvoke({}, offEnv).invoke, one, null)).reason, "off");
+  assert.deepEqual((await transferDeletionContent(async () => ({ data: null, code: "network" }), one, null)).reason, "network");
+  assert.deepEqual((await transferDeletionContent(async () => { throw new Error("x"); }, one, null)).reason, "network");
+  // An answer that does not add up to the batch is not trusted.
+  const short = await transferDeletionContent(async () => ({ data: { ok: true, moved: 1, already_there: 0, shares_closed: 0, item_ids: ["vid-1"] }, code: "" }), one, null);
+  assert.deepEqual([short.ok, short.reason], [false, "unavailable"]);
+  // Refused before sending: nothing, a bad id or a bad teacher id.
+  const never = async () => { throw new Error("must not call"); };
+  for (const [list, to] of [[[], null], [["Bad Id"], null], [one, "not-a-uuid"]]) {
+    const x = await transferDeletionContent(never, list, to);
+    assert.deepEqual([x.ok, x.reason, x.failedBatch], [false, "invalid", 0]);
+  }
 });
 
 test("iOS 15 source scan and no storage, logging or raw codes in the client", () => {

@@ -3,8 +3,7 @@ import { getAccountBoundSupabaseClient } from "../backend/supabase";
 import { reviewChecks, type ReviewChecklist } from "../../supabase/functions/_shared/contentReviewContract";
 import { validPayload, screenTextKeys } from "../../supabase/functions/_shared/contentWorkspaceContract";
 import { msg, type MessageKey } from "../i18n";
-import type { ReadingUnitContent } from "../../supabase/functions/_shared/readingUnitCandidates";
-import { ReadingUnitPreview } from "./ReadingUnitPreview";
+import { LearnerPreviewCard } from "./LearnerPreviewCard";
 import { AreaPicker } from "./AreaPicker";
 import { lessonAreas } from "../courses/lessonFinder";
 import { BulkShareSection, LegacyLessonsPanel, OwnerShareSection, type ShareState } from "./ContentSharing";
@@ -438,14 +437,8 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
       {version.author_kind === "teacher" && <p className="owner-hub-note">Nội dung của giảng viên: Owner chỉ duyệt hoặc yêu cầu sửa, không sửa trực tiếp.</p>}
 
       <section className="owner-hub-learner" aria-label="Xem như học viên thấy"><h4>Xem như học viên thấy</h4>
-        {version.kind === "reading_unit" ? <ReadingUnitPreview unit={version.payload as unknown as ReadingUnitContent} /> : <div className="owner-hub-card">
-          <span className="mcy-tag">{kindLabel[version.kind]}</span><strong>{version.title}</strong><small>{byline(version)}</small>
-          {version.kind === "video_lesson" && <><p>{String(version.payload.summary ?? "")}</p><p><small>{String(version.payload.durationLabel ?? "")} · {version.payload.orientation === "landscape" ? "khung ngang" : "khung dọc"} · YouTube {String(version.payload.youtubeId ?? "")}</small></p></>}
-          {version.kind === "course_group" && <><p>{String(version.payload.summary ?? "")}</p><ol>{asStrings(version.payload.lessonIds).map(id => <li key={id}>{titleOf(id)}</li>)}</ol>
-            {Boolean(version.payload.guidance) && <><p><small>{expertRows?.find(r => r.seq === version.seq)?.reviewed ? "Học viên thấy nhãn \"Chuyên gia đã thẩm định\" ở phần lợi ích và lưu ý." : "Học viên thấy phần lợi ích và lưu ý không có nhãn chuyên gia."}</small></p>
-              <ul>{asStrings((version.payload.guidance as Record<string, unknown>).benefits).map(t => <li key={t}>{t}</li>)}</ul><ul>{asStrings((version.payload.guidance as Record<string, unknown>).cautions).map(t => <li key={t}>{t}</li>)}</ul></>}</>}
-          {version.kind === "screen_text" && <dl>{Object.entries((version.payload.entries ?? {}) as Record<string, string>).map(([k, t]) => <div key={k}><dt>{k}</dt><dd>{t}</dd></div>)}</dl>}
-        </div>}
+        <LearnerPreviewCard version={version} byline={byline(version)} lesson={titleOf}
+          guidanceNote={expertRows?.find(r => r.seq === version.seq)?.reviewed ? "Học viên thấy nhãn \"Chuyên gia đã thẩm định\" ở phần lợi ích và lưu ý." : "Học viên thấy phần lợi ích và lưu ý không có nhãn chuyên gia."} />
       </section>
 
       {version.author_kind === "teacher" && notes.length > 0 && <section aria-label="Ghi chú đã gửi tác giả"><h4>Ghi chú đã gửi tác giả</h4><ul>{notes.map((n, i) => <li key={i}>Phiên bản {n.seq}: {n.note}</li>)}</ul></section>}
