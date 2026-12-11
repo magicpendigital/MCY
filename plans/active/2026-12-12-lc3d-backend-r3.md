@@ -74,3 +74,4 @@ Xét: dữ liệu/API/schema (có), danh tính/vai trò (Owner-only), nội dung
 - [x] 5 Cổng (12/12): rehearsal LC3d 9/9, LC3 26/26, `test:teacher-deletion` 10/10, `test:teacher-deletion-client` 15/15, `test:content-publication` 16/16, `check:quick`, `test:unit` (58 bước), `check:ios15` tĩnh PASS
 - [ ] 6 Rà soát R3 độc lập
 - [ ] 7 Áp staging + deploy Edge (chờ Owner yêu cầu)
+- Rà soát R3 độc lập 12/12: OK TO APPLY, không High; Medium/Low xem plans/backlog/2026-12-12-lc3d-r3-review-findings.md. Chưa áp staging (chờ Owner yêu cầu); nhánh đã gộp main cục bộ.
