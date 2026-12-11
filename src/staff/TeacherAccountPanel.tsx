@@ -43,8 +43,10 @@ function Code({ code }: { code: string }) {
   return <strong className="tdl-code" aria-label={spellCode(code)}>{code}</strong>;
 }
 
-export default function TeacherAccountPanel({ userId, onSignOut, onOpenLive, onDeleted, onPending }: {
+export default function TeacherAccountPanel({ userId, wasPending, onSignOut, onOpenLive, onDeleted, onPending }: {
   userId: string;
+  /** The last read in this session (also before the page was reopened) said the account is being deleted. */
+  wasPending: boolean;
   onSignOut: () => void;
   onOpenLive: () => void;
   /** The account is gone (a read failed with 401/403 after the last read said "being deleted"): the shell shows board state E. */
@@ -60,7 +62,7 @@ export default function TeacherAccountPanel({ userId, onSignOut, onOpenLive, onD
   const [notice, setNotice] = useState<Notice>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [word, setWord] = useState("");
-  const executing = useRef(false);
+  const executing = useRef(wasPending);
   const deleted = useRef(onDeleted); deleted.current = onDeleted;
   const pending = useRef(onPending); pending.current = onPending;
 

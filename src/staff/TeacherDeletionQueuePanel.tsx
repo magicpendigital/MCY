@@ -66,7 +66,8 @@ export default function TeacherDeletionQueuePanel({ userId, onOpenLive, onOpenCo
   const openRows = rows.filter(isOpen).sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt));
   const closedRows = rows.filter(r => !isOpen(r)).sort((a, b) => Date.parse(b.decidedAt || b.submittedAt) - Date.parse(a.decidedAt || a.submittedAt));
   const shown = filter === "open" ? openRows : closedRows;
-  const current = selected ? rows.find(r => r.id === selected) || null : null;
+  // A request that closed meanwhile (done, refused, withdrawn) drops back to the queue.
+  const current = selected ? rows.find(r => r.id === selected && isOpen(r)) || null : null;
 
   return <section className="owner-panel eao tdl" aria-labelledby="tdl-queue-title">
     <div className="owner-panel-heading"><div><span className="owner-kicker">{O.kicker}</span><h2 id="tdl-queue-title">{O.title}</h2></div>
