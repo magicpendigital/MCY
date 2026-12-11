@@ -1,0 +1,59 @@
+/* LC3 staff screens: the teacher's "Tài khoản" page and the Owner's teacher deletion queue (boards LC3b, approved 11/12/2026).
+   Builds on the .eao look of owner-early-access.css (buttons, chips, notes, tables) and the AiDialog of owner-ai.css.
+   Plain selectors only (iOS 15, INC-001): no :has, @container, @layer, color-mix, native nesting, no viewport units.
+   No animation of its own (board: dialogs appear at once, the loading block is static). Targets at least 44px; text fields 16px. */
+.tdl {
+  --owner-ink: var(--color-ink, #283d31); --owner-leaf: var(--color-forest, #425d48); --owner-muted: var(--color-text-muted, #5f6b62);
+  --owner-border: var(--color-border, #dedbd0); --owner-clay: var(--color-terracotta-action, #8e4b35); --owner-paper: var(--color-surface, #fffdf9);
+}
+.tdl h3 { margin: 0 0 8px; color: var(--owner-ink); font: 22px/1.2 var(--font-editorial); }
+.tdl h4 { margin: 0 0 6px; color: var(--owner-ink); font-size: 14px; font-weight: 700; }
+.tdl p { line-height: 1.55; }
+.tdl-rows { display: grid; gap: 0; margin-top: 14px; border: 1px solid var(--owner-border); border-radius: 14px; background: #fff; }
+.tdl-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; min-height: 56px; padding: 6px 16px; color: var(--owner-ink); font-size: 14px; }
+.tdl-row + .tdl-row { border-top: 1px solid #ecebe4; }
+.tdl-box { margin-top: 18px; padding: 18px; border: 1px solid #e3c4b6; border-radius: 16px; background: #fffaf6; }
+.tdl-lists { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 14px 0; }
+@media (min-width: 900px) { .tdl-lists { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); } }
+.tdl-lists > div { padding: 12px 14px; border: 1px solid #ecebe4; border-radius: 12px; background: #fff; }
+.tdl-lists ul { margin: 0; padding-left: 18px; color: var(--owner-ink); font-size: 13px; line-height: 1.55; }
+.tdl-code { display: inline-block; padding: 0 6px; border-radius: 6px; background: #f1efe9; color: var(--owner-ink); font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; }
+.tdl-flag { display: inline-block; margin-left: 2px; color: #8a2f1d; font-weight: 700; cursor: help; }
+.tdl-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--owner-leaf); font-weight: 700; text-decoration: underline; }
+.tdl-small { display: block; margin-top: 3px; color: var(--owner-muted); font-size: 12px; font-weight: 450; line-height: 1.4; }
+.tdl-skeleton { margin: 8px 0 0; padding: 18px 14px; border-radius: 12px; background: #f1efe9; color: var(--owner-muted); font-size: 14px; }
+.tdl-blockers { margin-top: 16px; padding: 14px; border: 1px dashed #c98a1a; border-radius: 12px; background: #fdf7ea; }
+.tdl-blockers p { margin: 6px 0; color: var(--owner-ink); font-size: 14px; }
+.tdl-table { margin-top: 8px; background: #fff; }
+.tdl-content { margin-top: 16px; padding-top: 14px; border-top: 1px solid #ecebe4; }
+.tdl-done { max-width: 640px; margin: 40px auto; padding: 28px; border: 1px solid var(--owner-border); border-radius: 18px; background: #fff; text-align: center; }
+.tdl-done h1 { margin: 0 0 16px; color: var(--owner-ink); font: 26px/1.2 var(--font-editorial); }
+
+/* Owner queue */
+.tdl-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 10px; }
+.eao .tdl-filters button { border-color: transparent; background: transparent; color: var(--owner-muted); }
+.eao .tdl-filters button[aria-pressed="true"] { background: #e9eee5; border-color: #425d48; color: #425d48; }
+.tdl-over { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: #fbe9e4; color: #7a2a17; font-size: 12px; font-weight: 700; }
+.tdl-steps { display: grid; gap: 12px; margin: 14px 0 0; padding: 0; list-style: none; }
+.tdl-step { padding: 14px 16px; border: 1px solid var(--owner-border); border-radius: 14px; background: #fff; }
+.tdl-step h4 { display: flex; gap: 8px; align-items: center; font-size: 15px; }
+.tdl-step-n { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 999px; background: #e9eee5; color: #2f5a3a; font-size: 13px; font-weight: 750; }
+.tdl-counts { display: grid; gap: 4px; margin: 8px 0; padding: 0; list-style: none; color: var(--owner-ink); font-size: 14px; }
+.tdl-counts strong { display: inline-block; min-width: 28px; font-size: 16px; }
+.tdl-check { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; padding: 6px 0; color: var(--owner-ink); font-size: 14px; line-height: 1.45; cursor: pointer; }
+.tdl-check input { flex: 0 0 auto; width: 22px; height: 22px; margin: 1px 0 0; }
+.tdl-why { margin: 6px 0 0; color: #7a2a17; font-size: 13px; font-weight: 600; }
+.tdl-radio { display: flex; gap: 10px; align-items: center; min-height: 44px; color: var(--owner-ink); font-size: 15px; font-weight: 450; cursor: pointer; }
+.tdl-radio input { width: 20px; height: 20px; margin: 0; }
+.tdl .eao-field textarea, .tdl-dlg .eao-field textarea {
+  width: 100%; min-height: 76px; padding: 10px 12px; border: 1px solid #c9cfc4; border-radius: 10px; background: #fff;
+  color: var(--owner-ink); font: inherit; font-size: 16px; font-weight: 450; resize: vertical;
+}
+.tdl .eao-field textarea[aria-invalid="true"], .tdl-dlg .eao-field textarea[aria-invalid="true"] { border-color: #a5432a; }
+.tdl-dlg .eao-field input[type="text"] { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.tdl-tab-badge { display: inline-block; min-width: 22px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #8e4b35; color: #fffdfa; font-size: 12px; font-weight: 750; line-height: 20px; text-align: center; }
+.eao button[aria-disabled="true"], .ai-dialog button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tdl *, .tdl-dlg *, .tdl-done * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

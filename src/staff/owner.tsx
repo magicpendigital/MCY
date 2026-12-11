@@ -18,6 +18,9 @@ const EarlyAccessOwnerPanel = lazy(() => import("./EarlyAccessOwnerPanel"));
 const FeedbackOwnerPanel = lazy(() => import("./FeedbackOwnerPanel"));
 const ContactCopyLogPanel = lazy(() => import("./ContactCopyLogPanel"));
 const LiveClassesOwnerPanel = lazy(() => import("./LiveClassesOwnerPanel"));
+// LC3 (board LC3b-Owner-hang-doi-xoa, Owner 11/12): teacher deletion requests sit above the teacher list in "Giảng viên".
+const TeacherDeletionQueuePanel = lazy(() => import("./TeacherDeletionQueuePanel"));
+const OWNER_BADGE = (n: number) => `${n} yêu cầu xóa đang mở`;
 
 // Board AI10 places "Cho AI chọn" beside the review lists; the existing review panel keeps its own pending/approved views.
 type ReviewView = "review" | "catalog";
@@ -67,6 +70,8 @@ export function OwnerWorkspace() {
   const [error, setError] = useState("");
   const [configUserId, setConfigUserId] = useState<string | null>(null);
   const [tab, setTab] = useState<OwnerTab>("content");
+  // Open deletion requests, known after the "Giảng viên" tab has read its queue once (0 hides the badge).
+  const [deletionOpen, setDeletionOpen] = useState(0);
   const [reviewView, setReviewView] = useState<ReviewView>("review");
   // "Mở chương trình" / "Mở góp ý" in the email log: the item to open in its own tab. Choosing a tab by hand clears it.
   const [focus, setFocus] = useState<{ program: string | null; feedback: string | null; n: number }>({ program: null, feedback: null, n: 0 });
@@ -215,7 +220,7 @@ export function OwnerWorkspace() {
       {loadingConfig && <section className="owner-state-card"><h2>Đang tải cấu hình Owner…</h2></section>}
       {!loadingConfig && error && !hasCurrentConfig && <section className="owner-state-card"><span className="owner-kicker">KHÔNG CÓ QUYỀN HOẶC DỊCH VỤ</span><h2>Không thể mở cấu hình.</h2><p>{error}</p><p>Không hiển thị vai trò, cấu hình hay dữ liệu nếu server chưa xác nhận quyền Owner.</p></section>}
       {!loadingConfig && hasCurrentConfig && config && <>
-        <nav className="owner-workspace-tabs" aria-label="Các phần quản trị">{ownerTabs.map(t => <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => chooseTab(t.id)}>{t.label}</button>)}</nav>
+        <nav className="owner-workspace-tabs" aria-label="Các phần quản trị">{ownerTabs.map(t => <button key={t.id} type="button" aria-pressed={tab === t.id} aria-label={t.id === "teachers" && deletionOpen > 0 ? `${t.label}, ${OWNER_BADGE(deletionOpen)}` : undefined} onClick={() => chooseTab(t.id)}>{t.label}{t.id === "teachers" && deletionOpen > 0 && <span className="tdl-tab-badge" aria-hidden="true">{deletionOpen}</span>}</button>)}</nav>
         {tab === "display" ? <Suspense fallback={<p role="status">Đang mở cấu hình hiển thị…</p>}><DisplayConfigPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "content" ? <Suspense fallback={<p role="status">Đang mở nội dung…</p>}><ContentHubPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "review" ? <>
@@ -228,7 +233,7 @@ export function OwnerWorkspace() {
         : tab === "feedback" ? <Suspense fallback={<p role="status">Đang mở hộp góp ý…</p>}><FeedbackOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialFeedbackId={focus.feedback} /></Suspense>
         : tab === "live" ? <Suspense fallback={<p role="status">Đang mở lớp trực tuyến…</p>}><LiveClassesOwnerPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "log" ? <Suspense fallback={<p role="status">Đang mở nhật ký email…</p>}><ContactCopyLogPanel key={sessionUserId} userId={sessionUserId!} onOpenProgram={openProgram} onOpenFeedback={openFeedback} /></Suspense>
-        : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
+        : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><TeacherDeletionQueuePanel key={`del:${sessionUserId}`} userId={sessionUserId!} onOpenLive={() => chooseTab("live")} onOpenCount={setDeletionOpen} /><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
         <Suspense fallback={<p role="status">Đang mở cổng và ngân sách AI…</p>}><AiOwnerPanel key={sessionUserId} userId={sessionUserId!} initialConfig={config} environment={environment} onConfigChange={setConfig} /></Suspense>
         </>}
       </>}
