@@ -20,7 +20,8 @@ const applied = ['20261208172747_early_access_programs.sql', '20261208172917_use
   '20261210105118_lc2_teacher_proposals.sql', '20261210105531_lc1a_notifications.sql',
   '20261210163215_teacher_deletion_requests.sql', '20261211040058_lc3_execute_lock_timeout.sql'];
 
-async function lc3Db() {
+// withLc3 false stops before 20261210163215 (to prove the LC3d guards refuse a database without LC3).
+async function lc3Db(withLc3 = true) {
   const d = await newDb();
   for (const f of later) await d.exec(read(f));
   for (const schema of ['public', 'private']) {
@@ -30,7 +31,8 @@ async function lc3Db() {
   await stagingConsentAcl(d);
   for (const f of aiChain) await d.exec(read(f));
   await d.exec('alter table auth.users add column if not exists is_anonymous boolean not null default false;');
-  for (const f of applied) await d.exec(read(f));
+  for (const f of applied) if (withLc3 || !/^2026121(0163215|1040058)_/.test(f)) await d.exec(read(f));
   return d;
 }
+lc3Db.bare = () => lc3Db(false);
 module.exports = { lc3Db, read };
