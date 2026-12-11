@@ -91,7 +91,7 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng (màn Owner, chữ nh
 - [x] 1 Điều tra backend (12/12)
 - [x] 2 Vẽ và đăng ba bảng LC3d (canvas 1797011785-5d9b)
 - [x] 3 Owner duyệt bảng LC3d và trả lời mục 12 (12/12/2026, trong chat: "Theo khuyến nghị" cho Q1–Q7): Q1 không chặn nút duyệt, chỉ nhắc "còn N bài sẽ bị ẩn"; Q2 chọn khóa tự chọn bài, bỏ chọn từng bài được; Q3 (a) chỉ bài chuyển từ giảng viên và bài của giảng viên đã xóa/ngừng; Q4 giảng viên ngừng hoạt động cũng hiện "Giảng viên MCY"; Q5 mở rộng hàm chuyển về MCY cho bài đọc cùng đợt R3; Q6 hiện mục "Đã chuyển đi"; Q7 hai migration riêng, chung một kế hoạch R3 và một lượt rà soát độc lập
-- [ ] 4 Kế hoạch R3 backend
+- [x] 4 Kế hoạch R3 backend ([2026-12-12-lc3d-backend-r3](2026-12-12-lc3d-backend-r3.md)); mã backend + rehearsal xong trên nhánh 12/12, chờ rà soát R3 độc lập
 - [ ] 5 Áp staging (chờ Owner yêu cầu)
 - [ ] 6 Mã giao diện Owner
 - [ ] 7 Owner thử trên staging

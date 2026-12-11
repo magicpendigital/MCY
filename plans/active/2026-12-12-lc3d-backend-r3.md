@@ -67,8 +67,10 @@ Xét: dữ liệu/API/schema (có), danh tính/vai trò (Owner-only), nội dung
 - Duyệt độc lập R3 trước khi gộp.
 
 ## Progress
-- [ ] 1 Kế hoạch
-- [ ] 2 Migration A
-- [ ] 3 Migration B
-- [ ] 4 Edge + client
-- [ ] 5 Cổng + báo cáo
+- [x] 1 Kế hoạch (12/12, `check:plan` PASS)
+- [x] 2 Migration A `20261212090000` (md5 tệp `08278a775f641db19b3983a7a3f7b8b0`), NOT APPLIED
+- [x] 3 Migration B `20261212090100` (md5 tệp `850a0493ea15a0f67c45195b3fc67ffb`), NOT APPLIED; rehearsal `npm run test:lc3d-rehearsal` 9/9
+- [x] 4 Edge `teacher_deletion_content_list` + byline "Giảng viên MCY" + client `readDeletionContent` (không giao diện)
+- [x] 5 Cổng (12/12): rehearsal LC3d 9/9, LC3 26/26, `test:teacher-deletion` 10/10, `test:teacher-deletion-client` 15/15, `test:content-publication` 16/16, `check:quick`, `test:unit` (58 bước), `check:ios15` tĩnh PASS
+- [ ] 6 Rà soát R3 độc lập
+- [ ] 7 Áp staging + deploy Edge (chờ Owner yêu cầu)
