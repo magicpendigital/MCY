@@ -160,6 +160,7 @@ export const OWNER_COPY = {
   limit: "Đã đạt giới hạn 100 thao tác trong 24 giờ. Hãy thử lại sau.",
   stale: "Yêu cầu vừa thay đổi (giảng viên rút hoặc Owner khác thao tác). Đã tải lại.",
   off: "Chức năng xóa tài khoản giảng viên đang tắt.",
+  missing: "Hàng đợi xóa tài khoản giảng viên chưa có trên máy chủ này. Ô mời và danh sách giảng viên vẫn dùng được.",
   forbidden: "Tài khoản này không có quyền Owner cho việc này.",
   notFound: "Không tìm thấy yêu cầu này nữa. Đã tải lại.",
   notNotified: "Chưa duyệt được: hãy xác nhận đã báo học viên của lớp đã hủy.",

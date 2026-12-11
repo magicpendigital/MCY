@@ -164,6 +164,9 @@ test("Owner queue and checklist: owner view parsed; internal step code only on t
   assert.deepEqual(await readDeletionQueue(async () => ({ data: null, code: "network" })), { ok: false, reason: "network" });
   assert.deepEqual(await readDeletionQueue(async () => ({ data: null, code: "stale" })), { ok: false, reason: "account_changed" });
   assert.deepEqual(await readDeletionQueue(async () => ({ data: { ok: true, requests: [reqRow()] }, code: "" })), { ok: false, reason: "unavailable" });
+  // A server without the action (older Edge): a 400 invalid_request or an answer with no request list.
+  assert.deepEqual(await readDeletionQueue(async () => ({ data: null, code: "invalid_request" })), { ok: false, reason: "invalid" });
+  assert.deepEqual(await readDeletionQueue(async () => ({ data: { status: "sent" }, code: "" })), { ok: false, reason: "invalid" });
   const { invoke, calls } = ownerInvoke({ mcy_owner_teacher_deletion_checklist: ok({ ok: true, request: ownerReq(), counts: counts(), blocked: true, needs_learners_notified: true }) });
   const c = await readDeletionChecklist(invoke, REQ);
   assert.equal(c.ok, true);

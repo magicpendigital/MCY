@@ -232,7 +232,10 @@ async function ownerCall(invoke: OwnerDeletionInvoke, body: Record<string, unkno
 export async function readDeletionQueue(invoke: OwnerDeletionInvoke): Promise<Outcome<OwnerDeletionRequest[]>> {
   const res = await ownerCall(invoke, { action: "teacher_deletion_queue" });
   if (!res.ok) return res;
-  if (!isDeletionQueue(res.value) || !plain(res.value)) return fail("unavailable");
+  // An answer with no request list at all comes from a server without this action (older Edge), like a 400 invalid_request: "invalid".
+  // A list that breaks the contract (extra or missing fields) stays "unavailable".
+  if (!plain(res.value) || !Array.isArray(res.value.requests)) return fail("invalid");
+  if (!isDeletionQueue(res.value)) return fail("unavailable");
   return { ok: true, value: (res.value.requests as Record<string, unknown>[]).map(toOwnerRequest) };
 }
 

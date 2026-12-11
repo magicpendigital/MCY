@@ -16,7 +16,7 @@ import "./owner-deletion.css";
 // Never shown: an account id, an email, a learner's name, or a raw server error code (last_error stays server-side).
 
 type Filter = "open" | "closed";
-type Queue = { kind: "loading" } | { kind: "error" } | { kind: "off" } | { kind: "ready"; rows: OwnerDeletionRequest[] };
+type Queue = { kind: "loading" } | { kind: "error" } | { kind: "off" } | { kind: "missing" } | { kind: "ready"; rows: OwnerDeletionRequest[] };
 type Detail = { kind: "loading" } | { kind: "error"; reason: DeletionFailure } | { kind: "ready"; check: DeletionChecklist };
 type Notice = { tone: "ok" | "conflict" | "error"; text: string } | null;
 type Confirm = null | "approve" | "execute" | "refuse";
@@ -53,7 +53,7 @@ export default function TeacherDeletionQueuePanel({ userId, onOpenLive, onOpenCo
     void (async () => {
       const res = await readDeletionQueue(invoke);
       if (!active) return;
-      if (!res.ok) { setQueue(res.reason === "off" ? { kind: "off" } : { kind: "error" }); return; }
+      if (!res.ok) { setQueue(res.reason === "off" ? { kind: "off" } : res.reason === "invalid" ? { kind: "missing" } : { kind: "error" }); return; }
       count.current(res.value.filter(isOpen).length);
       setQueue({ kind: "ready", rows: res.value });
     })();
@@ -80,6 +80,7 @@ export default function TeacherDeletionQueuePanel({ userId, onOpenLive, onOpenCo
     {queue.kind === "loading" && <p className="tdl-skeleton" role="status">{O.loading}</p>}
     {queue.kind === "error" && <div className="owner-error eao-retry" role="alert"><span>{O.loadFailed}</span><button type="button" onClick={again}>{O.retry}</button></div>}
     {queue.kind === "off" && <p className="eao-note is-off" role="status">{O.off}</p>}
+    {queue.kind === "missing" && <p className="owner-attention-note">{O.missing}</p>}
 
     {queue.kind === "ready" && current && <RequestDetail key={`${current.id}:${reload}`} invoke={invoke} row={current} now={now}
       onBack={() => setSelected(null)} onOpenLive={onOpenLive}
