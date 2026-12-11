@@ -79,5 +79,5 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng (chỉ trên bản v�
 - [x] 1 Đọc chữ đã chốt và backend
 - [x] 2 Vẽ và đăng bốn bảng (canvas 1796962674-72bb)
 - [x] 3 Tự đánh giá (bảng LC3b-Danh-gia)
-- [ ] 4 Owner duyệt
+- [x] 4 Owner duyệt (11/12/2026, trong chat: "Theo khuyến nghị" cho Q1–Q9, tức mọi câu theo phương án đứng đầu; chữ nháp được duyệt cùng, chữ ⚑ pháp lý vẫn chờ người có chuyên môn). Q1 mục "Tài khoản" riêng; Q2 nhận XÓA/xóa/XOA; Q3 cho rút sau khi duyệt; Q4 cho gửi khi còn việc chặn; Q5 hàng đợi trong tab Giảng viên; Q6 hồ sơ cũ chỉ hiện số đếm; Q7 hiện "Giảng viên MCY" cho bài đã chuyển; Q8 ghi chú dẫn tới delete-account.html khi tắt; Q9 giữ ba bảng nháp 5/12 tới khi mã xong
 - [ ] 5 Kế hoạch mã (chưa làm, chưa có mã)
