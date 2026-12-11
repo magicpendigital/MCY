@@ -1,6 +1,6 @@
--- DRAFT, NOT APPLIED. Fix of finding C1 (LC3 two-session test on a local Postgres 17 in Docker, 11/12/2026; Owner 11/12: "Sửa C1").
--- Plan: plans/active/2026-12-11-lc3-c1-deadlock-fix.md. The file is renamed to the remote version only after the Owner asks for the
--- staging apply (skill mcy-supabase-rollout) and an independent R3 review; never `supabase db push`.
+-- APPLIED to staging mhumbczqrzutdnraafhs on 11/12/2026 (remote version 20261211040058; apply content md5 7e279f3630032aafeebcef05f7d3731e before this header edit), never `supabase db push`. Fix of finding C1 (LC3 two-session test on a local Postgres 17 in Docker, 11/12/2026; Owner 11/12: "Sửa C1").
+-- Plan: plans/active/2026-12-11-lc3-c1-deadlock-fix.md. Applied after an independent R3 review (OK TO APPLY) at the Owner's request;
+-- rollback text: plans/backlog/2026-12-11-lc3-c1-rollback.sql (not a migration).
 --
 -- C1: the teacher's own write paths (profile save/submit, certificate begin/finish/delete, portrait begin/finish, content save) call
 -- private.mcy_content_review_actor FIRST, which takes FOR SHARE on the teacher's auth.users row, and only then their advisory key or

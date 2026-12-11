@@ -7,7 +7,7 @@
 // so a session stops half way through its lock order, sequenced by watching pg_stat_activity. Both orders run, then N runs with random
 // jitter and no sleep. The test-only schema zz_test and its triggers exist only in the scratch databases.
 // Plan: plans/active/2026-12-05-lc3-teacher-deletion-request.md (Owner 10/12: "Thử hai phiên", real Postgres in Docker, no staging).
-// C1 (found here 11/12, Owner 11/12 "Sửa C1"): every race runs against the DRAFT fix 20261211090000_lc3_execute_lock_timeout.sql
+// C1 (found here 11/12, Owner 11/12 "Sửa C1"): every race runs against the fix 20261211040058_lc3_execute_lock_timeout.sql
 // (plan 2026-12-11-lc3-c1-deadlock-fix.md); a deterministic C1 reproduction at the end runs against BOTH the applied body (it must
 // deadlock: the reproduction is real) and the fixed body (no raw error, the request finishes).
 // Run: MCY_PG_URL=postgres://postgres:<pw>@127.0.0.1:<port>/postgres MCY_PG_MODULE_PATH=<folder of the pg driver>
@@ -54,7 +54,7 @@ const applied = ['20261208172747_early_access_programs.sql', '20261208172917_use
   '20261210014754_early_access_leaver_contact_hidden.sql', '20261210014845_owner_contact_copy_log_viewer.sql'];
 const drafts = ['20261210105118_lc2_teacher_proposals.sql', '20261210105531_lc1a_notifications.sql'];
 const candidate = '20261210163215_teacher_deletion_requests.sql';
-const fix = '20261211090000_lc3_execute_lock_timeout.sql';
+const fix = '20261211040058_lc3_execute_lock_timeout.sql';
 // Roles are cluster-wide on a real server: create them only once.
 const bootstrap = `do $r$ begin
    if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
