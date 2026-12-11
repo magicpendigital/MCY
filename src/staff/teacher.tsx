@@ -1,5 +1,5 @@
 import { lastOf } from "../compat";
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { authRedirectUrl, backendConfigured, getSupabaseClient } from "../backend/supabase";
 import { readEmailLocale, rememberEmailLocale } from "../backend/emailLocale";
@@ -16,6 +16,8 @@ const TeacherProfilePanel = lazy(() => import("./TeacherProfilePanel"));
 const TeacherCertificates = lazy(() => import("./TeacherCertificates"));
 const TeacherPortrait = lazy(() => import("./TeacherPortrait"));
 const LiveClassesTeacherPanel = lazy(() => import("./LiveClassesTeacherPanel"));
+// LC3 (board LC3b-Giang-vien-xoa-tai-khoan, Q1): "Tài khoản" at the end of the sidebar; loaded only when opened.
+const TeacherAccountPanel = lazy(() => import("./TeacherAccountPanel"));
 
 type DraftSummary = {
   session_id: string;
@@ -234,7 +236,10 @@ export function TeacherWorkspace() {
   // W1 sidebar (Owner 28/11). "Bài video của tôi" opens first: it is the only place a lesson (with its YouTube link) can be sent
   // to the Owner. The lessons panel stays mounted while another section is open, so a half-written form is never lost.
   // Wave A (Owner 29/11): the first page is "Việc của tôi"; the guide is a page of its own.
-  const [section, setSection] = useState<"home" | "lessons" | "courses" | "readings" | "tracking" | "profile" | "guide" | "scripts" | "review" | "live">("home");
+  const [section, setSection] = useState<"home" | "lessons" | "courses" | "readings" | "tracking" | "profile" | "guide" | "scripts" | "review" | "live" | "account">("home");
+  // LC3 board state E: the account was deleted. Shown in place of the sign-in form once the session is gone; never names the account.
+  const [accountDeleted, setAccountDeleted] = useState(false);
+  const deletionPending = useRef(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
   const [form, setForm] = useState<DraftForm | null>(null);
@@ -293,6 +298,9 @@ export function TeacherWorkspace() {
         }
         const listener = client.auth.onAuthStateChange((_event, nextSession) => {
           if (!active) return;
+          // The last deletion read said "being deleted" and the session ended without the teacher signing out: the account is gone.
+          if (!nextSession && deletionPending.current) setAccountDeleted(true);
+          if (nextSession) setAccountDeleted(false);
           setSession(nextSession);
           setLinkSent(false);
         });
@@ -457,6 +465,7 @@ export function TeacherWorkspace() {
   };
 
   const signOut = async () => {
+    deletionPending.current = false;
     try {
       const client = await getSupabaseClient();
       if (!client) return;
@@ -492,6 +501,12 @@ export function TeacherWorkspace() {
 
   const panelView = section === "home" || section === "lessons" || section === "courses" || section === "readings" || section === "tracking" ? section : null;
   const go = (id: typeof section) => { setSection(id); setMenuOpen(false); };
+  const onDeletionPending = useCallback((pending: boolean) => { deletionPending.current = pending; }, []);
+  const onAccountDeleted = useCallback(() => {
+    setAccountDeleted(true);
+    deletionPending.current = false;
+    void (async () => { try { const client = await getSupabaseClient(); if (client) await client.auth.signOut(); } catch { /* the session is already gone */ } })();
+  }, []);
   const navItem = (id: typeof section, name: string) => <button type="button" aria-current={section === id ? "page" : undefined} onClick={() => go(id)}>{name}</button>;
   return <div className="teacher-shell">
     <header className="teacher-topbar">
@@ -506,7 +521,8 @@ export function TeacherWorkspace() {
 
     {!backendConfigured && <main className="teacher-main"><section className="teacher-state-card"><span className="teacher-kicker">CHƯA KẾT NỐI</span><h1>Workspace giáo viên chưa sẵn sàng.</h1><p>Môi trường này chưa có cấu hình Supabase. Chưa thể xác minh tài khoản hoặc lưu nội dung.</p></section></main>}
     {backendConfigured && loadingSession && <main className="teacher-main"><section className="teacher-state-card" role="status"><span className="teacher-kicker">XÁC THỰC</span><h1>Đang kiểm tra phiên đăng nhập…</h1></section></main>}
-    {backendConfigured && !loadingSession && !session && <main className="teacher-main teacher-auth-main">
+    {backendConfigured && !loadingSession && !session && accountDeleted && <main className="teacher-main"><section className="tdl-done" role="status"><h1>Tài khoản của bạn đã được xóa.</h1><p><a className="tdl-link" href="/">Về trang Một chút yoga</a></p></section></main>}
+    {backendConfigured && !loadingSession && !session && !accountDeleted && <main className="teacher-main teacher-auth-main">
       <section className="teacher-intro"><span className="teacher-kicker">SOẠN NỘI DUNG · CHỈ DÀNH CHO GIÁO VIÊN ĐƯỢC MỜI</span><h1>Mỗi bài học, một nhịp riêng.</h1><p>Đăng nhập bằng email đã xác minh. Quyền giáo viên chỉ được kích hoạt qua lời mời đã kiểm tra ở máy chủ; workspace này không có đăng ký giáo viên mở.</p><div className="teacher-staging-badge"><i />MÔI TRƯỜNG STAGING · KHÔNG PHẢI PRODUCTION</div></section>
       <form className="teacher-panel teacher-auth-card" onSubmit={event => { void signIn(event); }}><h2>Đăng nhập workspace</h2><p>Nếu tài khoản chưa có lời mời đang hiệu lực, bạn sẽ không được vào phần soạn bài.</p><label htmlFor="teacher-email">Email tài khoản</label><input id="teacher-email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} /><EmailLanguageSelect value={emailLocale} disabled={sendingLink} onChange={locale => { setEmailLocale(locale); rememberEmailLocale(locale); }} /><button className="teacher-primary" type="submit" disabled={sendingLink}>{sendingLink ? "Đang gửi…" : "Gửi liên kết xác minh"}</button>
         {linkSent && <p className="teacher-success" role="status">Nếu địa chỉ email đủ điều kiện đăng nhập, liên kết xác minh đã được gửi. Mở liên kết trên thiết bị này rồi quay lại workspace.</p>}
@@ -516,8 +532,9 @@ export function TeacherWorkspace() {
     {backendConfigured && session && <main className="teacher-main">
       <section className="teacher-intro teacher-workspace-intro teacher-intro-compact"><span className="teacher-kicker">KHÔNG GIAN SOẠN BÀI</span><h1>Bài học của bạn.</h1><div className="teacher-staging-badge"><i />MÔI TRƯỜNG STAGING · KHÔNG PHẢI PRODUCTION</div></section>
       <div className="teacher-layout"><div className="teacher-nav-wrap"><button type="button" className="teacher-menu-button" aria-expanded={menuOpen} aria-controls="teacher-sidebar" onClick={() => setMenuOpen(open => !open)}>Menu</button>
-        <nav id="teacher-sidebar" className={menuOpen ? "teacher-sidebar is-open" : "teacher-sidebar"} aria-label="Chức năng giáo viên">{navItem("home", "Việc của tôi")}{navItem("lessons", "Bài video của tôi")}{navItem("courses", "Khóa học của tôi")}{navItem("readings", "Bài đọc của tôi")}{navItem("tracking", "Theo dõi")}{navItem("profile", "Hồ sơ của tôi")}<span className="teacher-sidebar-group" aria-hidden="true">Lớp trực tuyến</span>{navItem("live", "Đợt học của tôi")}<span className="teacher-sidebar-group" aria-hidden="true">Trợ giúp</span>{navItem("guide", "Hướng dẫn")}<span className="teacher-sidebar-group" aria-hidden="true">Khác</span>{navItem("scripts", "Kịch bản nháp")}{navItem("review", "Duyệt nội dung được giao")}</nav></div><div className="teacher-layout-main">
+        <nav id="teacher-sidebar" className={menuOpen ? "teacher-sidebar is-open" : "teacher-sidebar"} aria-label="Chức năng giáo viên">{navItem("home", "Việc của tôi")}{navItem("lessons", "Bài video của tôi")}{navItem("courses", "Khóa học của tôi")}{navItem("readings", "Bài đọc của tôi")}{navItem("tracking", "Theo dõi")}{navItem("profile", "Hồ sơ của tôi")}<span className="teacher-sidebar-group" aria-hidden="true">Lớp trực tuyến</span>{navItem("live", "Đợt học của tôi")}<span className="teacher-sidebar-group" aria-hidden="true">Trợ giúp</span>{navItem("guide", "Hướng dẫn")}<span className="teacher-sidebar-group" aria-hidden="true">Khác</span>{navItem("scripts", "Kịch bản nháp")}{navItem("review", "Duyệt nội dung được giao")}<span className="teacher-sidebar-group" aria-hidden="true">Tài khoản</span>{navItem("account", "Tài khoản")}</nav></div><div className="teacher-layout-main">
       <div hidden={!panelView}>{loadingWorkspace || accessState === "unknown" ? <section className="teacher-state-card" role="status"><h2>Đang xác minh quyền giảng viên…</h2></section> : accessState === "denied" ? <section className="teacher-state-card"><span className="teacher-kicker">QUYỀN TRUY CẬP</span><h2>Chưa có lời mời giáo viên.</h2><p>{error}</p><p>Email đã xác minh không tự cấp quyền giáo viên. Nếu bạn nghĩ đây là nhầm lẫn, hãy liên hệ Owner qua kênh hỗ trợ đã được xác nhận.</p></section> : <Suspense fallback={<p role="status">Đang mở bài video của tôi…</p>}><TeacherContentPanel key={session.user.id} userId={session.user.id} view={panelView ?? "lessons"} onView={go} /></Suspense>}</div>
+      {section === "account" && <Suspense fallback={<p role="status">Đang mở tài khoản…</p>}><TeacherAccountPanel key={session.user.id} userId={session.user.id} onSignOut={() => { void signOut(); }} onOpenLive={() => go("live")} onDeleted={onAccountDeleted} onPending={onDeletionPending} /></Suspense>}
       {section === "guide" && <Suspense fallback={<p role="status">Đang mở hướng dẫn…</p>}><TeacherGuide /></Suspense>}
       {section === "live" && <Suspense fallback={<p role="status">Đang mở đợt học…</p>}><LiveClassesTeacherPanel key={session.user.id} userId={session.user.id} /></Suspense>}
       {section === "profile" && (accessState === "denied" ? <section className="teacher-state-card"><span className="teacher-kicker">QUYỀN TRUY CẬP</span><h2>Chưa có lời mời giáo viên.</h2></section> : <Suspense fallback={<p role="status">Đang mở hồ sơ…</p>}><TeacherProfilePanel key={session.user.id} userId={session.user.id} onOpenCourses={() => go("courses")} /><TeacherPortrait key={`p-${session.user.id}`} userId={session.user.id} /><TeacherCertificates key={`c-${session.user.id}`} userId={session.user.id} /></Suspense>)}
