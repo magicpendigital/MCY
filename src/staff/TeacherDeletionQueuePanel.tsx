@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   approveDeletion, executeDeletion, LEGACY_KINDS, ownerNoteValid, readDeletionChecklist, readDeletionQueue, refuseDeletion, typedCodeMatches,
-  type DeletionChecklist, type DeletionFailure, type OwnerDeletionRequest, type TeacherDeletionRefuseCode,
+  type DeletionChecklist, type DeletionContentSummary, type DeletionFailure, type OwnerDeletionRequest, type TeacherDeletionRefuseCode,
 } from "../backend/teacherDeletionClient";
 import { AiDialog } from "./AiDialog";
 import { useControlPlane } from "./useControlPlane";
 import { vnDay } from "./earlyAccessOwner";
-import { OWNER_COPY as O, REFUSE_REASONS, TEACHER_COPY, ownerFailureText, ownerStatusLabel, overTarget, spellCode, vnDaysBetween } from "./teacherDeletionStaff";
+import { CONTENT_COPY, OWNER_COPY as O, REFUSE_REASONS, TEACHER_COPY, ownerFailureText, ownerStatusLabel, overTarget, spellCode, vnDaysBetween } from "./teacherDeletionStaff";
 import "./owner-ai.css";
 import "./owner-early-access.css";
 import "./owner-deletion.css";
@@ -20,6 +20,9 @@ type Queue = { kind: "loading" } | { kind: "error" } | { kind: "off" } | { kind:
 type Detail = { kind: "loading" } | { kind: "error"; reason: DeletionFailure } | { kind: "ready"; check: DeletionChecklist };
 type Notice = { tone: "ok" | "conflict" | "error"; text: string } | null;
 type Confirm = null | "approve" | "execute" | "refuse";
+
+// LC3d step 2 list: its own chunk, fetched only when a request is opened (never when the queue opens).
+const TeacherDeletionContent = lazy(() => import("./TeacherDeletionContent"));
 
 const isOpen = (r: OwnerDeletionRequest) => r.status === "submitted" || r.status === "executing";
 const nameOf = (r: OwnerDeletionRequest) => r.teacherName || O.noName;
@@ -129,6 +132,7 @@ function RequestDetail({ invoke, row, now, onBack, onOpenLive, onChanged }: {
   const [reason, setReason] = useState<TeacherDeletionRefuseCode>(REFUSE_REASONS[0].code);
   const [note, setNote] = useState("");
   const [result, setResult] = useState<Notice>(null);
+  const [content, setContent] = useState<DeletionContentSummary | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -188,6 +192,8 @@ function RequestDetail({ invoke, row, now, onBack, onOpenLive, onChanged }: {
     : !codeOk ? O.whyOffCode
     : needsNotified && !notified ? O.whyOffNotified : "";
   const noteOk = note.trim() === "" || ownerNoteValid(note.trim());
+  // Q1: never blocks "Duyệt và xóa"; only says how many teacher items still show and will be hidden on delete.
+  const remaining = content ? content.visible : counts ? counts.visibleItems : 0;
   const reasonLabel = (REFUSE_REASONS.find(r => r.code === reason) || REFUSE_REASONS[0]).label;
 
   return <div className="tdl-detail">
@@ -220,11 +226,13 @@ function RequestDetail({ invoke, row, now, onBack, onOpenLive, onChanged }: {
       </li>
 
       <li className="tdl-step">
-        <h4><span className="tdl-step-n" aria-hidden="true">2</span>{!counts ? O.step2None
+        <h4><span className="tdl-step-n" aria-hidden="true">2</span>{content ? CONTENT_COPY.header(content.courses, content.lessons + content.readingUnits, content.visible)
+          : !counts ? O.step2None
           : counts.items === 0 ? O.step2None
           : counts.visibleItems === 0 ? O.step2AllHidden(counts.items) : O.step2(counts.items, counts.visibleItems)}</h4>
-        {counts && counts.visibleItems > 0 && <p className="eao-muted">{O.contentHiddenOnDelete} <span className="tdl-flag" role="img" aria-label="điểm pháp lý chờ luật sư xem" title="Điểm pháp lý chờ luật sư xem">⚑</span></p>}
-        {counts && counts.items > 0 && <p className="eao-note is-info">{O.contentNoList}</p>}
+        <Suspense fallback={<p className="tdl-skeleton" role="status">{CONTENT_COPY.loading}</p>}>
+          <TeacherDeletionContent invoke={invoke} requestId={req.id} teacherName={nameOf(req)} readOnly={executing} onSummary={setContent} />
+        </Suspense>
       </li>
 
       <li className="tdl-step">
@@ -241,6 +249,7 @@ function RequestDetail({ invoke, row, now, onBack, onOpenLive, onChanged }: {
             <button type="button" className="ai-btn-danger" disabled={busy} onClick={() => setConfirm("refuse")}>{O.refuseOpen}</button>
           </div>
           {why && <p id="tdl-why" className="tdl-why">{why}</p>}
+          {remaining > 0 && <p className="eao-muted tdc-remaining">{CONTENT_COPY.remaining(remaining)}</p>}
         </>}
       </li>
 
