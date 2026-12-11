@@ -72,6 +72,6 @@ Xét: dữ liệu/API/schema (có), danh tính/vai trò (Owner-only), nội dung
 - [x] 3 Migration B `20261211190157` (md5 tệp `850a0493ea15a0f67c45195b3fc67ffb`), NOT APPLIED; rehearsal `npm run test:lc3d-rehearsal` 9/9
 - [x] 4 Edge `teacher_deletion_content_list` + byline "Giảng viên MCY" + client `readDeletionContent` (không giao diện)
 - [x] 5 Cổng (12/12): rehearsal LC3d 9/9, LC3 26/26, `test:teacher-deletion` 10/10, `test:teacher-deletion-client` 15/15, `test:content-publication` 16/16, `check:quick`, `test:unit` (58 bước), `check:ios15` tĩnh PASS
-- [ ] 6 Rà soát R3 độc lập
-- [ ] 7 Áp staging + deploy Edge (chờ Owner yêu cầu)
-- Rà soát R3 độc lập 12/12: OK TO APPLY, không High; Medium/Low xem plans/backlog/2026-12-12-lc3d-r3-review-findings.md. Chưa áp staging (chờ Owner yêu cầu); nhánh đã gộp main cục bộ.
+- [x] 6 Rà soát R3 độc lập (12/12: OK TO APPLY)
+- [x] 7 Áp staging + deploy Edge (12/12, Owner: "Có, áp và deploy"): A remote 20261211190055 (md5 tệp 08278a77… = stored statements), B remote 20261211190157 (md5 850a0493… = stored); thân hàm sau áp transfer 35b50b36…, snapshot 61d8a0f6… (= hằng "already applied"); ACL RPC A {postgres, service_role}, helper không vai nào; số đếm items/events/requests 71/153/0 không đổi; snapshot_build dựng thử 56 mục, 0 mục có cờ true; Edge owner-control-plane v52, teacher-collaboration v16, verify_jwt true, chưa đăng nhập 401. CHƯA: sync_content_snapshot (cần Owner yêu cầu), JWT thật, UI
+- Rà soát R3 độc lập 12/12: OK TO APPLY, không High; Medium/Low xem plans/backlog/2026-12-12-lc3d-r3-review-findings.md. Đã áp staging 12/12 (xem bước 7).
