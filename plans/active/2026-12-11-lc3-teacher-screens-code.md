@@ -76,9 +76,9 @@ Xét: giao diện/điều hướng/trợ năng (có, nhãn đọc màn hình, �
 - Không có thao tác ra ngoài (không push, deploy, migration, gửi mail).
 
 ## Progress
-- [ ] 1 Client + test
-- [ ] 2 Màn giảng viên
-- [ ] 3 Màn Owner
-- [ ] 4 Học viên
-- [ ] 5 Kiểm + tự rà soát
+- [x] 1 Client + test (`da27d45`, 14/14)
+- [x] 2 Màn giảng viên (`c6366e4`)
+- [x] 3 Màn Owner (`020b187`)
+- [x] 4 Học viên: "Giảng viên MCY" cho lớp (`020b187`); video cần đổi Edge (Q7), chưa làm
+- [x] 5 Kiểm + tự rà soát R2 (Playwright fixture, `check:quick`, `test:unit`, `check:ios15`; iPhone thật CHƯA CHẠY)
 - [ ] 6 Owner thử trên staging
