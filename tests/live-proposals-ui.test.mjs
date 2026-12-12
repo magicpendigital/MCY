@@ -140,6 +140,7 @@ test("every Edge error name has calm copy; off, forbidden and reload are flagged
   const t = (code, extra = {}) => proposalErrorView(code, { online: true, role: "teacher", ...extra });
   assert.equal(t("teacher_proposals_disabled").message, COPY.teacherOff);
   assert.equal(t("live_proposals_unavailable").off, true);
+  assert.equal(t("live_unavailable", { read: true }).off, false);
   assert.equal(t("proposal_closed").message, COPY.closed);
   assert.equal(t("proposal_closed").reload, true);
   assert.equal(t("idempotency_key_reused").regenerateKey, true);

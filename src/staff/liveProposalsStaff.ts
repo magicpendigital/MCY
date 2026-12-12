@@ -297,8 +297,8 @@ const RELOAD = ["stale_revision", "proposal_closed", "live_conflict", "proposal_
 export function proposalErrorView(code: string, ctx: { online: boolean; role: "owner" | "teacher"; read?: boolean; pendingFull?: boolean }): ProposalErrorView {
   const base = { reload: false, forbidden: false, off: false };
   const teacher = ctx.role === "teacher";
-  if (code === "live_proposals_unavailable" || code === "live_classes_unavailable" || (code === "live_unavailable" && ctx.read)
-    || code === "teacher_proposals_disabled" || code === "feature_disabled") {
+  // live_unavailable (503: the database did not answer) is NOT "off": the panels show the load error with "Thử lại".
+  if (code === "live_proposals_unavailable" || code === "live_classes_unavailable" || code === "teacher_proposals_disabled" || code === "feature_disabled") {
     return { ...base, message: teacher ? COPY.teacherOff : COPY.ownerUnavailable, off: true };
   }
   if (FORBIDDEN.indexOf(code) !== -1) return { ...base, message: teacher ? COPY.teacherForbidden : LIVE_COPY.ownerTabForbidden, forbidden: true };
