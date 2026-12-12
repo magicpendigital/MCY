@@ -50,6 +50,7 @@ export type DeletionFailure =
   | "forbidden"        // 403: not a teacher/Owner (any more), or not their content/class
   | "limit"            // 429: the 24-hour action limit
   | "stale"            // the request changed meanwhile (revision, withdrawn, approved by someone else)
+  | "request_changed"  // LC3d content list only: the request itself left the state the list needs (not a moved cursor); reopen it
   | "busy"             // another change on the account at the same time, or a class that closed meanwhile
   | "no_open_request"  // hide/stop intake need a request waiting for the Owner
   | "blocked"          // approve/execute: blockers remain
@@ -61,6 +62,7 @@ export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: DeletionF
 
 // content_list_changed (LC3d): the cursor no longer names a row of the list; the screen reloads from the first page.
 const STALE = ["stale_revision", "request_not_open", "request_not_approved", "teacher_state_changed", "content_list_changed"];
+const REQUEST_MOVED = ["request_not_open", "request_not_approved", "teacher_state_changed"];
 const BUSY = ["teacher_busy", "cohort_closed", "cohort_intake_closed", "deletion_conflict"];
 const FORBIDDEN = ["teacher_required", "owner_required", "staff_required", "account_blocked", "actor_required", "deletion_access_required",
   "content_access_required", "cohort_access_required", "owner_cannot_be_subject", "deletion_access_denied", "owner_access_required",
@@ -332,8 +334,12 @@ function toContentRow(v: Record<string, unknown>): DeletionContentRow {
 export async function readDeletionContent(invoke: OwnerDeletionInvoke, requestId: string, cursor: string | null = null, limit?: number): Promise<Outcome<DeletionContentPage>> {
   if (!UUID.test(requestId) || (cursor !== null && !ITEM_ID.test(cursor))
     || (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= TEACHER_DELETION_LIMITS.contentPageMax))) return fail("invalid");
-  const res = await ownerCall(invoke, { action: "teacher_deletion_content_list", requestId, ...(cursor !== null ? { cursor } : {}), ...(limit !== undefined ? { limit } : {}) });
-  if (!res.ok) return res;
+  let raw = "";
+  const seen: OwnerDeletionInvoke = async body => { const a = await invoke(body); raw = a.code; return a; };
+  const res = await ownerCall(seen, { action: "teacher_deletion_content_list", requestId, ...(cursor !== null ? { cursor } : {}), ...(limit !== undefined ? { limit } : {}) });
+  // L5 (R3 review of the UI): a moved cursor (content_list_changed) is "stale" and the screen restarts the read; a request that was
+  // withdrawn, refused, approved or whose teacher changed meanwhile is "request_changed" and gets its own copy (reopen the request).
+  if (!res.ok) return res.reason === "stale" && REQUEST_MOVED.indexOf(raw) >= 0 ? fail("request_changed") : res;
   const v = res.value;
   if (!isDeletionContentList(v, cursor === null) || !plain(v) || v.request_id !== requestId) return fail("unavailable");
   const s = v.summary as Record<string, number>;

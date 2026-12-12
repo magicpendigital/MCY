@@ -76,8 +76,14 @@ test("recipients: active teachers first, stopped ones shown but not choosable, t
   const { readRecipients } = await import("../src/staff/teacherDeletionContentModel.ts");
   const t = (id, label, over = {}) => ({ user_id: `3c000000-0000-4000-8000-0000000000${id}`, label, email_masked: "a***@x.vn", verified: true, profile_active: true, role_active: true, lessons: 6, ...over });
   const list = readRecipients({ teachers: [t("f1", "Giảng viên F", { role_active: false }), t("d1", "Giảng viên D"), t("a1", "Giảng viên A"), t("b1", " ", { lessons: -1 }), { user_id: "x" }], invites: [] }, "Giảng viên A");
-  assert.deepEqual(list.map(r => [r.label, r.active, r.lessons]), [["Giảng viên", true, 0], ["Giảng viên D", true, 6], ["Giảng viên F", false, 6]]);
+  assert.deepEqual(list.map(r => [r.label, r.active, r.lessons]), [["Giảng viên 1", true, 0], ["Giảng viên D", true, 6], ["Giảng viên F", false, 6]]);
   assert.equal(JSON.stringify(list).includes("***"), false);
+  // L6: two teachers share the leaving teacher's name -> nobody is left out, and the two read differently; unnamed ones are numbered.
+  const twins = readRecipients({ teachers: [t("a1", "Cô Lan"), t("a2", "Cô Lan"), t("c1", ""), t("c2", null), t("a1", "Cô Lan")] }, "Cô Lan");
+  assert.deepEqual(twins.map(r => r.label), ["Cô Lan", "Cô Lan (2)", "Giảng viên 1", "Giảng viên 2"]);
+  assert.equal(new Set(twins.map(r => r.userId)).size, 4);
+  // No name on the request: nobody is left out by name.
+  assert.equal(readRecipients({ teachers: [t("a1", "Cô Lan"), t("c1", "")] }, null).length, 2);
   assert.equal(readRecipients(null, "A"), null);
   assert.equal(readRecipients({}, "A"), null);
 });

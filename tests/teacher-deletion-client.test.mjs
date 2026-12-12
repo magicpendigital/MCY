@@ -267,6 +267,10 @@ test("LC3d content list: pages by cursor, parses rows, lessons and moved items; 
   }
   // Errors and answers outside the contract.
   assert.deepEqual(await readDeletionContent(ownerInvoke({ mcy_owner_teacher_deletion_content: err("PT409", "content_list_changed") }).invoke, REQ, "course-t"), { ok: false, reason: "stale" });
+  // L5: the request itself changed state -> its own reason, not the cursor restart.
+  for (const code of ["request_not_open", "request_not_approved", "teacher_state_changed"]) {
+    assert.deepEqual(await readDeletionContent(ownerInvoke({ mcy_owner_teacher_deletion_content: err("PT409", code) }).invoke, REQ), { ok: false, reason: "request_changed" }, code);
+  }
   assert.deepEqual(await readDeletionContent(ownerInvoke({ mcy_owner_teacher_deletion_content: err("22023", "request_not_found") }).invoke, REQ), { ok: false, reason: "not_found" });
   assert.deepEqual(await readDeletionContent(ownerInvoke({ mcy_owner_teacher_deletion_content: err("42501", "owner_required") }).invoke, REQ), { ok: false, reason: "forbidden" });
   assert.deepEqual(await readDeletionContent(ownerInvoke({}, offEnv).invoke, REQ), { ok: false, reason: "off" });

@@ -126,23 +126,40 @@ export type Recipient = { userId: string; label: string; active: boolean; lesson
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /**
  * The teacher_roster answer as the move dialog needs it: active teachers first (role, profile and verified email, the same three the
- * server checks before teacher_not_active), then the ones that stopped, shown but not choosable. The teacher whose account is being
- * deleted is left out by display name, the only thing the request carries about them.
+ * server checks before teacher_not_active), then the ones that stopped, shown but not choosable.
+ * The leaving teacher: the Owner's request carries no account id (contract), only the public name. So that a namesake is never
+ * hidden by mistake (R3 review L6), the leaving teacher is left out only when exactly one roster entry has that exact name; with no
+ * name, or two teachers of that name, nobody is left out (a move to the leaving teacher would be a no-op "đã ở đó" on the server).
+ * Teachers without a public name become "Giảng viên 1", "Giảng viên 2"… in roster order; a repeated name gets " (2)", " (3)"…
+ * so every choice reads differently. The id stays in memory for the move call only, never in the DOM.
  */
-export function readRecipients(v: unknown, leavingName: string): Recipient[] | null {
+export function readRecipients(v: unknown, leavingName: string | null): Recipient[] | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const list = (v as { teachers?: unknown }).teachers;
   if (!Array.isArray(list)) return null;
-  const out: Recipient[] = [];
-  const leaving = leavingName.trim();
+  const raw: { userId: string; name: string; active: boolean; lessons: number }[] = [];
+  const ids: Record<string, true> = {};
   for (const t of list) {
     if (!t || typeof t !== "object") continue;
     const x = t as Record<string, unknown>;
-    if (typeof x.user_id !== "string" || !UUID.test(x.user_id)) continue;
-    const label = typeof x.label === "string" && x.label.trim() ? x.label.trim() : "Giảng viên";
-    if (leaving && label === leaving) continue;
+    if (typeof x.user_id !== "string" || !UUID.test(x.user_id) || ids[x.user_id]) continue;
+    ids[x.user_id] = true;
+    const name = typeof x.label === "string" ? x.label.trim() : "";
     const lessons = typeof x.lessons === "number" && Number.isInteger(x.lessons) && x.lessons >= 0 ? x.lessons : 0;
-    out.push({ userId: x.user_id, label, active: x.verified === true && x.role_active === true && x.profile_active === true, lessons });
+    raw.push({ userId: x.user_id, name, active: x.verified === true && x.role_active === true && x.profile_active === true, lessons });
+  }
+  const leaving = (leavingName || "").trim();
+  const namesakes = leaving ? raw.filter(r => r.name === leaving).length : 0;
+  const kept = namesakes === 1 ? raw.filter(r => r.name !== leaving) : raw;
+  const out: Recipient[] = [];
+  const used: Record<string, number> = {};
+  let unnamed = 0;
+  for (const r of kept) {
+    let label = r.name || `Giảng viên ${++unnamed}`;
+    const n = (used[label] || 0) + 1;
+    used[label] = n;
+    if (n > 1) label = `${label} (${n})`;
+    out.push({ userId: r.userId, label, active: r.active, lessons: r.lessons });
   }
   return out.sort((a, b) => (a.active === b.active ? a.label.localeCompare(b.label, "vi") : a.active ? -1 : 1));
 }
