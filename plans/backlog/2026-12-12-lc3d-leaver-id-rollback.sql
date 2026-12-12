@@ -1,6 +1,16 @@
 -- ROLLBACK of supabase/migrations/20261212120000_lc3d_content_list_leaver_id.sql (plan plans/active/2026-12-12-lc3d-leaver-id-and-republish.md).
 -- NOT a migration; run only on the Owner's request. The Edge need not be reverted with it: the new Edge accepts the answer with or without teacher_id.
 -- It restores the body applied by 20261211190055 (key teacher_id gone). create or replace keeps owner, ACL and comment.
+-- Guard (R3 review L-1): runs only over the body C installs (md5 a5188a1689c52e8fc22fabf9d6c94d3a); anything else -> 55000, no change.
+-- Rolling back the database does not need the client or Edge reverted: both accept the answer with or without teacher_id.
+do $guard$
+declare
+  v_fn regprocedure := pg_catalog.to_regprocedure('public.mcy_owner_teacher_deletion_content(uuid,uuid,text,integer)');
+begin
+  if v_fn is null or pg_catalog.md5(pg_catalog.pg_get_functiondef(v_fn)) is distinct from 'a5188a1689c52e8fc22fabf9d6c94d3a' then
+    raise exception 'lc3d c rollback: public.mcy_owner_teacher_deletion_content is not the body of 20261212120000' using errcode = '55000';
+  end if;
+end $guard$;
 create or replace function public.mcy_owner_teacher_deletion_content(p_actor uuid, p_request_id uuid, p_cursor text, p_limit integer) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare

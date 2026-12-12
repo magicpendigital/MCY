@@ -412,11 +412,14 @@ test('guards C: refuses without the function, a drifted body and a second run; t
     await assert.rejects(d.exec(read(fileC)), e => e.code === '55000' && e.message === 'lc3d c: drift in public.mcy_owner_teacher_deletion_content');
     await d.exec(original);
     assert.equal(await fnMd5(d), MD5_APPLIED);
+    await assert.rejects(d.exec(rollbackC), e => e.code === '55000' && /rollback/.test(e.message), 'the rollback runs only over the C body');
+    assert.equal(await fnMd5(d), MD5_APPLIED, 'a refused rollback changes nothing');
     await d.exec(read(fileC));
     assert.equal(await fnMd5(d), MD5_C);
     await assert.rejects(d.exec(read(fileC)), e => e.code === '55000' && /already applied/.test(e.message));
     await d.exec(rollbackC);
     assert.equal(await fnMd5(d), MD5_APPLIED, 'the rollback file is the applied body');
+    await assert.rejects(d.exec(rollbackC), e => e.code === '55000', 'a second rollback is refused');
     assert.equal(await q(d, "select has_function_privilege('service_role', $1, 'EXECUTE') and not has_function_privilege('authenticated', $1, 'EXECUTE') as v", [listFn]), true, 'rollback keeps the ACL');
     await d.exec(read(fileC));
     assert.equal(await fnMd5(d), MD5_C);
