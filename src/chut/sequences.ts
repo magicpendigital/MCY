@@ -41,12 +41,26 @@ export function clipSeconds(duration: string): number {
   return minutes * 60 + seconds;
 }
 
+/** The clip named by `ref`: in its own course, or, when the published catalogue moved it to another group, under the id the
+ * import gave it ("video-<course>-<n>", e.g. Bò mèo poses/27 → "video-poses-27"). Both the course and lesson id returned are
+ * the catalogue's own, so progress is remembered under the same ids as in Khám phá. */
+function find(courses: readonly FreeCourse[], ref: ChutClipRef): { courseId: string; lesson: CourseLesson } | null {
+  const own = courses.find(course => course.id === ref.courseId)?.lessons.find(item => item.id === ref.lessonId);
+  if (own) return { courseId: ref.courseId, lesson: own };
+  const movedId = `video-${ref.courseId}-${ref.lessonId}`;
+  for (const course of courses) {
+    const lesson = course.lessons.find(item => item.id === movedId);
+    if (lesson) return { courseId: course.id, lesson };
+  }
+  return null;
+}
+
 function resolve(courses: readonly FreeCourse[], refs: readonly ChutClipRef[]): ChutClip[] {
   const clips: ChutClip[] = [];
   for (const ref of refs) {
-    const lesson = courses.find(course => course.id === ref.courseId)?.lessons.find(item => item.id === ref.lessonId);
-    if (!lesson || (lesson.visibility !== "public" && lesson.visibility !== "unlisted")) continue;
-    clips.push({ courseId: ref.courseId, lessonId: ref.lessonId, lesson, seconds: clipSeconds(lesson.duration) });
+    const found = find(courses, ref);
+    if (!found || (found.lesson.visibility !== "public" && found.lesson.visibility !== "unlisted")) continue;
+    clips.push({ courseId: found.courseId, lessonId: found.lesson.id, lesson: found.lesson, seconds: clipSeconds(found.lesson.duration) });
   }
   return clips;
 }

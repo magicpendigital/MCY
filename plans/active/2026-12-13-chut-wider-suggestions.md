@@ -100,6 +100,6 @@ Owner 13/12 thấy 70 bài trong app nhưng "Gợi ý" của Chút chỉ xoay qu
 ## Progress
 - [x] 1 Đọc mã, đo bản công khai và bảng nội dung staging, viết kế hoạch (13/12; chưa sửa mã)
 - [x] 2 Owner duyệt hướng đi, giữ bốn vùng (13/12)
-- [ ] 3 Giai đoạn A: sửa Bò mèo + test khóa tham chiếu (chờ Owner nhắn làm)
-- [ ] 4 Mẫu bài chuẩn mới (Owner + giảng viên), rồi kế hoạch giai đoạn B
+- [x] 3 Giai đoạn A: sửa Bò mèo + test khóa tham chiếu (Owner đồng ý 13/12; `sequences.ts` tìm bài đã chuyển nhóm; `tests/chut-sequences-resolve.test.mjs` 7 ca; không đổi giao diện)
+- [ ] 4 Nhãn giảng viên khai: kế hoạch [CL3](2026-12-13-lesson-labels-for-chut.md) (Owner 13/12 yêu cầu), bản vẽ CL3 chờ duyệt; rồi mẫu bài chuẩn mới (Owner + giảng viên) và kế hoạch giai đoạn B
 - [ ] 5 Kế hoạch giai đoạn C (Chút cho thành viên trả phí)

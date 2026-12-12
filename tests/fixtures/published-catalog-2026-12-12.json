@@ -1,0 +1,330 @@
+{
+ "_note": "Catalogue the app builds from the public content snapshot generated at 2026-12-12T08:35:07.400Z (catalogFromManifest: group-<x> -> <x>, video-<course>-<n> -> <n>; titles and ids only). Refresh it when the snapshot is synced.",
+ "snapshotGeneratedAt": "2026-12-12T08:35:07.400Z",
+ "courses": [
+  {
+   "id": "1f6722ea43c34d94",
+   "lessons": [
+    {
+     "id": "video-423becbb2ca245d4",
+     "title": "Bài tập giúp khoẻ cơ lõi và cơ đùi cho người mới bắt đầu",
+     "duration": "0:44",
+     "visibility": "unlisted"
+    }
+   ]
+  },
+  {
+   "id": "961a16a7c07b475a",
+   "lessons": [
+    {
+     "id": "video-6adbdffc01814e54",
+     "title": "Hướng dẫn massage thư giãn cơ thể sau khi tập yoga",
+     "duration": "1:07",
+     "visibility": "unlisted"
+    }
+   ]
+  },
+  {
+   "id": "a6e1a1872f1b4ae4",
+   "lessons": [
+    {
+     "id": "video-30dbf3b8bb344adc",
+     "title": "Hướng dẫn thực hiện tư thế cái bàn",
+     "duration": "0:45",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-0087e0c7254e446b",
+     "title": "Hướng dẫn thực hiện tư thế bò mèo cho người mới bắt đầu",
+     "duration": "0:50",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-95b570a0bfae4ecf",
+     "title": "Hướng dẫn thực hiện tư thế ngồi gập người",
+     "duration": "0:56",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-59d389334cf1465f",
+     "title": "Hướng dẫn thực hiện tư thế V ngược cho người mới bắt đầu (P2)",
+     "duration": "0:53",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-31",
+     "title": "Chiến binh II",
+     "duration": "0:47",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-30",
+     "title": "Chó ba chân",
+     "duration": "0:33",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-29",
+     "title": "Đầu bò",
+     "duration": "0:48",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-28",
+     "title": "Bánh xe thấp",
+     "duration": "0:54",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-27",
+     "title": "Bò mèo",
+     "duration": "0:35",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-26",
+     "title": "Trường tấn cao",
+     "duration": "0:46",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-25",
+     "title": "Chó úp mặt · biến thể V ngược",
+     "duration": "0:53",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-24",
+     "title": "Đứng lên, giữ lưng thẳng",
+     "duration": "0:38",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-23",
+     "title": "Hoang dã cao",
+     "duration": "0:53",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-22",
+     "title": "Quạ thấp",
+     "duration": "0:39",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-21",
+     "title": "Rắn hổ mang",
+     "duration": "0:49",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-20",
+     "title": "Rắn hổ mang · phiên bản nhẹ",
+     "duration": "0:35",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-poses-19",
+     "title": "Quỳ gối ngả sau",
+     "duration": "0:24",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-d87b51044e4c4279",
+     "title": "Hướng dẫn thực hiện tư thế con thỏ",
+     "duration": "0:45",
+     "visibility": "unlisted"
+    }
+   ]
+  },
+  {
+   "id": "gentle",
+   "lessons": [
+    {
+     "id": "01",
+     "title": "01 · Thư giãn nhẹ",
+     "duration": "0:43",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "02",
+     "title": "02 · Kéo giãn gân kheo nhẹ",
+     "duration": "1:04",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "03",
+     "title": "03 · Chuyển động toàn thân",
+     "duration": "0:53",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "04",
+     "title": "04 · Chuyển động lưng dưới",
+     "duration": "0:36",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "05",
+     "title": "05 · Chuyển động lưng dưới · bài ngắn",
+     "duration": "1:00",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "06",
+     "title": "06 · Chuyển động cổ và lưng trên",
+     "duration": "0:17",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "07",
+     "title": "07 · Chuyển động cổ và lưng trên · bài ngắn",
+     "duration": "0:20",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "08",
+     "title": "08 · Nhón gót đứng · bài thực hành chân",
+     "duration": "0:37",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "09",
+     "title": "09 · Giãn cơ nhẹ",
+     "duration": "0:45",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "10",
+     "title": "10 · Chuyển động nhẹ toàn thân",
+     "duration": "0:34",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "11",
+     "title": "11 · Chuyển động vùng cổ",
+     "duration": "0:22",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "12",
+     "title": "12 · Chuyển động hông và chân",
+     "duration": "0:25",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "13",
+     "title": "13 · Chuyển động nhẹ toàn thân",
+     "duration": "0:30",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "14",
+     "title": "14 · Mở vai khi nằm nghiêng",
+     "duration": "0:58",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "15",
+     "title": "15 · Chuyển động cột sống",
+     "duration": "0:50",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "16",
+     "title": "16 · Lăn lưng với vòng",
+     "duration": "0:28",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "17",
+     "title": "17 · Chuyển động nhẹ · bài 17",
+     "duration": "0:23",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "18",
+     "title": "18 · Chuyển động nhẹ · bài 18",
+     "duration": "0:27",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-edcf93bcee7e447f",
+     "title": "Chuỗi động tác cơ bản cho người mới tập yoga",
+     "duration": "0:41",
+     "visibility": "unlisted"
+    }
+   ]
+  },
+  {
+   "id": "poses",
+   "lessons": [
+    {
+     "id": "video-c611b2684f0e4f4b",
+     "title": "3 lưu ý nhỏ giúp bạn mới thư giãn hoàn toàn ở tư thế em bé",
+     "duration": "0:24",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-bf3dbbabed5c4fc6",
+     "title": "3 lưu ý nhỏ giúp bạn mới thực hiện tư thế bồ câu ngồi xoay vai dễ dàng hơn",
+     "duration": "0:28",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "video-2bf63ced35074830",
+     "title": "Lưu ý nhỏ giúp bạn mới thực hiện tư thế ngồi ngả sau mở vai sâu hơn",
+     "duration": "0:39",
+     "visibility": "unlisted"
+    }
+   ]
+  },
+  {
+   "id": "sequences",
+   "lessons": [
+    {
+     "id": "32",
+     "title": "Chuỗi tư thế cơ bản · bài 32",
+     "duration": "0:22",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "33",
+     "title": "Chuỗi tư thế cơ bản · bài 33",
+     "duration": "0:21",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "34",
+     "title": "Chuỗi tư thế cơ bản · bài 34",
+     "duration": "0:21",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "35",
+     "title": "Chuỗi tư thế cơ bản · bài 35",
+     "duration": "0:19",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "36",
+     "title": "Chuỗi tư thế cơ bản · bài 36",
+     "duration": "0:21",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "37",
+     "title": "Chuỗi tư thế cơ bản · bài 37",
+     "duration": "0:21",
+     "visibility": "unlisted"
+    },
+    {
+     "id": "38",
+     "title": "Chuỗi tư thế cơ bản · bài 38",
+     "duration": "0:18",
+     "visibility": "unlisted"
+    }
+   ]
+  }
+ ]
+}
