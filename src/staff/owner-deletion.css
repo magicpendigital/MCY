@@ -54,6 +54,49 @@
 .tdl-tab-badge { display: inline-block; min-width: 22px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #8e4b35; color: #fffdfa; font-size: 12px; font-weight: 750; line-height: 20px; text-align: center; }
 .eao button[aria-disabled="true"], .ai-dialog button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 
+/* LC3d step 2 "Nội dung của giảng viên" (board LC3d-Owner-noi-dung-giang-vien, approved 12/12/2026). Same rules as above.
+   Button-based parts (.tdc-box, .tdc-cover) are scoped under .tdc so they beat the pill look of `.eao button` (R3 review L2). */
+.tdc { margin-top: 8px; }
+.tdc-tree { display: grid; gap: 0; margin: 8px 0 0; padding: 0; list-style: none; border: 1px solid var(--owner-border); border-radius: 12px; background: #fff; }
+.tdc-item { list-style: none; }
+.tdc-tree > .tdc-item + .tdc-item { border-top: 1px solid #ecebe4; }
+.tdc-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; min-height: 56px; padding: 6px 12px; color: var(--owner-ink); font-size: 14px; }
+.tdc-main { flex: 1 1 220px; min-width: 0; }
+.tdc-main strong { display: block; font-weight: 650; overflow-wrap: anywhere; }
+.tdc-group { margin: 0; padding: 0 0 6px 44px; list-style: none; }
+.tdc-group .tdc-row { min-height: 48px; padding-top: 2px; padding-bottom: 2px; }
+.tdc-rest { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 44px; padding: 0 12px; color: var(--owner-muted); font-size: 13px; }
+.tdc .tdc-box, .tdc .tdc-box:hover { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 44px; height: 44px; min-width: 44px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.tdc .tdc-box span, .tdc .tdc-box:empty::before { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 2px solid #6f7d72; border-radius: 5px; background: #fff; color: #fff; font-size: 15px; font-weight: 800; line-height: 1; }
+.tdc .tdc-box:empty::before { content: ""; border-color: #c9cfc4; background: #f1efe9; }
+.tdc .tdc-box[aria-checked="true"] span, .tdc .tdc-box[aria-checked="mixed"] span { border-color: #425d48; background: #425d48; }
+.tdc .tdc-box[aria-disabled="true"] { cursor: not-allowed; opacity: .55; }
+.eao .tdc-expand { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; padding: 0; border-color: transparent; background: transparent; color: var(--owner-ink); font-size: 16px; }
+.eao .tdc-preview { min-height: 44px; }
+.tdc-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.tdc-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #f1efe9; color: #4f5a52; font-size: 12px; font-weight: 650; }
+.tdc-chip.is-shown { background: #e9eee5; color: #2f5a3a; }
+.tdc-chip.is-hidden { background: #f1efe9; color: #5f6b62; }
+.tdc-chip.is-pending { background: #fdf3e2; color: #6e4b14; }
+.tdc-chip.is-moved { background: #eef0f6; color: #3d4a6b; }
+.tdc-foot { font-size: 12px; }
+.tdc-bar { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--owner-border); border-radius: 12px; background: #fbfaf6; }
+.tdc-picked { margin: 0 0 8px; min-height: 20px; color: var(--owner-ink); font-size: 14px; font-weight: 650; }
+.tdc-note { font-size: 13px; }
+.tdc-remaining { color: #6e4b14; }
+.tdc-dlg-list { margin: 0 0 10px; padding-left: 20px; color: var(--owner-ink); font-size: 14px; line-height: 1.55; }
+.tdc-radios { display: grid; gap: 2px; margin: 0 0 10px; }
+.tdc-legend { margin: 0 0 4px; color: var(--owner-ink); font-size: 14px; font-weight: 700; }
+.tdl-radio[aria-disabled="true"] { color: var(--owner-muted); cursor: not-allowed; }
+.tdc-preview-view h4 { margin: 10px 0 8px; font-size: 16px; }
+.tdc-preview-view h4:focus { outline: 2px solid #425d48; outline-offset: 2px; }
+.tdc-lesson { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tdc .tdc-cover, .tdc .tdc-cover:hover { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 160px; padding: 12px; border: 1px dashed #c9cfc4; border-radius: 12px; background: #eceae2; color: var(--owner-ink); font-size: 14px; cursor: pointer; }
+.tdc-video { display: block; width: 100%; height: 200px; border: 0; border-radius: 12px; background: #000; }
+.tdc-after { margin-top: 12px; padding: 12px 14px; border: 1px solid #e3c4b6; border-radius: 12px; background: #fffaf6; }
+.tdc-after p { margin: 0; }
+.tdc-mcy { color: var(--owner-ink); font-size: 15px; font-weight: 700; }
+
 @media (prefers-reduced-motion: reduce) {
-  .tdl *, .tdl-dlg *, .tdl-done * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  .tdl *, .tdl-dlg *, .tdl-done *, .tdc * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

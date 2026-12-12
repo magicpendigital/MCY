@@ -4,7 +4,7 @@
 // request it answers (same id, same cohort); anything else is "unavailable", never guessed. Error codes are mapped to a small set of
 // reasons here and never reach a screen raw. iOS 15 safe (INC-001 list, see the source scan in tests/teacher-deletion-client.test.mjs).
 import {
-  isDeletionChecklist, isDeletionContentList, isDeletionQueue, isDeletionRequestAnswer, isExecuteAnswer, isHideAnswer, isIntakeAnswer, isTeacherDeletionRead,
+  isDeletionChecklist, isDeletionContentList, isDeletionQueue, isDeletionRequestAnswer, isExecuteAnswer, isHideAnswer, isIntakeAnswer, isTeacherDeletionRead, isTransferAnswer,
   LEGACY_BLOCKER_KEYS, TEACHER_DELETION_CONFIRMATION, TEACHER_DELETION_LIMITS,
   type TeacherDeletionRefuseCode, type TeacherDeletionStatus,
 } from "../../supabase/functions/_shared/teacherDeletionContract.ts";
@@ -50,6 +50,7 @@ export type DeletionFailure =
   | "forbidden"        // 403: not a teacher/Owner (any more), or not their content/class
   | "limit"            // 429: the 24-hour action limit
   | "stale"            // the request changed meanwhile (revision, withdrawn, approved by someone else)
+  | "request_changed"  // LC3d content list only: the request itself left the state the list needs (not a moved cursor); reopen it
   | "busy"             // another change on the account at the same time, or a class that closed meanwhile
   | "no_open_request"  // hide/stop intake need a request waiting for the Owner
   | "blocked"          // approve/execute: blockers remain
@@ -61,6 +62,7 @@ export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: DeletionF
 
 // content_list_changed (LC3d): the cursor no longer names a row of the list; the screen reloads from the first page.
 const STALE = ["stale_revision", "request_not_open", "request_not_approved", "teacher_state_changed", "content_list_changed"];
+const REQUEST_MOVED = ["request_not_open", "request_not_approved", "teacher_state_changed"];
 const BUSY = ["teacher_busy", "cohort_closed", "cohort_intake_closed", "deletion_conflict"];
 const FORBIDDEN = ["teacher_required", "owner_required", "staff_required", "account_blocked", "actor_required", "deletion_access_required",
   "content_access_required", "cohort_access_required", "owner_cannot_be_subject", "deletion_access_denied", "owner_access_required",
@@ -304,8 +306,8 @@ export async function executeDeletion(invoke: OwnerDeletionInvoke, requestId: st
 export const LEGACY_KINDS = LEGACY_BLOCKER_KEYS.length;
 
 // ---- LC3d (plan plans/active/2026-12-12-lc3d-backend-r3.md): the Owner's list of one teacher's content for a deletion request -------
-// Read only, one page at a time (cursor = the last row's item id). Filters (Đang hiện / Đã ẩn) are applied on the rows of the page;
-// the counts come from `summary`. No account id, email or teacher name is in the answer (the contract refuses any).
+// Read only, one page at a time (cursor = the last row's item id). The screen filters (Đang hiện / Đã ẩn) only after every page is in
+// (readMoreDeletionContent); the counts come from `summary`. No account id, email or teacher name is in the answer (the contract refuses any).
 export type ContentRowKind = "course_group" | "video_lesson" | "reading_unit";
 export type ContentReviewDecision = "pending" | "approved" | "changes_requested" | "withdrawn";
 export type DeletionContentRow = {
@@ -332,8 +334,12 @@ function toContentRow(v: Record<string, unknown>): DeletionContentRow {
 export async function readDeletionContent(invoke: OwnerDeletionInvoke, requestId: string, cursor: string | null = null, limit?: number): Promise<Outcome<DeletionContentPage>> {
   if (!UUID.test(requestId) || (cursor !== null && !ITEM_ID.test(cursor))
     || (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= TEACHER_DELETION_LIMITS.contentPageMax))) return fail("invalid");
-  const res = await ownerCall(invoke, { action: "teacher_deletion_content_list", requestId, ...(cursor !== null ? { cursor } : {}), ...(limit !== undefined ? { limit } : {}) });
-  if (!res.ok) return res;
+  let raw = "";
+  const seen: OwnerDeletionInvoke = async body => { const a = await invoke(body); raw = a.code; return a; };
+  const res = await ownerCall(seen, { action: "teacher_deletion_content_list", requestId, ...(cursor !== null ? { cursor } : {}), ...(limit !== undefined ? { limit } : {}) });
+  // L5 (R3 review of the UI): a moved cursor (content_list_changed) is "stale" and the screen restarts the read; a request that was
+  // withdrawn, refused, approved or whose teacher changed meanwhile is "request_changed" and gets its own copy (reopen the request).
+  if (!res.ok) return res.reason === "stale" && REQUEST_MOVED.indexOf(raw) >= 0 ? fail("request_changed") : res;
   const v = res.value;
   if (!isDeletionContentList(v, cursor === null) || !plain(v) || v.request_id !== requestId) return fail("unavailable");
   const s = v.summary as Record<string, number>;
@@ -345,4 +351,73 @@ export async function readDeletionContent(invoke: OwnerDeletionInvoke, requestId
       title: (t.title as string).trim() || "—", to: t.to as "mcy" | "teacher", at: t.at as string })),
     summary: { courses: s.courses, lessons: s.lessons, readingUnits: s.reading_units, visible: s.visible, hidden: s.hidden, pendingReview: s.pending_review, transferred: s.transferred },
   } };
+}
+
+/**
+ * LC3d L4 (plans/active/2026-12-12-lc3d-owner-content-ui.md): several pages read one after another, for a filter that must look at
+ * every row and not only at the first page (R3 review M2a). Stops at the end of the list or once `maxRows` top-level rows are in;
+ * `nextCursor` stays set when the cap stopped it, so the screen can say honestly that the list is not complete. A moved cursor is
+ * "stale": the caller reloads from the start. Rows already loaded are passed in and kept (no row twice).
+ */
+export async function readMoreDeletionContent(invoke: OwnerDeletionInvoke, requestId: string, loaded: readonly DeletionContentRow[], cursor: string | null,
+  maxRows: number, pageSize: number = TEACHER_DELETION_LIMITS.contentPageMax): Promise<Outcome<{ rows: DeletionContentRow[]; nextCursor: string | null; first: DeletionContentPage | null }>> {
+  const rows = loaded.slice();
+  const seen: Record<string, true> = {};
+  for (const r of rows) seen[r.itemId] = true;
+  let next = cursor;
+  let first: DeletionContentPage | null = null;
+  // At most one read per possible page: a server that keeps answering with a cursor cannot make this loop forever.
+  for (let guard = 0; guard < Math.ceil(maxRows / pageSize) + 1; guard++) {
+    if (rows.length >= maxRows) break;
+    const page = await readDeletionContent(invoke, requestId, next, pageSize);
+    if (!page.ok) return page;
+    if (next === null) first = page.value;
+    for (const r of page.value.rows) if (!seen[r.itemId]) { seen[r.itemId] = true; rows.push(r); }
+    next = page.value.nextCursor;
+    if (next === null) break;
+  }
+  return { ok: true, value: { rows, nextCursor: next, first } };
+}
+
+/** The same ids once each, in first-seen order (a lesson can sit in two courses of the same teacher: R3 review M2b). */
+export function uniqueItemIds(ids: readonly string[]): string[] {
+  const seen: Record<string, true> = {};
+  const out: string[] = [];
+  for (const id of ids) if (!seen[id]) { seen[id] = true; out.push(id); }
+  return out;
+}
+
+/** Why a move did not go through: the shared reasons plus the two the screen names on its own (board LC3d frame 3, H). */
+export type TransferFailure = DeletionFailure | "not_transferable" | "teacher_not_active";
+export type TransferOutcome =
+  | { ok: true; moved: number; alreadyThere: number; batches: number }
+  /** `failedBatch` is 1-based (0 = nothing was sent); batches before it went through, the failed one changed nothing (all or nothing). */
+  | { ok: false; reason: TransferFailure; failedBatch: number; batches: number; moved: number; alreadyThere: number };
+
+/**
+ * Moves items to MCY (`toTeacherId` null) or to another active teacher: ids are de-duplicated, then sent in batches of at most 100,
+ * one after another, stopping at the first batch that fails. Each server call is all or nothing. The caller must pass only ids read
+ * from this request's list (the server does not check which teacher an item belongs to).
+ */
+export async function transferDeletionContent(invoke: OwnerDeletionInvoke, itemIds: readonly string[], toTeacherId: string | null): Promise<TransferOutcome> {
+  const ids = uniqueItemIds(itemIds);
+  const batches = itemBatches(ids);
+  const none = (reason: TransferFailure): TransferOutcome => ({ ok: false, reason, failedBatch: 0, batches: batches.length, moved: 0, alreadyThere: 0 });
+  if (ids.length === 0 || !ids.every(id => typeof id === "string" && ITEM_ID.test(id)) || (toTeacherId !== null && !UUID.test(toTeacherId))) return none("invalid");
+  let moved = 0, alreadyThere = 0;
+  for (let i = 0; i < batches.length; i++) {
+    const batch = batches[i];
+    const stop = (reason: TransferFailure): TransferOutcome => ({ ok: false, reason, failedBatch: i + 1, batches: batches.length, moved, alreadyThere });
+    let answer: { data: unknown; code: string };
+    try { answer = await invoke({ action: "teacher_deletion_content_transfer", itemIds: batch, toTeacherId }); } catch { return stop("network"); }
+    if (answer.code === "content_kind_not_transferable") return stop("not_transferable");
+    if (answer.code === "teacher_not_active") return stop("teacher_not_active");
+    if (answer.code) return stop(deletionFailure(answer.code));
+    const v = answer.data;
+    if (!isTransferAnswer(v) || !plain(v) || (v.moved as number) + (v.already_there as number) !== batch.length
+      || !(v.item_ids as string[]).every(id => batch.indexOf(id) >= 0)) return stop("unavailable");
+    moved += v.moved as number;
+    alreadyThere += v.already_there as number;
+  }
+  return { ok: true, moved, alreadyThere, batches: batches.length };
 }

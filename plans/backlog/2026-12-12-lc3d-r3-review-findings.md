@@ -15,6 +15,12 @@ Hai migration `20261211190055_lc3d_owner_teacher_content_list.sql` và `20261211
 - L6 bài đọc chuyển về MCY nhập lại (import) được.
 - L7 md5 phụ thuộc phiên bản Postgres của staging.
 
+## Rà soát độc lập giao diện bước 2 (12/12/2026): OK TO MERGE, không High/Medium
+Đã sửa trên nhánh giao diện: L1 (xem trước cũ bị bỏ), L2 (ô chọn không còn viền tròn của `.eao button`), L3 (khóa chọn khi đang tải lại), L4 (tải lại hỏng vẫn giữ kết quả), L5 (chữ riêng khi yêu cầu đổi trạng thái), L6 (không loại nhầm người trùng tên, đánh số người không tên, radio không chứa id), L7 (id nhóm theo vị trí), L9 (Ẩn tối đa 100/lần), L10 (bỏ role tree, dùng danh sách thường), L11 (spec).
+Còn lại:
+- **UI-L8:** theo báo cáo reviewer (chưa sửa trong đợt này); xem lại cùng đợt rà soát a11y kế tiếp.
+- **UI-L6 phần backend:** yêu cầu xóa của Owner không mang id giảng viên (hợp đồng `teacherDeletionContract` OWNER_KEYS), nên màn chỉ loại người đang xóa khỏi danh sách nhận khi đúng một người có đúng tên đó. Muốn loại theo id phải thêm `teacher_id` (hoặc cờ `leaving` trong `teacher_roster`) ở một migration/Edge mới, qua `mcy-supabase-rollout`. Chọn nhầm người đang xóa thì máy chủ trả "đã ở đó", không đổi gì.
+
 ## Owner đã/cần chốt
 - MCY → giảng viên → MCY nhận cờ "Giảng viên MCY" (đúng chữ Q3a). Ví dụ các bài MCY giao cho giảng viên đầu tiên 29/11 rồi chuyển về sẽ đổi nhãn. Cần Owner xác nhận.
 - Khi tắt hiện tên giảng viên, mục có cờ không có byline (học viên vốn đã ẩn mọi byline khi tắt).
