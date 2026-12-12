@@ -393,7 +393,7 @@ test('LC3d content list: paging arguments pass through, the answer is checked ke
   assert.equal((await list({ ...page, transferred: [] }, { ...staffBodies.teacher_deletion_content_list, cursor: 'course-t' })).status, 200);
   const closed = { ok: true, request_id: request, open: false, rows: [], next_cursor: null, transferred: [], summary: { courses: 0, lessons: 0, reading_units: 0, visible: 0, hidden: 0, pending_review: 0, transferred: 0 } };
   assert.equal((await list(closed)).status, 200);
-  // C (migration 20261212120000, NOT APPLIED): teacher_id is optional (the applied function has none: absent = unknown), a uuid while
+  // C (migration 20261212122817, applied to staging 12/12/2026): teacher_id is optional (the applied function has none: absent = unknown), a uuid while
   // the request is open and null once it is closed; the Edge passes it through unchanged.
   const withId = await list({ ...page, teacher_id: teacher });
   assert.deepEqual([withId.status, withId.body.teacher_id], [200, teacher]);

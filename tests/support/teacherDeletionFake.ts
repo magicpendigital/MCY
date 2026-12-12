@@ -42,7 +42,7 @@ export type FakeDeletion = {
   plane: Json[];
   /** LC3d review: awaited before an Owner call is answered, so a spec can hold one answer back (late preview, slow reload). */
   gate?: (body: Json) => Promise<void> | void;
-  /** LC3d C (migration 20261212120000): the leaving teacher's id the list answers while open (undefined = the applied list, no key). */
+  /** LC3d C (migration 20261212122817): the leaving teacher's id the list answers while open (undefined = the applied list, no key). */
   leaverId?: string;
   /** LC3d B: the Edge's learner-view rebuild after a move that moved something (undefined = no Storage in the runtime, no flag). */
   transferSnapshot?: boolean;

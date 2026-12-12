@@ -3,8 +3,8 @@
 // then the two LC3d migrations (applied to staging 12/12/2026):
 //   A 20261211190055_lc3d_owner_teacher_content_list.sql  (L1: the Owner's read-only list of one teacher's content)
 //   B 20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql  (L2: reading units to MCY; byline_mcy_teacher in the snapshot)
-// and then (NOT APPLIED, plan plans/active/2026-12-12-lc3d-leaver-id-and-republish.md) on the same database with its data:
-//   C 20261212120000_lc3d_content_list_leaver_id.sql  (the list also answers the leaving teacher's id, teacher_id, while the request is open)
+// and then (applied to staging 12/12/2026, plan plans/active/2026-12-12-lc3d-leaver-id-and-republish.md) on the same database with its data:
+//   C 20261212122817_lc3d_content_list_leaver_id.sql  (the list also answers the leaving teacher's id, teacher_id, while the request is open)
 // with fictional people (example.test). LIMIT: ONE PGlite connection; it proves the role matrix, the paging, the answers, the ACL and
 // search_path, the drift guards and the flag, not concurrency, real Supabase Auth, the Edge or staging. Evidence only.
 // Run: MCY_PGLITE_MODULE_PATH=<folder of @electric-sql/pglite> npm run test:lc3d-rehearsal
@@ -15,7 +15,7 @@ const { lc3Db, read } = require('./support/lc3d-chain.cjs');
 
 const fileA = '20261211190055_lc3d_owner_teacher_content_list.sql';
 const fileB = '20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql';
-const fileC = '20261212120000_lc3d_content_list_leaver_id.sql';
+const fileC = '20261212122817_lc3d_content_list_leaver_id.sql';
 const rollbackC = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'plans', 'backlog', '2026-12-12-lc3d-leaver-id-rollback.sql'), 'utf8');
 // md5 of pg_get_functiondef of the list function: as applied by A (computed in PGlite, not read on staging) and after C.
 const MD5_APPLIED = 'd73b9117e70cb138d023fdc05a946deb';
@@ -324,7 +324,7 @@ test('L2 flag: "Giảng viên MCY" only for teacher -> MCY moves and for deleted
   assert.deepEqual(Object.keys(snap.items[0]).sort(), ['author_kind', 'author_label', 'author_ref', 'byline_mcy_teacher', 'content_hash', 'item_id', 'kind', 'origin', 'payload', 'seq', 'title']);
 });
 
-// ---- C (NOT APPLIED): teacher_id in the list answer, on the database the tests above left behind (rid of T is open, W's withdrawn).
+// ---- C (applied to staging 12/12/2026): teacher_id in the list answer, on the database the tests above left behind (rid of T is open, W's withdrawn).
 let ridU;
 test('catalog C: only the list body changes (md5 applied -> new); signature, STABLE, definer, empty search_path, ACL and the helpers stay', async () => {
   const before = await admin(() => aclSnapshot(db));

@@ -128,14 +128,14 @@ export function isTransferAnswer(v: unknown): boolean {
 // ---- LC3d (plan plans/active/2026-12-12-lc3d-backend-r3.md; migration 20261211190055, applied 12/12): the Owner's list of one teacher's
 // content for an open deletion request. Rows carry item ids, titles, kinds, version numbers, review decisions and switches only:
 // never an email, a teacher name or another teacher's item (a course row counts those as other_lessons). The only account id is the
-// optional top-level teacher_id of the leaving teacher (migration 20261212120000, NOT APPLIED; Owner-only, like teacher_roster).
+// optional top-level teacher_id of the leaving teacher (migration 20261212122817, applied to staging 12/12/2026; Owner-only, like teacher_roster).
 export const CONTENT_ROW_KINDS = ["course_group", "video_lesson", "reading_unit"] as const;
 const DECISIONS = ["pending", "approved", "changes_requested", "withdrawn"] as const;
 const ROW_KEYS = ["item_id", "kind", "title", "latest_seq", "latest_status", "latest_decision", "approved_seq", "shown_seq", "learner_visible", "visible"] as const;
 const COURSE_KEYS = [...ROW_KEYS, "lessons", "other_lessons"] as const;
 const SUMMARY_KEYS = ["courses", "lessons", "reading_units", "visible", "hidden", "pending_review", "transferred"] as const;
 const LIST_KEYS = ["ok", "request_id", "open", "rows", "next_cursor", "transferred", "summary"] as const;
-/** LC3d C (migration 20261212120000, NOT APPLIED): the leaving teacher's account id, for the Owner screen to leave exactly that teacher
+/** LC3d C (migration 20261212122817, applied to staging 12/12/2026): the leaving teacher's account id, for the Owner screen to leave exactly that teacher
  * out of the recipients. Optional, so the answer of the applied function (without it) stays valid: absent = unknown. */
 const LIST_OPTIONAL_KEYS = [...LIST_KEYS, "teacher_id"] as const;
 const seq = (v: unknown) => int(v, 1, 2147483647);

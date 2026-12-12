@@ -319,7 +319,7 @@ export type DeletionContentRow = {
 };
 export type DeletionContentMoved = { itemId: string; kind: ContentRowKind; title: string; to: "mcy" | "teacher"; at: string };
 export type DeletionContentSummary = { courses: number; lessons: number; readingUnits: number; visible: number; hidden: number; pendingReview: number; transferred: number };
-/** `teacherId`: the leaving teacher's account id while the request is open (migration 20261212120000), null when closed or when the
+/** `teacherId`: the leaving teacher's account id while the request is open (migration 20261212122817), null when closed or when the
  * server does not send it yet. For filtering the recipients only: never shown, never put in the page. */
 export type DeletionContentPage = { open: boolean; teacherId: string | null; rows: DeletionContentRow[]; nextCursor: string | null; transferred: DeletionContentMoved[]; summary: DeletionContentSummary };
 

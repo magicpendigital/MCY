@@ -1,5 +1,6 @@
--- NOT APPLIED. Local placeholder version 20261212120000 (after 20261211190157). Plan: plans/active/2026-12-12-lc3d-leaver-id-and-republish.md (R3;
--- independent review required; apply only on the Owner's request; rename this file to the remote version after the apply).
+-- APPLIED to staging mhumbczqrzutdnraafhs on 12/12/2026 (remote version 20261212122817; apply content md5 3691cf11fffc415595e462f760c962d0 = this file as applied,
+-- before this header was edited; staging md5 of the function after the apply a5188a1689c52e8fc22fabf9d6c94d3a). Plan: plans/active/2026-12-12-lc3d-leaver-id-and-republish.md (R3;
+-- independent review done; applied on the Owner's request of 12/12/2026 after the deploy order below).
 -- Rehearsal: tests/lc3d-content-rehearsal.cjs. Rollback: plans/backlog/2026-12-12-lc3d-leaver-id-rollback.sql (the previous body).
 --
 -- LC3d C: the Owner's read-only list public.mcy_owner_teacher_deletion_content (20261211190055, applied) also answers the leaving
@@ -10,9 +11,9 @@
 -- ONE in-place body change with create or replace (keeps owner, ACL, comment): same signature, STABLE, security definer, empty
 -- search_path, the same Owner re-check first, no lock, no write. Every other line is the applied text; no other function is touched.
 -- Drift guard: the body must have the md5 of pg_get_functiondef of the APPLIED function, d73b9117e70cb138d023fdc05a946deb. That md5 was
--- NOT read on staging (no connector in this task): it was computed by installing the applied chain (through 20261211190157) in PGlite
+-- computed by installing the applied chain (through 20261211190157) in PGlite
 -- 0.5.17 (Postgres 18.7 wasm). Evidence so far: at the A apply the file md5 of A matched the stored text, and after B the staging md5 of
--- the transfer and snapshot bodies matched the PGlite constants; no STABLE function's md5 has been compared between staging and PGlite.
+-- the transfer and snapshot bodies matched the PGlite constants; on 12/12/2026, before this apply, staging's md5 of this STABLE function was read and equalled d73b9117e70cb138d023fdc05a946deb.
 -- So ALWAYS read the md5 on staging before the apply (it must be d73b9117e70cb138d023fdc05a946deb); any other value -> 55000, no change.
 -- Deploy order (R3 review M-1): the Edge contract isDeletionContentList is shared with the web client, and the old one (Edge and
 -- client on main before this change) refuses the unknown key teacher_id. So: (1) merge + push main so the new client is on Preview AND

@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — LC3d: loại đúng giảng viên đang rời (theo id) và dựng lại bản công khai sau khi chuyển
 
-Trạng thái: chờ duyệt độc lập R3 (Owner yêu cầu 12/12/2026; mã viết trước khi áp, chưa áp, chưa deploy). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-12-lc3d-leaver-id-and-republish.md`.
+Trạng thái: ĐÃ ÁP staging 12/12/2026 (phiên bản remote `20261212122817`) sau rà soát R3 độc lập; Edge `owner-control-plane` v53 đã deploy sau khi `main` được push; CHƯA gọi thật bằng JWT Owner. (Ban đầu: chờ duyệt độc lập R3, Owner yêu cầu 12/12/2026; lập trước khi sửa code.) Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-12-lc3d-leaver-id-and-republish.md`.
 
 ## 1. Mục tiêu
 Hai sửa nhỏ cho bước 2 "Nội dung của giảng viên" (LC3d, Owner yêu cầu 12/12/2026):
@@ -9,7 +9,7 @@ Hai sửa nhỏ cho bước 2 "Nội dung của giảng viên" (LC3d, Owner yêu
 - (B) Sau khi chuyển mục, bản công khai cho học viên phải được dựng lại. Kiểm mã cho thấy Edge **đã** làm việc này (`teacherDeletion.ts run()`: `transfer` có `moved > 0` gọi `afterExecute`, trong đó `republishSnapshot(..., "mcy_content_snapshot", actor)` đúng một lần, best effort, `snapshotSynced` chỉ có khi kết quả xác định; có test handler). Phần còn thiếu ở client và màn hình: `transferDeletionContent` bỏ qua `snapshotSynced`, nên Owner không được báo khi dựng lại thất bại. Sửa: client trả `snapshotSynced`, màn hình hiện câu đã duyệt sẵn `C.snapshotLate` khi giá trị là `false` (không thêm câu mới).
 
 ## 2. Tiêu chí xong
-- Migration C `supabase/migrations/20261212120000_lc3d_content_list_leaver_id.sql` (tên giữ chỗ, đầu tệp ghi **NOT APPLIED**): chỉ `create or replace` đúng hàm đó, cùng chữ ký, STABLE, security definer, `search_path=''`, kiểm Owner như cũ, không ghi gì; chốt trôi md5 (55000) từ chối nếu thân hàm khác bản đã áp; chạy lần hai báo "already applied" (55000).
+- Migration C `supabase/migrations/20261212122817_lc3d_content_list_leaver_id.sql` (đã áp staging 12/12/2026, tệp đã đổi tên theo phiên bản remote): chỉ `create or replace` đúng hàm đó, cùng chữ ký, STABLE, security definer, `search_path=''`, kiểm Owner như cũ, không ghi gì; chốt trôi md5 (55000) từ chối nếu thân hàm khác bản đã áp; chạy lần hai báo "already applied" (55000).
 - Chốt md5: md5 của `pg_get_functiondef` bản đã áp trên staging **không đọc được ở đây** (không gọi connector). Lấy bằng cách cài chuỗi đã áp (…→`20261211040058`→`20261211190055`→`20261211190157`) trong PGlite 0.5.17 (Postgres 18.7 wasm) và ghim giá trị đó: `d73b9117e70cb138d023fdc05a946deb`. Trước khi áp phải đọc lại md5 trên staging; nếu khác thì migration tự dừng (55000), không sửa tay.
 - Diễn tập `npm run test:lc3d-rehearsal` xanh với các bài mới: id trả về khi `submitted` và `executing`, `null` sau execute/từ chối/rút; anon/authenticated/giảng viên/giảng viên khác/học viên bị từ chối; ACL/definer/search_path/volatility giữ nguyên; chốt trôi từ chối hàm đã đổi; chữ ký cũ vẫn là chữ ký duy nhất; không ghi gì (STABLE, đếm dòng không đổi).
 - Edge `isDeletionContentList` nhận khóa `teacher_id` tuỳ chọn, kiểm chặt (uuid khi mở, `null` khi đóng); khóa vắng vẫn hợp lệ (RPC cũ). Client có `teacherId: string | null` và `TransferOutcome.snapshotSynced`.
@@ -17,7 +17,7 @@ Hai sửa nhỏ cho bước 2 "Nội dung của giảng viên" (LC3d, Owner yêu
 - Các lệnh ở mục 10 xanh.
 
 ## 3. Phạm vi sửa
-- Backend: `supabase/migrations/20261212120000_lc3d_content_list_leaver_id.sql` (mới), `supabase/functions/_shared/teacherDeletionContract.ts`.
+- Backend: `supabase/migrations/20261212122817_lc3d_content_list_leaver_id.sql` (mới), `supabase/functions/_shared/teacherDeletionContract.ts`.
 - Client ↔ backend: `src/backend/teacherDeletionClient.ts`.
 - Staff: `src/staff/teacherDeletionContentModel.ts`, `src/staff/TeacherDeletionContent.tsx` (`TeacherDeletionQueuePanel.tsx` chỉ sửa nếu cần; id đến từ danh sách nội dung nên dự kiến không cần).
 - Tests: `tests/lc3d-content-rehearsal.cjs`, `tests/teacher-deletion-handler.test.mjs`, `tests/teacher-deletion-client.test.mjs`, `tests/teacher-deletion-content-model.test.mjs`, `tests/owner-teacher-deletion.spec.ts`, `tests/support/teacherDeletionFake.ts`.
@@ -91,4 +91,4 @@ Xét: giao diện (không đổi bố cục/câu chữ), dữ liệu/API (một 
 - [x] 2 Migration C + diễn tập (`021862a`; PGlite 14/14; md5 sau C `a5188a1689c52e8fc22fabf9d6c94d3a`; rollback trả về md5 cũ)
 - [x] 3 Edge + client + test (`d4acd26`, `605f584`; handler 10/10, client 18/18; phần B ở Edge đã có sẵn, chỉ thêm test)
 - [x] 4 Màn hình + Playwright (`605f584`, `c3c7dd4`; Playwright owner + teacher deletion 27/27, msedge)
-- [ ] 5 Cổng R3: các cổng máy PASS 12/12 (`test:unit`, `check:quick`, `typecheck`, `check:ios15` tĩnh, rehearsal LC3 26/26); PLAN.md đã cập nhật; rà soát R3 độc lập: FIX FIRST (không High), đã sửa M-1/L-1/L-2/L-3; CÒN: gộp `main`, push + deploy Edge, rồi mới áp C (cần Owner yêu cầu)
+- [x] 5 Cổng R3: các cổng máy PASS 12/12 (`test:unit`, `check:quick`, `typecheck`, `check:ios15` tĩnh, rehearsal LC3 26/26); PLAN.md đã cập nhật; rà soát R3 độc lập: FIX FIRST (không High), đã sửa M-1/L-1/L-2/L-3; XONG 12/12: gộp `main`, push (`91b3459`), deploy Edge v53, đọc md5 staging `d73b9117…` khớp, áp C `20261212122817`, đọc lại danh mục (md5 hàm `a5188a16…`, STABLE, secdef, ACL service_role, đếm 71/153/0, câu lệnh lưu = tệp `3691cf11…`); CÒN: JWT thật, tab cũ phải tải lại

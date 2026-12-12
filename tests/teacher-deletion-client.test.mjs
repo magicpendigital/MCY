@@ -283,7 +283,7 @@ test("LC3d content list: pages by cursor, parses rows, lessons and moved items; 
   const closed = { ok: true, request_id: REQ, open: false, rows: [], next_cursor: null, transferred: [], summary: { courses: 0, lessons: 0, reading_units: 0, visible: 0, hidden: 0, pending_review: 0, transferred: 0 } };
   const c = await readDeletionContent(async () => ({ data: closed, code: "" }), REQ);
   assert.deepEqual([c.ok, c.value.open, c.value.rows, c.value.teacherId], [true, false, [], null]);
-  // C (migration 20261212120000, NOT APPLIED): the leaving teacher's id while open, null when closed or not sent (applied function).
+  // C (migration 20261212122817, applied to staging 12/12/2026): the leaving teacher's id while open, null when closed or not sent (applied function).
   assert.equal(p.value.teacherId, null, "the applied function sends no id: unknown");
   const withId = await readDeletionContent(async () => ({ data: contentPage({ teacher_id: TEACHER_D }), code: "" }), REQ);
   assert.deepEqual([withId.ok, withId.value.teacherId], [true, TEACHER_D]);

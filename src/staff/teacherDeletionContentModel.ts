@@ -127,7 +127,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /**
  * The teacher_roster answer as the move dialog needs it: active teachers first (role, profile and verified email, the same three the
  * server checks before teacher_not_active), then the ones that stopped, shown but not choosable.
- * The leaving teacher: the content list answers its account id while the request is open (migration 20261212120000, `leavingId`);
+ * The leaving teacher: the content list answers its account id while the request is open (migration 20261212122817, `leavingId`);
  * then exactly that roster entry is left out and a namesake always stays. Without the id (closed request, or the server before that
  * migration) only the public name is known: so that a namesake is never hidden by mistake (R3 review L6), the leaving teacher is then
  * left out only when exactly one roster entry has that exact name; with no name, or two teachers of that name, nobody is left out
