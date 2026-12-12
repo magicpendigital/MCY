@@ -36,14 +36,14 @@ Hai sửa nhỏ cho bước 2 "Nội dung của giảng viên" (LC3d, Owner yêu
 | Lối vào / phụ thuộc | Thứ thay đổi | Ai dùng / hành vi kề cần giữ | Bằng chứng hoặc lý do loại trừ |
 |---|---|---|---|
 | RPC `mcy_owner_teacher_deletion_content` | thêm khóa `teacher_id` | chỉ Owner qua Edge `owner-control-plane` | diễn tập C: vai, ACL, md5 |
-| Edge `isDeletionContentList` | nhận khóa tuỳ chọn | Edge cũ + RPC mới: Edge cũ từ chối khóa lạ → 503 cho tới khi deploy Edge mới; Edge mới + RPC cũ: chạy bình thường | test handler cả hai chiều |
+| `isDeletionContentList` (dùng chung Edge **và client web**, `teacherDeletionClient.ts`) | nhận khóa tuỳ chọn | bản cũ (Edge cũ hoặc client cũ trên `main`) + RPC mới: từ chối khóa lạ → bước 2 báo lỗi tải; bản mới + RPC cũ: chạy bình thường | test handler và client cả hai chiều |
 | client `readDeletionContent` | thêm `teacherId` | màn hình bước 2 | test client |
 | client `transferDeletionContent` | thêm `snapshotSynced` | màn hình bước 2 | test client |
 | màn hình bước 2 | lọc theo id; câu `snapshotLate` | Owner | Playwright fixture |
 
 Xét: giao diện (không đổi bố cục/câu chữ), dữ liệu/API (một khóa mới chỉ Owner thấy), danh tính/vai trò (Owner-only, kiểm lại trong SQL), iOS 15 (client TS: không API mới; `check:ios15`), quy trình (thứ tự áp/deploy do Owner quyết).
 
-**Thứ tự áp/deploy:** Edge mới chịu được RPC cũ (khóa vắng = không biết → lọc theo tên). Edge cũ **không** chịu được RPC mới (hợp đồng cũ từ chối khóa lạ → 503 "deletion_unavailable" cho danh sách nội dung). Vì vậy nên **deploy Edge trước, áp migration C sau**; nếu Owner chọn ngược lại thì bước 2 báo lỗi tải cho tới khi Edge mới lên.
+**Thứ tự áp/deploy (sửa theo rà soát R3 M-1):** hợp đồng `isDeletionContentList` dùng chung cho Edge và client web; bản cũ của cả hai từ chối khóa lạ `teacher_id`. Thứ tự đúng: (1) gộp + push `main` để client mới lên Preview **và** deploy Edge `owner-control-plane` (hai việc này trước, thứ tự nào cũng được vì cả hai đều nhận có/không có khóa); (2) sau đó mới áp migration C; (3) Owner tải lại trang nhân sự. Tab nào còn mở bản cũ sẽ báo lỗi tải ở bước 2 cho tới khi tải lại. Trước khi áp: đọc md5 thân hàm trên staging, phải là `d73b9117e70cb138d023fdc05a946deb`; lệch thì chốt chặn trả 55000.
 
 ## 6. Bảo mật
 - Id giảng viên chỉ trả cho Owner (hàm vẫn kiểm `mcy_live_require_owner`, EXECUTE chỉ `service_role`); Owner vốn đã thấy id này qua `teacher_roster`. Không email, không tên, không dữ liệu học viên mới.
@@ -78,15 +78,17 @@ Xét: giao diện (không đổi bố cục/câu chữ), dữ liệu/API (một 
 ## 11. Rủi ro còn lại
 - md5 chốt lấy từ PGlite, chưa đọc trên staging (CHƯA CHẠY); nếu khác, migration dừng an toàn.
 - Không chứng minh: staging, JWT thật, đồng thời (một kết nối PGlite), iPhone iOS 15 thật.
-- Thứ tự deploy (mục 5): Edge cũ + RPC mới làm bước 2 lỗi tải cho tới khi Edge mới lên.
+- Thứ tự deploy (mục 5): client hoặc Edge cũ + RPC mới làm bước 2 lỗi tải; tab còn mở bản cũ lỗi cho tới khi tải lại.
+- Câu chữ (rà soát R3 L-3): dùng lại `C.snapshotLate` (vốn duyệt cho bước ẩn) sau khi **chuyển** chờ Owner xác nhận, hoặc duyệt một biến thể riêng; mã chưa đổi chữ.
 
 ## 12. Cần duyệt
 - Duyệt độc lập R3 trước khi áp.
-- Owner yêu cầu: deploy Edge `owner-control-plane` (trước), áp migration C lên staging (sau); push `main`.
+- Owner yêu cầu, theo thứ tự: (1) gộp + push `main` (client mới lên Preview) và deploy Edge `owner-control-plane`, thứ tự nào cũng được; (2) đọc md5 staging rồi áp migration C; (3) Owner tải lại trang nhân sự.
+- Owner xác nhận dùng lại câu `C.snapshotLate` sau khi chuyển, hoặc duyệt biến thể (L-3).
 
 ## Progress
 - [x] 1 Kế hoạch; md5 PGlite `d73b9117e70cb138d023fdc05a946deb`
 - [x] 2 Migration C + diễn tập (`021862a`; PGlite 14/14; md5 sau C `a5188a1689c52e8fc22fabf9d6c94d3a`; rollback trả về md5 cũ)
 - [x] 3 Edge + client + test (`d4acd26`, `605f584`; handler 10/10, client 18/18; phần B ở Edge đã có sẵn, chỉ thêm test)
 - [x] 4 Màn hình + Playwright (`605f584`, `c3c7dd4`; Playwright owner + teacher deletion 27/27, msedge)
-- [ ] 5 Cổng R3: các cổng máy PASS 12/12 (`test:unit`, `check:quick`, `typecheck`, `check:ios15` tĩnh, rehearsal LC3 26/26); PLAN.md đã cập nhật; CÒN: rà soát R3 độc lập, gộp `main`, deploy Edge rồi mới áp C (cần Owner yêu cầu)
+- [ ] 5 Cổng R3: các cổng máy PASS 12/12 (`test:unit`, `check:quick`, `typecheck`, `check:ios15` tĩnh, rehearsal LC3 26/26); PLAN.md đã cập nhật; rà soát R3 độc lập: FIX FIRST (không High), đã sửa M-1/L-1/L-2/L-3; CÒN: gộp `main`, push + deploy Edge, rồi mới áp C (cần Owner yêu cầu)
