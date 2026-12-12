@@ -86,7 +86,7 @@ Xét: giao diện (không đổi bố cục/câu chữ), dữ liệu/API (một 
 
 ## Progress
 - [x] 1 Kế hoạch; md5 PGlite `d73b9117e70cb138d023fdc05a946deb`
-- [ ] 2 Migration C + diễn tập
-- [ ] 3 Edge + client + test
-- [ ] 4 Màn hình + Playwright
-- [ ] 5 Cổng R3, PLAN.md, báo cáo
+- [x] 2 Migration C + diễn tập (`021862a`; PGlite 14/14; md5 sau C `a5188a1689c52e8fc22fabf9d6c94d3a`; rollback trả về md5 cũ)
+- [x] 3 Edge + client + test (`d4acd26`, `605f584`; handler 10/10, client 18/18; phần B ở Edge đã có sẵn, chỉ thêm test)
+- [x] 4 Màn hình + Playwright (`605f584`, `c3c7dd4`; Playwright owner + teacher deletion 27/27, msedge)
+- [ ] 5 Cổng R3: các cổng máy PASS 12/12 (`test:unit`, `check:quick`, `typecheck`, `check:ios15` tĩnh, rehearsal LC3 26/26); PLAN.md đã cập nhật; CÒN: rà soát R3 độc lập, gộp `main`, deploy Edge rồi mới áp C (cần Owner yêu cầu)
