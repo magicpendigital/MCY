@@ -7,11 +7,12 @@ import "./notifications.css";
 // LC1a board 3 "Nhắc tập · nhóm Lớp học" (Owner 5/12): one consent ("Nhắc lịch lớp", purpose notifications, version 0.2) owned by
 // AccountDetailScreen, then the class group's three switches saved as server preferences. The switches write only while the consent
 // is current both on this device and on the server (consent_current); a stale (0.1) or revoked consent shows them read-only.
-// Hidden entirely (renders nothing) when the server says the feature is off, on the Android/iOS apps, or for guests.
+// Hidden entirely (renders nothing) when the server says the feature is off, on the Android/iOS apps, for guests, and when the first
+// read fails (Edge missing or unreachable: silent like the bell and the live-class surfaces, review L6).
 // Not shown: the board's "QUA EMAIL" group (LC1b).
 
 type Props = { userId: string; consentCurrent: boolean; consentPending: boolean; onAvailable: (available: boolean) => void };
-type View = { kind: "loading" } | { kind: "hidden" } | { kind: "error" } | { kind: "ready"; prefs: NotifyPrefs };
+type View = { kind: "loading" } | { kind: "hidden" } | { kind: "ready"; prefs: NotifyPrefs };
 
 export default function ClassReminderPrefs({ userId, consentCurrent, consentPending, onAvailable }: Props) {
   const [view, setView] = useState<View>({ kind: "loading" });
@@ -29,7 +30,7 @@ export default function ClassReminderPrefs({ userId, consentCurrent, consentPend
     void readPrefs(userId).then(result => {
       if (!current || account.current !== userId) return;
       if (result.status === "ok" && result.prefs.enabled) { setView({ kind: "ready", prefs: result.prefs }); available.current(true); return; }
-      if (result.status === "unavailable") { setView(previous => previous.kind === "ready" ? previous : { kind: "error" }); return; }
+      if (result.status === "unavailable") { setView(previous => previous.kind === "ready" ? previous : { kind: "hidden" }); return; }
       setView({ kind: "hidden" });
       available.current(false);
     });
@@ -37,7 +38,6 @@ export default function ClassReminderPrefs({ userId, consentCurrent, consentPend
   }, [userId, consentCurrent, attempt]);
 
   if (view.kind === "hidden" || view.kind === "loading") return null;
-  if (view.kind === "error") return <div className="mcy-form-error subtle" role="alert">Chưa tải được nhắc lịch lớp. Kiểm tra kết nối rồi thử lại.{/* NHÁP */}<button className="mcy-quiet-link" onClick={() => { setView({ kind: "loading" }); setAttempt(value => value + 1); }}>Thử lại</button></div>;
 
   const prefs = view.prefs;
   const writable = consentCurrent && prefs.consentCurrent && !consentPending && !saving;
@@ -60,10 +60,10 @@ export default function ClassReminderPrefs({ userId, consentCurrent, consentPend
   };
   const consentNote = !consentCurrent
     ? "Bật “Nhắc lịch lớp” ở trên để nhận các nhắc này." // NHÁP
-    : !prefs.consentCurrent ? "Đang xác nhận đồng ý với máy chủ. Thử lại sau ít phút." : ""; // NHÁP
+    : !prefs.consentCurrent ? "Máy chủ chưa ghi nhận bản đồng ý này nên các nhắc dưới đây chỉ xem được. Bạn có thể tắt rồi bật lại “Nhắc lịch lớp” ở trên." : ""; // NHÁP (review L5: no promise of "ít phút")
   return <div className="mcy-nf-prefs" data-testid="class-reminder-prefs">
-    <span className="mcy-section-label">LỚP HỌC</span>
-    {consentNote && <p className="mcy-inline-note" role="status">{consentNote}</p>}
+    <span className="mcy-section-label">LỚP HỌC</span>{/* NHÁP: every label, detail and the footnote of this group (board text, not yet signed off) */}
+    {consentNote && <p className="mcy-inline-note">{consentNote}</p>}
     <PrivacyToggle title="Nhắc 1 ngày trước" detail="Trong app" value={prefs.reminderDay} disabled={!writable} onToggle={value => { void change({ reminderDay: value }); }} />
     <PrivacyToggle title="Sắp hết hạn quyền học" detail="7 ngày trước; PT còn buổi thì thêm 1 ngày" value={prefs.accessEnding} disabled={!writable} onToggle={value => { void change({ accessEnding: value }); }} />
     <PrivacyToggle title="Số buổi PT còn lại" detail="Khi còn 1 buổi và khi dùng hết" value={prefs.ptLeft} disabled={!writable} onToggle={value => { void change({ ptLeft: value }); }} />

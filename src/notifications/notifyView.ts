@@ -58,21 +58,21 @@ export function learnerText(item: NotifyItem): NotifyText {
   switch (item.kind) {
     case "class.session_moved": {
       const after = str(p.starts_at_after);
-      return { ...base, tone: "moved", pill: "Đã dời",
+      return { ...base, tone: "moved", pill: "Đã dời", // NHÁP (pill "Đã dời")
         title: after && seq !== null ? `Buổi ${seq} đổi sang ${weekdayDayVN(after)}, ${clockVN(after)}` : `Một buổi của ${cohort} đã đổi giờ`, // NHÁP (fallback)
         meta: `${cohort} · giờ Việt Nam` };
     }
     case "class.session_cancelled": {
       const at = str(p.starts_at);
-      return { ...base, tone: "cancelled", pill: "Đã hủy",
+      return { ...base, tone: "cancelled", pill: "Đã hủy", // NHÁP (pill "Đã hủy")
         title: at && seq !== null ? `Buổi ${seq} (${weekdayDayVN(at)}) đã hủy` : `Một buổi của ${cohort} đã hủy`, // NHÁP (fallback)
         meta: `${cohort} · Lịch buổi bù sẽ hiện ở Lớp của tôi khi có` };
     }
     case "class.cohort_changed":
       if (p.change === "teacher") return { ...base, title: `${cohort} có giảng viên mới`, meta: "Lịch không đổi" };
-      return { ...base, tone: "cancelled", pill: "Đợt đã hủy", title: `${cohort} đã hủy`, meta: "Owner sẽ liên hệ qua email về quyền học" };
+      return { ...base, tone: "cancelled", pill: "Đợt đã hủy", title: `${cohort} đã hủy`, meta: "Owner sẽ liên hệ qua email về quyền học" }; // NHÁP ("Owner sẽ liên hệ qua email về quyền học")
     case "class.enrolled":
-      return { ...base, title: `Bạn đã được ghi danh ${cohort}`, meta: "Xem lịch trong Lớp của tôi" };
+      return { ...base, title: `Bạn đã được ghi danh ${cohort}`, meta: "Xem lịch trong Lớp của tôi" }; // NHÁP ("Bạn đã được ghi danh…")
     case "class.reminder_day": {
       const at = str(p.starts_at);
       return { ...base, title: at && seq !== null ? `Ngày mai ${clockVN(at)} có Buổi ${seq}` : `Ngày mai ${cohort} có buổi học`, // NHÁP (fallback)
@@ -81,7 +81,7 @@ export function learnerText(item: NotifyItem): NotifyText {
     case "class.access_ending": {
       const until = str(p.valid_until);
       const days = p.window === "1d" ? 1 : 7;
-      return { ...base, tone: "ending", pill: "Sắp hết hạn", title: `Quyền học ${cohort} còn ${days} ngày`,
+      return { ...base, tone: "ending", pill: "Sắp hết hạn", title: `Quyền học ${cohort} còn ${days} ngày`, // NHÁP (pill "Sắp hết hạn")
         meta: until ? `Đến ${dayMonthVN(until)}. Lịch đã qua vẫn xem được` : "Lịch đã qua vẫn xem được" };
     }
     case "class.pt_left": {
@@ -110,10 +110,10 @@ export function staffText(item: NotifyItem): NotifyText {
     }
     case "teach.changed_by_owner": {
       const after = str(p.starts_at_after), at = str(p.starts_at);
-      if (p.change === "moved") return { ...base, tone: "moved", pill: "Đã dời", action: "open_session",
+      if (p.change === "moved") return { ...base, tone: "moved", pill: "Đã dời", action: "open_session", // NHÁP (pill)
         title: after && seq !== null ? `Owner đã dời Buổi ${seq} sang ${weekdayDayVN(after)}, ${clockVN(after)}` : `Owner đã dời một buổi của ${cohort}`, // NHÁP (fallback)
         meta: `${cohort} · Học viên đã được báo trong app` };
-      if (p.change === "cancelled") return { ...base, tone: "cancelled", pill: "Đã hủy", action: "open_session",
+      if (p.change === "cancelled") return { ...base, tone: "cancelled", pill: "Đã hủy", action: "open_session", // NHÁP (pill)
         title: at && seq !== null ? `Owner đã hủy Buổi ${seq} (${weekdayDayVN(at)})` : `Owner đã hủy một buổi của ${cohort}`, // NHÁP
         meta: `${cohort} · Học viên đã được báo trong app` };
       if (p.change === "assigned") return { ...base, action: "open_session", title: `Bạn được giao dạy ${cohort}`, meta: "Xem lịch trong Đợt học của tôi" }; // NHÁP
@@ -121,7 +121,7 @@ export function staffText(item: NotifyItem): NotifyText {
       return { ...base, tone: "cancelled", pill: "Đợt đã hủy", title: `${cohort} đã hủy`, meta: "Học viên đã được báo trong app" }; // NHÁP (cohort_cancelled)
     }
     case "teach.learner_joined": {
-      const who = item.learnerName ?? "1 người chưa cho phép chia sẻ tên";
+      const who = item.learnerName ?? "1 người chưa cho phép chia sẻ tên"; // NHÁP ("1 người chưa cho phép chia sẻ tên")
       const count = item.enrolledCount !== null ? ` · nay ${item.enrolledCount} người` : "";
       return { ...base, title: `${cohort} có học viên mới`, meta: `${who}${count}` }; // NHÁP (board groups several: "có 2 học viên mới")
     }
@@ -147,7 +147,7 @@ export function groupItems(items: NotifyItem[]): { fresh: NotifyItem[]; earlier:
 /** Board stop 5: the folded row ("Và 4 thay đổi khác …"). The server folds per Vietnam day, not per cohort. */
 export function foldedText(folded: NotifyFolded): { title: string; meta: string } {
   const [, month, day] = folded.day.split("-");
-  return { title: `Và ${folded.count} thay đổi khác · ${Number(day)}/${Number(month)}`, meta: "Gộp lại để danh sách dễ đọc · mở Lớp của tôi" };
+  return { title: `Và ${folded.count} thay đổi khác · ${Number(day)}/${Number(month)}`, meta: "Gộp lại để danh sách dễ đọc · mở Lớp của tôi" }; // NHÁP ("Gộp lại…")
 }
 
 /** Bell label (board R2, plan LC1 accessibility): "Thông báo, 3 mới" or "Thông báo". */

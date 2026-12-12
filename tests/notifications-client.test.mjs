@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
-  markAllMineRead, markAllStaffRead, parseNotifyList, parseNotifyPrefs, parseNotifySettings, parseNotifyUnread, readMyNotifications, readMyPrefs,
+  markMineRead, markReadPlan, markStaffRead, parseNotifyList, parseNotifyPrefs, parseNotifySettings, parseNotifyUnread, readMyNotifications, readMyPrefs,
   readMyUnread, readNotifySettings, readStaffNotifications, readStaffUnread, saveMyPrefs, saveNotifySettings,
 } from "../src/backend/notificationsClient.ts";
 import { bellLabel, foldedText, groupItems, learnerText, parseDailyLimit, staffText, weekdayDayVN, whenLabel } from "../src/notifications/notifyView.ts";
@@ -66,9 +66,18 @@ test("learner calls: body shape, off vs unavailable, the list is wrapped in resu
   assert.deepEqual(calls.pop(), { action: "notify_unread", payload: { scope: "learner" } });
   assert.deepEqual(await readMyUnread(invoke({ status: 200, body: { result: { enabled: false, unread: 0, folded_unread: 0 } } })), { status: "off" });
 
-  assert.equal(await markAllMineRead(invoke({ status: 200, body: { result: { ok: true, marked: 2 } } })), true);
+  assert.equal(await markMineRead(invoke({ status: 200, body: { result: { ok: true, marked: 2 } } }), { ids: [N1, N2], all: false }), true);
+  assert.deepEqual(calls.pop(), { action: "notify_mark_read", payload: { scope: "learner", ids: [N1, N2] } });
+  assert.equal(await markMineRead(invoke({ status: 200, body: { result: { ok: true, marked: 0 } } }), { ids: [], all: true }), true);
   assert.deepEqual(calls.pop(), { action: "notify_mark_read", payload: { scope: "learner", all: true } });
-  assert.equal(await markAllMineRead(invoke({ status: 403, body: { error: "feature_disabled" } })), false);
+  assert.equal(await markMineRead(invoke({ status: 403, body: { error: "feature_disabled" } }), { ids: [N1], all: false }), false);
+  calls.length = 0;
+  assert.equal(await markMineRead(invoke({ status: 200, body: { result: { ok: true } } }), { ids: [], all: false }), false);
+  assert.equal(calls.length, 0, "an empty plan sends nothing");
+  const many = Array.from({ length: 230 }, (_, i) => `a0000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+  await markMineRead(invoke({ status: 200, body: { result: { ok: true } } }), { ids: many, all: false });
+  assert.deepEqual(calls.map(call => call.payload.ids.length), [100, 100, 30], "ids go in chunks of at most 100 (Edge contract)");
+  calls.length = 0;
 
   await readMyPrefs(invoke({ status: 200, body: { result: {} } }));
   assert.deepEqual(calls.pop(), { action: "notify_prefs_get", payload: {} });
@@ -97,11 +106,18 @@ test("staff calls: camelCase body without payload wrapper; settings save guards 
   assert.deepEqual(calls.pop(), { action: "notify_list", limit: 30 });
   await readStaffNotifications(invoke({ data: list(), code: "" }), { at: "2027-01-20T03:00:00+00:00", id: N1 });
   assert.deepEqual(calls.pop(), { action: "notify_list", limit: 30, beforeAt: "2027-01-20T03:00:00+00:00", beforeId: N1 });
-  for (const code of ["feature_disabled", "live_classes_unavailable", "staff_required"]) assert.deepEqual(await readStaffNotifications(invoke({ data: null, code })), { status: "off" });
+  for (const code of ["feature_disabled", "live_classes_unavailable"]) assert.deepEqual(await readStaffNotifications(invoke({ data: null, code })), { status: "off" });
+  for (const code of ["staff_required", "actor_required", "account_blocked", "notify_access_denied", "owner_required"]) {
+    assert.deepEqual(await readStaffNotifications(invoke({ data: null, code })), { status: "forbidden" }, code); // never "Owner đang tắt" (review L8)
+    assert.deepEqual(await readStaffUnread(invoke({ data: null, code })), { status: "off" }, code);
+  }
   assert.deepEqual(await readStaffNotifications(invoke({ data: null, code: "network" })), { status: "unavailable" });
   assert.deepEqual(await readStaffUnread(invoke({ data: { enabled: true, unread: 3, folded_unread: 0 }, code: "" })), { status: "ok", unread: 3, foldedUnread: 0 });
-  assert.equal(await markAllStaffRead(invoke({ data: { ok: true, marked: 3 }, code: "" })), true);
+  assert.equal(await markStaffRead(invoke({ data: { ok: true, marked: 1 }, code: "" }), { ids: [N1], all: false }), true);
+  assert.deepEqual(calls.pop(), { action: "notify_mark_read", ids: [N1] });
+  assert.equal(await markStaffRead(invoke({ data: { ok: true, marked: 3 }, code: "" }), { ids: [], all: true }), true);
   assert.deepEqual(calls.pop(), { action: "notify_mark_read", all: true });
+  assert.equal(await markStaffRead(invoke({ data: null, code: "feature_disabled" }), { ids: [N1], all: false }), false);
 
   const settings = { in_app_enabled: true, enabled_at: "2026-12-12T03:00:00+00:00", consent_version: "notifications-review-0.2", in_app_daily_per_user: 10, revision: 3,
     updated_at: "2026-12-12T03:00:00+00:00", live_enabled: true };
@@ -174,7 +190,7 @@ test("consent: the reminders purpose records the version the server requires", (
 
 test("client source stays iOS 15 safe, stores nothing and stays web only", () => {
   const files = ["src/backend/notificationsClient.ts", "src/notifications/notifyView.ts", "src/notifications/notifyApi.ts", "src/notifications/NotificationsScreen.tsx",
-    "src/notifications/NotificationBell.tsx", "src/notifications/ClassReminderPrefs.tsx", "src/staff/StaffNotificationsPanel.tsx", "src/staff/NotifySettingsPanel.tsx"];
+    "src/notifications/NotificationBell.tsx", "src/notifications/ClassReminderPrefs.tsx", "src/staff/StaffNotificationsPanel.tsx", "src/staff/NotifySettingsPanel.tsx", "src/notifications/readSignal.ts"];
   for (const file of files) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     for (const banned of [/\.at\(/, /structuredClone/, /crypto\.randomUUID/, /\(\?<[=!]/, /localStorage|sessionStorage|indexedDB/, /console\.(log|info|warn|error)\(/,
@@ -182,11 +198,23 @@ test("client source stays iOS 15 safe, stores nothing and stays web only", () =>
       assert.equal(banned.test(source), false, `${file}: ${banned}`);
     }
   }
-  const css = readFileSync(new URL("../src/notifications/notifications.css", import.meta.url), "utf8");
-  for (const banned of [/:has\(/, /@container/, /color-mix/, /@layer/, /\bdvh\b|\bsvh\b/]) assert.equal(banned.test(css), false, `css: ${banned}`);
+  for (const sheet of ["src/notifications/notifications.css", "src/staff/staff-notifications.css"]) {
+    const css = readFileSync(new URL(`../${sheet}`, import.meta.url), "utf8");
+    for (const banned of [/:has\(/, /@container/, /color-mix/, /@layer/, /\bdvh\b|\bsvh\b/]) assert.equal(banned.test(css), false, `${sheet}: ${banned}`);
+  }
   const api = readFileSync(new URL("../src/notifications/notifyApi.ts", import.meta.url), "utf8");
-  for (const name of ["readUnread", "readList", "markAllRead", "readPrefs", "savePrefs"]) {
+  for (const name of ["readUnread", "readList", "markRead", "readPrefs", "savePrefs"]) {
     const body = api.slice(api.indexOf(`function ${name}`));
     assert.match(body.split("\n").slice(0, 2).join("\n"), /if \(!notificationsOnThisDevice\(\)/, name);
   }
+});
+
+test("mark plan (review L4): only unread items on screen, by id; folded rows only once no older page is left", () => {
+  const shown = (id, read) => ({ id, read });
+  const folded = [{ day: "2027-01-19", count: 4, unread: 2 }];
+  assert.deepEqual(markReadPlan([shown(N1, false), shown(N2, true)], [], true), { ids: [N1], all: false });
+  assert.deepEqual(markReadPlan([shown(N1, false), shown(N1, false)], [], false), { ids: [N1], all: false });
+  assert.deepEqual(markReadPlan([shown(N1, false)], folded, true), { ids: [N1], all: false }, "an older page is still unseen: never all");
+  assert.deepEqual(markReadPlan([shown(N1, false)], folded, false).all, true);
+  assert.deepEqual(markReadPlan([shown(N1, true)], [{ ...folded[0], unread: 0 }], false), { ids: [], all: false });
 });

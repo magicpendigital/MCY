@@ -3,10 +3,11 @@
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
 import { supabaseLiveInvoke } from "../backend/liveClassesClient";
 import {
-  markAllMineRead, readMyNotifications, readMyPrefs, readMyUnread, saveMyPrefs,
+  markMineRead, readMyNotifications, readMyPrefs, readMyUnread, saveMyPrefs,
   type NotifyListRead, type NotifyPrefChoice, type NotifyPrefs, type NotifyPrefsRead, type NotifyUnreadRead, type NotifyWrite,
 } from "../backend/notificationsClient";
 import { liveClassesOnThisDevice } from "../classes/liveApi";
+import { announceNotificationsRead } from "./readSignal";
 
 export function notificationsOnThisDevice(): boolean {
   return liveClassesOnThisDevice();
@@ -26,9 +27,13 @@ export async function readList(userId: string, before?: { at: string; id: string
   try { return await readMyNotifications(await invokeFor(userId), before); } catch { return { status: "unavailable" }; }
 }
 
-export async function markAllRead(userId: string): Promise<boolean> {
+/** Marks the shown unread items read (see `markReadPlan`), then lets the bell ask again. */
+export async function markRead(userId: string, plan: { ids: string[]; all: boolean }): Promise<boolean> {
   if (!notificationsOnThisDevice()) return false;
-  try { return await markAllMineRead(await invokeFor(userId)); } catch { return false; }
+  let ok = false;
+  try { ok = await markMineRead(await invokeFor(userId), plan); } catch { ok = false; }
+  announceNotificationsRead();
+  return ok;
 }
 
 export async function readPrefs(userId: string): Promise<NotifyPrefsRead> {

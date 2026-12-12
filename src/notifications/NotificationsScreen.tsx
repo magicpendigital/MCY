@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { MobileScroll, useFlow, useKeyboard } from "../mobile";
 import { useRoutes } from "../app/navigation";
-import type { NotifyFolded, NotifyItem } from "../backend/notificationsClient";
-import { markAllRead, readList, readPrefs } from "./notifyApi";
+import { markReadPlan, type NotifyFolded, type NotifyItem } from "../backend/notificationsClient";
+import { markRead, readList, readPrefs } from "./notifyApi";
 import { foldedText, groupItems, learnerText, whenLabel } from "./notifyView";
 import "./notifications.css";
 
 // LC1a learner "Thông báo" (board "LC1 Học viên · thông báo" stops 1, 2, 4, 5 and the states). The list is read once when the screen
-// opens; if anything is new it is marked read on the server right away and still shown under "MỚI" until the screen closes
-// ("Mục đã đọc khi mở danh sách"). A tap opens Lớp của tôi (the board's "đúng buổi đó" deep link is not built: plan difference).
+// opens; the unread items on screen (by id, never unseen ones: review L4) are marked read on the server right away and still shown
+// under "MỚI" until the screen closes ("Mục đã đọc khi mở danh sách"); the bell underneath then asks again (review M1). A tap opens Lớp của tôi (the board's "đúng buổi đó" deep link is not built: plan difference).
 type View =
   | { kind: "loading" }
   | { kind: "off" }
@@ -26,7 +26,16 @@ export default function NotificationsScreen({ userId }: { userId: string }) {
   const [moreError, setMoreError] = useState(false);
   const account = useRef(userId);
   account.current = userId;
-  const marked = useRef(false);
+  const marked = useRef<Set<string>>(new Set());
+  const foldedMarked = useRef(false);
+  /** Marks what is now on screen and not yet sent (each id once, folded rows once). */
+  const markShown = (items: NotifyItem[], folded: NotifyFolded[], hasMore: boolean) => {
+    const plan = markReadPlan(items.filter(item => !marked.current.has(item.id)), foldedMarked.current ? [] : folded, hasMore);
+    if (!plan.ids.length && !plan.all) return;
+    plan.ids.forEach(id => marked.current.add(id));
+    if (plan.all) { foldedMarked.current = true; items.forEach(item => marked.current.add(item.id)); }
+    void markRead(userId, plan);
+  };
 
   useEffect(() => {
     let current = true;
@@ -36,8 +45,7 @@ export default function NotificationsScreen({ userId }: { userId: string }) {
       if (list.status === "off") { setView({ kind: "off" }); return; }
       if (list.status === "unavailable") { setView({ kind: "error" }); return; }
       setView({ kind: "ready", items: list.list.items, folded: list.list.folded, hasMore: list.list.hasMore });
-      const anyNew = list.list.unread > 0 || list.list.folded.some(row => row.unread > 0);
-      if (anyNew && !marked.current) { marked.current = true; void markAllRead(userId); }
+      markShown(list.list.items, list.list.folded, list.list.hasMore);
     });
     return () => { current = false; };
   }, [userId, attempt]);
@@ -55,6 +63,7 @@ export default function NotificationsScreen({ userId }: { userId: string }) {
     setLoadingMore(false);
     if (result.status !== "ok") { setMoreError(true); return; }
     setView(previous => previous.kind === "ready" ? { ...previous, items: previous.items.concat(result.list.items), hasMore: result.list.hasMore } : previous);
+    if (view.kind === "ready") markShown(view.items.concat(result.list.items), view.folded, result.list.hasMore);
   };
 
   const now = Date.now();
@@ -72,10 +81,10 @@ export default function NotificationsScreen({ userId }: { userId: string }) {
   };
 
   let body: React.ReactNode;
-  if (view.kind === "loading") body = <p className="mcy-nf-state" role="status">Đang tải…</p>;
-  else if (view.kind === "off") body = <p className="mcy-nf-state" role="status">Thông báo lớp chưa mở. Lịch vẫn xem ở Lớp của tôi.</p>; // NHÁP (learner "off" copy is not on the board)
+  if (view.kind === "loading") body = <p className="mcy-nf-state">Đang tải…</p>;
+  else if (view.kind === "off") body = <p className="mcy-nf-state">Thông báo lớp chưa mở. Lịch vẫn xem ở Lớp của tôi.</p>; // NHÁP (learner "off" copy is not on the board)
   else if (view.kind === "error") body = <div className="mcy-nf-state" role="alert">Chưa tải được thông báo. Kiểm tra kết nối rồi thử lại.<br /><button type="button" className="mcy-nf-retry" onClick={() => { setView({ kind: "loading" }); setAttempt(value => value + 1); }}>Thử lại</button></div>;
-  else if (!view.items.length && !view.folded.length) body = <p className="mcy-nf-state" role="status">Chưa có thông báo. Đổi giờ, hủy buổi và lịch lớp của bạn sẽ hiện ở đây.</p>;
+  else if (!view.items.length && !view.folded.length) body = <p className="mcy-nf-state">Chưa có thông báo. Đổi giờ, hủy buổi và lịch lớp của bạn sẽ hiện ở đây.</p>;
   else {
     const { fresh, earlier } = groupItems(view.items);
     body = <>
@@ -93,8 +102,12 @@ export default function NotificationsScreen({ userId }: { userId: string }) {
     </>;
   }
 
+  // One polite live region for the whole screen (review L9); errors keep their own role="alert".
+  const live = view.kind === "loading" ? "Đang tải thông báo" : view.kind === "off" ? "Thông báo lớp chưa mở"
+    : view.kind === "ready" ? (view.items.length || view.folded.length ? `Đã tải ${view.items.length} thông báo` : "Chưa có thông báo") : "";
   return <MobileScroll className="mcy-scroll"><main className="mcy-page" data-testid="notification-center">
-    {remindersOff && <div className="mcy-nf-off-note" role="status" data-testid="reminders-off-note">Nhắc lịch lớp đang tắt. Bạn vẫn nhận tin đổi giờ, hủy buổi và ghi danh.<br /><button type="button" onClick={openReminders}>Đổi trong Nhắc tập</button></div>}
+    <p className="mcy-nf-live" role="status" data-testid="notification-live">{live}{remindersOff ? ". Nhắc lịch lớp đang tắt" : ""}</p>{/* NHÁP (screen-reader text) */}
+    {remindersOff && <div className="mcy-nf-off-note" data-testid="reminders-off-note">Nhắc lịch lớp đang tắt. Bạn vẫn nhận tin đổi giờ, hủy buổi và ghi danh.<br /><button type="button" onClick={openReminders}>Đổi trong Nhắc tập</button></div>}
     {body}
     {/* NHÁP: the only way into Nhắc tập while the K0 HV-09 row stays hidden on Cá nhân (Owner to decide). */}
     {!remindersOff && view.kind !== "off" && <button type="button" className="mcy-nf-more" data-testid="open-reminder-settings" onClick={openReminders}>Chỉnh nhắc lịch lớp trong Nhắc tập</button>}

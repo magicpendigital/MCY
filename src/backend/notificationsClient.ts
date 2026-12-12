@@ -27,6 +27,8 @@ export type NotifyFolded = { day: string; count: number; unread: number };
 export type NotifyList = { items: NotifyItem[]; hasMore: boolean; unread: number; folded: NotifyFolded[] };
 /** "off": switched off, not deployed, signed out or refused; the UI shows nothing. "unavailable": try again later. */
 export type NotifyListRead = { status: "ok"; list: NotifyList } | { status: "off" } | { status: "unavailable" };
+/** Staff list: `forbidden` = this account is not staff (never shown the "Owner đang tắt" sentence, review L8). */
+export type StaffNotifyListRead = NotifyListRead | { status: "forbidden" };
 export type NotifyUnreadRead = { status: "ok"; unread: number; foldedUnread: number } | { status: "off" } | { status: "unavailable" };
 export type NotifyPrefs = { enabled: boolean; consentVersion: string; consentCurrent: boolean; reminderDay: boolean; accessEnding: boolean;
   ptLeft: boolean; revision: number };
@@ -155,11 +157,33 @@ export async function readMyUnread(invoke: LiveInvoke): Promise<NotifyUnreadRead
   return isOff(status) ? { status: "off" } : { status: "unavailable" };
 }
 
-/** Marks every item of the learner scope as read (the list was opened). Never sent when nothing is unread. */
-export async function markAllMineRead(invoke: LiveInvoke): Promise<boolean> {
-  const { status, body } = await ask(invoke, "notify_mark_read", { scope: "learner", all: true });
-  const result = resultOf(body);
-  return status === 200 && plain(result) && result.ok === true;
+/**
+ * What opening a list may mark read (review L4): exactly the unread items on screen, by id, never items the person has not seen.
+ * Folded rows carry no ids, so they are marked with `all` only once every shown item is on screen (no older page left); the server
+ * creates new items only while a list or count is being read, so `all` then covers what is on screen (residual risk in the plan:
+ * a read from another tab or device between this list and the mark).
+ */
+export function markReadPlan(items: NotifyItem[], folded: NotifyFolded[], hasMore: boolean): { ids: string[]; all: boolean } {
+  const ids: string[] = [];
+  for (const item of items) if (!item.read && ids.indexOf(item.id) < 0) ids.push(item.id);
+  return { ids, all: !hasMore && folded.some(row => row.unread > 0) };
+}
+const chunks = (ids: string[]) => {
+  const out: string[][] = [];
+  for (let i = 0; i < ids.length; i += 100) out.push(ids.slice(i, i + 100));
+  return out;
+};
+
+/** Marks the learner items of `plan` read (ids in chunks of at most 100, or `all` when the plan allows it). Sends nothing for an empty plan. */
+export async function markMineRead(invoke: LiveInvoke, plan: { ids: string[]; all: boolean }): Promise<boolean> {
+  const bodies: Record<string, unknown>[] = plan.all ? [{ scope: "learner", all: true }] : chunks(plan.ids).map(ids => ({ scope: "learner", ids }));
+  let ok = bodies.length > 0;
+  for (const payload of bodies) {
+    const { status, body } = await ask(invoke, "notify_mark_read", payload);
+    const result = resultOf(body);
+    if (!(status === 200 && plain(result) && result.ok === true)) ok = false;
+  }
+  return ok;
 }
 
 export async function readMyPrefs(invoke: LiveInvoke): Promise<NotifyPrefsRead> {
@@ -193,16 +217,16 @@ export async function saveMyPrefs(invoke: LiveInvoke, choice: NotifyPrefChoice, 
 }
 
 // ---- staff (owner-control-plane) -----------------------------------------------------------------------------------------------
-const staffOff = (code: string) => ["feature_disabled", "live_classes_unavailable", "staff_required", "actor_required", "account_blocked",
-  "notify_access_denied", "owner_required"].includes(code);
+const staffRefused = (code: string) => ["staff_required", "actor_required", "account_blocked", "notify_access_denied", "owner_required"].includes(code);
+const staffOff = (code: string) => code === "feature_disabled" || code === "live_classes_unavailable" || staffRefused(code);
 
-export async function readStaffNotifications(invoke: StaffInvoke, before?: { at: string; id: string }): Promise<NotifyListRead> {
+export async function readStaffNotifications(invoke: StaffInvoke, before?: { at: string; id: string }): Promise<StaffNotifyListRead> {
   const body: Record<string, unknown> = { action: "notify_list", limit: 30 };
   if (before) { body.beforeAt = before.at; body.beforeId = before.id; }
   let answer: { data: Record<string, unknown> | null; code: string };
   try { answer = await invoke(body); } catch { return { status: "unavailable" }; }
   if (answer.code === "stale") return { status: "unavailable" };
-  if (answer.code) return staffOff(answer.code) ? { status: "off" } : { status: "unavailable" };
+  if (answer.code) return staffRefused(answer.code) ? { status: "forbidden" } : staffOff(answer.code) ? { status: "off" } : { status: "unavailable" };
   const list = parseNotifyList(answer.data);
   if (!list) return { status: "unavailable" };
   return list.enabled ? { status: "ok", list: { items: list.items, hasMore: list.hasMore, unread: list.unread, folded: list.folded } } : { status: "off" };
@@ -217,13 +241,19 @@ export async function readStaffUnread(invoke: StaffInvoke): Promise<NotifyUnread
   return unread.enabled ? { status: "ok", unread: unread.unread, foldedUnread: unread.foldedUnread } : { status: "off" };
 }
 
-export async function markAllStaffRead(invoke: StaffInvoke): Promise<boolean> {
-  try {
-    const answer = await invoke({ action: "notify_mark_read", all: true });
-    return !answer.code && !!answer.data && answer.data.ok === true;
-  } catch {
-    return false;
+/** Staff twin of `markMineRead` (same plan rule). */
+export async function markStaffRead(invoke: StaffInvoke, plan: { ids: string[]; all: boolean }): Promise<boolean> {
+  const bodies: Record<string, unknown>[] = plan.all ? [{ action: "notify_mark_read", all: true }] : chunks(plan.ids).map(ids => ({ action: "notify_mark_read", ids }));
+  let ok = bodies.length > 0;
+  for (const body of bodies) {
+    try {
+      const answer = await invoke(body);
+      if (answer.code || !answer.data || answer.data.ok !== true) ok = false;
+    } catch {
+      ok = false;
+    }
   }
+  return ok;
 }
 
 export async function readNotifySettings(invoke: StaffInvoke): Promise<NotifySettingsRead> {
