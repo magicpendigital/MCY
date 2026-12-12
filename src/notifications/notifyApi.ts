@@ -6,12 +6,10 @@ import {
   markMineRead, readMyNotifications, readMyPrefs, readMyUnread, saveMyPrefs,
   type NotifyListRead, type NotifyPrefChoice, type NotifyPrefs, type NotifyPrefsRead, type NotifyUnreadRead, type NotifyWrite,
 } from "../backend/notificationsClient";
-import { liveClassesOnThisDevice } from "../classes/liveApi";
+import { notificationsOnThisDevice } from "./notifyDevice";
 import { announceNotificationsRead } from "./readSignal";
 
-export function notificationsOnThisDevice(): boolean {
-  return liveClassesOnThisDevice();
-}
+export { notificationsOnThisDevice };
 
 async function invokeFor(userId: string) {
   return supabaseLiveInvoke(await getAccountBoundSupabaseClient(userId));

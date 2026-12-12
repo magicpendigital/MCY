@@ -24,6 +24,9 @@ export default function StaffNotificationsPanel({ userId, role, onOpenLive }: { 
   const marked = useRef<Set<string>>(new Set());
   const foldedMarked = useRef(false);
   const mounted = useRef(true);
+  /** Bumped by every (re)load: an older page that answers after "Tải lại" belongs to a list no longer on screen, so it is neither
+   * shown nor marked (review round 3, L-R3-1). */
+  const generation = useRef(0);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   /** Same rule as the learner screen (review L4, round 2 A): ids on screen; `all` only from a first answer holding every unread item. */
   const markShown = (items: NotifyItem[], folded: NotifyFolded[], firstPageUnread: number | null) => {
@@ -36,7 +39,9 @@ export default function StaffNotificationsPanel({ userId, role, onOpenLive }: { 
 
   useEffect(() => {
     let active = true;
+    generation.current += 1;
     setMoreError(false);
+    setLoadingMore(false);
     void readStaffNotifications(invoke).then(result => {
       if (!active) return;
       if (result.status === "forbidden") { setView({ kind: "forbidden" }); return; }
@@ -53,10 +58,11 @@ export default function StaffNotificationsPanel({ userId, role, onOpenLive }: { 
     if (view.kind !== "ready" || !view.hasMore || loadingMore) return;
     const last = view.items[view.items.length - 1];
     if (!last) return;
+    const asked = generation.current;
     setLoadingMore(true);
     setMoreError(false);
     const result = await readStaffNotifications(invoke, { at: last.createdAt, id: last.id });
-    if (!mounted.current) return;
+    if (!mounted.current || asked !== generation.current) return;
     setLoadingMore(false);
     if (result.status !== "ok") { setMoreError(true); return; }
     setView(previous => previous.kind === "ready" ? { ...previous, items: previous.items.concat(result.list.items), hasMore: result.list.hasMore } : previous);
@@ -74,7 +80,7 @@ export default function StaffNotificationsPanel({ userId, role, onOpenLive }: { 
     <div className="owner-panel-heading"><div><span className="owner-kicker">{role === "teacher" ? "LỚP TRỰC TUYẾN" : "THÔNG BÁO CỦA BẠN"}</span>{/* NHÁP (both kickers) */}
       <h2>{role === "teacher" ? "Thông báo" : "Thông báo lớp"}</h2>
       {view.kind === "ready" && fresh > 0 && <p className="eao-muted">Tất cả ({fresh} mới)</p>}{/* NHÁP */}</div>
-      <div className="eao-actions"><button type="button" disabled={view.kind === "loading"} onClick={() => { setView({ kind: "loading" }); setAttempt(v => v + 1); }}>Tải lại</button>{/* NHÁP */}</div></div>
+      <div className="eao-actions"><button type="button" disabled={view.kind === "loading" || loadingMore} onClick={() => { setView({ kind: "loading" }); setAttempt(v => v + 1); }}>Tải lại</button>{/* NHÁP */}</div></div>
     {/* One polite live region (review L9); errors keep role="alert". */}
     <p className="snf-live" role="status">{view.kind === "loading" ? "Đang tải thông báo" : view.kind === "off" ? "Thông báo lớp đang tắt" : view.kind === "forbidden" ? "Chưa có quyền xem thông báo lớp" : view.kind === "ready" ? (items.length || view.folded.length ? `Đã tải ${items.length} thông báo` : "Chưa có thông báo") : ""}</p>{/* NHÁP (screen-reader text) */}
 

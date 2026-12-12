@@ -286,6 +286,62 @@ test('teacher (review round 2 Medium + A): more than 30 items: older pages load 
   await shot(page, 'teacher-older-page');
 });
 
+test('teacher (review round 3, L-R3-1): "Tải lại" waits for an older page; an older page that answers after the list is gone is neither shown nor marked', async ({ page }) => {
+  const filler = Array.from({ length: 29 }, (_, i) => item(100 + i, 'teach.learner_joined', {}, { learner_name: 'Học viên mẫu', enrolled_count: 2, read: true }));
+  const first = item(1, 'teach.changed_by_owner', { change: 'moved', seq: 6, starts_at_before: at(30 * HOUR), starts_at_after: at(60 * HOUR) });
+  const last = item(200, 'teach.learner_joined', {}, { learner_name: 'Học viên mẫu 9', enrolled_count: 9 });
+  const f = makeNotify({ items: { learner: [], staff: [first, ...filler, last] } });
+  await installTeacherNotify(page, f);
+  // Older-page reads are held until released, then answered by the fake as usual.
+  const held: (() => Promise<void>)[] = [];
+  await page.route('**/functions/v1/owner-control-plane', async route => {
+    const body = route.request().postDataJSON() as Record<string, unknown> | null;
+    if (body && body.action === 'notify_list' && body.beforeId) { await new Promise<void>(resolve => held.push(async () => { await route.fallback(); resolve(); })); return; }
+    await route.fallback();
+  });
+  await page.goto('/?workspace=teacher');
+  const nav = page.getByRole('navigation', { name: 'Chức năng giáo viên' });
+  await nav.getByRole('button', { name: /Thông báo/ }).click();
+  const panel = page.getByTestId('staff-notifications-teacher');
+  const marks = () => f.requests.filter(r => r.action === 'notify_mark_read');
+  await expect.poll(() => marks().length).toBe(1);
+  await panel.getByTestId('staff-notify-more').click();
+  await expect.poll(() => held.length).toBe(1);
+  await expect(panel.getByRole('button', { name: 'Tải lại' })).toBeDisabled();
+  // Leave the section while the older page is still on its way: the panel closes, the late answer must not mark item 200.
+  await nav.getByRole('button', { name: 'Đợt học của tôi' }).click();
+  await expect(page.getByTestId('staff-notifications-teacher')).toHaveCount(0);
+  await held[0]();
+  await page.waitForTimeout(500);
+  expect(marks().length).toBe(1);
+  expect(f.items.staff.find(i => i.id === last.id)?.read).toBe(false);
+  // Opening again: a new list, and its older page marks item 200 once it is on screen.
+  await nav.getByRole('button', { name: /Thông báo/ }).click();
+  await page.getByTestId('staff-notify-more').click();
+  await expect.poll(() => held.length).toBe(2);
+  await held[1]();
+  await expect(page.getByTestId('staff-notifications-teacher')).toContainText('Học viên mẫu 9');
+  await expect.poll(() => marks().length).toBe(2);
+  expect(marks()[1]).toEqual({ action: 'notify_mark_read', ids: [last.id] });
+  await expect(page.getByTestId('staff-notifications-teacher').getByRole('button', { name: 'Tải lại' })).toBeEnabled();
+});
+
+test('learner (review round 3 nit): the "web only" line shows where class reminders do not run, and not on the web', async ({ page }) => {
+  const f = makeNotify();
+  await installLearner(page, f);
+  await openProfile(page);
+  await page.getByTestId('notification-bell').click();
+  await page.getByTestId('open-reminder-settings').click();
+  await expect(page.locator('.mcy-toggle-row', { hasText: 'Nhắc lịch lớp' })).toBeVisible();
+  await expect(page.getByTestId('class-reminders-web-only')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Quay lại' }).last().click();
+  // Capacitor reads the platform at call time: an Android bridge makes this page count as the Android app from here on.
+  await page.evaluate(() => { (window as unknown as { androidBridge: unknown }).androidBridge = { postMessage() {} }; });
+  await page.getByTestId('open-reminder-settings').click();
+  await expect(page.getByTestId('class-reminders-web-only')).toHaveText('Nhắc lịch lớp hiện trong ứng dụng web khi bạn có lớp trực tuyến.');
+  await expect(page.getByTestId('class-reminder-prefs')).toHaveCount(0);
+});
+
 test('teacher (review L8): an account the workspace denies has no "Thông báo" item and no notification read', async ({ page }) => {
   const f = makeNotify({ items: { learner: [], staff: [item(1, 'teach.tomorrow', { seq: 3, starts_at: at(22 * HOUR), duration_minutes: 60 }, { has_link: true })] } });
   await installTeacherNotify(page, f);

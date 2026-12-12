@@ -190,7 +190,7 @@ test("consent: the reminders purpose records the version the server requires", (
 
 test("client source stays iOS 15 safe, stores nothing and stays web only", () => {
   const files = ["src/backend/notificationsClient.ts", "src/notifications/notifyView.ts", "src/notifications/notifyApi.ts", "src/notifications/NotificationsScreen.tsx",
-    "src/notifications/NotificationBell.tsx", "src/notifications/ClassReminderPrefs.tsx", "src/staff/StaffNotificationsPanel.tsx", "src/staff/NotifySettingsPanel.tsx", "src/notifications/readSignal.ts"];
+    "src/notifications/NotificationBell.tsx", "src/notifications/ClassReminderPrefs.tsx", "src/staff/StaffNotificationsPanel.tsx", "src/staff/NotifySettingsPanel.tsx", "src/notifications/readSignal.ts", "src/notifications/notifyDevice.ts"];
   for (const file of files) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     for (const banned of [/\.at\(/, /structuredClone/, /crypto\.randomUUID/, /\(\?<[=!]/, /localStorage|sessionStorage|indexedDB/, /console\.(log|info|warn|error)\(/,
@@ -202,6 +202,10 @@ test("client source stays iOS 15 safe, stores nothing and stays web only", () =>
     const css = readFileSync(new URL(`../${sheet}`, import.meta.url), "utf8");
     for (const banned of [/:has\(/, /@container/, /color-mix/, /@layer/, /\bdvh\b|\bsvh\b/]) assert.equal(banned.test(css), false, `${sheet}: ${banned}`);
   }
+  // The notifications device guard stays the live-class guard (web only, backend configured).
+  const guard = /return backendConfigured && !Capacitor\.isNativePlatform\(\);/;
+  assert.match(readFileSync(new URL("../src/notifications/notifyDevice.ts", import.meta.url), "utf8"), guard);
+  assert.match(readFileSync(new URL("../src/classes/liveApi.ts", import.meta.url), "utf8"), guard);
   const api = readFileSync(new URL("../src/notifications/notifyApi.ts", import.meta.url), "utf8");
   for (const name of ["readUnread", "readList", "markRead", "readPrefs", "savePrefs"]) {
     const body = api.slice(api.indexOf(`function ${name}`));
