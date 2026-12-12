@@ -24,3 +24,10 @@ Còn lại:
 ## Owner đã/cần chốt
 - MCY → giảng viên → MCY nhận cờ "Giảng viên MCY" (đúng chữ Q3a). Ví dụ các bài MCY giao cho giảng viên đầu tiên 29/11 rồi chuyển về sẽ đổi nhãn. Cần Owner xác nhận.
 - Khi tắt hiện tên giảng viên, mục có cờ không có byline (học viên vốn đã ẩn mọi byline khi tắt).
+
+
+## Giao diện Owner LC3d (rà soát R2 độc lập 12/12: OK TO MERGE)
+- L8: loadMore (TeacherDeletionContent.tsx) ghi lại bản `ready` cũ nếu một lần tải lại xong trong lúc nó chạy; chỉ xảy ra khi >1000 dòng. Sửa bằng bộ đếm thế hệ.
+- L6 chưa trọn: yêu cầu xóa gửi về màn Owner không có id giảng viên nên chỉ loại người đang rời theo tên khi duy nhất; cần thêm `teacher_id` (hoặc cờ đang rời) vào hợp đồng, qua migration/Edge mới.
+- Chữ NHÁP chờ Owner duyệt: 4 câu ở CONTENT_COPY (yêu cầu đổi trạng thái; chưa tải lại được danh sách; đang tải lại; ẩn tối đa 100).
+- `tests/content-hub.spec.ts:209` hỏng sẵn trên main (chờ 5 tab, app có 9): cập nhật riêng.
