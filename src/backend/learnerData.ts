@@ -58,6 +58,19 @@ export function hasCurrentConsentForPurpose(
     && versions[purpose] === CONSENT_POLICY_VERSIONS[purpose];
 }
 
+/**
+ * The switches a saved consent answer turns on in the learner state (onboarding footer). The class reminders switch counts only for
+ * the current notifications version: a 0.1 grant reads as off and is asked again (LC1a, review L1).
+ */
+export function consentSwitchesFromSaved(consents: ConsentState, versions: ConsentPolicyVersions) {
+  return {
+    termsAccepted: consents.terms, privacyAccepted: consents.privacy,
+    saveFeedbackConsent: consents.wellbeing_data, aiConsent: consents.ai_processing,
+    teacherShareConsent: consents.teacher_sharing, notificationEnabled: hasCurrentConsentForPurpose("notifications", consents, versions),
+    marketingConsent: consents.marketing,
+  };
+}
+
 export function isCurrentLearnerSession(
   signedIn: boolean,
   currentUserId: string | null,

@@ -101,5 +101,5 @@ export function StaffNotifyCount({ userId }: { userId: string }) {
     return () => { active = false; };
   }, [invoke, round]);
   if (count <= 0) return null;
-  return <span className="snf-badge" data-testid="staff-notify-count"><span aria-hidden="true">{count}</span><span className="snf-live">, {count} mới</span></span>;
+  return <span className="snf-badge" data-testid="staff-notify-count"><span aria-hidden="true">{count}</span><span className="snf-live">{count} mới</span></span>;
 }

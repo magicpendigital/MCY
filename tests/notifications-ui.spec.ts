@@ -40,6 +40,7 @@ test('learner: bell with count, list grouped MỚI / TRƯỚC ĐÓ, marked read 
   await expect(screen).not.toContainText('undefined');
   await expect.poll(() => sent(f)).toEqual(['notify_unread', 'notify_list', 'notify_prefs_get', 'notify_mark_read']);
   expect(count(f, 'notify_mark_read')).toBe(1);
+  // Folded rows carry no ids; they are on screen and no older page is left, so this one call may use `all` (review L4 rule).
   expect(f.requests.find(r => r.action === 'notify_mark_read')?.payload).toEqual({ scope: 'learner', all: true });
   expect(f.items.learner.every(i => i.read)).toBe(true);
   // Still shown as new until the screen closes.
@@ -49,6 +50,51 @@ test('learner: bell with count, list grouped MỚI / TRƯỚC ĐÓ, marked read 
   await expect(page.getByRole('banner').getByText('Lớp của tôi', { exact: true })).toBeVisible();
   await expect(page.getByText('LỚP CỦA TÔI', { exact: true })).toBeVisible();
   expect(fixture.unexpected).toEqual([]);
+});
+
+test('learner (review M1 + L4): only the shown unread ids are marked; back on Cá nhân the bell has no count', async ({ page }) => {
+  // 31 items: the first page (30) holds one unread item, the 31st (older, unseen) is unread too and must stay unread.
+  const older = Array.from({ length: 29 }, (_, i) => item(10 + i, 'class.enrolled', {}, { read: true }));
+  const f = makeNotify({ items: { learner: [item(1, 'class.session_moved', { seq: 4, starts_at_before: at(20 * HOUR), starts_at_after: at(44 * HOUR), duration_minutes: 60 }),
+    ...older, item(90, 'class.enrolled', {})], staff: [] } });
+  await installLearner(page, f);
+  await openProfile(page);
+  const bell = page.getByTestId('notification-bell');
+  await expect(bell).toHaveAttribute('aria-label', 'Thông báo, 2 mới');
+  await bell.click();
+  await expect(page.getByTestId('notification-center').getByText('Buổi 4 đổi sang', { exact: false })).toBeVisible();
+  await expect.poll(() => count(f, 'notify_mark_read')).toBe(1);
+  expect(f.requests.find(r => r.action === 'notify_mark_read')?.payload).toEqual({ scope: 'learner', ids: [f.items.learner[0].id] });
+  expect(f.items.learner.find(i => i.id === item(90, 'class.enrolled', {}).id)?.read).toBe(false);
+  await page.getByRole('button', { name: 'Quay lại' }).last().click();
+  // The page-2 item is still unread, so the bell shows 1, not 2 (it asked again after the mark).
+  await expect(bell).toHaveAttribute('aria-label', 'Thông báo, 1 mới');
+  // Load the older page: its unread item is marked by id, and the bell clears.
+  await bell.click();
+  await page.getByRole('button', { name: 'Xem thông báo cũ hơn' }).click();
+  await expect.poll(() => count(f, 'notify_mark_read')).toBe(2);
+  expect(f.requests.filter(r => r.action === 'notify_mark_read').map(r => r.payload)[1]).toEqual({ scope: 'learner', ids: [item(90, 'class.enrolled', {}).id] });
+  await page.getByRole('button', { name: 'Quay lại' }).last().click();
+  await expect(bell).toHaveAttribute('aria-label', 'Thông báo');
+});
+
+test('learner (review M2 + L6): with the class group unreadable the switch still shows the 0.2 text it records, and no error shows', async ({ page }) => {
+  const f = makeNotify({ consent: { granted: false, version: CONSENT_POLICY_VERSIONS.notifications }, consentCurrent: false });
+  f.fail.mcy_notify_my_prefs = { code: 'XX000', message: 'boom', sticky: true };
+  await installLearner(page, f);
+  await openProfile(page);
+  await page.getByTestId('notification-bell').click();
+  await page.getByTestId('open-reminder-settings').click();
+  const row = page.locator('.mcy-toggle-row', { hasText: 'Nhắc lịch lớp' });
+  await expect(row).toContainText('Đồng ý thông báo bản mới. Tắt lúc nào cũng được.');
+  await expect(page.getByText('Nhắc tập trong ứng dụng')).toHaveCount(0);
+  await expect(page.getByTestId('class-reminder-prefs')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText('Chưa tải được nhắc lịch lớp', { exact: false })).toHaveCount(0);
+  await row.getByRole('button').click();
+  await expect.poll(() => f.consentWrites.length).toBe(1);
+  expect(f.consentWrites[0]).toMatchObject({ p_purpose: 'notifications', p_action: 'granted', p_policy_version: 'notifications-review-0.2' });
+  await shot(page, 'learner-consent-no-group');
 });
 
 test('learner: empty list, and nothing is marked when nothing is new', async ({ page }) => {
@@ -155,6 +201,7 @@ test('teacher: sidebar count, link-missing banner, items, mark read, off state',
   await page.goto('/?workspace=teacher');
   const nav = page.getByRole('navigation', { name: 'Chức năng giáo viên' });
   await expect(nav.getByRole('button', { name: /Thông báo/ })).toContainText('3');
+  await expect(nav.getByRole('button', { name: 'Thông báo 3 mới' })).toBeVisible();
   await nav.getByRole('button', { name: /Thông báo/ }).click();
   const panel = page.getByTestId('staff-notifications-teacher');
   await expect(panel.getByTestId('staff-notify-warning')).toContainText('chưa có link phòng học');
@@ -164,6 +211,10 @@ test('teacher: sidebar count, link-missing banner, items, mark read, off state',
   await expect(panel).toContainText('Sẵn sàng');
   await expect(panel).not.toContainText('@');
   await expect.poll(() => notifyCalls(f)).toContain('notify_mark_read');
+  // Review L4: exactly the three unread items on screen, by id. Review M1: the sidebar count asks again and clears.
+  expect(f.requests.find(r => r.action === 'notify_mark_read')).toEqual({ action: 'notify_mark_read', ids: [1, 2, 3].map(n => item(n, 'teach.tomorrow', {}).id) });
+  await expect(nav.getByRole('button', { name: 'Thông báo', exact: true })).toBeVisible();
+  await expect(page.getByTestId('staff-notify-count')).toHaveCount(0);
   await shot(page, 'teacher-list');
   await panel.getByRole('button', { name: 'Thêm link' }).click();
   await expect(page.getByRole('region', { name: 'Đợt học của tôi' })).toBeVisible();
@@ -181,6 +232,21 @@ test('teacher: empty list copy', async ({ page }) => {
   await page.goto('/?workspace=teacher');
   await page.getByRole('navigation', { name: 'Chức năng giáo viên' }).getByRole('button', { name: /Thông báo/ }).click();
   await expect(page.getByTestId('staff-notifications-teacher')).toContainText('Chưa có thông báo. Lịch buổi và việc cần làm của đợt sẽ hiện ở đây.');
+});
+
+test('teacher (review L8): an account the server refuses as staff never reads "Owner đang tắt…"', async ({ page }) => {
+  const f = makeNotify({ items: { learner: [], staff: [item(1, 'teach.tomorrow', { seq: 3, starts_at: at(22 * HOUR), duration_minutes: 60 }, { has_link: true })] } });
+  await installTeacherNotify(page, f);
+  f.fail.mcy_notify_my_list = { code: '42501', message: 'staff_required', sticky: true };
+  f.fail.mcy_notify_my_unread = { code: '42501', message: 'staff_required', sticky: true };
+  await page.goto('/?workspace=teacher');
+  const nav = page.getByRole('navigation', { name: 'Chức năng giáo viên' });
+  await nav.getByRole('button', { name: 'Thông báo', exact: true }).click();
+  const panel = page.getByTestId('staff-notifications-teacher');
+  await expect(panel).toContainText('Tài khoản này chưa có quyền xem thông báo lớp.');
+  await expect(panel).not.toContainText('Owner đang tắt');
+  await expect(page.getByTestId('staff-notify-count')).toHaveCount(0);
+  expect(notifyCalls(f)).not.toContain('notify_mark_read');
 });
 
 async function openOwnerLiveTab(page: Page) {
