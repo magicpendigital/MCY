@@ -4,7 +4,7 @@ import { useControlPlane } from "./useControlPlane";
 import { COPY as LIVE_COPY } from "./liveClassesStaff";
 import {
   canCreate, canEdit, COPY, declineLine, LIVE_PROPOSAL_LIMITS, PROPOSAL_KIND_LABEL, PROPOSAL_STATUS_LABEL, PROPOSAL_STATUS_TONE, proposalErrorView,
-  proposalFormFrom, proposalKey, proposalSaveBody, quotaState, readProposalAnswer, readTeacherProposals, teacherRowLine, validateProposalForm, vnDayTime,
+  proposalFormFrom, proposalKey, proposalOkText, proposalSaveBody, quotaState, readProposalAnswer, readTeacherProposals, teacherRowLine, validateProposalForm, vnDayTime,
   withdrawBody, type LiveProposal, type LiveProposalKind, type ProposalCourse, type ProposalFormErrors, type ProposalFormInput, type TeacherProposalsRead,
 } from "./liveProposalsStaff";
 import "./owner.css";
@@ -64,14 +64,16 @@ export default function LiveProposalsTeacherPanel({ userId, onOpenCohorts }: { u
   };
   const closeDialog = () => { if (!busyRef.current) { setDialog(null); setDialogError(""); } };
 
-  async function act(body: Record<string, unknown>, okText: (p: LiveProposal & { replayed: boolean }) => string) {
+  async function act(body: Record<string, unknown>, action: "create" | "edit" | "withdraw") {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); setDialogError("");
     const res = await invoke(body);
     busyRef.current = false; setBusy(false);
     if (res.code === "stale") return;
     if (res.code) {
-      const view = proposalErrorView(res.code, { online: online(), role: "teacher", pendingFull: read ? read.limits.pending >= read.limits.pending_max : false });
+      // A 429 on an edit is only the 24-hour limit; on a new proposal it may also be the 10 pending (R2 L6).
+      const view = proposalErrorView(res.code, { online: online(), role: "teacher", edit: action === "edit",
+        pendingFull: action === "create" && read ? read.limits.pending >= read.limits.pending_max : false });
       if (view.forbidden) { setDialog(null); setState({ kind: "forbidden", text: view.message }); return; }
       if (view.off) { setDialog(null); setState({ kind: "off", text: view.message }); return; }
       if (view.reload || res.code === "proposal_limit_reached") {
@@ -83,7 +85,7 @@ export default function LiveProposalsTeacherPanel({ userId, onOpenCohorts }: { u
     }
     const saved = readProposalAnswer(res.data, "teacher");
     setDialog(null);
-    setNotice(saved ? { tone: "ok", text: okText(saved) } : { tone: "conflict", text: LIVE_COPY.saveFailed });
+    setNotice(saved ? { tone: "ok", text: proposalOkText(action, saved.replayed) } : { tone: "conflict", text: LIVE_COPY.saveFailed });
     setReload(v => v + 1);
   }
 
@@ -113,15 +115,15 @@ export default function LiveProposalsTeacherPanel({ userId, onOpenCohorts }: { u
             <td><strong>{p.title}</strong><span className="lco-small">{teacherRowLine(p)}</span></td>
             <td>{vnDayTime(p.created_at)}</td>
             <td><span className={`eao-pill is-${PROPOSAL_STATUS_TONE[p.status]}`}>{PROPOSAL_STATUS_LABEL[p.status]}</span>
-              {p.status === "opened" && <span className="lco-small">thành “{p.title}”</span>}
+              {p.status === "opened" && <span className="lco-small">thành “{p.title}”{/* NHÁP */}</span>}
               {p.status === "declined" && <span className="lco-small">{declineLine(p.decline_reason_code)}</span>}</td>
             <td><div className="eao-actions">
               {p.status === "pending" && <>
-                <button type="button" disabled={busy || !canEdit(quota)} aria-label={`Sửa đề xuất ${p.title}`} onClick={() => openDialog({ kind: "edit", proposal: p })}>Sửa</button>
-                <button type="button" className="ai-btn-danger" disabled={busy} aria-label={`Rút đề xuất ${p.title}`} onClick={() => openDialog({ kind: "withdraw", proposal: p })}>Rút đề xuất</button></>}
+                <button type="button" disabled={busy || !canEdit(quota)} aria-label={`Sửa đề xuất ${p.title}` /* NHÁP */} onClick={() => openDialog({ kind: "edit", proposal: p })}>Sửa</button>
+                <button type="button" className="ai-btn-danger" disabled={busy} aria-label={`Rút đề xuất ${p.title}` /* NHÁP */} onClick={() => openDialog({ kind: "withdraw", proposal: p })}>Rút đề xuất</button></>}
               {p.status === "opened" && onOpenCohorts && <button type="button" disabled={busy} onClick={onOpenCohorts}>Xem đợt học</button>}
               {(p.status === "declined" || p.status === "withdrawn") && <button type="button" disabled={busy || !canCreate(quota) || read.courses.length === 0}
-                aria-label={`Đề xuất lại ${p.title}`} onClick={() => openDialog({ kind: "new", from: p })}>Đề xuất lại</button>}
+                aria-label={`Đề xuất lại ${p.title}` /* NHÁP */} onClick={() => openDialog({ kind: "new", from: p })}>Đề xuất lại</button>}
             </div></td>
           </tr>)}</tbody>
         </table>}
@@ -132,17 +134,16 @@ export default function LiveProposalsTeacherPanel({ userId, onOpenCohorts }: { u
     {dialog && dialog.kind !== "withdraw" && read && <ProposalDialog key={dialog.kind === "edit" ? dialog.proposal.id : `new-${dialog.from ? dialog.from.id : ""}`}
       proposal={dialog.kind === "edit" ? dialog.proposal : null} from={dialog.kind === "new" ? dialog.from : null} courses={read.courses}
       busy={busy} error={dialogError} onCancel={closeDialog}
-      onSubmit={(body) => void act(body, saved => saved.replayed ? "Đề xuất này đã được gửi trước đó; không tạo bản thứ hai." // NHÁP
-        : dialog.kind === "edit" ? "Đã lưu đề xuất." /* NHÁP */ : "Đã gửi đề xuất cho Owner.")} // NHÁP
+      onSubmit={(body) => void act(body, dialog.kind === "edit" ? "edit" : "create")}
       submitKey={key.current} />}
 
     {dialog?.kind === "withdraw" && <AiDialog titleId="lcp-withdraw-title" title={`Rút đề xuất “${dialog.proposal.title}”?` /* NHÁP */} onCancel={closeDialog} lock={busy}>
       <div className="eao-dlg">
         <p>{COPY.withdrawBody}</p>
         {dialogError && <p className="owner-error" role="alert">{dialogError}</p>}
-        <div className="ai-dialog-actions"><button type="button" data-safe disabled={busy} onClick={closeDialog}>Thôi</button>
+        <div className="ai-dialog-actions"><button type="button" data-safe disabled={busy} onClick={closeDialog}>Thôi{/* NHÁP */}</button>
           <button type="button" className="ai-danger" disabled={busy}
-            onClick={() => void act(withdrawBody(dialog.proposal), () => "Đã rút đề xuất." /* NHÁP */)}>{busy ? "Đang lưu…" : "Rút đề xuất"}</button></div>
+            onClick={() => void act(withdrawBody(dialog.proposal), "withdraw")}>{busy ? "Đang lưu…" : "Rút đề xuất"}</button></div>
       </div></AiDialog>}
   </section>;
 }
@@ -176,10 +177,10 @@ function ProposalDialog({ proposal, from, courses, busy, error, onCancel, onSubm
             onChange={e => set("courseItemId", e.target.value)}>
             <option value="">Chọn khóa</option>{/* NHÁP */}
             {courseMissing && <option value={form.courseItemId}>{(proposal ?? from)?.course_title ?? "Khóa đang chọn" /* NHÁP */}</option>}
-            {courses.map(c => <option key={c.item_id} value={c.item_id}>{c.title || c.item_id}</option>)}
+            {courses.map(c => <option key={c.item_id} value={c.item_id}>{c.title || COPY.courseUntitled}</option>)}
           </select><small id="lcp-course-hint">{COPY.courseHint}</small>{err("courseItemId")}</label>
         <div className="eao-field">Giảng viên giảng dạy
-          <span className="lcp-locked" aria-describedby="lcp-teacher-hint">Bạn <span className="eao-pill is-off">cố định</span></span>
+          <span className="lcp-locked" aria-describedby="lcp-teacher-hint">Bạn{/* NHÁP */} <span className="eao-pill is-off">cố định{/* NHÁP */}</span></span>
           <small id="lcp-teacher-hint">{COPY.teacherLockedHint}</small></div>
         {editing ? <p className="eao-field">Hình thức<span className="eao-muted">{PROPOSAL_KIND_LABEL[form.kind]}</span></p>
           : <fieldset className="eao-field eao-fieldset"><legend>Hình thức</legend>
@@ -208,12 +209,12 @@ function ProposalDialog({ proposal, from, courses, busy, error, onCancel, onSubm
             onChange={e => set("note", e.target.value)} />
           {editing && proposal?.has_note && <small id="lcp-note-kept">{COPY.noteKept}</small>}{err("note")}</label>
         {editing && proposal?.has_note && <label className="eao-check lcp-wide"><input type="checkbox" checked={form.removeNote} disabled={busy}
-          onChange={e => set("removeNote", e.target.checked)} /> {COPY.noteRemove}</label>}
+          onChange={e => { set("removeNote", e.target.checked); if (e.target.checked) set("note", ""); }} /> {COPY.noteRemove}</label>}
       </div>
-      <p className="lcp-own"><b>Owner đặt khi mở lớp:</b> {COPY.ownerSets}</p>
+      <p className="lcp-own"><b>Owner đặt khi mở lớp:{/* NHÁP */}</b> {COPY.ownerSets}</p>
       {error && <p className="owner-error" role="alert">{error}</p>}
       <div className="lcp-foot"><p className="eao-muted">{COPY.formFoot}</p>
-        <div className="ai-dialog-actions"><button type="button" data-safe disabled={busy} onClick={onCancel}>Hủy</button>
+        <div className="ai-dialog-actions"><button type="button" data-safe disabled={busy} onClick={onCancel}>Hủy{/* NHÁP */}</button>
           <button type="submit" className="owner-primary" disabled={busy}>{busy ? "Đang gửi…" /* NHÁP */ : editing ? "Lưu đề xuất" /* NHÁP */ : "Gửi đề xuất cho Owner"}</button></div></div>
     </form>
   </AiDialog>;

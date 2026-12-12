@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   COPY, DECLINE_LABEL, LIVE_PROPOSAL_DECLINE_CODES, PROPOSAL_STATUS_LABEL, canCreate, canEdit, declineBody, declineLine, openBody, openFormFrom,
-  ownerCardDetail, proposalErrorView, proposalFormFrom, proposalIn, proposalKey, proposalSaveBody, quotaState, readOwnerProposals,
+  ownerCardDetail, proposalErrorView, proposalFormFrom, proposalIn, proposalKey, proposalOkText, proposalSaveBody, quotaState, readOwnerProposals,
   readProposalAnswer, readProposalSettings, readTeacherProposals, scheduleLine, settingsBody, validateOpenForm, validateProposalForm, withdrawBody,
 } from "../src/staff/liveProposalsStaff.ts";
 import { COPY as LIVE_COPY } from "../src/staff/liveClassesStaff.ts";
@@ -110,6 +110,13 @@ test("save bodies: new carries a key and revision 0; edit carries id and revisio
   assert.equal("note" in keep, false);
   assert.equal("idempotencyKey" in keep, false);
   assert.equal(proposalSaveBody({ ...v, note: "", removeNote: true }, { id: PID, revision: 3 }, "x").note, "");
+  // R2 M2: "Xóa ghi chú đã gửi" wins over text typed before the box was ticked ("abc" then tick → note '').
+  const typedThenRemoved = validateProposalForm(form({ note: "abc", removeNote: true }), { now: NOW });
+  assert.equal(typedThenRemoved.value.note, "");
+  assert.equal(proposalSaveBody(typedThenRemoved.value, { id: PID, revision: 3 }, "x").note, "");
+  assert.equal(proposalSaveBody({ ...v, note: "abc", removeNote: true }, { id: PID, revision: 3 }, "x").note, "");
+  // A note too long for the server does not block removing it.
+  assert.deepEqual(validateProposalForm(form({ note: "x".repeat(301), removeNote: true }), { now: NOW }).errors, {});
   assert.deepEqual(withdrawBody({ id: PID, revision: 2 }), { action: "live_proposal_withdraw", proposalId: PID, expectedRevision: 2 });
   assert.match(proposalKey(), /^lc2-proposal-[A-Za-z0-9_-]{8,87}$/);
   assert.equal(proposalKey("a-b c"), "lc2-proposal-a-bc");
@@ -118,9 +125,10 @@ test("save bodies: new carries a key and revision 0; edit carries id and revisio
 test("open and decline bodies follow the Edge reader", () => {
   assert.deepEqual(openFormFrom(ownerProposal()), { maxLearners: "12", paidSessions: "", autoMaxDays: "120" });
   assert.deepEqual(openFormFrom(ownerProposal({ kind: "pt_1_1", desired_capacity: null })), { maxLearners: "", paidSessions: "8", autoMaxDays: "120" });
-  assert.equal(validateOpenForm("pt_1_1", { maxLearners: "", paidSessions: "", autoMaxDays: "120" }).errors.paidSessions, "Số buổi trả phí từ 1 đến 200.");
+  assert.equal(validateOpenForm("pt_1_1", { maxLearners: "", paidSessions: "", autoMaxDays: "120" }).errors.paidSessions, COPY.errPaidSessions);
   assert.equal(validateOpenForm("pt_1_1", { maxLearners: "", paidSessions: "20", autoMaxDays: "120" }).errors.autoMaxDays, LIVE_COPY.autoTooShort);
-  assert.equal(validateOpenForm("group", { maxLearners: "0", paidSessions: "", autoMaxDays: "120" }).errors.maxLearners, "Sĩ số tối đa từ 1 đến 500, hoặc để trống.");
+  assert.equal(validateOpenForm("group", { maxLearners: "0", paidSessions: "", autoMaxDays: "120" }).errors.maxLearners, COPY.errMaxLearners);
+  assert.equal(validateOpenForm("group", { maxLearners: "", paidSessions: "", autoMaxDays: "3" }).errors.autoMaxDays, COPY.errAutoMaxDays);
   const g = validateOpenForm("group", { maxLearners: "", paidSessions: "", autoMaxDays: "90" });
   assert.deepEqual(openBody({ id: PID, revision: 1 }, g.body), { action: "live_proposal_decide", proposalId: PID, decision: "open", maxLearners: null,
     paidSessions: null, autoMaxDays: 90, expectedRevision: 1 });
@@ -136,7 +144,10 @@ test("every Edge error name has calm copy; off, forbidden and reload are flagged
   for (const role of ["teacher", "owner"]) for (const code of all) {
     const view = proposalErrorView(code, { online: true, role });
     assert.ok(view.message && !view.message.includes(code), `${role} ${code}`);
+    // Fails when a code falls through to the generic fallback (R2 L11): every listed code needs its own entry.
+    assert.equal(view.known, true, `${role} ${code} has no copy of its own`);
   }
+  assert.equal(proposalErrorView("weird_code", { online: true, role: "teacher" }).known, false);
   const t = (code, extra = {}) => proposalErrorView(code, { online: true, role: "teacher", ...extra });
   assert.equal(t("teacher_proposals_disabled").message, COPY.teacherOff);
   assert.equal(t("live_proposals_unavailable").off, true);
@@ -144,6 +155,11 @@ test("every Edge error name has calm copy; off, forbidden and reload are flagged
   assert.equal(t("proposal_closed").message, COPY.closed);
   assert.equal(t("proposal_closed").reload, true);
   assert.equal(t("idempotency_key_reused").regenerateKey, true);
+  assert.equal(t("idempotency_key_reused").reload, true);
+  assert.equal(t("idempotency_key_reused").message, COPY.keyReused);
+  assert.doesNotMatch(COPY.keyReused, /mở lại hộp thoại/);
+  // R2 L6: a 429 on an edit is the 24-hour limit only, never the 10-pending line.
+  assert.equal(t("proposal_limit_reached", { edit: true, pendingFull: true }).message, COPY.dailyFullEdit);
   assert.equal(t("proposal_limit_reached", { pendingFull: true }).message, COPY.pendingFull);
   assert.equal(t("proposal_limit_reached").message, COPY.dailyFull);
   assert.equal(t("course_not_reviewed").message, COPY.courseInvalid);
@@ -151,6 +167,15 @@ test("every Edge error name has calm copy; off, forbidden and reload are flagged
   assert.equal(proposalErrorView("owner_required", { online: true, role: "owner" }).message, LIVE_COPY.ownerTabForbidden);
   assert.equal(proposalErrorView("network", { online: false, role: "teacher" }).message, LIVE_COPY.offline);
   assert.equal(proposalErrorView("weird_code", { online: true, role: "owner" }).message, LIVE_COPY.saveFailed);
+});
+
+test("success lines: the kind of write decides before replayed (R2 L4)", () => {
+  assert.equal(proposalOkText("create", false), COPY.sent);
+  assert.equal(proposalOkText("create", true), COPY.sentAgain);
+  assert.equal(proposalOkText("edit", false), COPY.saved);
+  assert.equal(proposalOkText("edit", true), COPY.editUnchanged);
+  assert.notEqual(proposalOkText("edit", true), COPY.sentAgain);
+  assert.equal(proposalOkText("withdraw", true), COPY.withdrawn);
 });
 
 test("staff components: no raw ids or emails rendered, every NHÁP string is marked, iOS 15 bans absent", () => {
@@ -167,4 +192,10 @@ test("staff components: no raw ids or emails rendered, every NHÁP string is mar
   const helper = files[0][1];
   const drafts = helper.slice(helper.indexOf("// NHÁP (not on the board"), helper.indexOf("} as const;"));
   for (const line of drafts.split("\n").filter(l => /^\s+[a-zA-Z]+: "/.test(l))) assert.match(line, /\/\/ NHÁP$/, line);
+  // R2 M3: the designer's notes never reach the screen (question numbers, audit names, phase names, "second layer").
+  const designerNotes = /\(Q\d\)|câu hỏi Q\d|\bLC0\b|Nhật ký:|live\.cohort|lớp thứ hai|thêm ô bắt buộc/;
+  for (const v of Object.values(COPY)) assert.doesNotMatch(v, designerNotes, v);
+  for (const [name, src] of files.slice(1)) assert.doesNotMatch(code(src), designerNotes, name);
+  // R2 L7: a course without a title is never shown by its slug.
+  assert.doesNotMatch(files[1][1], /c\.title \|\| c\.item_id/);
 });
