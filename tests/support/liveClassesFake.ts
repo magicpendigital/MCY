@@ -5,6 +5,7 @@
 // UI evidence only: it proves nothing about RLS, the real database, roles or devices.
 import type { Page, Route } from '@playwright/test';
 import { handleLiveStaff } from '../../supabase/functions/_shared/liveClasses';
+import { handleLiveProposalsStaff } from '../../supabase/functions/_shared/liveProposals';
 import { endpoint, ownerId, ownerSession } from './aiOwnerFake';
 
 export type Json = Record<string, any>;
@@ -19,6 +20,7 @@ const hex = (n: number) => n.toString(16).padStart(12, '0');
 export const cid = (n: number) => `c0c0c0c0-0000-4000-8000-${hex(n)}`;
 export const sid = (n: number) => `5e5e5e5e-0000-4000-8000-${hex(n)}`;
 export const eid = (n: number) => `e1e1e1e1-0000-4000-8000-${hex(n)}`;
+export const pid = (n: number) => `d0d0d0d0-0000-4000-8000-${hex(n)}`;
 
 export type FakeLive = {
   role: 'owner' | 'teacher';
@@ -41,6 +43,17 @@ export type FakeLive = {
   requests: Json[];
   /** One-off answer for an action (to show an error code). */
   fail?: Record<string, { code: string; message: string }>;
+  /** LC2: env MCY_LIVE_TEACHER_PROPOSALS_ENABLED (live_proposals_unavailable when off). */
+  proposalEnvOpen: boolean;
+  /** LC2: private.mcy_live_settings.teacher_proposals_enabled (shares settings.revision with LC0). */
+  proposalsOn: boolean;
+  /** LC2 proposals as stored (owner view: teacher_id, note). */
+  proposals: Json[];
+  /** The teacher's reviewed, shown online courses (the only ones a proposal may name). */
+  proposalCourses: Json[];
+  /** Times (ms) of the teacher's counted writes (propose + update; withdraw is never counted). */
+  proposalWrites: number[];
+  proposalKeys: Record<string, { id: string; hash: string }>;
 };
 
 export function cohort(n: number, patch: Json = {}): Json {
@@ -57,6 +70,15 @@ export function entitlement(n: number, cohortN: number, user: string, patch: Jso
     reason_code: 'bank_transfer', note: null, revoked_at: null, revoke_reason_code: null, revision: 1, ...patch };
 }
 
+/** A stored LC2 proposal (owner view). */
+export function proposal(n: number, patch: Json = {}): Json {
+  const created = at(-n * HOUR - HOUR);
+  return { id: pid(n), kind: 'group', title: `Thở chậm cuối tuần ${n}`, course_item_id: 'khoa-tho-cham', course_title: 'Khóa thở chậm (thử)',
+    desired_sessions: 8, desired_capacity: 12, planned_first_session_at: at(5 * DAY), duration_minutes: 60, status: 'pending',
+    decline_reason_code: null, cohort_id: null, has_note: false, revision: 1, created_at: created, updated_at: created, closed_at: null,
+    teacher_id: teacherId, teacher_name: 'Cô Lan Thử', note: null, ...patch };
+}
+
 export function makeLive(patch: Partial<FakeLive> = {}): FakeLive {
   return {
     role: 'owner', actor: ownerId, envOpen: true,
@@ -70,6 +92,9 @@ export function makeLive(patch: Partial<FakeLive> = {}): FakeLive {
       { user_id: '66666666-6666-4666-8666-666666666666', label: 'Thầy Chưa Kích Hoạt', email: 'new@example.test', verified: false, role_active: true, profile_active: true },
     ],
     learners: [learnerId, learner2Id], names: { [learnerId]: 'Học viên An' }, sharing: [learnerId], keys: {}, requests: [],
+    proposalEnvOpen: true, proposalsOn: true, proposals: [],
+    proposalCourses: [{ item_id: 'khoa-tho-cham', title: 'Khóa thở chậm (thử)' }, { item_id: 'khoa-buoi-toi', title: 'Khóa yoga buổi tối (thử)' }],
+    proposalWrites: [], proposalKeys: {},
     ...patch,
   };
 }
@@ -107,8 +132,133 @@ function staffRead(f: FakeLive): Json {
     }) };
 }
 
+// ---- LC2 proposals: the guards of migration 20261210105118, reduced to what the screens meet -----------------------------------
+const OWNER_ONLY_KEYS = ['teacher_id', 'teacher_name', 'note'];
+const teacherView = (p: Json) => Object.fromEntries(Object.entries(p).filter(([k]) => OWNER_ONLY_KEYS.indexOf(k) < 0));
+const pgTime = (v: string | null) => v === null ? null : new Date(v).toISOString();
+const proposalSettings = (f: FakeLive) => ({ live_enabled: !!f.settings.enabled, teacher_proposals_enabled: f.proposalsOn, revision: f.settings.revision });
+const recentWrites = (f: FakeLive) => f.proposalWrites.filter(t => t > Date.now() - DAY).length;
+const sameContent = (p: Json, a: Json) => p.kind === a.p_kind && p.title === a.p_title && p.course_item_id === a.p_course_item_id
+  && p.desired_sessions === a.p_desired_sessions && p.desired_capacity === a.p_desired_capacity
+  && p.planned_first_session_at === pgTime(a.p_planned_first_session_at) && p.duration_minutes === a.p_duration_minutes
+  && (a.p_note === null || (a.p_note === '' ? p.note === null : p.note === a.p_note));
+
+function proposalRpc(f: FakeLive, name: string, a: Json): { data: Json | null; error: { code: string; message: string } | null } | null {
+  const owner = f.role === 'owner';
+  const on = !!f.settings.enabled && f.proposalsOn;
+  const mine = (p: Json) => owner || p.teacher_id === f.actor;
+  switch (name) {
+    case 'mcy_live_proposals_read': {
+      if (!owner) {
+        if (!on) return ok({ enabled: false, role: 'teacher' });
+        const list = f.proposals.filter(mine);
+        return ok({ enabled: true, role: 'teacher', limits: { pending_max: 10, daily_writes_max: 20, pending: list.filter(p => p.status === 'pending').length,
+          writes_24h: recentWrites(f) }, courses: f.proposalCourses, proposals: list.map(teacherView) });
+      }
+      const sorted = f.proposals.slice().sort((x, y) => (x.status === 'pending' ? 0 : 1) - (y.status === 'pending' ? 0 : 1) || Date.parse(y.created_at) - Date.parse(x.created_at));
+      return ok({ enabled: on, role: 'owner', settings: proposalSettings(f), proposals: sorted });
+    }
+    case 'mcy_teacher_live_proposal_save': {
+      if (owner) return err('42501', 'teacher_required');
+      if (!on) return err('42501', 'teacher_proposals_disabled');
+      const courseOk = () => f.proposalCourses.some(c => c.item_id === a.p_course_item_id);
+      const fields = (p: Json) => Object.assign(p, { kind: a.p_kind, title: a.p_title, course_item_id: a.p_course_item_id,
+        course_title: (f.proposalCourses.find(c => c.item_id === a.p_course_item_id) ?? {}).title ?? null, desired_sessions: a.p_desired_sessions,
+        desired_capacity: a.p_desired_capacity, planned_first_session_at: pgTime(a.p_planned_first_session_at), duration_minutes: a.p_duration_minutes });
+      if (!a.p_proposal_id) {
+        // Like the migration: the cleaned request with the planned time as epoch seconds (not the ISO text), so the same instant
+        // written with another offset hashes the same.
+        const hash = JSON.stringify([a.p_kind, a.p_title, a.p_course_item_id, a.p_note || null, a.p_desired_sessions, a.p_desired_capacity,
+          a.p_planned_first_session_at ? Date.parse(a.p_planned_first_session_at) / 1000 : null, a.p_duration_minutes]);
+        const seen = f.proposalKeys[a.p_idempotency_key];
+        if (seen) return seen.hash === hash ? ok({ ...teacherView(f.proposals.find(p => p.id === seen.id)!), replayed: true }) : err('PT409', 'idempotency_key_reused');
+        if (a.p_expected_revision !== 0) return err('PT409', 'stale_revision');
+        if (a.p_planned_first_session_at && Date.parse(a.p_planned_first_session_at) <= Date.now()) return err('22023', 'invalid_request');
+        if (f.proposals.filter(p => p.teacher_id === f.actor && p.status === 'pending').length >= 10 || recentWrites(f) >= 20) return err('PT429', 'proposal_limit_reached');
+        if (!courseOk()) return err('22023', 'course_not_owned');
+        const now = new Date().toISOString();
+        const p = fields(proposal(0, { id: pid(f.proposals.length + 100), teacher_id: f.actor, note: a.p_note || null, has_note: !!a.p_note,
+          created_at: now, updated_at: now }));
+        f.proposals.unshift(p);
+        f.proposalKeys[a.p_idempotency_key] = { id: p.id, hash };
+        f.proposalWrites.push(Date.now());
+        audit(f, 'live.cohort_propose', p.id, null);
+        return ok({ ...teacherView(p), replayed: false });
+      }
+      const p = f.proposals.find(x => x.id === a.p_proposal_id && mine(x));
+      if (!p) return err('22023', 'proposal_not_found');
+      if (p.status !== 'pending') return err('PT409', 'proposal_closed');
+      if (sameContent(p, a)) return ok({ ...teacherView(p), replayed: true });
+      if (p.revision !== a.p_expected_revision) return err('PT409', 'stale_revision');
+      const keepsDate = pgTime(a.p_planned_first_session_at) === p.planned_first_session_at;
+      if (!keepsDate && a.p_planned_first_session_at && Date.parse(a.p_planned_first_session_at) <= Date.now()) return err('22023', 'invalid_request');
+      if (recentWrites(f) >= 20) return err('PT429', 'proposal_limit_reached');
+      if (!courseOk()) return err('22023', 'course_not_owned');
+      fields(p);
+      if (a.p_note !== null) { p.note = a.p_note || null; p.has_note = !!a.p_note; }
+      Object.assign(p, { revision: p.revision + 1, updated_at: new Date().toISOString() });
+      f.proposalWrites.push(Date.now());
+      audit(f, 'live.cohort_proposal_update', p.id, null);
+      return ok({ ...teacherView(p), replayed: false });
+    }
+    case 'mcy_teacher_live_proposal_withdraw': {
+      if (owner) return err('42501', 'teacher_required');
+      if (!on) return err('42501', 'teacher_proposals_disabled');
+      const p = f.proposals.find(x => x.id === a.p_proposal_id && mine(x));
+      if (!p) return err('22023', 'proposal_not_found');
+      if (p.status === 'withdrawn') return ok({ ...teacherView(p), replayed: true });
+      if (p.status !== 'pending') return err('PT409', 'proposal_closed');
+      if (p.revision !== a.p_expected_revision) return err('PT409', 'stale_revision');
+      const now = new Date().toISOString();
+      Object.assign(p, { status: 'withdrawn', closed_at: now, updated_at: now, revision: p.revision + 1 });
+      audit(f, 'live.cohort_proposal_withdraw', p.id, null);
+      return ok({ ...teacherView(p), replayed: false });
+    }
+    case 'mcy_owner_live_proposal_decide': {
+      // The Owner decides whatever the switches say (mcy_live_require_owner only), so proposals sent before a switch-off can still be handled.
+      if (!owner) return err('42501', 'owner_required');
+      const p = f.proposals.find(x => x.id === a.p_proposal_id);
+      if (!p) return err('22023', 'proposal_not_found');
+      const cohortOf = () => cohortJson(f.cohorts.find(c => c.id === p.cohort_id)!);
+      if (a.p_decision === 'open' && p.status === 'opened') return ok({ ...p, replayed: true, cohort: cohortOf() });
+      if (a.p_decision === 'decline' && p.status === 'declined' && p.decline_reason_code === a.p_reason_code) return ok({ ...p, replayed: true });
+      if (p.status !== 'pending') return err('PT409', 'proposal_closed');
+      if (p.revision !== a.p_expected_revision) return err('PT409', 'stale_revision');
+      const now = new Date().toISOString();
+      if (a.p_decision === 'decline') {
+        Object.assign(p, { status: 'declined', decline_reason_code: a.p_reason_code, closed_at: now, updated_at: now, revision: p.revision + 1 });
+        audit(f, 'live.cohort_proposal_decline', p.id, a.p_reason_code);
+        return ok({ ...p, replayed: false });
+      }
+      if (!f.proposalCourses.some(c => c.item_id === p.course_item_id)) return err('22023', 'course_not_reviewed');
+      const days = a.p_auto_max_days ?? 120;
+      if (p.kind === 'pt_1_1' && a.p_paid_sessions === null) return err('22023', 'paid_sessions_required');
+      if (p.kind === 'pt_1_1' && a.p_paid_sessions * 7 > days) return err('22023', 'auto_max_days_too_short');
+      const made = rpc(f, 'mcy_owner_live_cohort_save', { p_cohort_id: null, p_kind: p.kind, p_title: p.title, p_teacher_id: p.teacher_id,
+        p_max_learners: a.p_max_learners, p_course_item_id: p.course_item_id, p_paid_sessions: a.p_paid_sessions, p_auto_max_days: days,
+        p_status: 'open', p_expected_revision: 0 });
+      if (made.error) return made;
+      Object.assign(p, { status: 'opened', cohort_id: made.data!.id, closed_at: now, updated_at: now, revision: p.revision + 1 });
+      audit(f, 'live.cohort_proposal_open', p.id, null, { cohort_id: made.data!.id });
+      return ok({ ...p, replayed: false, cohort: made.data });
+    }
+    case 'mcy_owner_live_proposals_settings_set': {
+      if (!owner) return err('42501', 'owner_required');
+      if (a.p_enabled === f.proposalsOn) return ok({ ...proposalSettings(f), replayed: true });
+      if (a.p_expected_revision !== f.settings.revision) return err('PT409', 'stale_revision');
+      f.proposalsOn = a.p_enabled;
+      f.settings = { ...f.settings, revision: f.settings.revision + 1 };
+      audit(f, 'live.proposals_settings_update', 'settings', null);
+      return ok({ ...proposalSettings(f), replayed: false });
+    }
+    default: return null;
+  }
+}
+
 /** The SQL side, reduced to the guards the screens meet. */
 function rpc(f: FakeLive, name: string, a: Json): { data: Json | null; error: { code: string; message: string } | null } {
+  const proposalAnswer = proposalRpc(f, name, a);
+  if (proposalAnswer) return proposalAnswer;
   const owner = f.role === 'owner';
   const ownerOnly = ['mcy_owner_live_settings_set', 'mcy_owner_live_cohort_save', 'mcy_owner_entitlement_grant', 'mcy_owner_entitlement_update',
     'mcy_owner_entitlement_revoke', 'mcy_owner_entitlements_read', 'mcy_owner_live_audit_read'];
@@ -233,6 +383,7 @@ function rpc(f: FakeLive, name: string, a: Json): { data: Json | null; error: { 
 }
 
 const env = (f: FakeLive) => (name: string) => name === 'MCY_LIVE_CLASSES_ENABLED' ? (f.envOpen ? 'true' : 'false')
+  : name === 'MCY_LIVE_TEACHER_PROPOSALS_ENABLED' ? (f.proposalEnvOpen ? 'true' : 'false')
   : name === 'SUPABASE_URL' ? 'https://mhumbczqrzutdnraafhs.supabase.co' : undefined;
 
 /** Answers one owner-control-plane body, or null when the action is not live_* / teacher_roster / list_content / read_ai. */
@@ -242,7 +393,7 @@ export async function answer(f: FakeLive, body: Json): Promise<{ status: number;
     if (forced) return { data: null, error: forced };
     return rpc(f, name, args);
   } };
-  const liveAnswer = await handleLiveStaff(body, f.actor, server, env(f));
+  const liveAnswer = await handleLiveStaff(body, f.actor, server, env(f)) ?? await handleLiveProposalsStaff(body, f.actor, server, env(f));
   if (liveAnswer) return liveAnswer;
   if (body.action === 'read_ai') return f.role === 'owner'
     ? { status: 200, body: { config: { enabled: false, provider: 'openrouter', model_id: '', system_prompt: 'Fictional prompt with more than forty characters in it.',
@@ -300,4 +451,10 @@ export async function openTeacherLive(page: Page) {
 
 /** The live_* writes the page sent, without reads. */
 export const writes = (f: FakeLive) => f.requests.filter(b => typeof b.action === 'string' && b.action.startsWith('live_')
-  && !['live_staff_read', 'live_entitlements_read', 'live_audit_read'].includes(b.action));
+  && !['live_staff_read', 'live_entitlements_read', 'live_audit_read', 'live_proposals_read'].includes(b.action));
+
+export async function openTeacherProposals(page: Page) {
+  await page.goto('/?workspace=teacher');
+  await page.getByRole('button', { name: 'Đề xuất lớp', exact: true }).click();
+  await page.getByRole('region', { name: 'Đề xuất của tôi' }).waitFor({ timeout: 30_000 });
+}

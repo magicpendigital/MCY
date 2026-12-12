@@ -21,7 +21,8 @@ import "./owner-deletion.css";
 
 type List =
   | { kind: "loading" } | { kind: "error" } | { kind: "off" } | { kind: "old" } | { kind: "request_changed" }
-  | { kind: "ready"; rows: DeletionContentRow[]; nextCursor: string | null; moved: DeletionContentMoved[]; summary: DeletionContentSummary; open: boolean };
+  /** `leavingId`: the leaving teacher's account id from the list (null when not sent): kept in memory to filter the recipients only. */
+  | { kind: "ready"; rows: DeletionContentRow[]; nextCursor: string | null; moved: DeletionContentMoved[]; summary: DeletionContentSummary; open: boolean; leavingId: string | null };
 type Dialog = null | "mcy" | "teacher" | "hide";
 type Notice = null | { tone: "ok" | "conflict" | "error"; text: string; retry?: boolean };
 type Preview = null | { row: DeletionContentRow; state: "loading" | "error" | { version: PreviewVersion; seq: number | null } };
@@ -34,7 +35,8 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
   invoke: OwnerDeletionInvoke & HideInvoke;
   requestId: string;
   teacherName: string;
-  /** The request's own public name (null when the teacher has none): only used to leave them out of "Chuyển cho giảng viên khác". */
+  /** The request's own public name (null when the teacher has none): leaves them out of "Chuyển cho giảng viên khác" only when the
+   * list sent no account id (the id, when sent, decides and a namesake stays). */
   leavingName: string | null;
   /** An approved request (deletion running): the list stays readable, nothing can be chosen. */
   readOnly: boolean;
@@ -94,7 +96,7 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
       setReloadFailed(false);
       summaryOut.current(first.summary);
       setSel(s => pruneSelection(s, res.value.rows));
-      setList({ kind: "ready", rows: res.value.rows, nextCursor: res.value.nextCursor, moved: first.transferred, summary: first.summary, open: first.open });
+      setList({ kind: "ready", rows: res.value.rows, nextCursor: res.value.nextCursor, moved: first.transferred, summary: first.summary, open: first.open, leavingId: first.teacherId });
     })();
     return () => { active = false; };
   }, [invoke, requestId, reload]);
@@ -130,15 +132,18 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
     setRoster({ kind: "loading" });
     const r = await invoke({ action: "teacher_roster" });
     if (!alive.current) return;
-    const parsed = r.code ? null : readRecipients(r.data, leavingName);
+    const now = listNow.current;
+    const parsed = r.code ? null : readRecipients(r.data, leavingName, now.kind === "ready" ? now.leavingId : null);
     setRoster(parsed ? { kind: "ready", list: parsed } : { kind: "error" });
   };
 
   const afterMove = (res: TransferOutcome, label: string | null, count: number, readingTitle: string) => {
+    // The move is done but the learner view was not rebuilt this time: the same note as after hiding (no new copy).
+    const late = res.snapshotSynced === false ? ` ${C.snapshotLate}` : "";
     if (res.ok) {
       const text = res.moved === 0 ? (label ? C.nothingNewTeacher(count, label) : C.nothingNew(count))
         : label ? C.doneTeacher(res.moved, res.alreadyThere, label) : C.done(res.moved, res.alreadyThere);
-      setNotice({ tone: "ok", text });
+      setNotice({ tone: "ok", text: text + late });
       setSel(new Set());
       again();
       return;
@@ -146,14 +151,14 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
     const before = res.failedBatch > 1 ? `${C.partial(res.failedBatch, res.batches, res.moved)} ` : "";
     if (res.failedBatch > 1) { setSel(new Set()); again(); }
     switch (res.reason) {
-      case "busy": case "unavailable": setNotice({ tone: "error", text: before + C.busy, retry: true }); return;
-      case "network": setNotice({ tone: "error", text: before + C.failed, retry: true }); return;
-      case "limit": setNotice({ tone: "error", text: before + C.limit }); return;
+      case "busy": case "unavailable": setNotice({ tone: "error", text: before + C.busy + late, retry: true }); return;
+      case "network": setNotice({ tone: "error", text: before + C.failed + late, retry: true }); return;
+      case "limit": setNotice({ tone: "error", text: before + C.limit + late }); return;
       case "off": setList({ kind: "off" }); summaryOut.current(null); return;
-      case "not_transferable": setNotice({ tone: "error", text: before + C.notTransferable(readingTitle) }); return;
-      case "teacher_not_active": setNotice({ tone: "error", text: before + C.teacherGone(label || "Giảng viên") }); return;
-      case "stale": case "not_found": case "invalid": setNotice({ tone: "conflict", text: before + C.changed }); again(); return;
-      default: setNotice({ tone: "error", text: before + C.failed });
+      case "not_transferable": setNotice({ tone: "error", text: before + C.notTransferable(readingTitle) + late }); return;
+      case "teacher_not_active": setNotice({ tone: "error", text: before + C.teacherGone(label || "Giảng viên") + late }); return;
+      case "stale": case "not_found": case "invalid": setNotice({ tone: "conflict", text: before + C.changed + late }); again(); return;
+      default: setNotice({ tone: "error", text: before + C.failed + late });
     }
   };
 

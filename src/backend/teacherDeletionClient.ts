@@ -319,7 +319,9 @@ export type DeletionContentRow = {
 };
 export type DeletionContentMoved = { itemId: string; kind: ContentRowKind; title: string; to: "mcy" | "teacher"; at: string };
 export type DeletionContentSummary = { courses: number; lessons: number; readingUnits: number; visible: number; hidden: number; pendingReview: number; transferred: number };
-export type DeletionContentPage = { open: boolean; rows: DeletionContentRow[]; nextCursor: string | null; transferred: DeletionContentMoved[]; summary: DeletionContentSummary };
+/** `teacherId`: the leaving teacher's account id while the request is open (migration 20261212120000), null when closed or when the
+ * server does not send it yet. For filtering the recipients only: never shown, never put in the page. */
+export type DeletionContentPage = { open: boolean; teacherId: string | null; rows: DeletionContentRow[]; nextCursor: string | null; transferred: DeletionContentMoved[]; summary: DeletionContentSummary };
 
 function toContentRow(v: Record<string, unknown>): DeletionContentRow {
   const row: DeletionContentRow = { itemId: v.item_id as string, kind: v.kind as ContentRowKind, title: (v.title as string).trim() || "—",
@@ -345,6 +347,7 @@ export async function readDeletionContent(invoke: OwnerDeletionInvoke, requestId
   const s = v.summary as Record<string, number>;
   return { ok: true, value: {
     open: v.open as boolean,
+    teacherId: typeof v.teacher_id === "string" ? v.teacher_id : null,
     rows: (v.rows as Record<string, unknown>[]).map(toContentRow),
     nextCursor: v.next_cursor as string | null,
     transferred: (v.transferred as Record<string, unknown>[]).map(t => ({ itemId: t.item_id as string, kind: t.kind as ContentRowKind,
@@ -389,10 +392,12 @@ export function uniqueItemIds(ids: readonly string[]): string[] {
 
 /** Why a move did not go through: the shared reasons plus the two the screen names on its own (board LC3d frame 3, H). */
 export type TransferFailure = DeletionFailure | "not_transferable" | "teacher_not_active";
+/** `snapshotSynced` (optional): the Edge's best-effort learner-view rebuild after the last batch that moved something; false = the
+ * move is done but learners may see it a little later; absent = nothing was moved or the runtime did not say. */
 export type TransferOutcome =
-  | { ok: true; moved: number; alreadyThere: number; batches: number }
+  | { ok: true; moved: number; alreadyThere: number; batches: number; snapshotSynced?: boolean }
   /** `failedBatch` is 1-based (0 = nothing was sent); batches before it went through, the failed one changed nothing (all or nothing). */
-  | { ok: false; reason: TransferFailure; failedBatch: number; batches: number; moved: number; alreadyThere: number };
+  | { ok: false; reason: TransferFailure; failedBatch: number; batches: number; moved: number; alreadyThere: number; snapshotSynced?: boolean };
 
 /**
  * Moves items to MCY (`toTeacherId` null) or to another active teacher: ids are de-duplicated, then sent in batches of at most 100,
@@ -405,9 +410,11 @@ export async function transferDeletionContent(invoke: OwnerDeletionInvoke, itemI
   const none = (reason: TransferFailure): TransferOutcome => ({ ok: false, reason, failedBatch: 0, batches: batches.length, moved: 0, alreadyThere: 0 });
   if (ids.length === 0 || !ids.every(id => typeof id === "string" && ITEM_ID.test(id)) || (toTeacherId !== null && !UUID.test(toTeacherId))) return none("invalid");
   let moved = 0, alreadyThere = 0;
+  let synced: boolean | null = null;
+  const flag = () => (synced === null ? {} : { snapshotSynced: synced });
   for (let i = 0; i < batches.length; i++) {
     const batch = batches[i];
-    const stop = (reason: TransferFailure): TransferOutcome => ({ ok: false, reason, failedBatch: i + 1, batches: batches.length, moved, alreadyThere });
+    const stop = (reason: TransferFailure): TransferOutcome => ({ ok: false, reason, failedBatch: i + 1, batches: batches.length, moved, alreadyThere, ...flag() });
     let answer: { data: unknown; code: string };
     try { answer = await invoke({ action: "teacher_deletion_content_transfer", itemIds: batch, toTeacherId }); } catch { return stop("network"); }
     if (answer.code === "content_kind_not_transferable") return stop("not_transferable");
@@ -418,6 +425,8 @@ export async function transferDeletionContent(invoke: OwnerDeletionInvoke, itemI
       || !(v.item_ids as string[]).every(id => batch.indexOf(id) >= 0)) return stop("unavailable");
     moved += v.moved as number;
     alreadyThere += v.already_there as number;
+    // Each rebuild publishes everything moved so far, so the latest one that ran is the state learners get.
+    if (typeof v.snapshotSynced === "boolean") synced = v.snapshotSynced;
   }
-  return { ok: true, moved, alreadyThere, batches: batches.length };
+  return { ok: true, moved, alreadyThere, batches: batches.length, ...flag() };
 }

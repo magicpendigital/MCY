@@ -3,6 +3,8 @@
 // then the two LC3d migrations (applied to staging 12/12/2026):
 //   A 20261211190055_lc3d_owner_teacher_content_list.sql  (L1: the Owner's read-only list of one teacher's content)
 //   B 20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql  (L2: reading units to MCY; byline_mcy_teacher in the snapshot)
+// and then (NOT APPLIED, plan plans/active/2026-12-12-lc3d-leaver-id-and-republish.md) on the same database with its data:
+//   C 20261212120000_lc3d_content_list_leaver_id.sql  (the list also answers the leaving teacher's id, teacher_id, while the request is open)
 // with fictional people (example.test). LIMIT: ONE PGlite connection; it proves the role matrix, the paging, the answers, the ACL and
 // search_path, the drift guards and the flag, not concurrency, real Supabase Auth, the Edge or staging. Evidence only.
 // Run: MCY_PGLITE_MODULE_PATH=<folder of @electric-sql/pglite> npm run test:lc3d-rehearsal
@@ -13,6 +15,11 @@ const { lc3Db, read } = require('./support/lc3d-chain.cjs');
 
 const fileA = '20261211190055_lc3d_owner_teacher_content_list.sql';
 const fileB = '20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql';
+const fileC = '20261212120000_lc3d_content_list_leaver_id.sql';
+const rollbackC = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'plans', 'backlog', '2026-12-12-lc3d-leaver-id-rollback.sql'), 'utf8');
+// md5 of pg_get_functiondef of the list function: as applied by A (computed in PGlite, not read on staging) and after C.
+const MD5_APPLIED = 'd73b9117e70cb138d023fdc05a946deb';
+const MD5_C = 'a5188a1689c52e8fc22fabf9d6c94d3a';
 const listFn = 'public.mcy_owner_teacher_deletion_content(uuid,uuid,text,integer)';
 const transferFn = 'public.mcy_content_transfer_owner(uuid,text[],uuid)';
 const snapshotFn = 'private.mcy_content_snapshot_build()';
@@ -30,6 +37,10 @@ let db, s0, sA, sB;
 const admin = async f => { await db.exec('reset role;'); try { return await f(); } finally { await db.exec('set role service_role;'); } };
 const list = (a, rid, cursor = null, limit = null) => q(db, 'select public.mcy_owner_teacher_deletion_content($1::uuid,$2::uuid,$3,$4::int) as v', [a, rid, cursor, limit]);
 const submit = a => q(db, 'select public.mcy_teacher_deletion_request_submit($1::uuid,$2) as v', [a, CONFIRM]);
+const refuseReq = (a, rid, code = 'other', rev = 1) => q(db, 'select public.mcy_owner_teacher_deletion_refuse($1::uuid,$2::uuid,$3,null,$4::int) as v', [a, rid, code, rev]);
+const approveReq = (a, rid, code, rev = 1) => q(db, 'select public.mcy_owner_teacher_deletion_approve($1::uuid,$2::uuid,$3,false,$4::int) as v', [a, rid, code, rev]);
+const executeReq = (a, rid) => q(db, 'select public.mcy_owner_teacher_deletion_execute($1::uuid,$2::uuid) as v', [a, rid]);
+const fnMd5 = d => q(d, 'select md5(pg_get_functiondef($1::regprocedure)) as v', [listFn]);
 const withdraw = (a, rid, rev = 1) => q(db, 'select public.mcy_teacher_deletion_request_withdraw($1::uuid,$2::uuid,$3::int) as v', [a, rid, rev]);
 const transfer = (a, ids, to = null) => q(db, 'select public.mcy_content_transfer_owner($1::uuid,$2::text[],$3::uuid) as v', [a, ids, to]);
 const toTeacher = (a, ids, to) => q(db, 'select public.mcy_content_transfer_to_teacher($1::uuid,$2::uuid,$3::text[]) as v', [a, to, ids]);
@@ -311,4 +322,106 @@ test('L2 flag: "Giảng viên MCY" only for teacher -> MCY moves and for deleted
   const snap = await snapshot();
   for (const it of snap.items) assert.equal(typeof it.byline_mcy_teacher, 'boolean', it.item_id);
   assert.deepEqual(Object.keys(snap.items[0]).sort(), ['author_kind', 'author_label', 'author_ref', 'byline_mcy_teacher', 'content_hash', 'item_id', 'kind', 'origin', 'payload', 'seq', 'title']);
+});
+
+// ---- C (NOT APPLIED): teacher_id in the list answer, on the database the tests above left behind (rid of T is open, W's withdrawn).
+let ridU;
+test('catalog C: only the list body changes (md5 applied -> new); signature, STABLE, definer, empty search_path, ACL and the helpers stay', async () => {
+  const before = await admin(() => aclSnapshot(db));
+  assert.equal(await admin(() => fnMd5(db)), MD5_APPLIED, 'the pinned md5 is the body A installs');
+  await admin(() => db.exec(read(fileC)));
+  const afterC = await admin(() => aclSnapshot(db));
+  const key = 'fn:public.mcy_owner_teacher_deletion_content(p_actor uuid, p_request_id uuid, p_cursor text, p_limit integer)';
+  assert.deepEqual(diff(before, afterC), [key], 'nothing else changed: no other function, table, grant, policy or index');
+  const [acl0, def0, cfg0, md50] = before[key].split('|');
+  const [acl1, def1, cfg1, md51] = afterC[key].split('|');
+  assert.deepEqual([acl1, def1, cfg1], [acl0, def0, cfg0], 'ACL, security definer, search_path unchanged');
+  assert.deepEqual([md50, md51], [MD5_APPLIED, MD5_C]);
+  assert.ok(read(fileC).includes(`is distinct from '${MD5_APPLIED}' then`) && read(fileC).includes(`= '${MD5_C}' then`), 'the guard pins both md5');
+  await admin(async () => {
+    assert.equal(await q(db, "select count(*)::int as v from pg_proc where proname = 'mcy_owner_teacher_deletion_content'"), 1, 'one function, the old signature');
+    const p = await one(db, 'select prosecdef, proconfig, provolatile, pg_get_function_result(oid) as res from pg_proc where oid = $1::regprocedure', [listFn]);
+    assert.deepEqual([p.prosecdef, p.proconfig, p.provolatile, p.res], [true, ['search_path=""'], 's', 'jsonb']);
+    for (const role of ['anon', 'authenticated', 'service_role']) {
+      assert.equal(await q(db, "select has_function_privilege($1, $2, 'EXECUTE') as v", [role, listFn]), role === 'service_role', role);
+    }
+    assert.equal(await q(db, "select coalesce(proacl::text, '') ~ '(^|[{,])=X' as v from pg_proc where oid = $1::regprocedure", [listFn]), false, 'PUBLIC cannot execute');
+    const def = await q(db, 'select pg_get_functiondef($1::regprocedure) as v', [listFn]);
+    assert.equal((def.match(/advisory|for update|for share|insert |update |delete /gi) || []).length, 0, 'no lock and no write in the read');
+    assert.equal(def.indexOf('perform private.mcy_live_require_owner(p_actor);') < def.indexOf('from private.mcy_teacher_deletion_requests'), true, 'Owner re-check first');
+  });
+});
+
+test('C values: teacher_id is the leaving teacher while submitted or executing, null once withdrawn, refused or done; the rest is unchanged', async () => {
+  const open = await list(O, rid);
+  assert.deepEqual([open.open, open.teacher_id], [true, T], 'submitted: the teacher of the request');
+  assert.deepEqual(new Set(JSON.stringify(open).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g)), new Set([rid, T]), 'only the request id and that teacher id');
+  for (const bad of ['@', 'example.test', U, O, 'Fictional Teacher', 'email']) assert.ok(!JSON.stringify(open).includes(bad), `no ${bad}`);
+  // The page minus the new key is what A answered: same rows, cursor, moved list, counts.
+  const { teacher_id: _t, ...rest } = open;
+  assert.deepEqual(Object.keys(rest).sort(), ['next_cursor', 'ok', 'open', 'request_id', 'rows', 'summary', 'transferred']);
+  assert.equal((await list(O, rid, 't-course', 1)).teacher_id, T, 'every page carries it');
+  // Withdrawn (W): the row still holds teacher_id, the answer does not.
+  const wReq = await admin(() => q(db, "select id as v from private.mcy_teacher_deletion_requests where teacher_id = $1 and status = 'withdrawn'", [W]));
+  assert.deepEqual([(await list(O, wReq)).open, (await list(O, wReq)).teacher_id], [false, null], 'withdrawn: null');
+  // Refused (U).
+  ridU = (await submit(U)).request.id;
+  assert.equal((await list(O, ridU)).teacher_id, U);
+  await refuseReq(O, ridU);
+  const refusedPage = await list(O, ridU);
+  assert.deepEqual([refusedPage.open, refusedPage.teacher_id, refusedPage.rows], [false, null, []], 'refused: null');
+});
+
+test('C actors: only an active Owner reads the id; teacher, the leaving teacher, other teacher, learner, expired Owner, anon and authenticated are refused; no write', async () => {
+  const counts = () => admin(() => q(db, `select (select count(*) from private.audit_events) || '/' || (select count(*) from private.mcy_content_events) || '/' || (select count(*) from private.mcy_teacher_deletion_requests) || '/' || (select count(*) from private.mcy_content_items where author_kind = 'teacher') as v`));
+  const before = await counts();
+  for (const who of [T, U, W, A, O2, E, N]) await refused(() => list(who, rid), '42501', 'owner_required');
+  for (const who of [Z, null]) await refused(() => list(who, rid), '42501', 'actor_required');
+  await refused(() => list(X, rid), '42501', 'account_blocked');
+  for (const role of ['anon', 'authenticated']) {
+    await db.exec(`set role ${role};`);
+    try { await refused(() => list(O, rid), '42501'); } finally { await db.exec('set role service_role;'); }
+  }
+  assert.equal((await list(K, rid)).teacher_id, T);
+  assert.equal(await counts(), before, 'the read writes nothing');
+});
+
+test('C executing then done: the id stays while executing and is null after execute (the request row no longer holds it)', async () => {
+  const code = await admin(() => q(db, 'select request_code as v from private.mcy_teacher_deletion_requests where id = $1', [rid]));
+  const ap = await approveReq(O, rid, code);
+  assert.equal(ap.request.status, 'executing');
+  const running = await list(O, rid);
+  assert.deepEqual([running.open, running.teacher_id], [true, T], 'executing: still the teacher');
+  const done = await executeReq(O, rid);
+  assert.deepEqual([done.ok, done.request.status], [true, 'done']);
+  const after = await list(O, rid);
+  assert.deepEqual([after.open, after.teacher_id, after.rows, after.transferred], [false, null, [], []], 'done: null');
+  assert.equal(await admin(() => q(db, 'select teacher_id as v from private.mcy_teacher_deletion_requests where id = $1', [rid])), null);
+});
+
+test('guards C: refuses without the function, a drifted body and a second run; the rollback restores the applied md5 and C applies again', async () => {
+  const d = await lc3Db();
+  try {
+    await assert.rejects(d.exec(read(fileC)), e => e.code === '55000' && /is missing/.test(e.message));
+    await d.exec(read(fileA));
+    await d.exec(read(fileB));
+    const original = await q(d, 'select pg_get_functiondef($1::regprocedure) as v', [listFn]);
+    const changed = original.replace(/\$function\$\s*$/, '-- drifted\n$function$\n');
+    assert.notEqual(changed, original);
+    await d.exec(changed);
+    await assert.rejects(d.exec(read(fileC)), e => e.code === '55000' && e.message === 'lc3d c: drift in public.mcy_owner_teacher_deletion_content');
+    await d.exec(original);
+    assert.equal(await fnMd5(d), MD5_APPLIED);
+    await assert.rejects(d.exec(rollbackC), e => e.code === '55000' && /rollback/.test(e.message), 'the rollback runs only over the C body');
+    assert.equal(await fnMd5(d), MD5_APPLIED, 'a refused rollback changes nothing');
+    await d.exec(read(fileC));
+    assert.equal(await fnMd5(d), MD5_C);
+    await assert.rejects(d.exec(read(fileC)), e => e.code === '55000' && /already applied/.test(e.message));
+    await d.exec(rollbackC);
+    assert.equal(await fnMd5(d), MD5_APPLIED, 'the rollback file is the applied body');
+    await assert.rejects(d.exec(rollbackC), e => e.code === '55000', 'a second rollback is refused');
+    assert.equal(await q(d, "select has_function_privilege('service_role', $1, 'EXECUTE') and not has_function_privilege('authenticated', $1, 'EXECUTE') as v", [listFn]), true, 'rollback keeps the ACL');
+    await d.exec(read(fileC));
+    assert.equal(await fnMd5(d), MD5_C);
+  } finally { await d.close(); }
 });
