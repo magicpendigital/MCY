@@ -231,7 +231,7 @@ function RequestDetail({ invoke, row, now, onBack, onOpenLive, onChanged }: {
           : counts.items === 0 ? O.step2None
           : counts.visibleItems === 0 ? O.step2AllHidden(counts.items) : O.step2(counts.items, counts.visibleItems)}</h4>
         <Suspense fallback={<p className="tdl-skeleton" role="status">{CONTENT_COPY.loading}</p>}>
-          <TeacherDeletionContent invoke={invoke} requestId={req.id} teacherName={nameOf(req)} readOnly={executing} onSummary={setContent} />
+          <TeacherDeletionContent invoke={invoke} requestId={req.id} teacherName={nameOf(req)} leavingName={req.teacherName} readOnly={executing} onSummary={setContent} />
         </Suspense>
       </li>
 

@@ -291,6 +291,11 @@ export const CONTENT_COPY = {
   teacherGone: (label: string) => `${label} vừa ngừng hoạt động. Hãy chọn người khác.`,
   changed: "Một bài vừa thay đổi. Đã tải lại danh sách.",
   failed: "Chưa chuyển được. Hãy kiểm tra kết nối rồi thử lại.",
+  // NHÁP (R3 review of the UI, L4/L5/L9, 12/12): not on the board yet; the Owner approves these before release.
+  requestChanged: "Yêu cầu này vừa đổi trạng thái. Hãy quay lại hàng đợi rồi mở lại yêu cầu.",
+  reloadFailed: "Chưa tải lại được danh sách sau thao tác vừa rồi. Danh sách dưới đây có thể đã cũ.",
+  reloading: "Đang tải lại danh sách…",
+  hideTooMany: (n: number) => `Mỗi lần ẩn tối đa 100 mục. Đã chọn ${n} mục còn hiện: hãy ẩn 100 trước.`,
 } as const;
 
 export function ownerStatusLabel(status: TeacherDeletionStatus): string {

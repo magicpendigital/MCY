@@ -20,7 +20,7 @@ import "./owner-deletion.css";
 // Every write (move to MCY, move to another teacher, hide) is a click plus a confirm dialog; nothing is retried on its own.
 
 type List =
-  | { kind: "loading" } | { kind: "error" } | { kind: "off" } | { kind: "old" }
+  | { kind: "loading" } | { kind: "error" } | { kind: "off" } | { kind: "old" } | { kind: "request_changed" }
   | { kind: "ready"; rows: DeletionContentRow[]; nextCursor: string | null; moved: DeletionContentMoved[]; summary: DeletionContentSummary; open: boolean };
 type Dialog = null | "mcy" | "teacher" | "hide";
 type Notice = null | { tone: "ok" | "conflict" | "error"; text: string; retry?: boolean };
@@ -30,10 +30,12 @@ type Roster = { kind: "loading" } | { kind: "error" } | { kind: "ready"; list: R
 const ID11 = /^[A-Za-z0-9_-]{11}$/;
 const MOVED_SHOWN = 100;
 
-export default function TeacherDeletionContent({ invoke, requestId, teacherName, readOnly, onSummary }: {
+export default function TeacherDeletionContent({ invoke, requestId, teacherName, leavingName, readOnly, onSummary }: {
   invoke: OwnerDeletionInvoke & HideInvoke;
   requestId: string;
   teacherName: string;
+  /** The request's own public name (null when the teacher has none): only used to leave them out of "Chuyển cho giảng viên khác". */
+  leavingName: string | null;
   /** An approved request (deletion running): the list stays readable, nothing can be chosen. */
   readOnly: boolean;
   /** The list's counts for the step header and the step 3 reminder (Q1); null while not read. */
@@ -52,10 +54,18 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
   const [loadingMore, setLoadingMore] = useState(false);
   const [preview, setPreview] = useState<Preview>(null);
   const [roster, setRoster] = useState<Roster>({ kind: "loading" });
-  const [to, setTo] = useState<string>("");
+  /** Index into the roster list of the dialog (-1 = none): no account id in the DOM (R3 review L6). */
+  const [to, setTo] = useState(-1);
   const [lastMove, setLastMove] = useState<"mcy" | "teacher">("mcy");
+  /** A read of the whole list is running over a list already on screen (after a write): picking and the bar are locked (L3). */
+  const [reloading, setReloading] = useState(false);
+  /** That read failed: the old rows stay with a note and "Thử lại", and nothing can be chosen until a read succeeds (L4). */
+  const [reloadFailed, setReloadFailed] = useState(false);
   const guard = useRef(false);
   const alive = useRef(true);
+  /** Bumped by every preview open and by "Quay lại danh sách": a late answer of an older preview is dropped (L1). */
+  const previewReq = useRef(0);
+  const listNow = useRef(list); listNow.current = list;
   const summaryOut = useRef(onSummary); summaryOut.current = onSummary;
   // Set again on mount: React StrictMode mounts, unmounts and mounts once more in development.
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -64,18 +74,24 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
   // A cursor that moved under us ("stale") restarts from the beginning once.
   useEffect(() => {
     let active = true;
+    setReloading(true);
     setList(l => (l.kind === "ready" ? l : { kind: "loading" }));
     void (async () => {
       let res = await readMoreDeletionContent(invoke, requestId, [], null, CONTENT_MAX_ROWS);
       if (!res.ok && res.reason === "stale" && active) res = await readMoreDeletionContent(invoke, requestId, [], null, CONTENT_MAX_ROWS);
       if (!active) return;
-      if (!res.ok) {
-        summaryOut.current(null);
-        setList(l => (res.ok ? l : res.reason === "off" ? { kind: "off" } : res.reason === "invalid" ? { kind: "old" } : { kind: "error" }));
+      setReloading(false);
+      const first = res.ok ? res.value.first : null;
+      if (!res.ok || !first) {
+        const reason = res.ok ? "unavailable" : res.reason;
+        if (reason === "off" || reason === "invalid" || reason === "request_changed") {
+          summaryOut.current(null); setReloadFailed(false);
+          setList(reason === "off" ? { kind: "off" } : reason === "invalid" ? { kind: "old" } : { kind: "request_changed" });
+        } else if (listNow.current.kind === "ready") setReloadFailed(true); // keep the rows and the result notice of the write (L4)
+        else { summaryOut.current(null); setList({ kind: "error" }); }
         return;
       }
-      const first = res.value.first;
-      if (!first) { setList({ kind: "error" }); return; }
+      setReloadFailed(false);
       summaryOut.current(first.summary);
       setSel(s => pruneSelection(s, res.value.rows));
       setList({ kind: "ready", rows: res.value.rows, nextCursor: res.value.nextCursor, moved: first.transferred, summary: first.summary, open: first.open });
@@ -91,8 +107,10 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
   const s = useMemo(() => summarize(sel, rows), [sel, rows]);
   const shown = view.slice(0, pages * CONTENT_PAGE);
   const pageCount = Math.max(1, Math.ceil(view.length / CONTENT_PAGE));
-  const canPick = !readOnly && !busy && !!ready && ready.open;
+  const locked = busy || reloading || reloadFailed;
+  const canPick = !readOnly && !locked && !!ready && ready.open;
   const tooMany = s.total > MOVE_MAX;
+  const hideTooMany = s.hide.length > MOVE_MAX;
 
   const loadMore = async () => {
     if (!ready || !ready.nextCursor || loadingMore) return;
@@ -108,11 +126,11 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
   const closeDialog = useCallback(() => { if (!guard.current) setDialog(null); }, []);
   const openTeacher = async () => {
     setDialog("teacher");
-    setTo("");
+    setTo(-1);
     setRoster({ kind: "loading" });
     const r = await invoke({ action: "teacher_roster" });
     if (!alive.current) return;
-    const parsed = r.code ? null : readRecipients(r.data, teacherName);
+    const parsed = r.code ? null : readRecipients(r.data, leavingName);
     setRoster(parsed ? { kind: "ready", list: parsed } : { kind: "error" });
   };
 
@@ -140,7 +158,7 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
   };
 
   const move = async (toTeacher: Recipient | null) => {
-    if (guard.current || s.total === 0 || tooMany) return;
+    if (guard.current || s.total === 0 || tooMany || reloading || reloadFailed) return;
     guard.current = true; setBusy(true); setNotice(null);
     const readingTitle = s.readingTitles[0] || "";
     setLastMove(toTeacher ? "teacher" : "mcy");
@@ -153,7 +171,7 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
   };
 
   const hide = async () => {
-    if (guard.current || s.hide.length === 0) return;
+    if (guard.current || s.hide.length === 0 || hideTooMany || reloading || reloadFailed) return;
     guard.current = true; setBusy(true); setNotice(null);
     try {
       const res = await hideItems(invoke, s.hide);
@@ -170,9 +188,11 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
 
   const openPreview = async (row: DeletionContentRow) => {
     const seq = row.shownSeq ?? row.latestSeq;
+    const ticket = ++previewReq.current;
     setPreview({ row, state: "loading" });
     const r = await invoke({ action: "read_content", itemId: row.itemId, ...(seq !== null ? { seq } : {}) });
-    if (!alive.current) return;
+    // The Owner went back to the list or opened another item meanwhile: this answer is not for the screen any more (L1).
+    if (!alive.current || ticket !== previewReq.current) return;
     const data = r.data && typeof r.data === "object" ? r.data as Record<string, unknown> : null;
     const v = r.code || !data ? null : data.version as Record<string, unknown> | undefined;
     const payload = v && typeof v === "object" && v.payload && typeof v.payload === "object" ? v.payload as Record<string, unknown> : null;
@@ -188,6 +208,7 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
   if (list.kind === "loading") return <div className="tdc"><p className="tdl-skeleton" role="status">{C.loading}</p></div>;
   if (list.kind === "off") return <div className="tdc"><p className="eao-note is-off" role="status">{C.off}</p></div>;
   if (list.kind === "old") return <div className="tdc"><p className="eao-note is-off" role="status">{C.oldServer}</p><Note /></div>;
+  if (list.kind === "request_changed") return <div className="tdc"><p className="eao-note is-conflict" role="status">{C.requestChanged}</p></div>;
   if (list.kind === "error") return <div className="tdc"><div className="owner-error eao-retry" role="alert"><span>{C.loadFailed}</span>
     <button type="button" onClick={again}>{C.retry}</button></div></div>;
 
@@ -197,7 +218,7 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
   if (total === 0 && sum.transferred === 0) return <div className="tdc"><p className="eao-note is-info" role="status">{C.empty(teacherName)}</p></div>;
 
   if (preview) return <div className="tdc"><PreviewView preview={preview} teacherName={teacherName} byId={byId}
-    onBack={() => setPreview(null)} onOpen={r => { void openPreview(r); }} onRetry={() => { void openPreview(preview.row); }} /></div>;
+    onBack={() => { previewReq.current += 1; setPreview(null); }} onOpen={r => { void openPreview(r); }} onRetry={() => { void openPreview(preview.row); }} /></div>;
 
   const status = notice && notice.tone !== "error" ? notice : null;
   const alert = notice && notice.tone === "error" ? notice : null;
@@ -205,7 +226,11 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
   return <div className="tdc">
     <div role="status" aria-live="polite">{status && <p className={status.tone === "ok" ? "eao-note is-ok" : "eao-note is-conflict"}>{status.text}</p>}</div>
     {alert && <div className="owner-error eao-retry" role="alert"><span>{alert.text}</span>
-      {alert.retry && s.total > 0 && <button type="button" disabled={busy} onClick={() => { setNotice(null); if (lastMove === "teacher") void openTeacher(); else setDialog("mcy"); }}>{C.retryMove}</button>}</div>}
+      {alert.retry && s.total > 0 && <button type="button" disabled={locked} onClick={() => { setNotice(null); if (lastMove === "teacher") void openTeacher(); else setDialog("mcy"); }}>{C.retryMove}</button>}</div>}
+
+    {reloadFailed && <div className="owner-error eao-retry" role="alert"><span>{C.reloadFailed}</span>
+      <button type="button" disabled={reloading} onClick={again}>{C.retry}</button></div>}
+    {reloading && <p className="tdl-small" role="status">{C.reloading}</p>}
 
     <div className="tdl-filters" role="group" aria-label={C.filters}>
       {([["all", C.all(total)], ["visible", C.visible(sum.visible)], ["hidden", C.hidden(sum.hidden)], ["moved", C.moved(sum.transferred)]] as [ContentFilter, string][])
@@ -214,8 +239,8 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
 
     {filter === "moved" ? <MovedList moved={list.moved} total={sum.transferred} /> : <>
       <ul className="tdc-tree" role="tree" aria-label={C.tree(teacherName)}>
-        {shown.map(({ row, lessons }) => row.kind === "course_group"
-          ? <CourseItem key={row.itemId} row={row} lessons={lessons} filtered={filter !== "all"} sel={sel} canPick={canPick}
+        {shown.map(({ row, lessons }, index) => row.kind === "course_group"
+          ? <CourseItem key={row.itemId} index={index} row={row} lessons={lessons} filtered={filter !== "all"} sel={sel} canPick={canPick}
             expanded={open[row.itemId] !== false} showAll={!!allLessons[row.itemId]}
             onToggle={() => setSel(x => toggleCourse(x, row))} onPickLesson={id => setSel(x => toggleItem(x, id))}
             onExpand={() => setOpen(o => ({ ...o, [row.itemId]: o[row.itemId] === false }))}
@@ -235,13 +260,15 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
     {!readOnly && list.open && <div className="tdc-bar" role="region" aria-label={C.bar}>
       <p role="status" aria-live="polite" className="tdc-picked">{s.total > 0 ? C.picked(s.courses, s.inCourse, s.lessons + s.reading, s.total) : ""}</p>
       {tooMany && <p className="tdl-why" role="alert">{C.tooMany(s.total)}</p>}
+      {!tooMany && hideTooMany && <p className="tdl-why" role="alert">{C.hideTooMany(s.hide.length)}</p>}
       <div className="eao-actions">
-        <button type="button" className="ai-primary" aria-disabled={s.total === 0 || tooMany || busy}
-          onClick={() => { if (s.total > 0 && !tooMany && !busy) { setNotice(null); setDialog("mcy"); } }}>{C.toMcyButton}</button>
-        <button type="button" aria-disabled={s.total === 0 || tooMany || busy || s.reading > 0} aria-describedby={s.reading > 0 ? "tdc-reading" : undefined}
-          onClick={() => { if (s.total > 0 && !tooMany && !busy && s.reading === 0) { setNotice(null); void openTeacher(); } }}>{C.toTeacherButton}</button>
-        <button type="button" aria-disabled={s.hide.length === 0 || busy} onClick={() => { if (s.hide.length > 0 && !busy) { setNotice(null); setDialog("hide"); } }}>{C.hide}</button>
-        <button type="button" disabled={s.total === 0 || busy} onClick={() => setSel(new Set())}>{C.clear}</button>
+        <button type="button" className="ai-primary" aria-disabled={s.total === 0 || tooMany || locked}
+          onClick={() => { if (s.total > 0 && !tooMany && !locked) { setNotice(null); setDialog("mcy"); } }}>{C.toMcyButton}</button>
+        <button type="button" aria-disabled={s.total === 0 || tooMany || locked || s.reading > 0} aria-describedby={s.reading > 0 ? "tdc-reading" : undefined}
+          onClick={() => { if (s.total > 0 && !tooMany && !locked && s.reading === 0) { setNotice(null); void openTeacher(); } }}>{C.toTeacherButton}</button>
+        <button type="button" aria-disabled={s.hide.length === 0 || hideTooMany || locked}
+          onClick={() => { if (s.hide.length > 0 && !hideTooMany && !locked) { setNotice(null); setDialog("hide"); } }}>{C.hide}</button>
+        <button type="button" disabled={s.total === 0 || locked} onClick={() => setSel(new Set())}>{C.clear}</button>
       </div>
       {s.reading > 0 && s.total > 0 && <p id="tdc-reading" className="eao-muted">{C.readingOnlyMcy}</p>}
     </div>}
@@ -264,14 +291,15 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
         {roster.kind === "error" && <p className="owner-error" role="alert">{C.teacherFailed}</p>}
         {roster.kind === "ready" && (roster.list.length === 0 ? <p className="eao-note is-off">{C.teacherNone}</p>
           : <div role="radiogroup" aria-label={C.teacherGroup} className="tdc-radios"><p className="tdc-legend">{C.teacherGroup}</p>
-            {roster.list.map(t => <label key={t.userId} className="tdl-radio" aria-disabled={!t.active}>
-              <input type="radio" name="tdc-to" value={t.userId} checked={to === t.userId} disabled={!t.active || busy} onChange={() => setTo(t.userId)} />
+            {roster.list.map((t, i) => <label key={i} className="tdl-radio" aria-disabled={!t.active}>
+              <input type="radio" name="tdc-to" value={String(i)} checked={to === i} disabled={!t.active || busy} onChange={() => setTo(i)} />
               {t.active ? C.teacherActive(t.label, t.lessons) : C.teacherStopped(t.label)}</label>)}
           </div>)}
         <p className="eao-muted">{C.teacherNote}</p>
         <p className="eao-muted">{C.agreement} <Flag /></p>
         {(() => {
-          const pick = roster.kind === "ready" ? roster.list.find(t => t.userId === to && t.active) || null : null;
+          const t = roster.kind === "ready" && to >= 0 ? roster.list[to] : undefined;
+          const pick = t && t.active ? t : null;
           return <div className="ai-dialog-actions"><button type="button" data-safe disabled={busy} onClick={closeDialog}>{C.cancel}</button>
             <button type="button" className="ai-primary" aria-disabled={!pick || busy} onClick={() => { if (pick && !busy) void move(pick); }}>
               {pick ? C.teacherGo(pick.label) : C.teacherPick}</button></div>;
@@ -335,15 +363,16 @@ function ItemRow({ row, level, checked, canPick, onPick, onPreview, extra }: {
   </div>;
 }
 
-function CourseItem({ row, lessons, filtered, sel, canPick, expanded, showAll, onToggle, onPickLesson, onExpand, onShowAll, onPreview }: {
-  row: DeletionContentRow; lessons: DeletionContentRow[]; filtered: boolean; sel: ReadonlySet<string>; canPick: boolean; expanded: boolean; showAll: boolean;
+function CourseItem({ index, row, lessons, filtered, sel, canPick, expanded, showAll, onToggle, onPickLesson, onExpand, onShowAll, onPreview }: {
+  index: number; row: DeletionContentRow; lessons: DeletionContentRow[]; filtered: boolean; sel: ReadonlySet<string>; canPick: boolean; expanded: boolean; showAll: boolean;
   onToggle: () => void; onPickLesson: (id: string) => void; onExpand: () => void; onShowAll: () => void; onPreview: (r: DeletionContentRow) => void;
 }) {
   const own = row.lessons ? row.lessons.length : 0;
   const count = own + (row.otherLessons || 0);
   const list = showAll || filtered ? lessons : lessons.slice(0, COURSE_PREVIEW_LESSONS);
   const rest = lessons.length - list.length;
-  const groupId = `tdc-g-${row.itemId}`;
+  // Position on the page, never the item id: no id reaches the DOM (R3 review L7).
+  const groupId = `tdc-g-${index}`;
   return <li role="treeitem" aria-expanded={expanded} aria-selected={sel.has(row.itemId)} className="tdc-item">
     <div className="tdc-row">
       <CheckBox label={C.pickCourse(row.title, own)} checked={courseCheck(sel, row)} canPick={canPick} onPick={onToggle} />
