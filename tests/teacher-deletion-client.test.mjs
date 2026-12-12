@@ -55,6 +55,7 @@ function ownerInvoke(table, e = env) {
 }
 const ok = data => ({ data, error: null });
 const err = (code, message) => ({ data: null, error: { code, message } });
+const TEACHER_D = "3c000000-0000-4000-8000-0000000000d1";
 
 test("teacher read: request, blockers and own classes; nothing internal; bad shapes are unavailable", async () => {
   const { invoke, calls } = teacherInvoke({ mcy_teacher_deletion_request_read: ok(read()) });
@@ -274,14 +275,22 @@ test("LC3d content list: pages by cursor, parses rows, lessons and moved items; 
   assert.deepEqual(await readDeletionContent(ownerInvoke({ mcy_owner_teacher_deletion_content: err("22023", "request_not_found") }).invoke, REQ), { ok: false, reason: "not_found" });
   assert.deepEqual(await readDeletionContent(ownerInvoke({ mcy_owner_teacher_deletion_content: err("42501", "owner_required") }).invoke, REQ), { ok: false, reason: "forbidden" });
   assert.deepEqual(await readDeletionContent(ownerInvoke({}, offEnv).invoke, REQ), { ok: false, reason: "off" });
-  for (const bad of [contentPage({ request_id: COHORT }), contentPage({ teacher_id: ACTOR }), contentPage({ rows: [row("x", { author_id: ACTOR })], next_cursor: null }),
+  for (const bad of [contentPage({ request_id: COHORT }), contentPage({ author_id: ACTOR }), contentPage({ rows: [row("x", { teacher_id: ACTOR })], next_cursor: null }), contentPage({ rows: [row("x", { author_id: ACTOR })], next_cursor: null }),
     contentPage({ transferred: [{ item_id: "vid-z", kind: "video_lesson", title: "x", to: ACTOR, at: T1 }] })]) {
     assert.deepEqual(await readDeletionContent(async () => ({ data: bad, code: "" }), REQ), { ok: false, reason: "unavailable" });
   }
   // A closed request (withdrawn, done) is an empty list, not an error.
   const closed = { ok: true, request_id: REQ, open: false, rows: [], next_cursor: null, transferred: [], summary: { courses: 0, lessons: 0, reading_units: 0, visible: 0, hidden: 0, pending_review: 0, transferred: 0 } };
   const c = await readDeletionContent(async () => ({ data: closed, code: "" }), REQ);
-  assert.deepEqual([c.ok, c.value.open, c.value.rows], [true, false, []]);
+  assert.deepEqual([c.ok, c.value.open, c.value.rows, c.value.teacherId], [true, false, [], null]);
+  // C (migration 20261212120000, NOT APPLIED): the leaving teacher's id while open, null when closed or not sent (applied function).
+  assert.equal(p.value.teacherId, null, "the applied function sends no id: unknown");
+  const withId = await readDeletionContent(async () => ({ data: contentPage({ teacher_id: TEACHER_D }), code: "" }), REQ);
+  assert.deepEqual([withId.ok, withId.value.teacherId], [true, TEACHER_D]);
+  assert.deepEqual((await readDeletionContent(async () => ({ data: { ...closed, teacher_id: null }, code: "" }), REQ)).value.teacherId, null);
+  for (const bad of [contentPage({ teacher_id: null }), contentPage({ teacher_id: "Cô T" }), { ...closed, teacher_id: TEACHER_D }]) {
+    assert.deepEqual(await readDeletionContent(async () => ({ data: bad, code: "" }), REQ), { ok: false, reason: "unavailable" }, JSON.stringify(bad.teacher_id));
+  }
 });
 
 // LC3d L4 (plan 2026-12-12-lc3d-owner-content-ui): every page for the filter, and the move in batches.
@@ -313,13 +322,12 @@ test("LC3d unique ids: first-seen order, each once", () => {
   assert.deepEqual(uniqueItemIds([]), []);
 });
 
-const TEACHER_D = "3c000000-0000-4000-8000-0000000000d1";
 test("LC3d transfer: de-duplicated, batches of 100 in order, stops at the failing batch and says which", async () => {
   const ids = Array.from({ length: 230 }, (_, i) => `vid-${i}`);
   const answer = args => ok({ ok: true, moved: args.p_item_ids.length - 1, already_there: 1, shares_closed: 0, item_ids: args.p_item_ids.slice(1) });
   const { invoke, calls } = ownerInvoke({ mcy_content_transfer_owner: answer, mcy_learner_snapshot_rebuild: ok(null) });
   const r = await transferDeletionContent(invoke, ids.concat(ids.slice(0, 20)), null);
-  assert.deepEqual(r, { ok: true, moved: 227, alreadyThere: 3, batches: 3 });
+  assert.deepEqual(r, { ok: true, moved: 227, alreadyThere: 3, batches: 3 }, "no flag from the Edge: no flag in the outcome");
   const sent = calls.filter(c => c.name === "mcy_content_transfer_owner");
   assert.deepEqual(sent.map(c => [c.args.p_item_ids.length, c.args.p_to_teacher_id]), [[100, null], [100, null], [30, null]]);
   assert.deepEqual(sent.flatMap(c => c.args.p_item_ids), ids);
@@ -330,6 +338,17 @@ test("LC3d transfer: de-duplicated, batches of 100 in order, stops at the failin
   assert.deepEqual(f, { ok: false, reason: "teacher_not_active", failedBatch: 2, batches: 3, moved: 99, alreadyThere: 1 });
   assert.equal(second.calls.filter(c => c.name === "mcy_content_transfer_owner").length, 2);
   assert.equal(second.calls[0].args.p_to_teacher_id, TEACHER_D);
+  // B: the Edge's learner-view flag; the latest batch that carried one wins (each rebuild publishes all moved so far); kept on a stop.
+  let b = 0;
+  const flagged = ownerInvoke({ mcy_content_transfer_owner: args => ({ ...answer(args), data: { ...answer(args).data, snapshotSynced: ++b !== 3 } }) });
+  assert.deepEqual(await transferDeletionContent(flagged.invoke, ids, null), { ok: true, moved: 227, alreadyThere: 3, batches: 3, snapshotSynced: false });
+  let c2 = 0;
+  const lateThenFail = ownerInvoke({ mcy_content_transfer_owner: args => (++c2 === 2 ? err("22023", "teacher_not_active") : { ...answer(args), data: { ...answer(args).data, snapshotSynced: false } }) });
+  assert.deepEqual(await transferDeletionContent(lateThenFail.invoke, ids, TEACHER_D), { ok: false, reason: "teacher_not_active", failedBatch: 2, batches: 3, moved: 99, alreadyThere: 1, snapshotSynced: false });
+  const oneOk = await transferDeletionContent(async () => ({ data: { ok: true, moved: 1, already_there: 0, shares_closed: 0, item_ids: ["vid-1"], snapshotSynced: true }, code: "" }), ["vid-1"], null);
+  assert.deepEqual(oneOk, { ok: true, moved: 1, alreadyThere: 0, batches: 1, snapshotSynced: true });
+  const badFlag = await transferDeletionContent(async () => ({ data: { ok: true, moved: 1, already_there: 0, shares_closed: 0, item_ids: ["vid-1"], snapshotSynced: "no" }, code: "" }), ["vid-1"], null);
+  assert.deepEqual([badFlag.ok, badFlag.reason], [false, "unavailable"]);
   // Each reason the screen names on its own.
   const one = ["vid-1", "read-t"];
   const fails = [[err("22023", "content_kind_not_transferable"), "not_transferable"], [err("PT429", "deletion_limit_reached"), "limit"],

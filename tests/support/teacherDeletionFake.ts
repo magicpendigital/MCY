@@ -42,6 +42,10 @@ export type FakeDeletion = {
   plane: Json[];
   /** LC3d review: awaited before an Owner call is answered, so a spec can hold one answer back (late preview, slow reload). */
   gate?: (body: Json) => Promise<void> | void;
+  /** LC3d C (migration 20261212120000): the leaving teacher's id the list answers while open (undefined = the applied list, no key). */
+  leaverId?: string;
+  /** LC3d B: the Edge's learner-view rebuild after a move that moved something (undefined = no Storage in the runtime, no flag). */
+  transferSnapshot?: boolean;
 };
 
 /** One item of the LC3d fake catalog. owner 'self' = the teacher being deleted; 'mcy' or a teacher id after a move. */
@@ -230,7 +234,7 @@ function contentPage(f: FakeDeletion, args: Json) {
   const transferred = args.p_cursor || !open ? [] : moved.slice(0, 100).map(id => ({ item_id: id, kind: c.items[id].kind, title: c.items[id].title,
     to: c.items[id].owner === 'mcy' ? 'mcy' : 'teacher', at: c.items[id].movedAt }));
   const kind = (k: string) => mine.filter(id => c.items[id].kind === k).length;
-  return ok({ ok: true, request_id: r.id, open, rows, next_cursor: next, transferred,
+  return ok({ ok: true, request_id: r.id, open, ...(f.leaverId !== undefined ? { teacher_id: open ? f.leaverId : null } : {}), rows, next_cursor: next, transferred,
     summary: open ? { courses: kind('course_group'), lessons: kind('video_lesson'), reading_units: kind('reading_unit'),
       visible: mine.filter(id => c.items[id].visible).length, hidden: mine.filter(id => !c.items[id].visible).length,
       pending_review: mine.filter(id => c.items[id].decision === 'pending').length, transferred: moved.length }
@@ -296,6 +300,10 @@ export async function installOwnerDeletion(page: Page, f: FakeDeletion) {
     if (f.gate) await f.gate(body);
     if (f.contentOff && (body.action === 'teacher_deletion_content_list' || body.action === 'teacher_deletion_content_transfer')) return reply(route, 404, { error: 'teacher_deletion_unavailable' });
     const a = await handleTeacherDeletionStaff(body, ownerId, { rpc: async (n: string, args: Json) => rpc(f, n, args) }, env(f));
+    // The fake runtime has no Storage, so the handler adds no snapshot flag; the spec sets what the Edge would add after a real move.
+    if (a && body.action === 'teacher_deletion_content_transfer' && a.status === 200 && f.transferSnapshot !== undefined && (a.body as Json).moved > 0) {
+      return reply(route, 200, { ...(a.body as Json), snapshotSynced: f.transferSnapshot });
+    }
     if (a) return reply(route, a.status, a.body);
     if (body.action === 'read_ai') return reply(route, 200, READ_AI);
     const p = plane(f, body);
