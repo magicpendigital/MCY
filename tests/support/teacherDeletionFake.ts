@@ -40,6 +40,8 @@ export type FakeDeletion = {
   roster?: Json[];
   /** LC3d: Owner control-plane calls outside the deletion handler (set_visibility, sync_content_snapshot, read_content, teacher_roster). */
   plane: Json[];
+  /** LC3d review: awaited before an Owner call is answered, so a spec can hold one answer back (late preview, slow reload). */
+  gate?: (body: Json) => Promise<void> | void;
 };
 
 /** One item of the LC3d fake catalog. owner 'self' = the teacher being deleted; 'mcy' or a teacher id after a move. */
@@ -291,6 +293,7 @@ export async function installOwnerDeletion(page: Page, f: FakeDeletion) {
   await page.route('https://*.supabase.co/**', route => route.abort('blockedbyclient'));
   await page.route(endpoint, async route => {
     const body = route.request().postDataJSON() as Json;
+    if (f.gate) await f.gate(body);
     if (f.contentOff && (body.action === 'teacher_deletion_content_list' || body.action === 'teacher_deletion_content_transfer')) return reply(route, 404, { error: 'teacher_deletion_unavailable' });
     const a = await handleTeacherDeletionStaff(body, ownerId, { rpc: async (n: string, args: Json) => rpc(f, n, args) }, env(f));
     if (a) return reply(route, a.status, a.body);

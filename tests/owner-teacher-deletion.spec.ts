@@ -195,7 +195,8 @@ async function openStep2(page: Page, f: FakeDeletion) {
   await panel.getByRole('button', { name: /Mở X O A/ }).click();
   return panel;
 }
-const tree = (page: Page) => page.getByRole('tree', { name: C.tree('Cô Lan Thử') });
+// L10: a plain list of buttons and checkboxes (no ARIA tree without its arrow-key model).
+const tree = (page: Page) => page.getByRole('list', { name: C.tree('Cô Lan Thử') });
 const contentCalls = (f: FakeDeletion) => f.calls.filter(c => c.name === 'mcy_owner_teacher_deletion_content');
 
 test('LC3d list: header and filters from the summary, course tree, lesson sub-lines, moved section; no id or email', async ({ page }) => {
@@ -272,10 +273,6 @@ test('LC3d select a course: its lessons come along, one can be cleared; a lesson
   await expect(panel).toContainText(C.header(0, 3, 1));
   await expect(panel.getByRole('region', { name: C.bar })).not.toContainText('Đã chọn');
   await page.screenshot({ path: 'test-results/lc3d-owner-5-moved-mcy.png', fullPage: true });
-
-  // The same items again: nothing new.
-  f.content!.items['vid-le'].owner = 'mcy';
-  f.content!.items['vid-le'].movedAt = at(0);
 });
 
 test('LC3d move to another teacher: stopped teachers disabled, the leaving teacher not offered; reading units go to MCY only', async ({ page }) => {
@@ -303,6 +300,10 @@ test('LC3d move to another teacher: stopped teachers disabled, the leaving teach
   await expect(dialog).not.toContainText('***');
   await expect(dialog.getByRole('button', { name: C.teacherPick })).toHaveAttribute('aria-disabled', 'true');
   await group.getByRole('radio').first().check();
+  // L6/L7: no account id and no item id anywhere in the page's HTML (radio values and group ids are positions).
+  const html = await page.content();
+  for (const id of [TD, TF, TSELF, 'khoa-lung', 'vid-le']) expect(html).not.toContain(id);
+  await expect(group.getByRole('radio').first()).toHaveAttribute('value', '0');
   await page.screenshot({ path: 'test-results/lc3d-owner-7-teacher-dialog.png', fullPage: true });
   await dialog.getByRole('button', { name: C.teacherGo('Giảng viên D') }).click();
   await expect(panel.getByText(C.doneTeacher(1, 0, 'Giảng viên D'))).toBeVisible();
@@ -365,7 +366,7 @@ test('LC3d paging: every page is read for the filter; 20 rows a page with "Xem t
   await expect(panel.getByRole('alert')).toHaveCount(0);
 });
 
-test('LC3d over 100 chosen (a 100-lesson course): blocked with the board text before anything is sent', async ({ page }) => {
+test('LC3d over 100 chosen (a 100-lesson course): move and hide blocked with their texts before anything is sent', async ({ page }) => {
   const items: Record<string, FakeItem> = {};
   const lessons: string[] = [];
   for (let i = 1; i <= 100; i++) { const id = `vid-${String(i).padStart(3, '0')}`; items[id] = item('video_lesson', `Bài ${i}`); lessons.push(id); }
@@ -374,11 +375,21 @@ test('LC3d over 100 chosen (a 100-lesson course): blocked with the board text be
   const panel = await openStep2(page, f);
   await tree(page).getByRole('checkbox', { name: C.pickCourse('Khóa lớn', 100) }).click();
   const bar = panel.getByRole('region', { name: C.bar });
-  await expect(bar.getByRole('alert')).toHaveText(C.tooMany(101));
+  await expect(bar.getByRole('alert').filter({ hasText: C.tooMany(101) })).toBeVisible();
   await expect(bar.getByRole('button', { name: C.toMcyButton })).toHaveAttribute('aria-disabled', 'true');
   await bar.getByRole('button', { name: C.toMcyButton }).click({ force: true });
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(f.calls.filter(c => c.name === 'mcy_content_transfer_owner')).toHaveLength(0);
+  // L9: "Ẩn" has the same cap of 100 per action (all 101 are visible here).
+  await expect(bar.getByRole('alert').filter({ hasText: C.hideTooMany(101) })).toBeVisible();
+  await expect(bar.getByRole('button', { name: C.hide, exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await bar.getByRole('button', { name: C.hide, exact: true }).click({ force: true });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(f.plane.filter(p => p.action === 'set_visibility')).toHaveLength(0);
+  // Clearing one lesson brings both under the cap.
+  await tree(page).getByRole('checkbox', { name: C.pickLesson('Bài 1'), exact: true }).click();
+  await expect(bar.getByRole('alert')).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: C.hide, exact: true })).toHaveAttribute('aria-disabled', 'false');
 });
 
 test('LC3d busy and quota: nothing changes, the selection stays, "Thử chuyển lại" reopens the confirm', async ({ page }) => {
@@ -438,6 +449,88 @@ test('LC3d preview: learner card with the teacher byline, the MCY name after a m
   await expect(panel).toContainText(C.otherLesson);
   await expect(page.locator('body')).not.toContainText('vid-mcy');
   expect(f.plane.filter(p => p.action === 'read_content').map(p => [p.itemId, p.seq])).toEqual([['vid-le', 1], ['khoa-lung', 4]]);
+});
+
+test('LC3d review L1: a late preview answer is dropped after "Quay lại danh sách" or when another item opens', async ({ page }) => {
+  const f = contentFake();
+  let release!: () => void;
+  const held = new Promise<void>(r => { release = r; });
+  f.gate = async body => { if (body.action === 'read_content' && body.itemId === 'vid-le') await held; };
+  const panel = await openStep2(page, f);
+  await tree(page).getByRole('button', { name: `${C.preview} Bài lẻ buổi sáng` }).click();
+  await expect(panel.getByText(C.previewLoading)).toBeVisible();
+  await panel.getByRole('button', { name: C.back }).click();
+  await expect(tree(page)).toBeVisible();
+  // Another item opens while the first answer is still out; then the first answer arrives.
+  await tree(page).getByRole('button', { name: `${C.preview} Ghi chú về hơi thở` }).click();
+  await expect(panel.getByRole('heading', { name: C.previewTitle('Ghi chú về hơi thở') })).toBeVisible();
+  release();
+  await expect.poll(() => f.plane.filter(p => p.action === 'read_content').map(p => p.itemId).sort()).toEqual(['doc-tho', 'vid-le']);
+  await page.waitForTimeout(300);
+  await expect(panel.getByRole('heading', { name: C.previewTitle('Ghi chú về hơi thở') })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: C.previewTitle('Bài lẻ buổi sáng') })).toHaveCount(0);
+  // Back to the list: it stays the list.
+  await panel.getByRole('button', { name: C.back }).click();
+  await expect(tree(page)).toBeVisible();
+});
+
+test('LC3d review L3/L4: picking and the bar are locked while the list reloads after a write; a failed reload keeps the result', async ({ page }) => {
+  const f = contentFake();
+  const panel = await openStep2(page, f);
+  const t = tree(page);
+  const bar = panel.getByRole('region', { name: C.bar });
+  await t.getByRole('checkbox', { name: C.pickLesson('Bài lẻ buổi sáng') }).click();
+  let release!: () => void;
+  const held = new Promise<void>(r => { release = r; });
+  f.gate = async body => { if (body.action === 'teacher_deletion_content_list') await held; };
+  await bar.getByRole('button', { name: C.toMcyButton }).click();
+  await page.getByRole('dialog').getByRole('button', { name: C.mcyGo(1) }).click();
+  await expect(panel.getByText(C.done(1, 0))).toBeVisible();
+  await expect(panel.getByText(C.reloading)).toBeVisible();
+  const tho = t.getByRole('checkbox', { name: C.pickLesson('Thở hộp') }).first();
+  await expect(tho).toHaveAttribute('aria-disabled', 'true');
+  await tho.click({ force: true });
+  await expect(tho).toHaveAttribute('aria-checked', 'false');
+  // The reload fails: the result of the move stays, with a note and "Thử lại"; the old rows stay, still locked.
+  f.fail = { mcy_owner_teacher_deletion_content: { code: 'XX000', message: 'boom' } };
+  f.gate = undefined;
+  release();
+  await expect(panel.getByRole('alert')).toContainText(C.reloadFailed);
+  await expect(panel.getByText(C.done(1, 0))).toBeVisible();
+  await expect(t).toContainText('Bài lẻ buổi sáng');
+  await expect(tho).toHaveAttribute('aria-disabled', 'true');
+  await page.screenshot({ path: 'test-results/lc3d-owner-14-reload-failed.png', fullPage: true });
+  f.fail = {};
+  await panel.getByRole('alert').getByRole('button', { name: C.retry }).click();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(t).not.toContainText('Bài lẻ buổi sáng');
+  await expect(tho).toHaveAttribute('aria-disabled', 'false');
+});
+
+test('LC3d review L5: a request that changed state has its own text, not the connection error', async ({ page }) => {
+  const f = contentFake({ fail: { mcy_owner_teacher_deletion_content: { code: 'PT409', message: 'request_not_open' } } });
+  const panel = await openStep2(page, f);
+  await expect(panel).toContainText(C.requestChanged);
+  await expect(panel).not.toContainText(C.loadFailed);
+  await expect(panel.getByRole('region', { name: C.bar })).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/lc3d-owner-15-request-changed.png', fullPage: true });
+});
+
+test('LC3d review L11: an approved request (deletion running) shows the list read-only; preview still works', async ({ page }) => {
+  const f = contentFake({ requests: [request({ status: 'executing', decided_at: at(-DAY), revision: 2 })] });
+  const panel = await openStep2(page, f);
+  const t = tree(page);
+  await expect(t).toContainText('Bài lẻ buổi sáng');
+  await expect(panel.getByRole('region', { name: C.bar })).toHaveCount(0);
+  const le = t.getByRole('checkbox', { name: C.pickLesson('Bài lẻ buổi sáng') });
+  await expect(le).toHaveAttribute('aria-disabled', 'true');
+  await le.click({ force: true });
+  await expect(le).toHaveAttribute('aria-checked', 'false');
+  await t.getByRole('button', { name: `${C.preview} Bài lẻ buổi sáng` }).click();
+  await expect(panel.getByRole('heading', { name: C.previewTitle('Bài lẻ buổi sáng') })).toBeVisible();
+  await panel.getByRole('button', { name: C.back }).click();
+  await expect(t).toBeVisible();
+  expect(f.calls.filter(c => c.name === 'mcy_content_transfer_owner')).toHaveLength(0);
 });
 
 test('LC3d empty, load error with retry, switch off for the list only', async ({ page }) => {

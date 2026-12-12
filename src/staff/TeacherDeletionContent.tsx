@@ -238,14 +238,14 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
     </div>
 
     {filter === "moved" ? <MovedList moved={list.moved} total={sum.transferred} /> : <>
-      <ul className="tdc-tree" role="tree" aria-label={C.tree(teacherName)}>
+      <ul className="tdc-tree" aria-label={C.tree(teacherName)}>
         {shown.map(({ row, lessons }, index) => row.kind === "course_group"
           ? <CourseItem key={row.itemId} index={index} row={row} lessons={lessons} filtered={filter !== "all"} sel={sel} canPick={canPick}
             expanded={open[row.itemId] !== false} showAll={!!allLessons[row.itemId]}
             onToggle={() => setSel(x => toggleCourse(x, row))} onPickLesson={id => setSel(x => toggleItem(x, id))}
             onExpand={() => setOpen(o => ({ ...o, [row.itemId]: o[row.itemId] === false }))}
             onShowAll={() => setAllLessons(a => ({ ...a, [row.itemId]: true }))} onPreview={r => { void openPreview(r); }} />
-          : <li key={row.itemId} role="treeitem" aria-selected={sel.has(row.itemId)} className="tdc-item">
+          : <li key={row.itemId} className="tdc-item">
             <ItemRow row={row} level="top" checked={sel.has(row.itemId) ? "true" : "false"} canPick={canPick}
               onPick={() => setSel(x => toggleItem(x, row.itemId))} onPreview={() => { void openPreview(row); }} />
           </li>)}
@@ -260,7 +260,7 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
     {!readOnly && list.open && <div className="tdc-bar" role="region" aria-label={C.bar}>
       <p role="status" aria-live="polite" className="tdc-picked">{s.total > 0 ? C.picked(s.courses, s.inCourse, s.lessons + s.reading, s.total) : ""}</p>
       {tooMany && <p className="tdl-why" role="alert">{C.tooMany(s.total)}</p>}
-      {!tooMany && hideTooMany && <p className="tdl-why" role="alert">{C.hideTooMany(s.hide.length)}</p>}
+      {hideTooMany &&<p className="tdl-why" role="alert">{C.hideTooMany(s.hide.length)}</p>}
       <div className="eao-actions">
         <button type="button" className="ai-primary" aria-disabled={s.total === 0 || tooMany || locked}
           onClick={() => { if (s.total > 0 && !tooMany && !locked) { setNotice(null); setDialog("mcy"); } }}>{C.toMcyButton}</button>
@@ -373,7 +373,7 @@ function CourseItem({ index, row, lessons, filtered, sel, canPick, expanded, sho
   const rest = lessons.length - list.length;
   // Position on the page, never the item id: no id reaches the DOM (R3 review L7).
   const groupId = `tdc-g-${index}`;
-  return <li role="treeitem" aria-expanded={expanded} aria-selected={sel.has(row.itemId)} className="tdc-item">
+  return <li className="tdc-item">
     <div className="tdc-row">
       <CheckBox label={C.pickCourse(row.title, own)} checked={courseCheck(sel, row)} canPick={canPick} onPick={onToggle} />
       <button type="button" className="tdc-expand" aria-expanded={expanded} aria-controls={groupId} aria-label={expanded ? C.collapse : C.expand} onClick={onExpand}>
@@ -382,12 +382,12 @@ function CourseItem({ index, row, lessons, filtered, sel, canPick, expanded, sho
       <Chips row={row} />
       <button type="button" className="tdc-preview" onClick={() => onPreview(row)} aria-label={`${C.preview} ${row.title}`}>{C.preview}</button>
     </div>
-    {expanded && <ul role="group" id={groupId} className="tdc-group">
-      {list.map(l => <li key={l.itemId} role="treeitem" aria-selected={sel.has(l.itemId)} className="tdc-item">
+    {expanded && <ul id={groupId} className="tdc-group">
+      {list.map(l => <li key={l.itemId} className="tdc-item">
         <ItemRow row={l} level="lesson" checked={sel.has(l.itemId) ? "true" : "false"} canPick={canPick} onPick={() => onPickLesson(l.itemId)} onPreview={() => onPreview(l)} />
       </li>)}
-      {rest > 0 && <li role="none" className="tdc-rest"><span>{C.moreInCourse(rest)}</span><button type="button" onClick={onShowAll}>{C.showMore}</button></li>}
-      {(row.otherLessons || 0) > 0 && <li role="none" className="tdc-rest"><span className="tdl-small">{C.otherLessons(row.otherLessons || 0)}</span></li>}
+      {rest > 0 && <li className="tdc-rest"><span>{C.moreInCourse(rest)}</span><button type="button" onClick={onShowAll}>{C.showMore}</button></li>}
+      {(row.otherLessons || 0) > 0 && <li className="tdc-rest"><span className="tdl-small">{C.otherLessons(row.otherLessons || 0)}</span></li>}
     </ul>}
   </li>;
 }
