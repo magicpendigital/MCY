@@ -96,5 +96,7 @@ export default function NotificationsScreen({ userId }: { userId: string }) {
   return <MobileScroll className="mcy-scroll"><main className="mcy-page" data-testid="notification-center">
     {remindersOff && <div className="mcy-nf-off-note" role="status" data-testid="reminders-off-note">Nhắc lịch lớp đang tắt. Bạn vẫn nhận tin đổi giờ, hủy buổi và ghi danh.<br /><button type="button" onClick={openReminders}>Đổi trong Nhắc tập</button></div>}
     {body}
+    {/* NHÁP: the only way into Nhắc tập while the K0 HV-09 row stays hidden on Cá nhân (Owner to decide). */}
+    {!remindersOff && view.kind !== "off" && <button type="button" className="mcy-nf-more" data-testid="open-reminder-settings" onClick={openReminders}>Chỉnh nhắc lịch lớp trong Nhắc tập</button>}
   </main></MobileScroll>;
 }

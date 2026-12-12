@@ -1,0 +1,227 @@
+import { expect, test, type Page } from '@playwright/test';
+import { CONSENT_POLICY_VERSIONS } from '../src/backend/learnerData';
+import {
+  at, HOUR, installLearner, installOwnerNotify, installTeacherNotify, item, makeNotify, notifyCalls, openProfile, type FakeNotify,
+} from './support/notificationsFake';
+
+// LC1a in-app notifications UI against the isolated .invalid backend with fictional data (plans/active/2026-12-12-lc1a-ui.md).
+// The real Edge readers run inside the fake; the SQL behind them is mirrored, not run. UI evidence only: nothing here proves RLS,
+// the SQL consent check, the deployed Edge, real roles, Android/iOS or a real iPhone on iOS 15.
+// Dev runs under React.StrictMode, so each mount effect (and its read) may run twice; the checks below look at which actions were
+// sent (first-seen order) and count the writes, never the doubled reads.
+const sent = (f: FakeNotify) => notifyCalls(f).filter((a, i, all) => all.indexOf(a) === i);
+const count = (f: FakeNotify, action: string) => notifyCalls(f).filter(a => a === action).length;
+const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/lc1a-${name}.png`, fullPage: true });
+const learnerItems = () => [
+  item(1, 'class.session_moved', { seq: 4, starts_at_before: at(20 * HOUR), starts_at_after: at(44 * HOUR), duration_minutes: 60 }),
+  item(2, 'class.reminder_day', { seq: 3, starts_at: at(22 * HOUR), duration_minutes: 60 }),
+  item(30, 'class.enrolled', {}, { read: true }),
+];
+
+test('learner: bell with count, list grouped MỚI / TRƯỚC ĐÓ, marked read once, a tap opens Lớp của tôi', async ({ page }) => {
+  const f = makeNotify({ items: { learner: learnerItems(), staff: [] }, folded: { learner: [{ day: '2027-01-19', count: 4, unread: 4 }], staff: [] } });
+  const fixture = await installLearner(page, f);
+  await openProfile(page);
+  const bell = page.getByTestId('notification-bell');
+  await expect(bell).toHaveAttribute('aria-label', 'Thông báo, 6 mới');
+  const box = await bell.boundingBox();
+  expect(box && box.width >= 44 && box.height >= 44).toBe(true);
+  expect(sent(f)).toEqual(['notify_unread']);
+  expect(count(f, 'notify_unread')).toBeLessThanOrEqual(2);
+  await shot(page, 'learner-profile-bell');
+  await bell.click();
+  const screen = page.getByTestId('notification-center');
+  await expect(screen.getByText('Buổi 4 đổi sang', { exact: false })).toBeVisible();
+  await expect(screen.getByText('MỚI', { exact: true }).first()).toBeVisible();
+  await expect(screen.getByText('TRƯỚC ĐÓ', { exact: true })).toBeVisible();
+  await expect(screen.getByText('Bạn đã được ghi danh Đợt 1')).toBeVisible();
+  await expect(screen.getByTestId('notification-folded')).toContainText('Và 4 thay đổi khác');
+  await expect(screen.getByText('Đã dời', { exact: true })).toBeVisible();
+  await expect(screen).not.toContainText('undefined');
+  await expect.poll(() => sent(f)).toEqual(['notify_unread', 'notify_list', 'notify_prefs_get', 'notify_mark_read']);
+  expect(count(f, 'notify_mark_read')).toBe(1);
+  expect(f.requests.find(r => r.action === 'notify_mark_read')?.payload).toEqual({ scope: 'learner', all: true });
+  expect(f.items.learner.every(i => i.read)).toBe(true);
+  // Still shown as new until the screen closes.
+  await expect(screen.locator('[data-fresh="true"]')).toHaveCount(3);
+  await shot(page, 'learner-list');
+  await screen.getByRole('button', { name: /Buổi 4 đổi sang/ }).click();
+  await expect(page.getByRole('banner').getByText('Lớp của tôi', { exact: true })).toBeVisible();
+  await expect(page.getByText('LỚP CỦA TÔI', { exact: true })).toBeVisible();
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test('learner: empty list, and nothing is marked when nothing is new', async ({ page }) => {
+  const f = makeNotify();
+  await installLearner(page, f);
+  await openProfile(page);
+  await expect(page.getByTestId('notification-bell')).toHaveAttribute('aria-label', 'Thông báo');
+  await page.getByTestId('notification-bell').click();
+  await expect(page.getByText('Chưa có thông báo. Đổi giờ, hủy buổi và lịch lớp của bạn sẽ hiện ở đây.')).toBeVisible();
+  await shot(page, 'learner-empty');
+  expect(notifyCalls(f)).not.toContain('notify_mark_read');
+});
+
+test('learner: switch off -> no bell, no list call, no mark; Cá nhân stays the same', async ({ page }) => {
+  const f = makeNotify({ inAppEnabled: false, items: { learner: learnerItems(), staff: [] } });
+  const fixture = await installLearner(page, f);
+  await openProfile(page);
+  await expect(page.getByRole('button', { name: /Bảo mật tài khoản/ })).toBeVisible();
+  await expect.poll(() => sent(f)).toEqual(['notify_unread']);
+  await expect(page.getByTestId('notification-bell')).toHaveCount(0);
+  await shot(page, 'learner-off');
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test('learner: list error shows retry, and the retry loads the list', async ({ page }) => {
+  const f = makeNotify({ items: { learner: learnerItems(), staff: [] } });
+  await installLearner(page, f);
+  await openProfile(page);
+  f.fail.mcy_notify_my_list = { code: 'XX000', message: 'boom', sticky: true };
+  await page.getByTestId('notification-bell').click();
+  await expect(page.getByRole('alert')).toContainText('Chưa tải được thông báo. Kiểm tra kết nối rồi thử lại.');
+  expect(notifyCalls(f)).not.toContain('notify_mark_read');
+  await shot(page, 'learner-error');
+  delete f.fail.mcy_notify_my_list;
+  await page.getByRole('button', { name: 'Thử lại' }).click();
+  await expect(page.getByText('Buổi 4 đổi sang', { exact: false })).toBeVisible();
+});
+
+test('learner: stale 0.1 consent -> reminders-off note, Nhắc tập shows the class group read-only and no prefs write; turning on records 0.2', async ({ page }) => {
+  const f = makeNotify({ consent: { granted: true, version: 'notifications-review-0.1' }, consentCurrent: false, items: { learner: learnerItems(), staff: [] } });
+  await installLearner(page, f);
+  await openProfile(page);
+  await page.getByTestId('notification-bell').click();
+  const note = page.getByTestId('reminders-off-note');
+  await expect(note).toContainText('Nhắc lịch lớp đang tắt. Bạn vẫn nhận tin đổi giờ, hủy buổi và ghi danh.');
+  await shot(page, 'learner-reminders-off');
+  await note.getByRole('button', { name: 'Đổi trong Nhắc tập' }).click();
+  const group = page.getByTestId('class-reminder-prefs');
+  await expect(group).toBeVisible();
+  // The consent switch shows the class wording and is OFF: a 0.1 grant is not current.
+  const consentRow = page.locator('.mcy-toggle-row', { hasText: 'Nhắc lịch lớp' });
+  await expect(consentRow.getByRole('button')).toHaveAttribute('aria-pressed', 'false');
+  for (const title of ['Nhắc 1 ngày trước', 'Sắp hết hạn quyền học', 'Số buổi PT còn lại']) {
+    await expect(group.locator('.mcy-toggle-row', { hasText: title }).getByRole('button')).toBeDisabled();
+  }
+  await expect(group).toContainText('Đổi giờ, hủy buổi và xác nhận ghi danh luôn hiện trong app, kể cả khi tắt nhắc.');
+  await shot(page, 'learner-prefs-stale');
+  expect(notifyCalls(f)).not.toContain('notify_prefs_set');
+  // Turning the consent on records the 0.2 version, then the switches become writable and save with the revision.
+  await consentRow.getByRole('button').click();
+  await expect.poll(() => f.consentWrites.length).toBe(1);
+  expect(f.consentWrites[0]).toMatchObject({ p_purpose: 'notifications', p_action: 'granted', p_policy_version: CONSENT_POLICY_VERSIONS.notifications });
+  expect(CONSENT_POLICY_VERSIONS.notifications).toBe('notifications-review-0.2');
+  const reminder = group.locator('.mcy-toggle-row', { hasText: 'Nhắc 1 ngày trước' }).getByRole('button');
+  await expect(reminder).toBeEnabled();
+  await reminder.click();
+  await expect.poll(() => f.prefs.revision).toBe(1);
+  expect(f.requests.find(r => r.action === 'notify_prefs_set')?.payload).toEqual({ reminder_day: false, access_ending: true, pt_left: true, expected_revision: 0 });
+  await expect(reminder).toHaveAttribute('aria-pressed', 'false');
+  await shot(page, 'learner-prefs-current');
+});
+
+test('learner: revoked consent keeps the class switches read-only; a stale prefs revision reloads instead of overwriting', async ({ page }) => {
+  const f = makeNotify({ consent: { granted: false, version: CONSENT_POLICY_VERSIONS.notifications }, consentCurrent: false });
+  await installLearner(page, f);
+  await openProfile(page);
+  await page.getByTestId('notification-bell').click();
+  await page.getByTestId('reminders-off-note').getByRole('button', { name: 'Đổi trong Nhắc tập' }).click();
+  const group = page.getByTestId('class-reminder-prefs');
+  await expect(group.locator('.mcy-toggle-row', { hasText: 'Số buổi PT còn lại' }).getByRole('button')).toBeDisabled();
+  expect(notifyCalls(f)).not.toContain('notify_prefs_set');
+  // Grant, then another device changes the prefs first: the save gets PT409 and the panel reloads the newer revision.
+  await page.locator('.mcy-toggle-row', { hasText: 'Nhắc lịch lớp' }).getByRole('button').click();
+  const pt = group.locator('.mcy-toggle-row', { hasText: 'Số buổi PT còn lại' }).getByRole('button');
+  await expect(pt).toBeEnabled();
+  f.prefs = { ...f.prefs, revision: 5 };
+  await pt.click();
+  await expect(group.getByRole('alert')).toContainText('Lựa chọn vừa được đổi ở nơi khác.');
+  await expect.poll(() => f.prefs.pt_left).toBe(true);
+  // Revoking again: switches go back to read-only.
+  await page.locator('.mcy-toggle-row', { hasText: 'Nhắc lịch lớp' }).getByRole('button').click();
+  await expect.poll(() => f.consentWrites.map(w => w.p_action)).toEqual(['granted', 'revoked']);
+  await expect(pt).toBeDisabled();
+});
+
+test('teacher: sidebar count, link-missing banner, items, mark read, off state', async ({ page }) => {
+  const f = makeNotify({ items: { learner: [], staff: [
+    item(1, 'teach.tomorrow', { seq: 3, starts_at: at(22 * HOUR), duration_minutes: 60 }, { has_link: false }),
+    item(2, 'teach.changed_by_owner', { change: 'moved', seq: 6, starts_at_before: at(30 * HOUR), starts_at_after: at(60 * HOUR) }),
+    item(3, 'teach.learner_joined', {}, { learner_name: 'Học viên mẫu 4', enrolled_count: 4 }),
+    item(40, 'teach.tomorrow', { seq: 2, starts_at: at(-20 * HOUR), duration_minutes: 60 }, { has_link: true, read: true }),
+  ] } });
+  await installTeacherNotify(page, f);
+  await page.goto('/?workspace=teacher');
+  const nav = page.getByRole('navigation', { name: 'Chức năng giáo viên' });
+  await expect(nav.getByRole('button', { name: /Thông báo/ })).toContainText('3');
+  await nav.getByRole('button', { name: /Thông báo/ }).click();
+  const panel = page.getByTestId('staff-notifications-teacher');
+  await expect(panel.getByTestId('staff-notify-warning')).toContainText('chưa có link phòng học');
+  await expect(panel.getByRole('button', { name: 'Thêm link' })).toBeVisible();
+  await expect(panel).toContainText('Owner đã dời Buổi 6 sang');
+  await expect(panel).toContainText('Học viên mẫu 4 · nay 4 người');
+  await expect(panel).toContainText('Sẵn sàng');
+  await expect(panel).not.toContainText('@');
+  await expect.poll(() => notifyCalls(f)).toContain('notify_mark_read');
+  await shot(page, 'teacher-list');
+  await panel.getByRole('button', { name: 'Thêm link' }).click();
+  await expect(page.getByRole('region', { name: 'Đợt học của tôi' })).toBeVisible();
+
+  f.inAppEnabled = false;
+  await nav.getByRole('button', { name: /Thông báo/ }).click();
+  await panel.getByRole('button', { name: 'Tải lại' }).click();
+  await expect(panel).toContainText('Owner đang tắt thông báo lớp. Lịch vẫn xem ở Đợt học của tôi.');
+  await shot(page, 'teacher-off');
+});
+
+test('teacher: empty list copy', async ({ page }) => {
+  const f = makeNotify();
+  await installTeacherNotify(page, f);
+  await page.goto('/?workspace=teacher');
+  await page.getByRole('navigation', { name: 'Chức năng giáo viên' }).getByRole('button', { name: /Thông báo/ }).click();
+  await expect(page.getByTestId('staff-notifications-teacher')).toContainText('Chưa có thông báo. Lịch buổi và việc cần làm của đợt sẽ hiện ở đây.');
+});
+
+async function openOwnerLiveTab(page: Page) {
+  await page.goto('/?workspace=owner');
+  await page.getByRole('button', { name: 'Lớp trực tuyến', exact: true }).click();
+  await page.getByTestId('notify-settings-panel').waitFor({ timeout: 30_000 });
+}
+
+test('Owner: switch on with revision, limit guard, conflict asks to reload; Owner list shows link_missing', async ({ page }) => {
+  const f: FakeNotify = makeNotify({ inAppEnabled: false, items: { learner: [], staff: [item(1, 'owner.link_missing', { seq: 3, starts_at: at(2 * HOUR) }, { has_link: false })] } });
+  await installOwnerNotify(page, f);
+  await openOwnerLiveTab(page);
+  const panel = page.getByTestId('notify-settings-panel');
+  const toggle = panel.getByRole('button', { name: /Thông báo trong app/ });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(panel.getByLabel(/Mục mới trong app/)).toHaveValue('10');
+  await expect(panel.getByRole('button', { name: 'Lưu quy tắc' })).toBeDisabled();
+  await expect(page.getByTestId('staff-notifications-owner')).toHaveCount(0);
+  await shot(page, 'owner-off');
+
+  await panel.getByLabel(/Mục mới trong app/).fill('51');
+  await toggle.click();
+  await panel.getByRole('button', { name: 'Lưu quy tắc' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Hạn mức phải từ 1 tới 50.');
+  expect(notifyCalls(f)).not.toContain('notify_settings_set');
+
+  await panel.getByLabel(/Mục mới trong app/).fill('12');
+  await panel.getByRole('button', { name: 'Lưu quy tắc' }).click();
+  await expect(panel.getByRole('status').filter({ hasText: 'Đã lưu' })).toBeVisible();
+  const saved = f.requests.filter(r => r.action === 'notify_settings_set');
+  expect(saved).toEqual([{ action: 'notify_settings_set', inAppEnabled: true, consentVersion: 'notifications-review-0.2', inAppDailyPerUser: 12, expectedRevision: 2 }]);
+  expect(f.inAppEnabled).toBe(true);
+  const ownerList = page.getByTestId('staff-notifications-owner');
+  await expect(ownerList).toContainText('chưa có link');
+  await shot(page, 'owner-on');
+
+  // Someone else saves first: PT409 -> reload copy, no overwrite.
+  f.revision = 9;
+  await toggle.click();
+  await panel.getByRole('button', { name: 'Lưu quy tắc' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Quy tắc vừa được sửa ở nơi khác. Tải lại để xem bản mới nhất.');
+  expect(f.inAppEnabled).toBe(true);
+  await shot(page, 'owner-conflict');
+});
