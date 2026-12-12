@@ -84,7 +84,7 @@ Xét: giao diện (không đổi bố cục/câu chữ), dữ liệu/API (một 
 ## 12. Cần duyệt
 - Duyệt độc lập R3 trước khi áp.
 - Owner yêu cầu, theo thứ tự: (1) gộp + push `main` (client mới lên Preview) và deploy Edge `owner-control-plane`, thứ tự nào cũng được; (2) đọc md5 staging rồi áp migration C; (3) Owner tải lại trang nhân sự.
-- Owner xác nhận dùng lại câu `C.snapshotLate` sau khi chuyển, hoặc duyệt biến thể (L-3).
+- ~~Owner xác nhận dùng lại câu `C.snapshotLate` sau khi chuyển, hoặc duyệt biến thể (L-3).~~ **Owner đã xác nhận giữ nguyên câu (12/12/2026: "Giữ câu học viên có thể còn thấy bài"); không đổi chữ.** Owner cũng yêu cầu push `main`, deploy Edge `owner-control-plane` và áp migration C (12/12/2026).
 
 ## Progress
 - [x] 1 Kế hoạch; md5 PGlite `d73b9117e70cb138d023fdc05a946deb`
