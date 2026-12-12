@@ -349,6 +349,17 @@ test('execute: a finished deletion (and a replay) sweeps the cleanup queues and 
   assert.equal((await moved.run(staffBodies.teacher_deletion_content_transfer)).body.snapshotSynced, true);
   const none = ownerPlane({ storage: true, rpc: (n, a) => n === 'mcy_content_transfer_owner' ? { data: { ok: true, moved: 0, already_there: 2, shares_closed: 0, item_ids: [] }, error: null } : goodAnswer(n, a) });
   assert.equal('snapshotSynced' in (await none.run(staffBodies.teacher_deletion_content_transfer)).body, false);
+  // B (plan 2026-12-12-lc3d-leaver-id-and-republish): the learner snapshot is rebuilt exactly once per move, best effort: a failed
+  // rebuild is snapshotSynced:false on a finished move (never an error), no Storage means no flag.
+  const once = ownerPlane({ storage: true });
+  await once.run(staffBodies.teacher_deletion_content_transfer);
+  assert.equal(once.calls.filter(c => c.name === 'mcy_content_snapshot').length, 1);
+  assert.deepEqual(once.calls.find(c => c.name === 'mcy_content_snapshot').args, { p_actor_id: actor });
+  const late = ownerPlane({ storage: true, rpc: (n, a) => n === 'mcy_content_snapshot' ? { data: null, error: { code: 'XX000', message: 'down' } } : goodAnswer(n, a) });
+  const lr = await late.run(staffBodies.teacher_deletion_content_transfer);
+  assert.deepEqual([lr.status, lr.body.ok, lr.body.moved, lr.body.snapshotSynced], [200, true, staffBodies.teacher_deletion_content_transfer.itemIds.length, false]);
+  const noStore = await ownerPlane().run(staffBodies.teacher_deletion_content_transfer);
+  assert.deepEqual([noStore.status, 'snapshotSynced' in noStore.body], [200, false]);
 });
 
 test('LC3d content list: paging arguments pass through, the answer is checked key by key, nothing is written or rebuilt', async () => {
@@ -364,7 +375,9 @@ test('LC3d content list: paging arguments pass through, the answer is checked ke
   const page = contentPage();
   const [course, reading] = page.rows;
   const bad = {
-    'an account id': { ...page, teacher_id: teacher }, 'a teacher name': { ...page, rows: [{ ...course, teacher_name: 'Cô T' }, reading] },
+    'an account id': { ...page, author_id: teacher }, 'a teacher id on a row': { ...page, rows: [{ ...course, teacher_id: teacher }, reading] },
+    'a teacher id that is not a uuid': { ...page, teacher_id: 'Cô T' }, 'a teacher id as a number': { ...page, teacher_id: 7 },
+    'no teacher id on an open request (null)': { ...page, teacher_id: null }, 'a teacher name': { ...page, rows: [{ ...course, teacher_name: 'Cô T' }, reading] },
     'an author on a row': { ...page, rows: [{ ...course, author_id: teacher }, reading] }, 'an email on a moved item': { ...page, transferred: [{ ...page.transferred[0], to_email: 'u@example.invalid' }] },
     'who received a moved item': { ...page, transferred: [{ ...page.transferred[0], to: teacher }] }, 'a lesson that is a course': { ...page, rows: [{ ...course, lessons: [{ ...course }] }, reading] },
     'lessons on a lesson': { ...page, rows: [course, { ...reading, kind: 'video_lesson', lessons: [] }] }, 'a learner-visible row without a switch': { ...page, rows: [course, { ...reading, learner_visible: true }] },
@@ -380,6 +393,14 @@ test('LC3d content list: paging arguments pass through, the answer is checked ke
   assert.equal((await list({ ...page, transferred: [] }, { ...staffBodies.teacher_deletion_content_list, cursor: 'course-t' })).status, 200);
   const closed = { ok: true, request_id: request, open: false, rows: [], next_cursor: null, transferred: [], summary: { courses: 0, lessons: 0, reading_units: 0, visible: 0, hidden: 0, pending_review: 0, transferred: 0 } };
   assert.equal((await list(closed)).status, 200);
+  // C (migration 20261212120000, NOT APPLIED): teacher_id is optional (the applied function has none: absent = unknown), a uuid while
+  // the request is open and null once it is closed; the Edge passes it through unchanged.
+  const withId = await list({ ...page, teacher_id: teacher });
+  assert.deepEqual([withId.status, withId.body.teacher_id], [200, teacher]);
+  assert.deepEqual([(await list(page)).status, 'teacher_id' in (await list(page)).body], [200, false], 'the old answer still works');
+  assert.equal((await list({ ...closed, teacher_id: null })).status, 200);
+  assert.equal((await list({ ...closed, teacher_id: teacher })).status, 503, 'a closed request names no one');
+  assert.equal((await list({ ...page, teacher_id: teacher.toUpperCase() })).status, 503, 'lower-case uuid only, as the database writes it');
   assert.equal(isDeletionContentList({ ...page, next_cursor: 'read-t' }), true);
   // Errors: a moved cursor is a conflict the screen answers by starting again; an unknown request is 404; a teacher is 403.
   const err = (code, message) => ownerPlane({ rpc: () => ({ data: null, error: { code, message } }) }).run(staffBodies.teacher_deletion_content_list);
