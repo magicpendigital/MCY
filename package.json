@@ -113,6 +113,7 @@
     "test:early-access": "node --test tests/early-access-handler.test.mjs tests/early-access-gate.test.mjs tests/early-access-client.test.mjs tests/early-access-sql-static.test.mjs",
     "test:owner-early-access-ui": "node --test tests/owner-early-access-ui.test.mjs",
     "test:owner-live-classes-ui": "node --test tests/owner-live-classes-ui.test.mjs",
+    "test:live-proposals-ui": "node --test tests/live-proposals-ui.test.mjs",
     "test:owner-contact-copy": "node --test tests/owner-contact-copy.test.mjs",
     "test:owner-contact-copy-rehearsal": "node --test tests/owner-contact-copy-rehearsal.cjs",
     "test:owner-contact-copy-log": "node --test tests/owner-contact-copy-log.test.mjs",

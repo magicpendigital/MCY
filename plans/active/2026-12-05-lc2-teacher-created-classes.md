@@ -126,6 +126,6 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng (màn staff mới, ch
 - [x] Owner duyệt bảng vẽ `LC2-Tao-lop` và trả lời Q1–Q7 (5/12: theo đề xuất)
 - [x] Migration nháp + diễn tập PGlite (phần 2, kế hoạch con `2026-12-11-lc2-proposals-backend.md`; nhánh `worktree-agent-af92331c45a83ab5b`, chưa merge, chưa áp)
 - [x] Edge + test handler (phần 2, cùng nhánh; chưa deploy, env tắt)
-- [ ] Staff UI + Playwright
+- [x] Staff UI + Playwright (12/12, kế hoạch con `2026-12-12-lc2-ui.md`, nhánh `worktree-agent-aa907767b12c993f8`, chưa gộp; chữ NHÁP chờ Owner)
 - [ ] QC độc lập R3
 - [ ] Áp staging / deploy (khi Owner yêu cầu)
