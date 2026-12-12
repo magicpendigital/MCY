@@ -127,13 +127,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /**
  * The teacher_roster answer as the move dialog needs it: active teachers first (role, profile and verified email, the same three the
  * server checks before teacher_not_active), then the ones that stopped, shown but not choosable.
- * The leaving teacher: the Owner's request carries no account id (contract), only the public name. So that a namesake is never
- * hidden by mistake (R3 review L6), the leaving teacher is left out only when exactly one roster entry has that exact name; with no
- * name, or two teachers of that name, nobody is left out (a move to the leaving teacher would be a no-op "đã ở đó" on the server).
+ * The leaving teacher: the content list answers its account id while the request is open (migration 20261212120000, `leavingId`);
+ * then exactly that roster entry is left out and a namesake always stays. Without the id (closed request, or the server before that
+ * migration) only the public name is known: so that a namesake is never hidden by mistake (R3 review L6), the leaving teacher is then
+ * left out only when exactly one roster entry has that exact name; with no name, or two teachers of that name, nobody is left out
+ * (a move to the leaving teacher would be a no-op "đã ở đó" on the server).
  * Teachers without a public name become "Giảng viên 1", "Giảng viên 2"… in roster order; a repeated name gets " (2)", " (3)"…
  * so every choice reads differently. The id stays in memory for the move call only, never in the DOM.
  */
-export function readRecipients(v: unknown, leavingName: string | null): Recipient[] | null {
+export function readRecipients(v: unknown, leavingName: string | null, leavingId: string | null = null): Recipient[] | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const list = (v as { teachers?: unknown }).teachers;
   if (!Array.isArray(list)) return null;
@@ -149,8 +151,9 @@ export function readRecipients(v: unknown, leavingName: string | null): Recipien
     raw.push({ userId: x.user_id, name, active: x.verified === true && x.role_active === true && x.profile_active === true, lessons });
   }
   const leaving = (leavingName || "").trim();
-  const namesakes = leaving ? raw.filter(r => r.name === leaving).length : 0;
-  const kept = namesakes === 1 ? raw.filter(r => r.name !== leaving) : raw;
+  const byId = typeof leavingId === "string" && UUID.test(leavingId);
+  const namesakes = !byId && leaving ? raw.filter(r => r.name === leaving).length : 0;
+  const kept = byId ? raw.filter(r => r.userId !== leavingId) : namesakes === 1 ? raw.filter(r => r.name !== leaving) : raw;
   const out: Recipient[] = [];
   const used: Record<string, number> = {};
   let unnamed = 0;

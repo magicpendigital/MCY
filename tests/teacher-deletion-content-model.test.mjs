@@ -86,6 +86,15 @@ test("recipients: active teachers first, stopped ones shown but not choosable, t
   assert.equal(readRecipients({ teachers: [t("a1", "Cô Lan"), t("c1", "")] }, null).length, 2);
   assert.equal(readRecipients(null, "A"), null);
   assert.equal(readRecipients({}, "A"), null);
+  // C (plan 2026-12-12-lc3d-leaver-id-and-republish): with the leaving teacher's id, exactly that entry goes and a namesake stays,
+  // whatever the names say; a bad or missing id falls back to the name rule above.
+  const a1 = "3c000000-0000-4000-8000-0000000000a1", a2 = "3c000000-0000-4000-8000-0000000000a2";
+  const byId = readRecipients({ teachers: [t("a1", "Cô Lan"), t("a2", "Cô Lan"), t("c1", "Cô Mai")] }, "Cô Lan", a2);
+  assert.deepEqual(byId.map(r => [r.userId, r.label]), [[a1, "Cô Lan"], ["3c000000-0000-4000-8000-0000000000c1", "Cô Mai"]]);
+  assert.deepEqual(readRecipients({ teachers: [t("a1", "Cô Lan"), t("c1", "Cô Mai")] }, "Cô Mai", a1).map(r => r.label), ["Cô Mai"], "the id wins over the name");
+  assert.equal(readRecipients({ teachers: [t("a1", "Cô Lan"), t("a2", "Cô Lan")] }, "Cô Lan", "Cô Lan").length, 2, "not a uuid: name rule (two namesakes: nobody out)");
+  assert.equal(readRecipients({ teachers: [t("a1", "Cô Lan"), t("c1", "Cô Mai")] }, "Cô Lan", null).length, 1, "no id: one namesake out by name");
+  assert.equal(readRecipients({ teachers: [t("a1", "Cô Lan")] }, null, "3c000000-0000-4000-8000-0000000000ff").length, 1, "an id not in the roster leaves everyone");
 });
 
 test("hide: one call per item with deferSnapshot, one rebuild at the end; stops at the first unconfirmed call", async () => {
