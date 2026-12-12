@@ -1,0 +1,22 @@
+/* LC2 part 2 proposal screens (teacher "Đề xuất lớp", Owner section in "Lớp trực tuyến"). Builds on .eao / .lco (owner-early-access.css,
+   owner-live.css). Plain selectors only (iOS 15, INC-001): no :has, @container, @layer, color-mix, native nesting, no viewport units.
+   Targets at least 44px; text fields 16px. */
+.lcp { margin-top: 24px; }
+.lcp-table td small, .lcp-table td .lco-small { display: block; }
+.lcp-table td .eao-actions { flex-wrap: wrap; gap: 6px; }
+.lcp-table button { min-height: 44px; }
+.lcp-locked { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 44px; padding: 10px 12px; border: 1px solid #c9cfc4;
+  border-radius: 10px; background: #f6f4ee; color: var(--owner-ink); font-size: 15px; }
+.lcp-own { margin: 0; padding: 10px 12px; border: 1px solid var(--owner-border); border-radius: 12px; background: #f4f1e8; color: var(--owner-ink);
+  font-size: 13px; line-height: 1.5; }
+.lcp-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 720px) { .lcp-grid { grid-template-columns: 1fr 1fr; } .lcp-grid .lcp-wide { grid-column: 1 / -1; } }
+.lcp-dlg .eao-field input[type="text"], .lcp-dlg .eao-field input[type="number"], .lcp-dlg .eao-field input[type="datetime-local"], .lcp-dlg .eao-field select,
+.lcp-dlg .eao-field textarea {
+  width: 100%; min-height: 44px; font-size: 16px; }
+.lcp-detail th[scope="row"] { font-weight: 600; text-align: left; vertical-align: top; }
+.lcp-detail td { vertical-align: top; }
+.lcp-foot { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-top: 14px; }
+.lcp-foot .eao-muted { margin: 0; flex: 1 1 220px; }
+.lcp-quote { overflow-wrap: anywhere; white-space: pre-line; }
+@media (prefers-reduced-motion: reduce) { .lcp *, .lcp-page *, .lcp-dlg * { transition: none; animation: none; } }
