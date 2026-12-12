@@ -40,7 +40,8 @@ async function openTeacher(page: Page, handler: (route: Route, body: Record<stri
   // Wave A: a recognised link loads the player at once. The player is a local fixture; nothing reaches YouTube.
   await page.route("https://www.youtube-nocookie.com/embed/**", route => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Embedded player fixture</title>" }));
   await page.route("https://i.ytimg.com/**", route => route.abort("blockedbyclient"));
-  await page.route(endpoint, route => { const body = route.request().postDataJSON(); return body.action === "read_tracking" ? (tracking ? reply(route, 200, { items: tracking }) : reply(route, 400, { error: "invalid_request" })) : handler(route, body); });
+  // LC1a: the sidebar "Thông báo" count reads notify_unread (covered by notifications-ui.spec.ts); answered as switched off here.
+  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "notify_unread") return reply(route, 404, { error: "live_classes_unavailable" }); return body.action === "read_tracking" ? (tracking ? reply(route, 200, { items: tracking }) : reply(route, 400, { error: "invalid_request" })) : handler(route, body); });
   await page.goto("/?workspace=teacher");
   await page.getByRole("button", { name: "Bài video của tôi", exact: true }).click();
 }
