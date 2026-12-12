@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Nhãn bài của giảng viên cho Chút (CL3)
 
-Trạng thái: **chờ Owner duyệt bản vẽ CL3 trên canvas** (lập 2026-12-13, chưa sửa mã). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-13-lesson-labels-for-chut.md`. Khi xong, cập nhật `PLAN.md`. Là bước 3 của [CL2](2026-12-13-chut-wider-suggestions.md): chuẩn bị dữ liệu để giai đoạn B (quy tắc) và C (AI trả phí) dùng.
+Trạng thái: **mã CL3 xong và đã commit trên `main` cục bộ (13/12); chưa push, chưa deploy Edge**. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-13-lesson-labels-for-chut.md`. Khi xong, cập nhật `PLAN.md`. Là bước 3 của [CL2](2026-12-13-chut-wider-suggestions.md): chuẩn bị dữ liệu để giai đoạn B (quy tắc) và C (AI trả phí) dùng.
 
 ## 1. Mục tiêu
 Owner 13/12: "Bổ sung các nhãn đề xuất vào workspace của giảng viên. Khi giảng viên tạo nội dung thiếu, hiện cảnh báo và ghi chú để giảng viên hiểu vai trò và tầm quan trọng của những nội dung đó." Mục tiêu: form "Tạo bài video" của giảng viên có thêm một bước **"Nhãn cho Chút"** khai nhịp, nằm sàn, mức hướng dẫn (bắt buộc để Chút dùng bài) và ý định, năng lượng, hoàn cảnh (nên có); thiếu nhãn thì hiện cảnh báo nói rõ hậu quả và lý do. Nhãn lưu cùng phiên bản bài, Owner thấy khi duyệt. **Chưa** đưa nhãn tới học viên và chưa đổi cách Chút chọn bài (đó là giai đoạn B, kế hoạch riêng).
@@ -91,7 +91,7 @@ Hiện giảng viên chỉ khai: link, tên, tóm tắt, thời lượng, khung 
 
 ## Progress
 - [x] 1 Lập kế hoạch (13/12, chưa sửa mã)
-- [ ] 2 Bản vẽ CL3 trên canvas, Owner duyệt
-- [ ] 3 Hợp đồng `labels` + test
-- [ ] 4 Bước form, cảnh báo, hiển thị cho Owner + test
-- [ ] 5 Rà soát, gộp `main`, `PLAN.md`
+- [x] 2 Bản vẽ CL3 trên canvas, Owner duyệt (13/12: duyệt bản vẽ và chữ NHÁP; 4 nhãn bắt buộc, 3 nhãn tùy chọn; cảnh báo không chặn lưu/gửi; Edge và push chờ yêu cầu riêng)
+- [x] 3 Hợp đồng `labels` + test (`contentWorkspaceContract.ts`, `tests/lesson-labels.test.mjs`)
+- [x] 4 Bước form, cảnh báo, hiển thị cho Owner + test (làm xong 13/12; rà soát độc lập không thấy lỗi dữ liệu; đã sửa 3 điểm nhỏ). **Lệch so với bản vẽ:** thẻ "Đủ nhãn / Chưa đủ nhãn" chỉ hiện ở trang chi tiết bài, chưa hiện ở danh sách vì RPC `mcy_content_list` không trả nội dung bài; hiện ở danh sách cần một migration nhỏ (Owner quyết riêng).
+- [x] 5 Rà soát, gộp `main`, `PLAN.md` (cổng R2 xong; commit trên `main` cục bộ). **Còn chờ yêu cầu riêng của Owner:** deploy Edge hợp đồng lên staging (trước), rồi push `main`. Lùi Edge sau khi đã có bài gắn nhãn thì các bài đó rơi khỏi snapshot học viên.

@@ -228,3 +228,19 @@
   .tw-check-row { grid-template-columns: 30px 1fr; }
   .tw-check-row > span:nth-child(3), .tw-check-row > .tw-check-side { grid-column: 2; }
 }
+
+/* CL3 (Owner 13/12): the "Nhãn" step. Chips are real radios/checkboxes (no custom pointer code), 44 px tall. */
+.tw-labels { display: flex; flex-direction: column; gap: 14px; }
+.tw-label-group { margin: 0; padding: 12px 14px; border: 1px solid #d7ded1; border-radius: 12px; background: #fff; min-width: 0; }
+.tw-label-group > legend, .tw-label-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 4px; font-weight: 700; font-size: 16px; }
+.tw-label-head { padding: 0; margin-bottom: 4px; }
+.tw-need { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; background: #f7efe2; color: #7a5a2e; font-size: 12px; font-weight: 600; }
+.tw-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.tw-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border: 1px solid #c9d2c3; border-radius: 999px; background: #fff; color: #2f4535; font-size: 15px; cursor: pointer; }
+.tw-chip input { width: 20px; height: 20px; margin: 0; accent-color: #425d48; }
+.tw-chip.is-on { border-color: #425d48; background: #e9eee5; font-weight: 600; }
+.tw-chip.is-off { opacity: .5; cursor: not-allowed; }
+.tw-chip:focus-within { outline: 2px solid #425d48; outline-offset: 2px; }
+.tw-labels-summary { margin: 14px 0; }
+.tw-chips-read { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; padding: 0; list-style: none; }
+.tw-chips-read li { padding: 4px 10px; border-radius: 999px; background: #eef1ea; color: #2f4535; font-size: 13px; }

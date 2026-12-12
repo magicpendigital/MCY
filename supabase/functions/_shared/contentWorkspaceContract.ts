@@ -35,10 +35,42 @@ const languageTag = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
 export const lessonAreaIds = ["neck-shoulders", "back", "hips-legs", "whole-body", "poses"] as const;
 export const validAreas = (v: unknown): v is string[] => Array.isArray(v) && v.length <= lessonAreaIds.length && new Set(v).size === v.length && v.every(a => (lessonAreaIds as readonly string[]).includes(a as string));
 
+// CL3 (Owner 13/12): labels the teacher declares so Chút (rule-based now, AI later) can choose lessons. Same words as the Owner's layer-2
+// catalogue (supabase/functions/_shared/layer2Catalog.ts: pace, guidance, floorContact, energy, intents) plus a few situation labels.
+// A lesson is "complete" for Chút when it has areas, pace, floorContact and guidance; the rest only sharpen the choice. Every value is
+// a closed word: no free text, no age or health label. A draft may carry any part of it; only the shape is checked here.
+export const labelPaces = ["slow", "steady"] as const;
+export const labelGuidance = ["more", "less"] as const;
+export const labelEnergies = ["Rất thấp", "Thấp", "Bình thường", "Khá ổn", "Tràn đầy"] as const;
+export const labelIntents = ["Thả lỏng", "Bắt nhịp", "Tập trung"] as const;
+export const labelContexts = ["ngoi_nhieu", "nguoi_moi", "tap_tren_ghe", "nhe_khop", "truoc_ngu"] as const;
+export const maxLabelContexts = 3;
+const closedSubset = (v: unknown, allowed: readonly string[], max: number) => Array.isArray(v) && v.length <= max && new Set(v).size === v.length && v.every(x => typeof x === "string" && allowed.includes(x));
+export const validLabels = (v: unknown): boolean => {
+  if (!plain(v) || !onlyKeys(v, ["pace", "floorContact", "guidance", "intents", "energy", "contexts"])) return false;
+  return (v.pace === undefined || (labelPaces as readonly unknown[]).includes(v.pace))
+    && (v.floorContact === undefined || typeof v.floorContact === "boolean")
+    && (v.guidance === undefined || (labelGuidance as readonly unknown[]).includes(v.guidance))
+    && (v.intents === undefined || closedSubset(v.intents, labelIntents, labelIntents.length))
+    && (v.energy === undefined || closedSubset(v.energy, labelEnergies, labelEnergies.length))
+    && (v.contexts === undefined || closedSubset(v.contexts, labelContexts, maxLabelContexts));
+};
+// What a lesson still lacks before Chút may use it. Reads only the payload, so the client, the Owner screens and a later publisher agree.
+export const missingForChut = (payload: unknown): ("areas" | "pace" | "floorContact" | "guidance")[] => {
+  const p = plain(payload) ? payload : {};
+  const l = plain(p.labels) ? p.labels : {};
+  const missing: ("areas" | "pace" | "floorContact" | "guidance")[] = [];
+  if (!Array.isArray(p.areas) || p.areas.length === 0) missing.push("areas");
+  if (l.pace !== "slow" && l.pace !== "steady") missing.push("pace");
+  if (typeof l.floorContact !== "boolean") missing.push("floorContact");
+  if (l.guidance !== "more" && l.guidance !== "less") missing.push("guidance");
+  return missing;
+};
+
 export function validPayload(kind: string, payload: unknown): boolean {
   if (!plain(payload)) return false;
   if (kind === "video_lesson") {
-    return onlyKeys(payload, ["youtubeId", "summary", "durationLabel", "orientation", "visibility", "captionsVerified", "captionLanguages", "tags", "areas"])
+    return onlyKeys(payload, ["youtubeId", "summary", "durationLabel", "orientation", "visibility", "captionsVerified", "captionLanguages", "tags", "areas", "labels"])
       && typeof payload.youtubeId === "string" && youtubeId.test(payload.youtubeId)
       && str(payload.summary, 1, 1000)
       && typeof payload.durationLabel === "string" && durationLabel.test(payload.durationLabel)
@@ -47,7 +79,8 @@ export function validPayload(kind: string, payload: unknown): boolean {
       && (payload.captionsVerified === undefined || typeof payload.captionsVerified === "boolean")
       && (payload.captionLanguages === undefined || strings(payload.captionLanguages, 6, 12, languageTag))
       && (payload.tags === undefined || strings(payload.tags, 8, 40))
-      && (payload.areas === undefined || validAreas(payload.areas));
+      && (payload.areas === undefined || validAreas(payload.areas))
+      && (payload.labels === undefined || validLabels(payload.labels));
   }
   if (kind === "course_group") {
     const g = payload.guidance;

@@ -4,6 +4,7 @@ import { reviewChecks, type ReviewChecklist } from "../../supabase/functions/_sh
 import { validPayload, screenTextKeys } from "../../supabase/functions/_shared/contentWorkspaceContract";
 import { msg, type MessageKey } from "../i18n";
 import { LearnerPreviewCard } from "./LearnerPreviewCard";
+import { LessonLabelsSummary } from "./LessonLabelsSummary";
 import { AreaPicker } from "./AreaPicker";
 import { lessonAreas } from "../courses/lessonFinder";
 import { BulkShareSection, LegacyLessonsPanel, OwnerShareSection, type ShareState } from "./ContentSharing";
@@ -94,7 +95,7 @@ const entryMap = (s: string): Record<string, string> => { const out: Record<stri
 const entryLines = (m: Record<string, string>) => screenTextKeys.filter(k => (m[k] ?? "").trim() !== "").map(k => `${k}=${m[k].trim()}`).join("\n");
 const lines = (s: string) => s.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
 
-type Draft = { id: string | null; seq: number; kind: Exclude<Kind, "reading_unit">; title: string; youtubeId: string; summary: string; duration: string; orientation: "portrait" | "landscape"; tags: string; areas: string[];
+type Draft = { id: string | null; seq: number; kind: Exclude<Kind, "reading_unit">; title: string; youtubeId: string; summary: string; duration: string; orientation: "portrait" | "landscape"; tags: string; areas: string[]; labels?: unknown;
   lessonIds: string[]; benefits: string; cautions: string; locale: "vi-VN" | "en-US"; entries: string };
 const blankDraft = (kind: Draft["kind"] = "video_lesson"): Draft => ({ id: null, seq: 0, kind, title: "", youtubeId: "", summary: "", duration: "", orientation: "portrait", tags: "", areas: [], lessonIds: [], benefits: "", cautions: "", locale: "vi-VN", entries: "" });
 function draftFrom(v: Version): Draft | null {
@@ -102,13 +103,13 @@ function draftFrom(v: Version): Draft | null {
   const p = v.payload, g = (p.guidance ?? {}) as Record<string, unknown>;
   const entries = (p.entries ?? {}) as Record<string, string>;
   return { id: v.item_id, seq: v.latest_seq, kind: v.kind, title: v.title, youtubeId: String(p.youtubeId ?? ""), summary: String(p.summary ?? ""), duration: String(p.durationLabel ?? ""),
-    orientation: p.orientation === "landscape" ? "landscape" : "portrait", tags: asStrings(p.tags).join(", "), areas: Array.isArray(p.areas) ? asStrings(p.areas) : lessonAreas({ title: v.title }, "gentle"), lessonIds: asStrings(p.lessonIds), benefits: asStrings(g.benefits).join("\n"), cautions: asStrings(g.cautions).join("\n"),
+    orientation: p.orientation === "landscape" ? "landscape" : "portrait", tags: asStrings(p.tags).join(", "), areas: Array.isArray(p.areas) ? asStrings(p.areas) : lessonAreas({ title: v.title }, "gentle"), labels: p.labels, lessonIds: asStrings(p.lessonIds), benefits: asStrings(g.benefits).join("\n"), cautions: asStrings(g.cautions).join("\n"),
     locale: p.locale === "en-US" ? "en-US" : "vi-VN", entries: Object.entries(entries).map(([k, t]) => `${k}=${t}`).join("\n") };
 }
 function payloadOf(d: Draft): Record<string, unknown> {
   if (d.kind === "video_lesson") {
     const tags = d.tags.split(",").map(t => t.trim()).filter(Boolean);
-    return { youtubeId: d.youtubeId.trim(), summary: d.summary.trim(), durationLabel: d.duration.trim(), orientation: d.orientation, areas: d.areas, ...(tags.length ? { tags } : {}) };
+    return { youtubeId: d.youtubeId.trim(), summary: d.summary.trim(), durationLabel: d.duration.trim(), orientation: d.orientation, areas: d.areas, ...(tags.length ? { tags } : {}), ...(d.labels !== undefined ? { labels: d.labels } : {}) };
   }
   if (d.kind === "course_group") {
     const benefits = lines(d.benefits), cautions = lines(d.cautions);
@@ -435,6 +436,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
         {version.author_kind === "mcy" && version.kind !== "reading_unit" && version.seq === version.latest_seq && <button type="button" disabled={busy} onClick={() => setDraft(draftFrom(version))}>Sửa (phiên bản mới)</button>}
       </div>
       {version.author_kind === "teacher" && <p className="owner-hub-note">Nội dung của giảng viên: Owner chỉ duyệt hoặc yêu cầu sửa, không sửa trực tiếp.</p>}
+      {version.author_kind === "teacher" && version.kind === "video_lesson" && <LessonLabelsSummary payload={version.payload} audience="owner" />}
 
       <section className="owner-hub-learner" aria-label="Xem như học viên thấy"><h4>Xem như học viên thấy</h4>
         <LearnerPreviewCard version={version} byline={byline(version)} lesson={titleOf}

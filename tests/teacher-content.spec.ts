@@ -64,6 +64,85 @@ test("a teacher sees only own lessons with status, the author label from the pro
   await list.getByRole("button", { name: /Bài của tôi/ }).click();
   await expect(page.getByLabel("Ghi chú của Owner")).toContainText("Hãy rút gọn phần mô tả.");
   await expect(page.getByRole("button", { name: /Xuất bản|Bật hiển thị|Ghi kết quả duyệt/ })).toHaveCount(0);
+  // CL3: an old lesson without labels stays open and says what is missing; the teacher has no Owner-only safety note
+  await expect(page.getByTestId("labels-tag")).toContainText("Chưa đủ nhãn");
+  await expect(page.getByTestId("labels-owner-safety")).toHaveCount(0);
+});
+
+// CL3 (board CL3, Owner approved 13/12): the "Nhãn" step. Missing labels warn but never block; chosen labels are saved as `labels`.
+async function reachLabels(page: Page) {
+  await page.getByRole("button", { name: "Soạn bài mới" }).click();
+  const form = lessonForm(page);
+  await form.getByLabel("Dán link YouTube của bạn").fill("AAAAAAAAAAA");
+  await form.getByLabel("Thời lượng (phút:giây)").fill("1:00");
+  await nextStep(page);
+  await form.getByLabel("Tên bài", { exact: true }).fill("Giãn lưng nhẹ");
+  await form.getByLabel("Tóm tắt", { exact: true }).fill("Mô tả ngắn");
+  await form.getByLabel("Lưng", { exact: true }).check();
+  await nextStep(page);
+  return form;
+}
+test("the Nhãn step explains each label, warns about what is missing without blocking, and saves the chosen labels", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [] });
+    if (body.action === "save_content") { writes.push(body); return reply(r, 200, { receipt: { item_id: "video-9999999999999999", seq: 1, status: "draft" } }); }
+    return reply(r, 200, { notes: [] });
+  });
+  const form = await reachLabels(page);
+  await expect(form.locator("[aria-current=step]")).toContainText("Nhãn");
+  await expect(form.getByRole("list", { name: "Các bước tạo bài" }).getByRole("listitem")).toHaveCount(5);
+  await expect(form.getByTestId("label-areas")).toContainText("Lưng");
+  const alert = form.getByTestId("labels-missing");
+  await expect(alert).toContainText("thiếu nhịp, nằm sàn, mức hướng dẫn");
+  await expect(alert).toContainText("Bạn vẫn lưu và gửi được");
+  await expect(alert).toContainText("Chút sẽ chưa dùng bài này");
+  // each "?" is a real button that opens its explanation
+  const help = form.getByRole("button", { name: "Giải thích: Có nằm sàn không?" });
+  await help.click();
+  await expect(form.getByRole("note").filter({ hasText: "Khai sai thì Chút sẽ gợi ý nhầm bài cho họ" })).toBeVisible();
+  const box = await help.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(44); expect(box!.height).toBeGreaterThanOrEqual(44);
+  await form.getByRole("radio", { name: "Chậm" }).check();
+  await form.getByRole("radio", { name: "Không nằm sàn" }).check();
+  await expect(form.getByTestId("labels-missing")).toContainText("thiếu mức hướng dẫn");
+  await form.getByRole("radio", { name: "Nói nhiều, từng bước" }).check();
+  await expect(form.getByTestId("labels-complete")).toContainText("Đủ nhãn");
+  await expect(form.getByTestId("labels-missing")).toHaveCount(0);
+  // optional labels: contexts stop at three
+  for (const name of ["Ngồi nhiều", "Người mới", "Tập trên ghế"]) await form.getByRole("checkbox", { name }).check();
+  await expect(form.getByRole("checkbox", { name: "Nhẹ khớp" })).toBeDisabled();
+  await expect(form.getByTestId("label-contexts")).toContainText("đã chọn 3/3");
+  await form.getByRole("checkbox", { name: "Thả lỏng" }).check();
+  await nextStep(page);
+  await nextStep(page);
+  await expect(form.getByTestId("labels-send-warning")).toHaveCount(0);
+  await form.getByRole("radio", { name: /Lưu nháp, làm tiếp sau/ }).check();
+  await form.getByRole("button", { name: "Lưu nháp", exact: true }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].payload.labels).toEqual({ pace: "slow", floorContact: false, guidance: "more", intents: ["Thả lỏng"], contexts: ["ngoi_nhieu", "nguoi_moi", "tap_tren_ghe"] });
+});
+
+test("a lesson without labels can still be saved; the Gửi step warns once and offers the way back to the labels", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [] });
+    if (body.action === "save_content") { writes.push(body); return reply(r, 200, { receipt: { item_id: "video-9999999999999999", seq: 1, status: "draft" } }); }
+    return reply(r, 200, { notes: [] });
+  });
+  const form = await reachLabels(page);
+  await nextStep(page);
+  await nextStep(page);
+  const warn = form.getByTestId("labels-send-warning");
+  await expect(warn).toContainText("Bài chưa đủ nhãn: thiếu nhịp, nằm sàn, mức hướng dẫn");
+  await warn.getByRole("button", { name: "Quay lại điền nhãn" }).click();
+  await expect(form.locator("[aria-current=step]")).toContainText("Nhãn");
+  await nextStep(page);
+  await nextStep(page);
+  await form.getByRole("radio", { name: /Lưu nháp, làm tiếp sau/ }).check();
+  await form.getByRole("button", { name: "Lưu nháp", exact: true }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].payload.labels).toBeUndefined();
 });
 
 // Owner 1/12: the server list is Owner-wide (review needs it), but "Bài video của tôi" / "Khóa học của tôi" show only the signed-in account's own work.
@@ -113,12 +192,15 @@ test("writing a lesson validates locally, saves a version with the exact expecte
   await form.getByLabel("Cổ và vai").check();
   await form.getByLabel("Tư thế", { exact: true }).uncheck();
   await nextStep(page);
+  await expect(form.locator("[aria-current=step]")).toContainText("Nhãn");                        // CL3: labels for Chút sit between the words and the preview
+  await nextStep(page);
   await expect(form.getByRole("region", { name: "Xem bài như học viên thấy" })).toContainText("Giảng viên Thử");
   await nextStep(page);
   await form.getByRole("radio", { name: /^Gửi Owner xem/ }).check();
   await form.getByRole("button", { name: "Gửi Owner xem", exact: true }).click();
   await expect(page.getByText("Đã lưu và gửi cho Owner duyệt.")).toBeVisible();
   expect(writes.map(w => w.action)).toEqual(["save_content", "submit_content"]);
+  expect(writes[0].payload.labels).toBeUndefined();                                            // nothing chosen: the payload carries no labels, and saving was not blocked
   expect(writes[0]).toMatchObject({ itemId: mine.item_id, kind: "video_lesson", expectedSeq: 1, payload: { youtubeId: "BBBBBBBBBBB", orientation: "landscape", areas: ["neck-shoulders", "back"] } });   // a watch link means a landscape video; a Shorts link means portrait
   expect(writes[0].actorId).toBeUndefined();
   expect(writes[1]).toMatchObject({ itemId: mine.item_id, expectedSeq: 2 });
@@ -207,6 +289,7 @@ test("a refused write is explained and a conflict asks for a reload", async ({ p
   await form.getByLabel("Tóm tắt", { exact: true }).fill("Mô tả ngắn");
   await nextStep(page);
   await nextStep(page);
+  await nextStep(page);
   await form.getByRole("radio", { name: /Lưu nháp, làm tiếp sau/ }).check();
   await form.getByRole("button", { name: "Lưu nháp", exact: true }).click();
   await expect(page.getByText("Nội dung vừa thay đổi ở nơi khác.", { exact: false })).toBeVisible();
@@ -223,6 +306,10 @@ test("the Owner must write a note to the author when asking for changes, and it 
     return reply(r, 200, body.action === "review_content" ? { receipt: { revision: 1, decision: body.decision }, snapshotSynced: undefined } : { receipt: { item_id: body.itemId, seq: body.seq } });
   });
   await page.getByRole("list", { name: "Danh sách nội dung" }).getByRole("button", { name: /Fictional lesson/ }).click();
+  // CL3: the Owner sees what the teacher declared for Chút, and that safety labels are the teacher's word; incomplete labels do not block review
+  await expect(page.getByTestId("labels-summary")).toContainText("Nhãn giảng viên khai");
+  await expect(page.getByTestId("labels-owner-safety")).toContainText("Hãy xem video đối chiếu trước khi duyệt");
+  await expect(page.getByTestId("labels-owner-missing")).toContainText("Bạn vẫn duyệt được");
   await declare(page);
   await page.getByRole("button", { name: "Ghi kết quả duyệt" }).click();
   await expect(page.getByText("Ghi chú gửi tác giả là bắt buộc khi yêu cầu sửa.")).toBeVisible();

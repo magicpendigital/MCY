@@ -6,22 +6,17 @@ import { durationLabelFrom, youtubeLinkFrom } from "./youtubeInput";
 import { writeLocal } from "./localDraft";
 import { LESSON_AREAS, lessonAreas } from "../courses/lessonFinder";
 import { lessonThumbnailUrl } from "../courses/lessonThumbnail";
+import { LABEL_STEP, blankLesson, validLocalLesson, upgradeLocalLesson, type LessonForm, type LessonStep, type LocalLesson } from "./lessonDraft";
+import { CONTEXT_CHOICES, CONTEXT_LABEL, ENERGY_CHOICES, FLOOR_CHOICES, GUIDANCE_CHOICES, INTENT_CHOICES, MAX_CONTEXTS, PACE_CHOICES, COMPLETE_LINE, missingFor, missingSendWarning, missingWarning, type LabelForm } from "./lessonLabels";
 
-// Wave A (board A2, Owner approved 29/11): "Tạo bài video" is its own page in four steps (Link → Nội dung → Xem → Gửi). MCY fills in
+// Wave A (board A2, Owner approved 29/11) and CL3 (board CL3, Owner approved 13/12): "Tạo bài video" is its own page in five steps (Link → Nội dung → Nhãn → Xem → Gửi). MCY fills in
 // what it can read from the link (id, Shorts frame, duration from the player); the teacher can still change each value. Each change is
-// kept on this device; the server only receives the lesson when the teacher chooses to save or send in step 4.
-export type LessonForm = { id: string | null; seq: number; title: string; youtubeId: string; summary: string; duration: string; orientation: "portrait" | "landscape"; tags: string; areas: string[] };
-export type LessonStep = 1 | 2 | 3 | 4;
+// kept on this device; the server only receives the lesson when the teacher chooses to save or send in step 5.
 export type SendChoice = "submit" | "draft" | "course";
-export const blankLesson: LessonForm = { id: null, seq: 0, title: "", youtubeId: "", summary: "", duration: "", orientation: "landscape", tags: "", areas: [] };
-export type LocalLesson = { form: LessonForm; step: LessonStep; at: string };
-export const validLocalLesson = (v: unknown): v is LocalLesson => {
-  const d = v as LocalLesson;
-  return !!d && typeof d === "object" && !!d.form && typeof d.form === "object" && typeof d.form.title === "string" && typeof d.form.youtubeId === "string"
-    && typeof d.form.summary === "string" && typeof d.form.duration === "string" && Array.isArray(d.form.areas) && [1, 2, 3, 4].includes(d.step) && typeof d.at === "string";
-};
+export { blankLesson, validLocalLesson, upgradeLocalLesson };
+export type { LessonForm, LessonStep, LocalLesson };
 const durationPattern = /^\d{1,2}:\d{2}$/;
-const stepNames = ["Link", "Nội dung", "Xem", "Gửi"] as const;
+const stepNames = ["Link", "Nội dung", "Nhãn", "Xem", "Gửi"] as const;
 const choiceButton: Record<SendChoice, string> = { submit: "Gửi Owner xem", draft: "Lưu nháp", course: "Gửi xem và thêm vào khóa" };
 const notRecognised = "MCY chưa nhận ra link này. Hãy mở video trên YouTube, bấm Chia sẻ, chép link rồi dán lại.";
 
@@ -31,7 +26,7 @@ export function LessonWizard({ userId, initial, initialStep, busy, stale, author
 }) {
   const [form, setForm] = useState(initial);
   const [step, setStep] = useState<LessonStep>(initialStep);
-  const [reached, setReached] = useState<LessonStep>(initial.id ? 4 : initialStep);
+  const [reached, setReached] = useState<LessonStep>(initial.id ? 5 : initialStep);
   const [choice, setChoice] = useState<SendChoice>("submit");
   const [autoDuration, setAutoDuration] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
@@ -85,7 +80,9 @@ export function LessonWizard({ userId, initial, initialStep, busy, stale, author
   };
   // "Thoát" keeps the work on this device at once (the timed save may not have run yet); "Việc của tôi" then offers "Làm tiếp".
   const exit = () => { if (dirty.current) writeLocal(userId, "lesson", { form, step, at: new Date().toISOString() } satisfies LocalLesson); onClose(); };
-  const next = () => { if (step < 4) go((step + 1) as LessonStep); else { const issue = problemFor(3); if (issue) { onError(issue); return; } onSend({ ...form, youtubeId: link!.id }, choice); } };
+  const next = () => { if (step < 5) go((step + 1) as LessonStep); else { const issue = problemFor(3); if (issue) { onError(issue); return; } onSend({ ...form, youtubeId: link!.id }, choice); } };
+  const missing = missingFor(form.areas, form.labels);
+  const setLabels = (patch: Partial<LabelForm>) => { dirty.current = true; setForm(f => ({ ...f, labels: { ...f.labels, ...patch } })); };
   const suggestion = lessonAreas({ title: form.title }, "gentle");
   const areaName = (id: string) => LESSON_AREAS.find(a => a.id === id)?.label ?? id;
   const thumb = link ? lessonThumbnailUrl(link.id) : null;
@@ -138,7 +135,25 @@ export function LessonWizard({ userId, initial, initialStep, busy, stale, author
         </Field>
       </>}
 
-      {step === 3 && <section className="tw-preview" aria-label="Xem bài như học viên thấy">
+      {step === LABEL_STEP && <section className="tw-labels" aria-label="Nhãn cho Chút">
+        <p className="tw-muted">Nhãn để Chút gợi ý đúng bài. Khi học viên chọn một vùng, Chút chọn bài dựa vào các nhãn bạn khai ở đây. Bài thiếu nhãn vẫn xem được trong Khám phá, nhưng Chút sẽ chưa gợi ý.</p>
+        <p className="tw-note">Khai đúng với bài, không khai theo mong muốn; nhãn không phải lời hứa về cơ thể người tập.</p>
+        <div className="tw-label-group"><div className="tw-label-head"><b>Vùng</b><span className="tw-need">{form.areas.length ? "Đã chọn ở bước 2" : "Cần để Chút dùng"}</span><HelpToggle topic="areas" /></div>
+          <p className="tw-muted" data-testid="label-areas">{form.areas.length ? form.areas.map(areaName).join(", ") : "Chưa chọn vùng nào."}{" "}
+            <button type="button" className="tw-button tw-quiet" onClick={() => go(2)}>{form.areas.length ? "Đổi ở bước 2" : "Chọn ở bước 2"}</button></p></div>
+        <LabelChoice name="nhịp" legend="Nhịp của bài" topic="pace" required value={form.labels.pace} choices={PACE_CHOICES} onChange={pace => setLabels({ pace })} />
+        <LabelChoice name="nằm sàn" legend="Có nằm sàn không?" topic="floor" required value={form.labels.floor} choices={FLOOR_CHOICES} onChange={floor => setLabels({ floor })} />
+        <LabelChoice name="mức hướng dẫn" legend="Mức hướng dẫn" topic="guidance" required value={form.labels.guidance} choices={GUIDANCE_CHOICES} onChange={guidance => setLabels({ guidance })} />
+        <p className="tw-muted"><b>Không bắt buộc</b>, nhưng càng đủ thì Chút càng gợi ý đúng người đúng lúc.</p>
+        <LabelMany legend="Ý định chính" topic="intents" choices={INTENT_CHOICES.map(id => ({ id, label: id }))} value={form.labels.intents} onChange={intents => setLabels({ intents })} />
+        <LabelMany legend="Mức năng lượng hợp với bài" topic="energy" choices={ENERGY_CHOICES.map(id => ({ id, label: id }))} value={form.labels.energy} onChange={energy => setLabels({ energy })} />
+        <LabelMany legend="Hoàn cảnh hợp (tối đa 3)" topic="contexts" max={MAX_CONTEXTS} choices={CONTEXT_CHOICES.map(id => ({ id, label: CONTEXT_LABEL[id] }))} value={form.labels.contexts} onChange={contexts => setLabels({ contexts })} />
+        {missing.length > 0
+          ? <p className="owner-inline-warning" role="status" data-testid="labels-missing">{missingWarning(missing)}</p>
+          : <p className="tw-auto" role="status" data-testid="labels-complete">{COMPLETE_LINE}</p>}
+      </section>}
+
+      {step === 4 && <section className="tw-preview" aria-label="Xem bài như học viên thấy">
         <p className="tw-muted">Học viên sẽ thấy bài của bạn như thế này trong ứng dụng (sau khi Owner duyệt và bật hiển thị).</p>
         <div className="tw-phone"><div className="tw-card">
           {thumb && <img className={form.orientation === "portrait" ? "is-portrait" : undefined} src={thumb} alt="" onError={e => { e.currentTarget.hidden = true; }} />}
@@ -150,22 +165,46 @@ export function LessonWizard({ userId, initial, initialStep, busy, stale, author
         <p className="tw-note">Sai chỗ nào thì bấm “Quay lại” để sửa. Ảnh bìa lấy từ YouTube.</p>
       </section>}
 
-      {step === 4 && <fieldset className="tw-choices"><legend>Bạn muốn làm gì với bài này?</legend>
+      {step === 5 && <>{missing.length > 0 && <div className="owner-inline-warning" role="alert" data-testid="labels-send-warning"><span>{missingSendWarning(missing)}</span>{" "}
+          <button type="button" className="tw-button tw-quiet" onClick={() => go(LABEL_STEP)}>Quay lại điền nhãn</button></div>}
+      <fieldset className="tw-choices"><legend>Bạn muốn làm gì với bài này?</legend>
         {([["submit", "Gửi Owner xem", "Owner đọc và duyệt. “Việc của tôi” cho biết khi Owner xem xong."],
           ["draft", "Lưu nháp, làm tiếp sau", "Lưu một phiên bản nháp lên máy chủ. Chưa ai thấy bài; bạn mở lại ở “Bài video của tôi”."],
           ["course", "Gửi xem và thêm vào khóa", "Gửi Owner xem, rồi mở trang “Tạo khóa” với bài này đã chọn sẵn."]] as const).map(([value, name, text]) =>
           <label key={value} className={`tw-choice${choice === value ? " is-on" : ""}`}><input type="radio" name="tw-send" value={value} checked={choice === value} onChange={() => setChoice(value)} />
             <span><b>{name}</b><span>{text}</span></span></label>)}
         <p className="tw-note">Bài chỉ tới học viên sau khi Owner <b>duyệt</b> và <b>bật hiển thị</b>, qua một khóa đang hiện. Mỗi lần lưu tạo một phiên bản mới; phiên bản cũ giữ nguyên.</p>
-      </fieldset>}
+      </fieldset></>}
 
       <div className="owner-form-footer tw-footer">
         {step > 1 ? <button type="button" className="tw-button tw-quiet" onClick={() => go((step - 1) as LessonStep)}>← Quay lại</button> : <span />}
         <span className="tw-saved" data-testid="local-saved">{savedAt ? "Đã lưu nháp trên máy này" : ""}</span>
         <span className="tw-footer-actions">
           <button type="button" className="tw-button tw-quiet" onClick={exit}>Thoát</button>
-          <button type="submit" className="owner-primary tw-primary">{step < 4 ? `Tiếp: ${stepNames[step as 1 | 2 | 3]} →` : choiceButton[choice]}</button>
+          <button type="submit" className="owner-primary tw-primary">{step < 5 ? `Tiếp: ${stepNames[step as 1 | 2 | 3 | 4]} →` : choiceButton[choice]}</button>
         </span>
       </div>
     </fieldset></form>;
+}
+
+// One required label: a single choice, with the word "Cần để Chút dùng" until chosen and a "?" that says why it matters.
+function LabelChoice<T extends string>({ name, legend, topic, required, value, choices, onChange }: {
+  name: string; legend: string; topic: "pace" | "floor" | "guidance"; required?: boolean; value: "" | T; choices: readonly { id: T; label: string }[]; onChange: (next: T) => void;
+}) {
+  return <fieldset className="tw-label-group" data-testid={`label-${topic}`}>
+    <legend><span>{legend}</span>{required && <span className="tw-need">{value ? "Đã chọn" : "Cần để Chút dùng"}</span>}<HelpToggle topic={topic} /></legend>
+    <div className="tw-chips">{choices.map(c => <label key={c.id} className={`tw-chip${value === c.id ? " is-on" : ""}`}>
+      <input type="radio" name={`label-${name}`} checked={value === c.id} onChange={() => onChange(c.id)} />{c.label}</label>)}</div>
+  </fieldset>;
+}
+// An optional label: any number of choices, up to `max` when given (the rest are disabled, with the count shown).
+function LabelMany({ legend, topic, choices, value, max, onChange }: {
+  legend: string; topic: "intents" | "energy" | "contexts"; choices: readonly { id: string; label: string }[]; value: string[]; max?: number; onChange: (next: string[]) => void;
+}) {
+  const full = max !== undefined && value.length >= max;
+  return <fieldset className="tw-label-group" data-testid={`label-${topic}`}>
+    <legend><span>{legend}</span>{max !== undefined && <span className="tw-need">đã chọn {value.length}/{max}</span>}<HelpToggle topic={topic} /></legend>
+    <div className="tw-chips">{choices.map(c => { const on = value.includes(c.id); return <label key={c.id} className={`tw-chip${on ? " is-on" : ""}${!on && full ? " is-off" : ""}`}>
+      <input type="checkbox" checked={on} disabled={!on && full} onChange={e => onChange(e.target.checked ? [...value, c.id] : value.filter(x => x !== c.id))} />{c.label}</label>; })}</div>
+  </fieldset>;
 }

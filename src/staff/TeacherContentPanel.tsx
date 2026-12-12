@@ -3,7 +3,9 @@ import { getAccountBoundSupabaseClient } from "../backend/supabase";
 import { validPayload } from "../../supabase/functions/_shared/contentWorkspaceContract";
 import { lessonAreas } from "../courses/lessonFinder";
 import { youtubeIdFrom } from "./youtubeInput";
-import { LessonWizard, blankLesson, validLocalLesson, type LessonForm, type LessonStep, type SendChoice } from "./LessonWizard";
+import { LessonWizard, blankLesson, validLocalLesson, upgradeLocalLesson, type LessonForm, type LessonStep, type SendChoice } from "./LessonWizard";
+import { labelsFromPayload, labelsToPayload } from "./lessonLabels";
+import { LessonLabelsSummary } from "./LessonLabelsSummary";
 import { CourseWizard, blankCourse, guidanceOf, guidanceProblem, guidanceToText, validLocalCourse, type CourseChoice, type CourseForm, type CourseStep } from "./CourseWizard";
 import { TeacherHome, type HomeRow } from "./TeacherHome";
 import { ReadingEditor, type ReadingChoice } from "./ReadingEditor";
@@ -25,6 +27,7 @@ type Work<F, S> = { initial: F; step: S; nonce: number };
 // A free course (S1): the teacher's own video lessons in order, plus optional benefits/cautions in the teacher's own words (E1,
 // Owner 30/11). The server accepts only the teacher's own lessons and guidance flagged reviewed:false; the Owner reviews and
 // switches the course on like a lesson, and the learner screen keeps its "waiting for review" note on that guidance.
+const readLocalLesson = (userId: string) => { const d = readLocal(userId, "lesson", validLocalLesson); return d ? upgradeLocalLesson(d) : null; };
 const ids = (v: unknown): string[] => Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 const errorText: Record<string, string> = {
   content_conflict: "Nội dung vừa thay đổi ở nơi khác. Tải lại trước khi lưu tiếp.",
@@ -54,7 +57,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const [version, setVersion] = useState<Version | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [lessonWork, setLessonWork] = useState<Work<LessonForm, LessonStep> | null>(null);
-  const [localLesson, setLocalLesson] = useState(() => readLocal(userId, "lesson", validLocalLesson));
+  const [localLesson, setLocalLesson] = useState(() => readLocalLesson(userId));
   const [localCourse, setLocalCourse] = useState(() => readLocal(userId, "course", validLocalCourse));
   const [ownerNotes, setOwnerNotes] = useState<Map<string, string>>(new Map());
   const nonce = useRef(0);
@@ -65,7 +68,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const [courseWork, setCourseWork] = useState<Work<CourseForm, CourseStep> | null>(null);
   // E2 (Owner 30/11): a reading unit the teacher owns is edited, never created; the editor holds the version being edited.
   const [readingWork, setReadingWork] = useState<{ unit: ReadingUnitContent; title: string; id: string; seq: number; approved: boolean; nonce: number } | null>(null);
-  const refreshLocal = () => { setLocalLesson(readLocal(userId, "lesson", validLocalLesson)); setLocalCourse(readLocal(userId, "course", validLocalCourse)); };
+  const refreshLocal = () => { setLocalLesson(readLocalLesson(userId)); setLocalCourse(readLocal(userId, "course", validLocalCourse)); };
   const pending = useRef(false);
   const generation = useRef(0);
   const account = useRef(userId); account.current = userId;
@@ -153,17 +156,18 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     setNotice(""); setError("");
     if (kindOf(v) === "reading_unit") { setLessonWork(null); setCourseWork(null); setReadingWork({ unit: p as unknown as ReadingUnitContent, title: v.title, id: v.item_id, seq: v.latest_seq, approved: v.review.decision === "approved", nonce: ++nonce.current }); return; }
     if (kindOf(v) === "course_group") { setCourseWork({ initial: { id: v.item_id, seq: v.latest_seq, title: v.title, summary: String(p.summary ?? ""), lessonIds: ids(p.lessonIds), benefits: guidanceToText((p.guidance as { benefits?: unknown } | undefined)?.benefits), cautions: guidanceToText((p.guidance as { cautions?: unknown } | undefined)?.cautions) }, step: 1, nonce: ++nonce.current }); return; }
-    setLessonWork({ initial: { id: v.item_id, seq: v.latest_seq, title: v.title, youtubeId: String(p.youtubeId ?? ""), summary: String(p.summary ?? ""), duration: String(p.durationLabel ?? ""), orientation: p.orientation === "landscape" ? "landscape" : "portrait", tags: Array.isArray(p.tags) ? (p.tags as string[]).join(", ") : "", areas: Array.isArray(p.areas) ? (p.areas as string[]) : lessonAreas({ title: v.title }, "gentle") }, step: 2, nonce: ++nonce.current });
+    setLessonWork({ initial: { id: v.item_id, seq: v.latest_seq, title: v.title, youtubeId: String(p.youtubeId ?? ""), summary: String(p.summary ?? ""), duration: String(p.durationLabel ?? ""), orientation: p.orientation === "landscape" ? "landscape" : "portrait", tags: Array.isArray(p.tags) ? (p.tags as string[]).join(", ") : "", areas: Array.isArray(p.areas) ? (p.areas as string[]) : lessonAreas({ title: v.title }, "gentle"), labels: labelsFromPayload(p.labels) }, step: 2, nonce: ++nonce.current });
   };
   const sendLesson = async (f: LessonForm, choice: SendChoice) => {
     if (stale) return;
     const videoId = youtubeIdFrom(f.youtubeId);
     if (!videoId) { setError(errorText.youtube_input); return; }
     const tags = f.tags.split(",").map(t => t.trim()).filter(Boolean);
-    const payload = { youtubeId: videoId, summary: f.summary.trim(), durationLabel: f.duration.trim(), orientation: f.orientation, areas: f.areas, ...(tags.length ? { tags } : {}) };
+    const labels = labelsToPayload(f.labels);
+    const payload = { youtubeId: videoId, summary: f.summary.trim(), durationLabel: f.duration.trim(), orientation: f.orientation, areas: f.areas, ...(tags.length ? { tags } : {}), ...(labels ? { labels } : {}) };
     if (!f.title.trim() || !validPayload("video_lesson", payload)) { setError(errorText.invalid_content); return; }
     const id = await commit("video_lesson", "lesson", f.id, f.seq, f.title.trim(), payload, choice !== "draft",
-      (itemId, seq) => setLessonWork({ initial: { ...f, id: itemId, seq }, step: 4, nonce: ++nonce.current }), () => setLessonWork(null));
+      (itemId, seq) => setLessonWork({ initial: { ...f, id: itemId, seq }, step: 5, nonce: ++nonce.current }), () => setLessonWork(null));
     if (id && choice === "course") { startCourse([id]); onView("courses"); }
   };
   const sendCourse = async (c: CourseForm, choice: CourseChoice) => {
@@ -212,7 +216,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const courseLine = (list: string[]) => `${approvedCount(list)}/${list.length} bài đã được Owner duyệt. Học viên chỉ thấy những bài đã duyệt, sau khi Owner duyệt và bật hiển thị khóa.`;
   const startCourse = (lessonIds: string[]) => { setVersion(null); setLessonWork(null); setCourseWork({ initial: { ...blankCourse, lessonIds }, step: 1, nonce: ++nonce.current }); setNotice(""); setError(""); };
   const startLesson = () => { setVersion(null); setCourseWork(null); setLessonWork({ initial: { ...blankLesson }, step: 1, nonce: ++nonce.current }); setNotice(""); setError(""); };
-  const resumeLesson = () => { const d = readLocal(userId, "lesson", validLocalLesson); if (!d) { refreshLocal(); return; } setVersion(null); setCourseWork(null); setLessonWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("lessons"); };
+  const resumeLesson = () => { const d = readLocalLesson(userId); if (!d) { refreshLocal(); return; } setVersion(null); setCourseWork(null); setLessonWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("lessons"); };
   const resumeCourse = () => { const d = readLocal(userId, "course", validLocalCourse); if (!d) { refreshLocal(); return; } setVersion(null); setLessonWork(null); setCourseWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("courses"); };
   const dropLocal = (name: "lesson" | "course") => { removeLocal(userId, name); refreshLocal(); };
   const viewOf = (kind: string): TeacherView => kind === "course_group" ? "courses" : kind === "reading_unit" ? "readings" : "lessons";
@@ -300,6 +304,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
             <ul aria-label="Lưu ý">{ids((version.payload.guidance as { cautions?: unknown }).cautions).map((t, i) => <li key={i}>{t}</li>)}</ul>
             <p className="owner-hub-note">Chữ của bạn, chưa được Owner duyệt là chưa hiện với học viên; nhãn "Chuyên gia đã thẩm định" chưa bật cho phiên bản này; chỉ Owner bật được khi đã có chuyên gia xem lại.</p></section>}</>
         : <><p className="owner-hub-note">{String(version.payload.durationLabel ?? "")} · YouTube {String(version.payload.youtubeId ?? "")}</p>
+          <LessonLabelsSummary payload={version.payload} audience="teacher" />
           <p className="owner-hub-note">Bài chỉ tới học viên khi nằm trong một khóa đã được Owner duyệt và bật hiển thị.{" "}
             <button type="button" disabled={busy || stale} onClick={() => { startCourse([version.item_id]); onView("courses"); }}>Tạo khóa với bài này</button></p></>}
       <section aria-label="Ghi chú của Owner"><h4>Ghi chú của Owner</h4>

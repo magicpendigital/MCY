@@ -1,10 +1,11 @@
 import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { LABEL_HELP, type LabelHelpTopic } from "./lessonLabels";
 import "./teacher-wave-a.css";
 
 // Wave A (Owner 29/11, decision 6): written guides with pictures first; short videos only if feedback says the articles are not
 // enough. Every "?" opens a short explanation right under the field, by tap (tablets have no hover). All wording here is draft
 // text for the Owner to approve; pictures are taken from the fictional test fixture, never from real accounts.
-export type HelpTopic = "link" | "duration" | "title" | "summary" | "areas" | "courseType" | "selectAll" | "status";
+export type HelpTopic = "link" | "duration" | "title" | "summary" | "areas" | "courseType" | "selectAll" | "status" | LabelHelpTopic;
 const help: Record<HelpTopic, { title: string; body: string; good?: string; avoid?: string }> = {
   link: { title: "Link YouTube", body: "Địa chỉ video trên kênh YouTube của chính bạn. Mở video trên YouTube, bấm Chia sẻ, chọn Sao chép đường liên kết rồi dán vào đây.", good: "youtu.be/AbC123xYz_0 hoặc youtube.com/shorts/AbC123xYz_0", avoid: "Link video của người khác, hoặc link cả danh sách phát." },
   duration: { title: "Thời lượng", body: "Độ dài video, viết phút:giây. MCY tự điền khi trình phát báo số; bạn vẫn sửa được.", good: "0:43 hoặc 12:05", avoid: "“43 giây” hay “12 phút” viết bằng chữ." },
@@ -13,6 +14,7 @@ const help: Record<HelpTopic, { title: string; body: string; good?: string; avoi
   areas: { title: "Vùng cơ thể", body: "Học viên tìm bài theo vùng. Chỉ chọn những vùng bài thật sự tập trung vào; không chọn vùng nào thì bài không hiện trong mục tìm theo vùng.", good: "Bài thả lỏng vai: chọn Cổ và vai.", avoid: "Chọn hết mọi vùng cho dễ được thấy." },
   courseType: { title: "Loại khóa", body: "Hiện làm được Khóa video: gom các bài video của bạn theo thứ tự học. Lớp nhóm trực tuyến và PT 1-1 đang được chuẩn bị, chưa chọn được." },
   selectAll: { title: "Chọn tất cả", body: "Chỉ chọn những bài đang thấy sau khi tìm và lọc. Bấm cả dòng để chọn hay bỏ một bài.", good: "Gõ “vai” vào ô tìm rồi bấm Chọn tất cả: chọn mọi bài có chữ “vai” trong tên." },
+  ...LABEL_HELP,
   status: { title: "Trạng thái duyệt", body: "Nháp: chưa gửi. Chờ duyệt: Owner đang xem, bài tạm khóa sửa. Cần sửa: Owner ghi chú, bạn sửa rồi gửi lại. Đã duyệt: Owner đã duyệt; học viên thấy khi Owner bật hiển thị." },
 };
 
@@ -69,13 +71,14 @@ function HelpPanel({ id, topic }: { id: string; topic: HelpTopic }) {
 
 type Guide = { id: string; title: string; meta: string; need?: string; steps: { text: ReactNode; shot?: { src: string; alt: string } }[]; tip?: string };
 const guides: Guide[] = [
-  { id: "first-lesson", title: "Tạo bài video đầu tiên", meta: "5 bước · 3 phút đọc", need: "Bạn cần: một video đã đăng trên kênh YouTube của chính bạn, và cho phép nhúng.",
+  { id: "first-lesson", title: "Tạo bài video đầu tiên", meta: "6 bước · 3 phút đọc", need: "Bạn cần: một video đã đăng trên kênh YouTube của chính bạn, và cho phép nhúng.",
     steps: [
       { text: <>Ở “Việc của tôi”, bấm ô lớn <b>Tạo bài video</b>.</>, shot: { src: "/staff-guide/home.png", alt: "Trang Việc của tôi với ô Tạo bài video" } },
       { text: <>Mở video trên YouTube, bấm <b>Chia sẻ</b>, chép link. Quay lại MCY, dán vào ô lớn. MCY tự lấy thời lượng và khung hình.</>, shot: { src: "/staff-guide/lesson-link.png", alt: "Bước 1: ô link đã dán và các dấu MCY tự nhận" } },
       { text: <>Gõ tên bài và 1–2 câu tóm tắt. Chọn vùng cơ thể. Bấm <b>Tiếp</b>.</> },
+      { text: <>Khai nhãn cho Chút: nhịp, có nằm sàn không, mức hướng dẫn. Thiếu nhãn bạn vẫn lưu và gửi được, nhưng Chút chưa dùng bài này.</> },
       { text: <>Xem thẻ bài như học viên sẽ thấy. Sai thì bấm <b>Quay lại</b>.</> },
-      { text: <>Chọn <b>Gửi Owner xem</b>. Bài sẽ hiện ở “Đang chờ Owner”.</>, shot: { src: "/staff-guide/lesson-send.png", alt: "Bước 4: ba lựa chọn gửi" } },
+      { text: <>Chọn <b>Gửi Owner xem</b>. Bài sẽ hiện ở “Đang chờ Owner”.</>, shot: { src: "/staff-guide/lesson-send.png", alt: "Bước Gửi: ba lựa chọn gửi" } },
     ], tip: "Không lấy được thời lượng? Bấm phát video một lần, hoặc tự gõ phút:giây vào ô." },
   { id: "course", title: "Tạo khóa từ bài của bạn", meta: "4 bước",
     steps: [
