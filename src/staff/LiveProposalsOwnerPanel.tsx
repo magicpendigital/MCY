@@ -5,7 +5,7 @@ import { useControlPlane } from "./useControlPlane";
 import { COPY as LIVE_COPY } from "./liveClassesStaff";
 import {
   COPY, DECLINE_LABEL, declineBody, declineLine, LIVE_PROPOSAL_DECLINE_CODES, openBody, openFormFrom, ownerCardDetail, ownerCardLine, PROPOSAL_KIND_LABEL,
-  PROPOSAL_STATUS_LABEL, PROPOSAL_STATUS_TONE, proposalErrorView, proposalIn, readOwnerProposals, readProposalAnswer, scheduleLine, validateOpenForm,
+  PROPOSAL_STATUS_LABEL, PROPOSAL_STATUS_TONE, proposalErrorView, writeAnswerCode, proposalIn, readOwnerProposals, readProposalAnswer, scheduleLine, validateOpenForm,
   vnDayTime, type LiveProposal, type LiveProposalDeclineCode, type OpenFormErrors, type OpenFormInput, type OwnerProposalsRead,
 } from "./liveProposalsStaff";
 import "./owner.css";
@@ -66,7 +66,8 @@ export default function LiveProposalsOwnerPanel({ userId, refresh = 0, onLiveCha
   async function decide(body: Record<string, unknown>, okText: (p: LiveProposal & { replayed: boolean }) => string, opened: boolean) {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); setDialogError("");
-    const res = await invoke(body);
+    const answer = await invoke(body);
+    const res = { ...answer, code: writeAnswerCode(answer) };
     busyRef.current = false; setBusy(false);
     if (res.code === "stale") return;
     if (res.code) {

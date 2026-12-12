@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { AiDialog } from "./AiDialog";
 import type { ControlPlaneResult } from "./useControlPlane";
-import { COPY, proposalErrorView, readProposalSettings, settingsBody, type ProposalSettings } from "./liveProposalsStaff";
+import { COPY, proposalErrorView, readProposalSettings, settingsBody, writeAnswerCode, type ProposalSettings } from "./liveProposalsStaff";
 
 // LC2 part 2: the Owner's switch for private.mcy_live_settings.teacher_proposals_enabled (Edge action live_proposals_settings_set).
 // Not on board LC2-Tao-lop: built on the LC0 "Lớp trực tuyến: đang bật / Tắt" pattern (lco-switch + confirm dialog). Every visible
@@ -26,7 +26,8 @@ export default function LiveProposalsSwitch({ settings, invoke, disabled, onDone
   async function save() {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); setError("");
-    const res = await invoke(settingsBody(settings));
+    const answer = await invoke(settingsBody(settings));
+    const res = { ...answer, code: writeAnswerCode(answer) };
     busyRef.current = false; setBusy(false);
     if (res.code === "stale") return;
     if (res.code) {

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   COPY, DECLINE_LABEL, LIVE_PROPOSAL_DECLINE_CODES, PROPOSAL_STATUS_LABEL, canCreate, canEdit, declineBody, declineLine, openBody, openFormFrom,
-  ownerCardDetail, proposalErrorView, proposalFormFrom, proposalIn, proposalKey, proposalOkText, proposalSaveBody, quotaState, readOwnerProposals,
+  ownerCardDetail, proposalErrorView, proposalFormFrom, proposalIn, proposalKey, proposalOkText, proposalSaveBody, writeAnswerCode, quotaState, readOwnerProposals,
   readProposalAnswer, readProposalSettings, readTeacherProposals, scheduleLine, settingsBody, validateOpenForm, validateProposalForm, withdrawBody,
 } from "../src/staff/liveProposalsStaff.ts";
 import { COPY as LIVE_COPY } from "../src/staff/liveClassesStaff.ts";
@@ -198,4 +198,14 @@ test("staff components: no raw ids or emails rendered, every NHÁP string is mar
   for (const [name, src] of files.slice(1)) assert.doesNotMatch(code(src), designerNotes, name);
   // R2 L7: a course without a title is never shown by its slug.
   assert.doesNotMatch(files[1][1], /c\.title \|\| c\.item_id/);
+});
+
+test("a write answer with no code and no data is a lost connection, never a success", () => {
+  assert.equal(writeAnswerCode({ data: null, code: "" }), "network");
+  assert.equal(writeAnswerCode({ data: { proposal: {} }, code: "" }), "");
+  assert.equal(writeAnswerCode({ data: null, code: "stale_revision" }), "stale_revision");
+  for (const file of ["LiveProposalsTeacherPanel.tsx", "LiveProposalsOwnerPanel.tsx", "LiveProposalsSwitch.tsx"]) {
+    const src = readFileSync(new URL(`../src/staff/${file}`, import.meta.url), "utf8");
+    assert.match(src, /code: writeAnswerCode\(answer\)/, file);
+  }
 });

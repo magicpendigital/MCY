@@ -3,7 +3,7 @@ import { AiDialog } from "./AiDialog";
 import { useControlPlane } from "./useControlPlane";
 import { COPY as LIVE_COPY } from "./liveClassesStaff";
 import {
-  canCreate, canEdit, COPY, declineLine, LIVE_PROPOSAL_LIMITS, PROPOSAL_KIND_LABEL, PROPOSAL_STATUS_LABEL, PROPOSAL_STATUS_TONE, proposalErrorView,
+  canCreate, canEdit, COPY, declineLine, LIVE_PROPOSAL_LIMITS, PROPOSAL_KIND_LABEL, PROPOSAL_STATUS_LABEL, PROPOSAL_STATUS_TONE, proposalErrorView, writeAnswerCode,
   proposalFormFrom, proposalKey, proposalOkText, proposalSaveBody, quotaState, readProposalAnswer, readTeacherProposals, teacherRowLine, validateProposalForm, vnDayTime,
   withdrawBody, type LiveProposal, type LiveProposalKind, type ProposalCourse, type ProposalFormErrors, type ProposalFormInput, type TeacherProposalsRead,
 } from "./liveProposalsStaff";
@@ -67,7 +67,8 @@ export default function LiveProposalsTeacherPanel({ userId, onOpenCohorts }: { u
   async function act(body: Record<string, unknown>, action: "create" | "edit" | "withdraw") {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); setDialogError("");
-    const res = await invoke(body);
+    const answer = await invoke(body);
+    const res = { ...answer, code: writeAnswerCode(answer) };
     busyRef.current = false; setBusy(false);
     if (res.code === "stale") return;
     if (res.code) {

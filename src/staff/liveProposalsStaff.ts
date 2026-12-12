@@ -264,6 +264,12 @@ export function proposalSaveBody(v: ProposalValue, edit: { id: string; revision:
 }
 export const withdrawBody = (p: { id: string; revision: number }) => ({ action: "live_proposal_withdraw", proposalId: p.id, expectedRevision: p.revision });
 
+/** The error code of a write answer. supabase-js reports a lost connection as an error without a Response, which useControlPlane
+ * returns as no code and no data: that is not a success, it is "network" (the dialog stays open with the same key). */
+export function writeAnswerCode(res: { data: Record<string, unknown> | null; code: string }): string {
+  return res.code || (res.data ? "" : "network");
+}
+
 /** The teacher's success line: the kind of write first, then `replayed` (an unchanged edit is not "sent before", R2 L4). */
 export function proposalOkText(action: "create" | "edit" | "withdraw", replayed: boolean): string {
   if (action === "withdraw") return COPY.withdrawn;
