@@ -67,7 +67,7 @@ Xét: giao diện/trợ năng (cây, nhãn đọc màn hình, 44px, giảm chuy�
 
 ## Progress
 - [x] 1 Kế hoạch (12/12)
-- [ ] 2 Helper + unit test
-- [ ] 3 Màn bước 2
-- [ ] 4 Fake + spec + ảnh
-- [ ] 5 Cổng, PLAN.md, báo cáo
+- [x] 2 Helper + unit test (12/12, `0ff658d`): `readMoreDeletionContent`, `uniqueItemIds`, `transferDeletionContent` (lô ≤100, báo lô hỏng), mô hình bước 2, thẻ `LearnerPreviewCard` dùng chung; unit 25/25
+- [x] 3 Màn bước 2 (12/12, `38d46b6`): `TeacherDeletionContent.tsx` tải lười trong yêu cầu xóa; bước 3 chỉ nhắc "Còn N bài đang hiện…", không chặn
+- [x] 4 Fake + spec + ảnh (12/12, `f3dae79`): 10 spec LC3d + 6 spec LC3 cũ, ảnh `test-results/lc3d-owner-*.png`; sửa lỗi kết quả bị bỏ qua sau khi React StrictMode gắn lại màn
+- [x] 5 Cổng (12/12): `check:quick`, `typecheck`, unit 25/25, `test:unit` (lần 2 PASS hết), `check:ios15` tĩnh PASS; Playwright `owner-teacher-deletion` + `teacher-account-deletion` 22/22; hồi quy staff Owner 144/145 (content-hub:209 trượt cả ở commit gốc `79cd660`, lỗi có sẵn: danh sách tab). CHƯA: JWT thật/staging, iPhone iOS 15, trình đọc màn hình
