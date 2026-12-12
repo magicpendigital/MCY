@@ -166,7 +166,10 @@ function proposalRpc(f: FakeLive, name: string, a: Json): { data: Json | null; e
         course_title: (f.proposalCourses.find(c => c.item_id === a.p_course_item_id) ?? {}).title ?? null, desired_sessions: a.p_desired_sessions,
         desired_capacity: a.p_desired_capacity, planned_first_session_at: pgTime(a.p_planned_first_session_at), duration_minutes: a.p_duration_minutes });
       if (!a.p_proposal_id) {
-        const hash = JSON.stringify({ ...a, p_actor: undefined });
+        // Like the migration: the cleaned request with the planned time as epoch seconds (not the ISO text), so the same instant
+        // written with another offset hashes the same.
+        const hash = JSON.stringify([a.p_kind, a.p_title, a.p_course_item_id, a.p_note || null, a.p_desired_sessions, a.p_desired_capacity,
+          a.p_planned_first_session_at ? Date.parse(a.p_planned_first_session_at) / 1000 : null, a.p_duration_minutes]);
         const seen = f.proposalKeys[a.p_idempotency_key];
         if (seen) return seen.hash === hash ? ok({ ...teacherView(f.proposals.find(p => p.id === seen.id)!), replayed: true }) : err('PT409', 'idempotency_key_reused');
         if (a.p_expected_revision !== 0) return err('PT409', 'stale_revision');
@@ -179,7 +182,7 @@ function proposalRpc(f: FakeLive, name: string, a: Json): { data: Json | null; e
         f.proposals.unshift(p);
         f.proposalKeys[a.p_idempotency_key] = { id: p.id, hash };
         f.proposalWrites.push(Date.now());
-        audit(f, 'live.cohort_proposal_create', p.id, null);
+        audit(f, 'live.cohort_propose', p.id, null);
         return ok({ ...teacherView(p), replayed: false });
       }
       const p = f.proposals.find(x => x.id === a.p_proposal_id && mine(x));
@@ -212,8 +215,8 @@ function proposalRpc(f: FakeLive, name: string, a: Json): { data: Json | null; e
       return ok({ ...teacherView(p), replayed: false });
     }
     case 'mcy_owner_live_proposal_decide': {
+      // The Owner decides whatever the switches say (mcy_live_require_owner only), so proposals sent before a switch-off can still be handled.
       if (!owner) return err('42501', 'owner_required');
-      if (!on) return err('42501', 'teacher_proposals_disabled');
       const p = f.proposals.find(x => x.id === a.p_proposal_id);
       if (!p) return err('22023', 'proposal_not_found');
       const cohortOf = () => cohortJson(f.cohorts.find(c => c.id === p.cohort_id)!);

@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { COPY as LIVE_COPY } from '../src/staff/liveClassesStaff';
 import { COPY } from '../src/staff/liveProposalsStaff';
 import { endpoint } from './support/aiOwnerFake';
-import { DAY, HOUR, installTeacher, makeLive, openTeacherProposals, otherTeacherId, pid, proposal, writes } from './support/liveClassesFake';
+import { answer, DAY, HOUR, installTeacher, makeLive, openTeacherProposals, otherTeacherId, pid, proposal, writes } from './support/liveClassesFake';
 
 // LC2 part 2 teacher section "Đề xuất lớp" (board LC2-Tao-lop 1-2) against the fictional owner-control-plane
 // (tests/support/liveClassesFake.ts) behind the REAL Edge reader (unknown keys, shapes, error mapping). UI evidence only: the quota,
@@ -210,4 +211,87 @@ test('a failed read shows a retry, and a missing course list explains why nothin
   const panel = region(page);
   await expect(panel.getByText(COPY.noCourses)).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Đề xuất lớp mới' })).toBeDisabled();
+});
+
+test('a lost answer keeps the dialog and its key: the retry sends the same key and the server makes one proposal (R2 L11)', async ({ page }) => {
+  const f = makeLive();
+  await installTeacher(page, f);
+  await openTeacherProposals(page);
+  const panel = region(page);
+  await panel.getByRole('button', { name: 'Đề xuất lớp mới' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Đề xuất lớp mới' });
+  await dialog.getByLabel('Khóa trực tuyến').selectOption('khoa-tho-cham');
+  await dialog.getByLabel('Tên lớp').fill('Lớp mạng chập chờn');
+  // First send: the server writes, then the answer is lost on the way back.
+  const keys: string[] = [];
+  let lost = false;
+  await page.route(endpoint, async route => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    if (body.action !== 'live_proposal_save') return route.fallback();
+    keys.push(body.idempotencyKey);
+    if (!lost) { lost = true; await answer(f, body); return route.abort('failed'); }
+    return route.fallback();
+  });
+  await dialog.getByRole('button', { name: 'Gửi đề xuất cho Owner' }).click();
+  await expect(dialog.getByText(LIVE_COPY.saveFailedNetwork)).toBeVisible();
+  await expect(dialog.getByLabel('Tên lớp')).toHaveValue('Lớp mạng chập chờn');
+  await dialog.getByRole('button', { name: 'Gửi đề xuất cho Owner' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(panel.getByText(COPY.sentAgain)).toBeVisible();
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+  expect(f.proposals).toHaveLength(1);
+  await expect(panel.getByRole('row', { name: /Lớp mạng chập chờn/ })).toHaveCount(1);
+});
+
+test('a reused key reloads with the calm text and the next dialog sends a new key (R2 L11)', async ({ page }) => {
+  const f = makeLive();
+  await installTeacher(page, f);
+  await openTeacherProposals(page);
+  const panel = region(page);
+  const send = async (title: string) => {
+    await panel.getByRole('button', { name: 'Đề xuất lớp mới' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Đề xuất lớp mới' });
+    await dialog.getByLabel('Khóa trực tuyến').selectOption('khoa-buoi-toi');
+    await dialog.getByLabel('Tên lớp').fill(title);
+    await dialog.getByRole('button', { name: 'Gửi đề xuất cho Owner' }).click();
+    await expect(dialog).toBeHidden();
+  };
+  f.fail = { live_proposal_save: { code: 'PT409', message: 'idempotency_key_reused' } };
+  await send('Lớp trùng khóa');
+  await expect(panel.getByText(COPY.keyReused)).toBeVisible();
+  f.fail = undefined;
+  await send('Lớp gửi lại');
+  await expect(panel.getByText(COPY.sent)).toBeVisible();
+  const keys = writes(f).filter(b => b.action === 'live_proposal_save').map(b => b.idempotencyKey);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).not.toBe(keys[0]);
+});
+
+test('an unchanged edit says nothing changed; "Xóa ghi chú đã gửi" wins over typed text (R2 L4, M2)', async ({ page }) => {
+  const f = makeLive({ proposals: [proposal(1, { title: 'Lớp có ghi chú', has_note: true, note: 'Ghi chú cũ' })] });
+  await installTeacher(page, f);
+  await openTeacherProposals(page);
+  const panel = region(page);
+  await panel.getByRole('button', { name: 'Sửa đề xuất Lớp có ghi chú' }).click();
+  let edit = page.getByRole('dialog', { name: 'Sửa đề xuất' });
+  await edit.getByRole('button', { name: 'Lưu đề xuất' }).click();
+  await expect(edit).toBeHidden();
+  await expect(panel.getByText(COPY.editUnchanged)).toBeVisible();
+  await expect(panel.getByText(COPY.sentAgain)).toHaveCount(0);
+  expect(f.proposals[0].revision).toBe(1);
+
+  await panel.getByRole('button', { name: 'Sửa đề xuất Lớp có ghi chú' }).click();
+  edit = page.getByRole('dialog', { name: 'Sửa đề xuất' });
+  const note = edit.getByLabel('Ghi chú cho Owner (tùy chọn, tối đa 300 ký tự)');
+  await note.fill('abc');
+  await edit.getByLabel(COPY.noteRemove).check();
+  await expect(note).toHaveValue('');
+  await expect(note).toBeDisabled();
+  await edit.getByRole('button', { name: 'Lưu đề xuất' }).click();
+  await expect(edit).toBeHidden();
+  await expect(panel.getByText(COPY.saved)).toBeVisible();
+  expect(writes(f).slice(-1)[0]).toMatchObject({ action: 'live_proposal_save', proposalId: pid(1), note: '' });
+  expect(f.proposals[0].note).toBeNull();
+  expect(f.proposals[0].has_note).toBe(false);
 });

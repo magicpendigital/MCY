@@ -141,3 +141,46 @@ test('empty, server-off and failed-read states', async ({ page }) => {
   await panel.getByRole('button', { name: 'Thử lại' }).click();
   await expect(panel.getByText(COPY.emptyOwnerPending)).toBeVisible();
 });
+
+test('the two switches share one revision: turning proposals on, then LC0 off (and back) never meets stale_revision (R2 M1)', async ({ page }) => {
+  const f = makeLive({ proposalsOn: false });
+  await installOwner(page, f);
+  await openOwnerLive(page);
+  const panel = region(page);
+  const lc0 = page.getByRole('region', { name: 'Lớp trực tuyến', exact: true });
+  await panel.getByRole('button', { name: 'Bật đề xuất lớp của giảng viên' }).click();
+  await page.getByRole('dialog', { name: 'Bật đề xuất lớp của giảng viên?' }).getByRole('button', { name: 'Bật', exact: true }).click();
+  await expect(panel.getByText('Giảng viên đề xuất lớp: đang bật')).toBeVisible();
+  expect(f.settings.revision).toBe(4);
+
+  // LC0 read again after the proposal switch: its switch sends the new revision.
+  await lc0.locator('.lco-switch').getByRole('button', { name: 'Tắt', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Tắt lớp trực tuyến?' }).getByRole('button', { name: 'Tắt', exact: true }).click();
+  await expect(lc0.getByText('Đã tắt lớp trực tuyến.')).toBeVisible();
+  await expect(page.getByText(LIVE_COPY.conflict)).toHaveCount(0);
+  expect(writes(f).slice(-1)[0]).toEqual({ action: 'live_settings_set', enabled: false, expectedRevision: 4 });
+  expect(f.settings.enabled).toBe(false);
+
+  // The proposal section read again after the LC0 switch: it says live classes are off and its switch sends revision 5.
+  await expect(panel.getByText(COPY.switchNeedsLive)).toBeVisible();
+  await panel.getByRole('button', { name: 'Tắt đề xuất lớp của giảng viên' }).click();
+  await page.getByRole('dialog', { name: 'Tắt đề xuất lớp của giảng viên?' }).getByRole('button', { name: 'Tắt', exact: true }).click();
+  await expect(panel.getByText('Đã tắt đề xuất lớp cho giảng viên.')).toBeVisible();
+  expect(writes(f).slice(-1)[0]).toEqual({ action: 'live_proposals_settings_set', enabled: false, expectedRevision: 5 });
+  expect(writes(f).filter(b => b.action.endsWith('settings_set'))).toHaveLength(3);
+});
+
+test('the Owner still decides proposals while the proposal switch is off (R2 L10)', async ({ page }) => {
+  const f = makeLive({ proposalsOn: false, proposals: [proposal(1, { title: 'Gửi trước khi tắt' })] });
+  await installOwner(page, f);
+  await openOwnerLive(page);
+  const panel = region(page);
+  await expect(panel.getByText('Giảng viên đề xuất lớp: đang tắt')).toBeVisible();
+  await panel.getByRole('button', { name: 'Chưa mở…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Chưa mở đề xuất này' });
+  await dialog.getByRole('radio', { name: 'Chưa chốt gói, giá' }).check();
+  await dialog.getByRole('button', { name: 'Chưa mở' }).click();
+  await expect(dialog).toBeHidden();
+  expect(f.proposals[0]).toMatchObject({ status: 'declined', decline_reason_code: 'pricing_pending' });
+  await expect(panel).toContainText('Lý do: chưa chốt gói, giá');
+});
