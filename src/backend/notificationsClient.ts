@@ -158,15 +158,23 @@ export async function readMyUnread(invoke: LiveInvoke): Promise<NotifyUnreadRead
 }
 
 /**
- * What opening a list may mark read (review L4): exactly the unread items on screen, by id, never items the person has not seen.
- * Folded rows carry no ids, so they are marked with `all` only once every shown item is on screen (no older page left); the server
- * creates new items only while a list or count is being read, so `all` then covers what is on screen (residual risk in the plan:
- * a read from another tab or device between this list and the mark).
+ * What opening a list may mark read (review L4, round 2 A): exactly the unread items on screen, by id, never items the person has not
+ * seen. Folded rows carry no ids, so they can only go with `all`, and `all` is sent only from the FIRST answer of a list (the server
+ * created new items just before that answer) and only when that answer already holds every unread item (`firstPageUnread` = the
+ * answer's own unread total). An older page sends ids only (pass null): reading it, or the bell's count, may create items that are
+ * not on screen. Folded rows left unread then wait for the next opening, whose first page has no unread item left.
+ * Residual risk (plan): a read from another tab or device between the first answer and the mark; `all` also covers folded rows
+ * older than the 14 days the list shows (the count includes them too, so the badge would otherwise never clear).
  */
-export function markReadPlan(items: NotifyItem[], folded: NotifyFolded[], hasMore: boolean): { ids: string[]; all: boolean } {
+export function markReadPlan(items: NotifyItem[], folded: NotifyFolded[], firstPageUnread: number | null, already?: { has(id: string): boolean }): { ids: string[]; all: boolean } {
   const ids: string[] = [];
-  for (const item of items) if (!item.read && ids.indexOf(item.id) < 0) ids.push(item.id);
-  return { ids, all: !hasMore && folded.some(row => row.unread > 0) };
+  let shownUnread = 0;
+  for (const item of items) {
+    if (item.read) continue;
+    shownUnread += 1;
+    if (ids.indexOf(item.id) < 0 && !(already && already.has(item.id))) ids.push(item.id);
+  }
+  return { ids, all: firstPageUnread !== null && shownUnread >= firstPageUnread && folded.some(row => row.unread > 0) };
 }
 const chunks = (ids: string[]) => {
   const out: string[][] = [];

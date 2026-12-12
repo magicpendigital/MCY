@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useControlPlane } from "./useControlPlane";
-import { markReadPlan, markStaffRead, readStaffNotifications, readStaffUnread, type NotifyItem } from "../backend/notificationsClient";
+import { markReadPlan, markStaffRead, readStaffNotifications, readStaffUnread, type NotifyFolded, type NotifyItem } from "../backend/notificationsClient";
 import { announceNotificationsRead, onNotificationsRead } from "../notifications/readSignal";
 import { foldedText, staffText, whenLabel } from "../notifications/notifyView";
 import "./owner.css";
@@ -13,31 +13,55 @@ import "./staff-notifications.css";
 // the server right away and still shown as new until the panel closes; the sidebar count then asks again (review M1). Items carry codes only: no learner email, no practice data, no meeting link.
 // Not built (plan differences): the sub-tabs "Lớp học / Duyệt bài" (only class items exist) and a deep link to one session.
 
-type View = { kind: "loading" } | { kind: "off" } | { kind: "forbidden" } | { kind: "error" } | { kind: "ready"; items: NotifyItem[]; folded: { day: string; count: number; unread: number }[] };
+type View = { kind: "loading" } | { kind: "off" } | { kind: "forbidden" } | { kind: "error" } | { kind: "ready"; items: NotifyItem[]; folded: NotifyFolded[]; hasMore: boolean };
 
 export default function StaffNotificationsPanel({ userId, role, onOpenLive }: { userId: string; role: "teacher" | "owner"; onOpenLive?: () => void }) {
   const { invoke } = useControlPlane(userId);
   const [view, setView] = useState<View>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
   const marked = useRef<Set<string>>(new Set());
   const foldedMarked = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  /** Same rule as the learner screen (review L4, round 2 A): ids on screen; `all` only from a first answer holding every unread item. */
+  const markShown = (items: NotifyItem[], folded: NotifyFolded[], firstPageUnread: number | null) => {
+    const plan = markReadPlan(items, foldedMarked.current ? [] : folded, firstPageUnread, marked.current);
+    if (!plan.ids.length && !plan.all) return;
+    plan.ids.forEach(id => marked.current.add(id));
+    if (plan.all) { foldedMarked.current = true; items.forEach(item => marked.current.add(item.id)); }
+    void markStaffRead(invoke, plan).then(() => { announceNotificationsRead(); });
+  };
 
   useEffect(() => {
     let active = true;
+    setMoreError(false);
     void readStaffNotifications(invoke).then(result => {
       if (!active) return;
       if (result.status === "forbidden") { setView({ kind: "forbidden" }); return; }
       if (result.status === "off") { setView({ kind: "off" }); return; }
       if (result.status === "unavailable") { setView({ kind: "error" }); return; }
-      setView({ kind: "ready", items: result.list.items, folded: result.list.folded });
-      const plan = markReadPlan(result.list.items.filter(item => !marked.current.has(item.id)), foldedMarked.current ? [] : result.list.folded, result.list.hasMore);
-      if (!plan.ids.length && !plan.all) return;
-      plan.ids.forEach(id => marked.current.add(id));
-      if (plan.all) foldedMarked.current = true;
-      void markStaffRead(invoke, plan).then(() => { announceNotificationsRead(); });
+      setView({ kind: "ready", items: result.list.items, folded: result.list.folded, hasMore: result.list.hasMore });
+      markShown(result.list.items, result.list.folded, result.list.unread);
     });
     return () => { active = false; };
   }, [invoke, attempt]);
+
+  // Older pages (review round 2 Medium): without them an unread item past the first 30 could never be seen nor marked.
+  const loadMore = async () => {
+    if (view.kind !== "ready" || !view.hasMore || loadingMore) return;
+    const last = view.items[view.items.length - 1];
+    if (!last) return;
+    setLoadingMore(true);
+    setMoreError(false);
+    const result = await readStaffNotifications(invoke, { at: last.createdAt, id: last.id });
+    if (!mounted.current) return;
+    setLoadingMore(false);
+    if (result.status !== "ok") { setMoreError(true); return; }
+    setView(previous => previous.kind === "ready" ? { ...previous, items: previous.items.concat(result.list.items), hasMore: result.list.hasMore } : previous);
+    markShown(result.list.items, [], null);
+  };
 
   if (role === "owner" && (view.kind === "off" || view.kind === "forbidden")) return null; // The Owner's switch panel already says the feature is off.
   const now = Date.now();
@@ -85,6 +109,8 @@ export default function StaffNotificationsPanel({ userId, role, onOpenLive }: { 
         return <li key={folded.day} data-fresh={folded.unread > 0 ? "true" : "false"}><span className="snf-dot" aria-hidden="true" /><div className="snf-body"><strong>{text.title}</strong><p>Gộp lại để danh sách dễ đọc</p>{/* NHÁP */}</div></li>;
       })}
     </ul>}
+    {view.kind === "ready" && view.hasMore && <div className="eao-actions"><button type="button" data-testid="staff-notify-more" disabled={loadingMore} onClick={() => { void loadMore(); }}>{loadingMore ? "Đang tải…" : "Xem thông báo cũ hơn"}</button></div>}{/* NHÁP */}
+    {moreError && <p className="owner-error" role="alert">Chưa tải thêm được. Thử lại sau.</p>}{/* NHÁP */}
   </section>;
 }
 

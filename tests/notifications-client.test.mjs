@@ -209,12 +209,15 @@ test("client source stays iOS 15 safe, stores nothing and stays web only", () =>
   }
 });
 
-test("mark plan (review L4): only unread items on screen, by id; folded rows only once no older page is left", () => {
+test("mark plan (review L4 + round 2 A): only unread items on screen, by id; all only from a first answer holding every unread item", () => {
   const shown = (id, read) => ({ id, read });
   const folded = [{ day: "2027-01-19", count: 4, unread: 2 }];
-  assert.deepEqual(markReadPlan([shown(N1, false), shown(N2, true)], [], true), { ids: [N1], all: false });
-  assert.deepEqual(markReadPlan([shown(N1, false), shown(N1, false)], [], false), { ids: [N1], all: false });
-  assert.deepEqual(markReadPlan([shown(N1, false)], folded, true), { ids: [N1], all: false }, "an older page is still unseen: never all");
-  assert.deepEqual(markReadPlan([shown(N1, false)], folded, false).all, true);
-  assert.deepEqual(markReadPlan([shown(N1, true)], [{ ...folded[0], unread: 0 }], false), { ids: [], all: false });
+  assert.deepEqual(markReadPlan([shown(N1, false), shown(N2, true)], [], 1), { ids: [N1], all: false });
+  assert.deepEqual(markReadPlan([shown(N1, false), shown(N1, false)], [], 1), { ids: [N1], all: false });
+  assert.deepEqual(markReadPlan([shown(N1, false)], folded, 2), { ids: [N1], all: false }, "an unread item is on an unseen page: never all");
+  assert.deepEqual(markReadPlan([shown(N1, false)], folded, 1).all, true, "first answer holds every unread item");
+  assert.deepEqual(markReadPlan([shown(N1, true)], folded, 0).all, true, "next opening: nothing unread left on the pages, folded rows go");
+  assert.deepEqual(markReadPlan([shown(N1, false)], folded, null), { ids: [N1], all: false }, "an older page never sends all");
+  assert.deepEqual(markReadPlan([shown(N1, true)], [{ ...folded[0], unread: 0 }], 0), { ids: [], all: false });
+  assert.deepEqual(markReadPlan([shown(N1, false), shown(N2, false)], [], 2, new Set([N1])), { ids: [N2], all: false }, "already sent ids are skipped");
 });

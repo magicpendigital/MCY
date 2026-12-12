@@ -28,9 +28,10 @@ export default function NotificationsScreen({ userId }: { userId: string }) {
   account.current = userId;
   const marked = useRef<Set<string>>(new Set());
   const foldedMarked = useRef(false);
-  /** Marks what is now on screen and not yet sent (each id once, folded rows once). */
-  const markShown = (items: NotifyItem[], folded: NotifyFolded[], hasMore: boolean) => {
-    const plan = markReadPlan(items.filter(item => !marked.current.has(item.id)), foldedMarked.current ? [] : folded, hasMore);
+  /** Marks what is now on screen and not yet sent (each id once, folded rows once). `firstPageUnread` = the first answer's unread
+   * total, or null for an older page (ids only: review round 2 A). */
+  const markShown = (items: NotifyItem[], folded: NotifyFolded[], firstPageUnread: number | null) => {
+    const plan = markReadPlan(items, foldedMarked.current ? [] : folded, firstPageUnread, marked.current);
     if (!plan.ids.length && !plan.all) return;
     plan.ids.forEach(id => marked.current.add(id));
     if (plan.all) { foldedMarked.current = true; items.forEach(item => marked.current.add(item.id)); }
@@ -45,7 +46,7 @@ export default function NotificationsScreen({ userId }: { userId: string }) {
       if (list.status === "off") { setView({ kind: "off" }); return; }
       if (list.status === "unavailable") { setView({ kind: "error" }); return; }
       setView({ kind: "ready", items: list.list.items, folded: list.list.folded, hasMore: list.list.hasMore });
-      markShown(list.list.items, list.list.folded, list.list.hasMore);
+      markShown(list.list.items, list.list.folded, list.list.unread);
     });
     return () => { current = false; };
   }, [userId, attempt]);
@@ -63,7 +64,7 @@ export default function NotificationsScreen({ userId }: { userId: string }) {
     setLoadingMore(false);
     if (result.status !== "ok") { setMoreError(true); return; }
     setView(previous => previous.kind === "ready" ? { ...previous, items: previous.items.concat(result.list.items), hasMore: result.list.hasMore } : previous);
-    if (view.kind === "ready") markShown(view.items.concat(result.list.items), view.folded, result.list.hasMore);
+    markShown(result.list.items, [], null);
   };
 
   const now = Date.now();

@@ -88,6 +88,8 @@ test('learner (review M2 + L6): with the class group unreadable the switch still
   const row = page.locator('.mcy-toggle-row', { hasText: 'Nhắc lịch lớp' });
   await expect(row).toContainText('Đồng ý thông báo bản mới. Tắt lúc nào cũng được.');
   await expect(page.getByText('Nhắc tập trong ứng dụng')).toHaveCount(0);
+  // Review round 2 C: signed in on the web, class reminders exist here, so no "web only" line.
+  await expect(page.getByTestId('class-reminders-web-only')).toHaveCount(0);
   await expect(page.getByTestId('class-reminder-prefs')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText('Chưa tải được nhắc lịch lớp', { exact: false })).toHaveCount(0);
@@ -247,6 +249,55 @@ test('teacher (review L8): an account the server refuses as staff never reads "O
   await expect(panel).not.toContainText('Owner đang tắt');
   await expect(page.getByTestId('staff-notify-count')).toHaveCount(0);
   expect(notifyCalls(f)).not.toContain('notify_mark_read');
+});
+
+test('teacher (review round 2 Medium + A): more than 30 items: older pages load and mark by id; folded rows clear on the next opening; the count reaches 0', async ({ page }) => {
+  // Page 1 = item 1 (unread) + 29 read fillers, page 2 = the oldest item (unread); 2 unread folded rows. Count 1 + 1 + 2 = 4.
+  const filler = Array.from({ length: 29 }, (_, i) => item(100 + i, 'teach.learner_joined', {}, { learner_name: 'Học viên mẫu', enrolled_count: 2, read: true }));
+  const first = item(1, 'teach.changed_by_owner', { change: 'moved', seq: 6, starts_at_before: at(30 * HOUR), starts_at_after: at(60 * HOUR) });
+  const last = item(200, 'teach.learner_joined', {}, { learner_name: 'Học viên mẫu 9', enrolled_count: 9 });
+  const f = makeNotify({ items: { learner: [], staff: [first, ...filler, last] }, folded: { learner: [], staff: [{ day: '2027-01-19', count: 5, unread: 2 }] } });
+  await installTeacherNotify(page, f);
+  await page.goto('/?workspace=teacher');
+  const nav = page.getByRole('navigation', { name: 'Chức năng giáo viên' });
+  await expect(nav.getByRole('button', { name: 'Thông báo 4 mới' })).toBeVisible();
+  await nav.getByRole('button', { name: /Thông báo/ }).click();
+  const panel = page.getByTestId('staff-notifications-teacher');
+  await expect(panel).toContainText('Owner đã dời Buổi 6 sang');
+  const marks = () => f.requests.filter(r => r.action === 'notify_mark_read').map(r => ({ ...r }));
+  await expect.poll(() => marks().length).toBe(1);
+  // An unread item is on the unseen page: ids only, never `all` (which would also clear the folded rows).
+  expect(marks()[0]).toEqual({ action: 'notify_mark_read', ids: [first.id] });
+  await expect(nav.getByRole('button', { name: 'Thông báo 3 mới' })).toBeVisible();
+  await panel.getByTestId('staff-notify-more').click();
+  await expect(panel).toContainText('Học viên mẫu 9');
+  await expect.poll(() => marks().length).toBe(2);
+  // The older page sends ids only (review round 2 A); the folded rows wait for the next opening.
+  expect(marks()[1]).toEqual({ action: 'notify_mark_read', ids: [last.id] });
+  await expect(nav.getByRole('button', { name: 'Thông báo 2 mới' })).toBeVisible();
+  await expect(panel.getByTestId('staff-notify-more')).toHaveCount(0);
+  // Next opening: its first answer holds every unread item (none), so `all` clears the folded rows.
+  await panel.getByRole('button', { name: 'Tải lại' }).click();
+  await expect.poll(() => marks().length).toBe(3);
+  expect(marks()[2]).toEqual({ action: 'notify_mark_read', all: true });
+  await expect(nav.getByRole('button', { name: 'Thông báo', exact: true })).toBeVisible();
+  await expect(page.getByTestId('staff-notify-count')).toHaveCount(0);
+  expect(f.items.staff.every(i => i.read)).toBe(true);
+  await shot(page, 'teacher-older-page');
+});
+
+test('teacher (review L8): an account the workspace denies has no "Thông báo" item and no notification read', async ({ page }) => {
+  const f = makeNotify({ items: { learner: [], staff: [item(1, 'teach.tomorrow', { seq: 3, starts_at: at(22 * HOUR), duration_minutes: 60 }, { has_link: true })] } });
+  await installTeacherNotify(page, f);
+  await page.route('**/functions/v1/teacher-control-plane', route => route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'workspace_access_required' }) }));
+  await page.goto('/?workspace=teacher');
+  await expect(page.getByText('Chưa có lời mời giáo viên.').first()).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Chức năng giáo viên' });
+  await expect(nav.getByRole('button', { name: 'Đợt học của tôi' })).toBeVisible();
+  await expect(nav.getByRole('button', { name: /Thông báo/ })).toHaveCount(0);
+  await expect(page.getByTestId('staff-notifications-teacher')).toHaveCount(0);
+  expect(notifyCalls(f)).not.toContain('notify_mark_read');
+  expect(notifyCalls(f)).not.toContain('notify_list');
 });
 
 async function openOwnerLiveTab(page: Page) {
