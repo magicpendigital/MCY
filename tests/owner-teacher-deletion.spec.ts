@@ -318,6 +318,39 @@ test('LC3d move to another teacher: stopped teachers disabled, the leaving teach
   expect(f.content!.items['doc-tho'].owner).toBe('mcy');
 });
 
+// Plan 2026-12-12-lc3d-leaver-id-and-republish: the list sends the leaving teacher's id (C), the move names the learner-view delay (B).
+const TG = '3c000000-0000-4000-8000-0000000000e2';
+test('LC3d leaver by id: a namesake of the leaving teacher stays choosable, the leaver is left out; no id in the page; late learner view named', async ({ page }) => {
+  const twin = { ...roster[2], user_id: TG, lessons: 3, email_masked: 'm***@thu.vn' };
+  const f = contentFake({ roster: [...roster, twin], leaverId: TSELF, transferSnapshot: false });
+  const panel = await openStep2(page, f);
+  const t = tree(page);
+  const bar = panel.getByRole('region', { name: C.bar });
+  await t.getByRole('checkbox', { name: C.pickLesson('Bài lẻ buổi sáng') }).click();
+  await bar.getByRole('button', { name: C.toTeacherButton }).click();
+  const dialog = page.getByRole('dialog', { name: C.teacherTitle(1) });
+  const group = dialog.getByRole('radiogroup', { name: C.teacherGroup });
+  // D, the namesake (3 lessons), F stopped: the leaver (9 lessons) is gone by id, the namesake is not hidden by its name.
+  await expect(group.getByRole('radio')).toHaveCount(3);
+  await expect(group).toContainText(C.teacherActive('Cô Lan Thử', 3));
+  await expect(group).not.toContainText(C.teacherActive('Cô Lan Thử', 9));
+  await expect(group).not.toContainText('(2)');
+  const html = await page.content();
+  for (const id of [TD, TF, TSELF, TG, REQ]) expect(html).not.toContain(id);
+  await page.screenshot({ path: 'test-results/lc3d-owner-leaver-by-id.png', fullPage: true });
+  await group.getByRole('radio', { name: new RegExp('Cô Lan Thử') }).check();
+  await dialog.getByRole('button', { name: C.teacherGo('Cô Lan Thử') }).click();
+  await expect(panel.getByText(`${C.doneTeacher(1, 0, 'Cô Lan Thử')} ${C.snapshotLate}`)).toBeVisible();
+  expect(f.calls.filter(c => c.name === 'mcy_content_transfer_owner').map(c => [c.args.p_item_ids, c.args.p_to_teacher_id])).toEqual([[['vid-le'], TG]]);
+  await page.screenshot({ path: 'test-results/lc3d-owner-move-late-view.png', fullPage: true });
+  // A rebuilt view adds nothing to the result line.
+  f.transferSnapshot = true;
+  await t.getByRole('checkbox', { name: C.pickReading('Ghi chú về hơi thở') }).click();
+  await bar.getByRole('button', { name: C.toMcyButton }).click();
+  await page.getByRole('dialog').getByRole('button', { name: C.mcyGo(1) }).click();
+  await expect(panel.getByText(C.done(1, 0), { exact: true })).toBeVisible();
+});
+
 test('LC3d hide: confirm, one call per visible item with deferSnapshot, one rebuild; already hidden ones are not sent', async ({ page }) => {
   const f = contentFake();
   const panel = await openStep2(page, f);
