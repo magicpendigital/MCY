@@ -70,6 +70,7 @@ import { HelpArticleScreen } from "./screens/help/HelpArticleScreen";
 import { DiscoverDetailScreen } from "./screens/discover/DiscoverDetailScreen";
 import { ReadingLessonRoute, ReadingLibraryRoute, ReadingPreviewRoute, ReadingPublishRoute } from "./screens/reading/routes";
 import { MyClassesRoute } from "./screens/classes/MyClassesRoute";
+import { NotificationCenterRoute } from "./screens/classes/NotificationCenterRoute";
 import { EarlyAccessRoute } from "./earlyAccess/EarlyAccessEntry";
 import { FeedbackRoute } from "./feedback/FeedbackEntry";
 import { CourseDetailRoute } from "./screens/discover/CourseDetailRoute";
@@ -139,6 +140,7 @@ const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
   readingPublish: { id: "reading-publish", header: () => <Header title="Hiển thị cho học viên" back />, headerHeight: 55, render: () => <ReadingPublishRoute /> },
   savedLessons: { id: "saved-lessons", header: () => <Header title="Bài đã lưu" back />, headerHeight: 55, render: () => <SavedLessonsRoute /> },
   myClasses: { id: "my-classes", header: () => <Header title="Lớp của tôi" back />, headerHeight: 55, render: () => <MyClassesRoute /> },
+  notificationCenter: { id: "notification-center", header: () => <Header title="Thông báo" back />, headerHeight: 55, render: () => <NotificationCenterRoute /> },
   earlyAccess: { id: "early-access", header: () => <Header title="Dùng thử sớm" back />, headerHeight: 55, render: () => <EarlyAccessRoute /> },
   feedback: { id: "feedback", header: () => <Header title="Gửi góp ý" back />, headerHeight: 55, render: () => <FeedbackRoute /> },
 });
@@ -340,8 +342,8 @@ function LearnerPrototype() {
           saveFeedbackConsent: hasCurrentConsentForPurpose("wellbeing_data", data.consents, data.consentPolicyVersions),
           teacherShareConsent: data.consents.teacher_sharing,
           marketingConsent: data.consents.marketing,
-          notificationEnabled: data.consents.notifications,
-          consentBaseline: { ...data.consents, ai_processing: data.consents.ai_processing && data.consentPolicyVersions.ai_processing === CONSENT_POLICY_VERSIONS.ai_processing },
+          notificationEnabled: hasCurrentConsentForPurpose("notifications", data.consents, data.consentPolicyVersions),
+          consentBaseline: { ...data.consents, ai_processing: data.consents.ai_processing && data.consentPolicyVersions.ai_processing === CONSENT_POLICY_VERSIONS.ai_processing, notifications: hasCurrentConsentForPurpose("notifications", data.consents, data.consentPolicyVersions) },
           consentPolicyVersions: data.consentPolicyVersions,
           onboardingComplete: Boolean(data.profile),
           remoteCheckins,

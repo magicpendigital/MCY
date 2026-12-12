@@ -6,6 +6,7 @@ import { useLearnerContinuation } from "../../app/useLearnerContinuation";
 import { persistConsentChanges, persistCurrentCheckin } from "../../app/persistence";
 import { finishAtAuthDestination, useRoutes } from "../../app/navigation";
 import { Action } from "../../app/ui/controls";
+import { hasCurrentConsentForPurpose } from "../../backend/learnerData";
 
 export function ConsentFooter() {
   const flow = useFlow();
@@ -40,7 +41,7 @@ export function ConsentFooter() {
         consentPolicyVersions: saved.policyVersions,
         termsAccepted: saved.consents.terms, privacyAccepted: saved.consents.privacy,
         saveFeedbackConsent: saved.consents.wellbeing_data, aiConsent: saved.consents.ai_processing,
-        teacherShareConsent: saved.consents.teacher_sharing, notificationEnabled: saved.consents.notifications,
+        teacherShareConsent: saved.consents.teacher_sharing, notificationEnabled: hasCurrentConsentForPurpose("notifications", saved.consents, saved.policyVersions),
         marketingConsent: saved.consents.marketing,
         ...(discardDraft ? { preObservations: [], regions: [], bodyStatus: null, energy: null, pendingCheckinIdempotencyKey: null, pendingCheckinPayload: null } : {}),
       }));

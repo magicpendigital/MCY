@@ -35,7 +35,9 @@ export const CONSENT_POLICY_VERSIONS: Record<ConsentPurpose, string> = {
   wellbeing_data: "wellbeing-data-review-0.2",
   ai_processing: "ai-processing-review-1.0",
   teacher_sharing: "teacher-sharing-review-0.1",
-  notifications: "notifications-review-0.1",
+  // LC1a (Owner Q7, 5/12): 0.2 covers class reminders; the server requires exactly this version (private.mcy_notify_settings.consent_version),
+  // so a 0.1 grant counts as not current and the learner turns it on again.
+  notifications: "notifications-review-0.2",
   marketing: "marketing-review-0.1",
 };
 
