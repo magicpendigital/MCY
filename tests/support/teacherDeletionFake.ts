@@ -32,6 +32,25 @@ export type FakeDeletion = {
   /** The teacher's session ends after the request turns done (a deleted account can no longer read). */
   goneAfterDone: boolean;
   calls: Json[];
+  /** LC3d step 2: the teacher's content and what was moved away (undefined = the plain LC3 fake, list empty). */
+  content?: FakeContent;
+  /** LC3d: the content list answers "switch off" (404 teacher_deletion_unavailable) while the rest still works. */
+  contentOff?: boolean;
+  /** LC3d: the "Giảng viên" roster the move dialog reads. */
+  roster?: Json[];
+  /** LC3d: Owner control-plane calls outside the deletion handler (set_visibility, sync_content_snapshot, read_content, teacher_roster). */
+  plane: Json[];
+};
+
+/** One item of the LC3d fake catalog. owner 'self' = the teacher being deleted; 'mcy' or a teacher id after a move. */
+export type FakeItem = { kind: 'course_group' | 'video_lesson' | 'reading_unit'; title: string; visible: boolean; seq: number;
+  decision: 'pending' | 'approved' | 'changes_requested'; shownSeq: number | null; owner: string; lessons?: string[]; movedAt?: string; youtubeId?: string };
+export type FakeContent = {
+  items: Record<string, FakeItem>;
+  /** The next paged read (with a cursor) answers content_list_changed once. */
+  changeOnce?: boolean;
+  /** Each set_visibility after this many answers content_limit_reached. */
+  visibilityLimitAfter?: number;
 };
 
 export function makeDeletion(patch: Partial<FakeDeletion> = {}): FakeDeletion {
@@ -43,7 +62,7 @@ export function makeDeletion(patch: Partial<FakeDeletion> = {}): FakeDeletion {
     ],
     pendingProposals: 1,
     items: Array.from({ length: 12 }, (_, i) => ({ id: `video-thu-${i + 1}`, visible: i < 8 })),
-    cancelledLearners: 0, goneAfterDone: true, calls: [],
+    cancelledLearners: 0, goneAfterDone: true, calls: [], plane: [],
     ...patch,
   };
 }
@@ -153,8 +172,110 @@ function rpc(f: FakeDeletion, name: string, args: Json) {
       f.items.forEach(i => { i.visible = false; });
       return ok({ ok: true, request: r });
     }
+    case 'mcy_owner_teacher_deletion_content': return contentPage(f, args);
+    case 'mcy_content_transfer_owner': return transfer(f, args);
     default: return err('XX000', 'not in the fake');
   }
+}
+
+// ---- LC3d step 2: the content list (migration 20261211190055) and the move (20261211190157), as the UI needs them ----
+const RANK: Record<string, number> = { course_group: 0, video_lesson: 1, reading_unit: 2 };
+/** Without an LC3d catalog, the plain LC3 items are the teacher's loose approved lessons (rebuilt per read, so hides show). */
+function cat(f: FakeDeletion): FakeContent {
+  if (f.content) return f.content;
+  const items: Record<string, FakeItem> = {};
+  for (const i of f.items) items[i.id] = { kind: 'video_lesson', title: `Bài thử ${i.id.slice(10)}`, visible: i.visible, seq: 1, decision: 'approved', shownSeq: 1, owner: 'self' };
+  return { items };
+}
+function contentRow(f: FakeDeletion, id: string, nested: boolean): Json {
+  const c = cat(f); const it = c.items[id];
+  const row: Json = { item_id: id, kind: it.kind, title: it.title, latest_seq: it.seq, latest_status: 'submitted', latest_decision: it.decision,
+    approved_seq: it.decision === 'approved' ? it.seq : it.shownSeq, shown_seq: it.visible ? it.shownSeq : null, learner_visible: it.visible, visible: it.visible };
+  if (!nested && it.kind === 'course_group') {
+    const mine = (it.lessons || []).filter(l => c.items[l] && c.items[l].owner === 'self');
+    row.lessons = mine.map(l => contentRow(f, l, true));
+    row.other_lessons = (it.lessons || []).length - mine.length;
+  }
+  return row;
+}
+function contentRows(f: FakeDeletion): Json[] {
+  const c = cat(f);
+  const mine = Object.keys(c.items).filter(id => c.items[id].owner === 'self');
+  const inCourse = new Set(mine.filter(id => c.items[id].kind === 'course_group').flatMap(id => c.items[id].lessons || []));
+  const top = mine.filter(id => c.items[id].kind !== 'video_lesson' || !inCourse.has(id));
+  top.sort((a, b) => (RANK[c.items[a].kind] - RANK[c.items[b].kind]) || c.items[a].title.localeCompare(c.items[b].title, 'vi') || (a < b ? -1 : 1));
+  return top.map(id => contentRow(f, id, false));
+}
+function contentPage(f: FakeDeletion, args: Json) {
+  const r = f.requests.find(x => x.id === args.p_request_id);
+  if (!r) return err('22023', 'request_not_found');
+  const open = r.status === 'submitted' || r.status === 'executing';
+  const all = open ? contentRows(f) : [];
+  const c = cat(f);
+  let start = 0;
+  if (args.p_cursor) {
+    if (c.changeOnce) { c.changeOnce = false; return err('PT409', 'content_list_changed'); }
+    const at0 = all.findIndex(x => x.item_id === args.p_cursor);
+    if (at0 < 0) return err('PT409', 'content_list_changed');
+    start = at0 + 1;
+  }
+  const limit = args.p_limit ?? 20;
+  const rows = all.slice(start, start + limit);
+  const next = start + limit < all.length ? rows[rows.length - 1].item_id : null;
+  const ids = Object.keys(c.items);
+  const mine = ids.filter(id => c.items[id].owner === 'self');
+  const moved = ids.filter(id => c.items[id].owner !== 'self' && c.items[id].movedAt);
+  const transferred = args.p_cursor || !open ? [] : moved.slice(0, 100).map(id => ({ item_id: id, kind: c.items[id].kind, title: c.items[id].title,
+    to: c.items[id].owner === 'mcy' ? 'mcy' : 'teacher', at: c.items[id].movedAt }));
+  const kind = (k: string) => mine.filter(id => c.items[id].kind === k).length;
+  return ok({ ok: true, request_id: r.id, open, rows, next_cursor: next, transferred,
+    summary: open ? { courses: kind('course_group'), lessons: kind('video_lesson'), reading_units: kind('reading_unit'),
+      visible: mine.filter(id => c.items[id].visible).length, hidden: mine.filter(id => !c.items[id].visible).length,
+      pending_review: mine.filter(id => c.items[id].decision === 'pending').length, transferred: moved.length }
+      : { courses: 0, lessons: 0, reading_units: 0, visible: 0, hidden: 0, pending_review: 0, transferred: 0 } });
+}
+function transfer(f: FakeDeletion, args: Json) {
+  const c = f.content; if (!c) return err('22023', 'content_item_not_found');
+  const ids = args.p_item_ids as string[];
+  const to = (args.p_to_teacher_id as string | null) || 'mcy';
+  if (ids.some(id => !c.items[id])) return err('22023', 'content_item_not_found');
+  if (to !== 'mcy') {
+    if (ids.some(id => c.items[id].kind === 'reading_unit')) return err('22023', 'content_kind_not_transferable');
+    const t = (f.roster || []).find(x => x.user_id === to);
+    if (!t || !(t.verified && t.role_active && t.profile_active)) return err('22023', 'teacher_not_active');
+  }
+  let moved = 0; let already = 0;
+  for (const id of ids) {
+    if (c.items[id].owner === to) { already++; continue; }
+    c.items[id].owner = to; c.items[id].movedAt = at(0); moved++;
+  }
+  return ok({ ok: true, moved, already_there: already, shares_closed: 0, item_ids: ids });
+}
+/** The content workspace actions step 2 uses (owner-control-plane, outside the deletion handler). */
+function plane(f: FakeDeletion, body: Json): { status: number; body: unknown } | null {
+  const c = f.content;
+  if (body.action === 'teacher_roster') { f.plane.push(body); return { status: 200, body: { teachers: f.roster || [], invites: [] } }; }
+  if (body.action === 'set_visibility') {
+    f.plane.push(body);
+    const it = c && c.items[body.itemId];
+    if (!it) return { status: 404, body: { error: 'content_item_not_found' } };
+    const done = f.plane.filter(x => x.action === 'set_visibility').length - 1;
+    if (c.visibilityLimitAfter !== undefined && done >= c.visibilityLimitAfter) return { status: 429, body: { error: 'content_limit_reached' } };
+    const unchanged = !it.visible; it.visible = false;
+    return { status: 200, body: { receipt: { item_id: body.itemId, seq: body.seq, visible: false, unchanged }, snapshotDeferred: true } };
+  }
+  if (body.action === 'sync_content_snapshot') { f.plane.push(body); return { status: 200, body: { synced: true } }; }
+  if (body.action === 'read_content') {
+    f.plane.push(body);
+    const it = c && c.items[body.itemId];
+    if (!it) return { status: 404, body: { error: 'content_item_not_found' } };
+    const payload: Json = it.kind === 'course_group' ? { summary: 'Một khóa nhẹ nhàng cho buổi tối.', lessonIds: it.lessons || [] }
+      : it.kind === 'reading_unit' ? { unitId: 'mcy.thu.doc', revision: 'r1', locale: 'vi-VN', title: it.title, intro: 'Đọc chậm, thở đều.', steps: [], media: [] }
+      : { summary: 'Thả lỏng vai và lưng trong vài phút.', durationLabel: '8 phút', orientation: 'portrait', youtubeId: it.youtubeId || 'abcdefghijk' };
+    return { status: 200, body: { version: { item_id: body.itemId, kind: it.kind, author_kind: 'teacher', author_label: 'Cô Lan Thử', seq: body.seq ?? it.seq,
+      latest_seq: it.seq, title: it.title, payload, status: 'submitted', origin: 'authored', review: { decision: it.decision, revision: 1 } } } };
+  }
+  return null;
 }
 
 const env = (f: FakeDeletion) => (name: string) => name === 'MCY_LIVE_CLASSES_ENABLED' ? 'true'
@@ -170,10 +291,12 @@ export async function installOwnerDeletion(page: Page, f: FakeDeletion) {
   await page.route('https://*.supabase.co/**', route => route.abort('blockedbyclient'));
   await page.route(endpoint, async route => {
     const body = route.request().postDataJSON() as Json;
+    if (f.contentOff && (body.action === 'teacher_deletion_content_list' || body.action === 'teacher_deletion_content_transfer')) return reply(route, 404, { error: 'teacher_deletion_unavailable' });
     const a = await handleTeacherDeletionStaff(body, ownerId, { rpc: async (n: string, args: Json) => rpc(f, n, args) }, env(f));
     if (a) return reply(route, a.status, a.body);
     if (body.action === 'read_ai') return reply(route, 200, READ_AI);
-    if (body.action === 'teacher_roster') return reply(route, 200, { teachers: [] });
+    const p = plane(f, body);
+    if (p) return reply(route, p.status, p.body);
     return reply(route, 400, { error: 'invalid_request' });
   });
 }

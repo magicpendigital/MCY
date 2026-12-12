@@ -57,7 +57,8 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
   const guard = useRef(false);
   const alive = useRef(true);
   const summaryOut = useRef(onSummary); summaryOut.current = onSummary;
-  useEffect(() => () => { alive.current = false; }, []);
+  // Set again on mount: React StrictMode mounts, unmounts and mounts once more in development.
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   // The whole list (up to the cap) is read once per open and after each write, so the filters count every row, not one page (R3 M2a).
   // A cursor that moved under us ("stale") restarts from the beginning once.
@@ -174,7 +175,10 @@ export default function TeacherDeletionContent({ invoke, requestId, teacherName,
     if (!alive.current) return;
     const data = r.data && typeof r.data === "object" ? r.data as Record<string, unknown> : null;
     const v = r.code || !data ? null : data.version as Record<string, unknown> | undefined;
-    if (!v || typeof v !== "object" || typeof v.title !== "string" || !v.payload || typeof v.payload !== "object" || v.kind !== row.kind) {
+    const payload = v && typeof v === "object" && v.payload && typeof v.payload === "object" ? v.payload as Record<string, unknown> : null;
+    // A reading unit is drawn by ReadingUnitPreview, which needs its step and media lists.
+    const drawable = !!payload && (row.kind !== "reading_unit" || (Array.isArray(payload.steps) && Array.isArray(payload.media)));
+    if (!v || typeof v.title !== "string" || !drawable || v.kind !== row.kind) {
       setPreview({ row, state: "error" }); return;
     }
     setPreview({ row, state: { version: { kind: row.kind, title: v.title, payload: v.payload as Record<string, unknown> }, seq: typeof v.seq === "number" ? v.seq : seq } });

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { OWNER_COPY as O, TEACHER_COPY } from '../src/staff/teacherDeletionStaff';
-import { COHORT, installOwnerDeletion, makeDeletion, REQ, REQ2, request, teacherId } from './support/teacherDeletionFake';
+import { CONTENT_COPY as C, OWNER_COPY as O, TEACHER_COPY } from '../src/staff/teacherDeletionStaff';
+import { at, COHORT, installOwnerDeletion, makeDeletion, REQ, REQ2, request, teacherId, type FakeContent, type FakeDeletion, type FakeItem } from './support/teacherDeletionFake';
 
 // LC3 Owner queue inside "Giảng viên" (board LC3b-Owner-hang-doi-xoa) against the real Edge handler and a fictional rpc
 // (tests/support/teacherDeletionFake.ts). UI evidence only: SQL rules, RLS, JWTs and devices are not proven here.
@@ -48,8 +48,8 @@ test('blockers keep "Duyệt và xóa" off with the reason in words; the counts 
   await panel.getByRole('button', { name: /Mở X O A/ }).click();
   await expect(panel).toContainText(O.step1(3));
   await expect(panel).toContainText(O.openCohorts(1, 7));
-  await expect(panel).toContainText(O.step2(12, 8));
-  await expect(panel).toContainText(O.contentNoList);
+  // Step 2 now reads the list (LC3d): its header counts come from the list summary.
+  await expect(panel).toContainText(C.header(0, 12, 8));
   const approve = panel.getByRole('button', { name: O.approve });
   await expect(approve).toHaveAttribute('aria-disabled', 'true');
   await expect(panel).toContainText(O.whyOffBlocked(3));
@@ -158,4 +158,311 @@ test('stale approve reloads the queue; empty queue and switch off', async ({ pag
   const off = await openQueue(page);
   await expect(off).toContainText(O.off);
   await page.screenshot({ path: 'test-results/lc3-owner-8-off.png', fullPage: true });
+});
+
+// ---- LC3d step 2 "Nội dung của giảng viên" (board LC3d-Owner-noi-dung-giang-vien, approved 12/12/2026) ----
+const TD = '3c000000-0000-4000-8000-0000000000d1';
+const TF = '3c000000-0000-4000-8000-0000000000f1';
+const TSELF = '3c000000-0000-4000-8000-0000000000e1';
+const item = (kind: FakeItem['kind'], title: string, over: Partial<FakeItem> = {}): FakeItem =>
+  ({ kind, title, visible: true, seq: 1, decision: 'approved', shownSeq: 1, owner: 'self', ...over });
+function catalog(): FakeContent {
+  return { items: {
+    'khoa-lung': item('course_group', 'Lưng nhẹ buổi tối', { seq: 4, shownSeq: 4, lessons: ['vid-tho', 'vid-vai', 'vid-hong', 'vid-goi', 'vid-mcy'] }),
+    'khoa-ngu': item('course_group', 'Ngủ ngon', { visible: false, shownSeq: null, lessons: ['vid-tho', 'vid-nam'] }),
+    'vid-tho': item('video_lesson', 'Thở hộp'),
+    'vid-vai': item('video_lesson', 'Thả lỏng vai', { seq: 5, shownSeq: 4, decision: 'pending' }),
+    'vid-hong': item('video_lesson', 'Mở hông nhẹ', { visible: false, shownSeq: null }),
+    'vid-goi': item('video_lesson', 'Gối và lưng dưới'),
+    'vid-mcy': item('video_lesson', 'Bài của MCY', { owner: 'mcy' }),
+    'vid-nam': item('video_lesson', 'Nằm thư giãn', { visible: false, shownSeq: null }),
+    'vid-le': item('video_lesson', 'Bài lẻ buổi sáng'),
+    'doc-tho': item('reading_unit', 'Ghi chú về hơi thở', { visible: false, shownSeq: null }),
+    'vid-cu': item('video_lesson', 'Bài đã chuyển trước', { owner: 'mcy', movedAt: at(-DAY) }),
+  } };
+}
+const roster = [
+  { user_id: TD, label: 'Giảng viên D', email_masked: 'd***@thu.vn', verified: true, profile_active: true, role_active: true, since: at(-90 * DAY), lessons: 6, courses: 1, waiting: 0 },
+  { user_id: TF, label: 'Giảng viên F', email_masked: 'f***@thu.vn', verified: true, profile_active: false, role_active: false, since: at(-90 * DAY), lessons: 2, courses: 0, waiting: 0 },
+  { user_id: TSELF, label: 'Cô Lan Thử', email_masked: 'l***@thu.vn', verified: true, profile_active: true, role_active: true, since: at(-90 * DAY), lessons: 9, courses: 2, waiting: 0 },
+];
+function contentFake(over: Partial<FakeDeletion> = {}) {
+  return makeDeletion({ requests: [request()], ...noBlockers, content: catalog(), roster, ...over });
+}
+async function openStep2(page: Page, f: FakeDeletion) {
+  await installOwnerDeletion(page, f);
+  const panel = await openQueue(page);
+  await panel.getByRole('button', { name: /Mở X O A/ }).click();
+  return panel;
+}
+const tree = (page: Page) => page.getByRole('tree', { name: C.tree('Cô Lan Thử') });
+const contentCalls = (f: FakeDeletion) => f.calls.filter(c => c.name === 'mcy_owner_teacher_deletion_content');
+
+test('LC3d list: header and filters from the summary, course tree, lesson sub-lines, moved section; no id or email', async ({ page }) => {
+  const f = contentFake();
+  const panel = await openStep2(page, f);
+  // 2 courses, 6 own lessons + 1 reading unit; visible: khoa-lung, tho, vai, goi, le = 5
+  await expect(panel).toContainText(C.header(2, 7, 5));
+  const filters = panel.getByRole('group', { name: C.filters });
+  await expect(filters.getByRole('button', { name: C.all(9) })).toHaveAttribute('aria-pressed', 'true');
+  await expect(filters.getByRole('button', { name: C.visible(5) })).toBeVisible();
+  await expect(filters.getByRole('button', { name: C.hidden(4) })).toBeVisible();
+  await expect(filters.getByRole('button', { name: C.moved(1) })).toBeVisible();
+  const t = tree(page);
+  await expect(t).toContainText('Khóa · Lưng nhẹ buổi tối');
+  await expect(t).toContainText('5 bài · phiên bản 4 · đã duyệt');
+  await expect(t).toContainText(C.pendingOver(5, 4));
+  await expect(t).toContainText(C.moreInCourse(1));
+  await expect(t).toContainText(C.otherLessons(1));
+  await expect(t).toContainText('Bài video lẻ · Bài lẻ buổi sáng');
+  await expect(t).toContainText(`${C.loose} · phiên bản 1 · đã duyệt`);
+  await expect(t).toContainText('Bài đọc · Ghi chú về hơi thở');
+  await expect(panel).toContainText(C.remaining(5));
+  await expect(page.locator('body')).not.toContainText('khoa-lung');
+  // The existing roster card further down shows masked emails; the deletion panel shows none.
+  await expect(panel).not.toContainText('***');
+  await expect(page.locator('body')).not.toContainText(REQ);
+  // The list is read only when a request is opened (not when the queue opens), in pages of 50
+  // (twice in development: React StrictMode mounts the screen twice).
+  expect(contentCalls(f).every(c => c.args.p_cursor === null && c.args.p_limit === 50)).toBe(true);
+  await page.screenshot({ path: 'test-results/lc3d-owner-1-list.png', fullPage: true });
+
+  await t.getByRole('button', { name: C.showMore }).click();
+  await expect(t).toContainText('Gối và lưng dưới');
+  await t.getByRole('button', { name: C.collapse }).first().click();
+  await expect(t).not.toContainText('Thả lỏng vai');
+  await t.getByRole('button', { name: C.expand }).click();
+  await expect(t).toContainText('Thả lỏng vai');
+
+  await filters.getByRole('button', { name: C.hidden(4) }).click();
+  await expect(t).toContainText('Mở hông nhẹ');
+  await expect(t).not.toContainText('Bài lẻ buổi sáng');
+  await filters.getByRole('button', { name: C.moved(1) }).click();
+  await expect(panel).toContainText('Bài đã chuyển trước');
+  await expect(panel).toContainText(C.movedName.trim().slice(2));
+  await page.screenshot({ path: 'test-results/lc3d-owner-2-moved.png', fullPage: true });
+});
+
+test('LC3d select a course: its lessons come along, one can be cleared; a lesson in two courses is sent once; move to MCY', async ({ page }) => {
+  const f = contentFake();
+  const panel = await openStep2(page, f);
+  const t = tree(page);
+  await t.getByRole('checkbox', { name: C.pickCourse('Lưng nhẹ buổi tối', 4) }).click();
+  await t.getByRole('checkbox', { name: C.pickCourse('Ngủ ngon', 2) }).click();
+  await expect(t.getByRole('checkbox', { name: C.pickLesson('Thở hộp') }).first()).toHaveAttribute('aria-checked', 'true');
+  await t.getByRole('checkbox', { name: C.pickLesson('Mở hông nhẹ') }).click();
+  await expect(t.getByRole('checkbox', { name: C.pickCourse('Lưng nhẹ buổi tối', 4) })).toHaveAttribute('aria-checked', 'mixed');
+  const bar = panel.getByRole('region', { name: C.bar });
+  // khoa-lung + tho, vai, goi; khoa-ngu + nam (tho already counted) = 2 courses, 4 lessons in course, 6 items
+  await expect(bar).toContainText(C.picked(2, 4, 0, 6));
+  await page.screenshot({ path: 'test-results/lc3d-owner-3-selected.png', fullPage: true });
+  await bar.getByRole('button', { name: C.toMcyButton }).click();
+  const dialog = page.getByRole('dialog', { name: C.mcyTitle(6) });
+  await expect(dialog).toContainText('Khóa "Lưng nhẹ buổi tối" và 3 bài: Thở hộp, Thả lỏng vai, Gối và lưng dưới.');
+  await expect(dialog).toContainText(C.mcyName2('Cô Lan Thử'));
+  await expect(dialog.getByRole('button', { name: C.cancel })).toBeFocused();
+  await page.screenshot({ path: 'test-results/lc3d-owner-4-mcy-dialog.png', fullPage: true });
+  await dialog.getByRole('button', { name: C.mcyGo(6) }).click();
+  await expect(panel.getByText(C.done(6, 0))).toBeVisible();
+  const sent = f.calls.filter(c => c.name === 'mcy_content_transfer_owner');
+  expect(sent).toHaveLength(1);
+  expect(sent[0].args.p_to_teacher_id).toBeNull();
+  expect([...sent[0].args.p_item_ids].sort()).toEqual(['khoa-lung', 'khoa-ngu', 'vid-goi', 'vid-nam', 'vid-tho', 'vid-vai']);
+  // Reloaded from the start: moved items left the list and the selection.
+  await expect(panel).toContainText(C.header(0, 3, 1));
+  await expect(panel.getByRole('region', { name: C.bar })).not.toContainText('Đã chọn');
+  await page.screenshot({ path: 'test-results/lc3d-owner-5-moved-mcy.png', fullPage: true });
+
+  // The same items again: nothing new.
+  f.content!.items['vid-le'].owner = 'mcy';
+  f.content!.items['vid-le'].movedAt = at(0);
+});
+
+test('LC3d move to another teacher: stopped teachers disabled, the leaving teacher not offered; reading units go to MCY only', async ({ page }) => {
+  const f = contentFake();
+  const panel = await openStep2(page, f);
+  const t = tree(page);
+  const bar = panel.getByRole('region', { name: C.bar });
+  await t.getByRole('checkbox', { name: C.pickReading('Ghi chú về hơi thở') }).click();
+  await expect(bar.getByRole('button', { name: C.toTeacherButton })).toHaveAttribute('aria-disabled', 'true');
+  await expect(bar).toContainText(C.readingOnlyMcy);
+  await bar.getByRole('button', { name: C.toTeacherButton }).click({ force: true });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/lc3d-owner-6-reading-only-mcy.png', fullPage: true });
+  await t.getByRole('checkbox', { name: C.pickReading('Ghi chú về hơi thở') }).click();
+
+  await t.getByRole('checkbox', { name: C.pickLesson('Bài lẻ buổi sáng') }).click();
+  await bar.getByRole('button', { name: C.toTeacherButton }).click();
+  const dialog = page.getByRole('dialog', { name: C.teacherTitle(1) });
+  const group = dialog.getByRole('radiogroup', { name: C.teacherGroup });
+  await expect(group.getByRole('radio')).toHaveCount(2);
+  await expect(group).toContainText(C.teacherActive('Giảng viên D', 6));
+  await expect(group).toContainText(C.teacherStopped('Giảng viên F'));
+  await expect(group).not.toContainText('Cô Lan Thử');
+  await expect(group.getByRole('radio').nth(1)).toBeDisabled();
+  await expect(dialog).not.toContainText('***');
+  await expect(dialog.getByRole('button', { name: C.teacherPick })).toHaveAttribute('aria-disabled', 'true');
+  await group.getByRole('radio').first().check();
+  await page.screenshot({ path: 'test-results/lc3d-owner-7-teacher-dialog.png', fullPage: true });
+  await dialog.getByRole('button', { name: C.teacherGo('Giảng viên D') }).click();
+  await expect(panel.getByText(C.doneTeacher(1, 0, 'Giảng viên D'))).toBeVisible();
+  const sent = f.calls.filter(c => c.name === 'mcy_content_transfer_owner');
+  expect(sent.map(c => [c.args.p_item_ids, c.args.p_to_teacher_id])).toEqual([[['vid-le'], TD]]);
+
+  // A reading unit can go to MCY (Q5).
+  await t.getByRole('checkbox', { name: C.pickReading('Ghi chú về hơi thở') }).click();
+  await bar.getByRole('button', { name: C.toMcyButton }).click();
+  await page.getByRole('dialog').getByRole('button', { name: C.mcyGo(1) }).click();
+  await expect(panel.getByText(C.done(1, 0))).toBeVisible();
+  expect(f.content!.items['doc-tho'].owner).toBe('mcy');
+});
+
+test('LC3d hide: confirm, one call per visible item with deferSnapshot, one rebuild; already hidden ones are not sent', async ({ page }) => {
+  const f = contentFake();
+  const panel = await openStep2(page, f);
+  const t = tree(page);
+  const bar = panel.getByRole('region', { name: C.bar });
+  await t.getByRole('checkbox', { name: C.pickLesson('Bài lẻ buổi sáng') }).click();
+  await t.getByRole('checkbox', { name: C.pickReading('Ghi chú về hơi thở') }).click();
+  await bar.getByRole('button', { name: C.hide, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: C.hideTitle(1) });
+  await expect(dialog).toContainText(C.hideAlready(1));
+  await dialog.getByRole('button', { name: C.hideGo(1) }).click();
+  await expect(panel.getByText(C.hideDone(1))).toBeVisible();
+  expect(f.plane.filter(p => p.action !== 'teacher_roster').map(p => [p.action, p.itemId, p.visible, p.deferSnapshot]))
+    .toEqual([['set_visibility', 'vid-le', false, true], ['sync_content_snapshot', undefined, undefined, undefined]]);
+  await expect(panel).toContainText(C.header(2, 7, 4));
+  await expect(panel).toContainText(C.remaining(4));
+});
+
+test('LC3d paging: every page is read for the filter; 20 rows a page with "Xem thêm"; a moved cursor restarts from the top', async ({ page }) => {
+  const items: Record<string, FakeItem> = {};
+  for (let i = 1; i <= 60; i++) items[`vid-${String(i).padStart(2, '0')}`] = item('video_lesson', `Bài ${String(i).padStart(2, '0')}`, { visible: i !== 58 });
+  const f = contentFake({ content: { items } });
+  const panel = await openStep2(page, f);
+  await expect(panel).toContainText(C.header(0, 60, 59));
+  expect(contentCalls(f).map(c => c.args.p_cursor)).toContain('vid-50');
+  await expect(panel).toContainText(C.footer(20, 60));
+  await expect(panel).toContainText('trang 1/3');
+  await expect(tree(page)).not.toContainText('Bài 58');
+  await panel.getByRole('button', { name: C.more(20) }).click();
+  await expect(panel).toContainText(C.footer(40, 60));
+  await panel.getByRole('group', { name: C.filters }).getByRole('button', { name: C.hidden(1) }).click();
+  await expect(tree(page)).toContainText('Bài 58');
+  await expect(panel).toContainText(C.footer(1, 1));
+  await page.screenshot({ path: 'test-results/lc3d-owner-8-paging-filter.png', fullPage: true });
+
+  // Stale cursor: the reload after a hide finds page 2 changed and restarts once from the top (R3 c).
+  await panel.getByRole('group', { name: C.filters }).getByRole('button', { name: C.all(60) }).click();
+  await tree(page).getByRole('checkbox', { name: C.pickLesson('Bài 01') }).click();
+  await panel.getByRole('region', { name: C.bar }).getByRole('button', { name: C.hide, exact: true }).click();
+  const before = contentCalls(f).length;
+  f.content!.changeOnce = true;
+  await page.getByRole('dialog').getByRole('button', { name: C.hideGo(1) }).click();
+  await expect(panel.getByText(C.hideDone(1))).toBeVisible();
+  await expect(panel).toContainText(C.header(0, 60, 58));
+  expect(contentCalls(f).slice(before).map(c => c.args.p_cursor)).toEqual([null, 'vid-50', null, 'vid-50']);
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+});
+
+test('LC3d over 100 chosen (a 100-lesson course): blocked with the board text before anything is sent', async ({ page }) => {
+  const items: Record<string, FakeItem> = {};
+  const lessons: string[] = [];
+  for (let i = 1; i <= 100; i++) { const id = `vid-${String(i).padStart(3, '0')}`; items[id] = item('video_lesson', `Bài ${i}`); lessons.push(id); }
+  items['khoa-to'] = item('course_group', 'Khóa lớn', { lessons });
+  const f = contentFake({ content: { items } });
+  const panel = await openStep2(page, f);
+  await tree(page).getByRole('checkbox', { name: C.pickCourse('Khóa lớn', 100) }).click();
+  const bar = panel.getByRole('region', { name: C.bar });
+  await expect(bar.getByRole('alert')).toHaveText(C.tooMany(101));
+  await expect(bar.getByRole('button', { name: C.toMcyButton })).toHaveAttribute('aria-disabled', 'true');
+  await bar.getByRole('button', { name: C.toMcyButton }).click({ force: true });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(f.calls.filter(c => c.name === 'mcy_content_transfer_owner')).toHaveLength(0);
+});
+
+test('LC3d busy and quota: nothing changes, the selection stays, "Thử chuyển lại" reopens the confirm', async ({ page }) => {
+  const f = contentFake({ fail: { mcy_content_transfer_owner: { code: 'XX000', message: 'boom' } } });
+  const panel = await openStep2(page, f);
+  await tree(page).getByRole('checkbox', { name: C.pickLesson('Bài lẻ buổi sáng') }).click();
+  const bar = panel.getByRole('region', { name: C.bar });
+  await bar.getByRole('button', { name: C.toMcyButton }).click();
+  await page.getByRole('dialog').getByRole('button', { name: C.mcyGo(1) }).click();
+  await expect(panel.getByRole('alert')).toContainText(C.busy);
+  await expect(bar).toContainText(C.picked(0, 0, 1, 1));
+  expect(f.content!.items['vid-le'].owner).toBe('self');
+  await page.screenshot({ path: 'test-results/lc3d-owner-9-busy.png', fullPage: true });
+  f.fail = { mcy_content_transfer_owner: { code: 'PT429', message: 'deletion_limit_reached' } };
+  await panel.getByRole('button', { name: C.retryMove }).click();
+  await page.getByRole('dialog').getByRole('button', { name: C.mcyGo(1) }).click();
+  await expect(panel.getByRole('alert')).toContainText(C.limit);
+  expect(f.calls.filter(c => c.name === 'mcy_content_transfer_owner')).toHaveLength(2);
+});
+
+test('LC3d a changed item reloads the list; a teacher who just stopped is named', async ({ page }) => {
+  const f = contentFake();
+  const panel = await openStep2(page, f);
+  await tree(page).getByRole('checkbox', { name: C.pickLesson('Bài lẻ buổi sáng') }).click();
+  delete f.content!.items['vid-le'];
+  const bar = panel.getByRole('region', { name: C.bar });
+  await bar.getByRole('button', { name: C.toMcyButton }).click();
+  await page.getByRole('dialog').getByRole('button', { name: C.mcyGo(1) }).click();
+  await expect(panel.getByText(C.changed)).toBeVisible();
+  await expect(tree(page)).not.toContainText('Bài lẻ buổi sáng');
+
+  await tree(page).getByRole('checkbox', { name: C.pickLesson('Thở hộp') }).first().click();
+  await bar.getByRole('button', { name: C.toTeacherButton }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radio').first().check();
+  f.roster![0].role_active = false;
+  await dialog.getByRole('button', { name: C.teacherGo('Giảng viên D') }).click();
+  await expect(panel.getByRole('alert')).toContainText(C.teacherGone('Giảng viên D'));
+});
+
+test('LC3d preview: learner card with the teacher byline, the MCY name after a move, video only on click', async ({ page }) => {
+  const f = contentFake();
+  const panel = await openStep2(page, f);
+  await tree(page).getByRole('button', { name: `${C.preview} Bài lẻ buổi sáng` }).click();
+  await expect(panel.getByRole('heading', { name: C.previewTitle('Bài lẻ buổi sáng') })).toBeFocused();
+  await expect(panel).toContainText(C.learnerSees);
+  await expect(panel).toContainText('Cô Lan Thử');
+  await expect(panel).toContainText(C.afterMove);
+  await expect(panel).toContainText(C.mcyName);
+  await expect(panel.locator('iframe')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/lc3d-owner-10-preview.png', fullPage: true });
+  await panel.getByRole('button', { name: C.videoCover }).click();
+  await expect(panel.locator('iframe')).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/abcdefghijk/);
+  await panel.getByRole('button', { name: C.back }).click();
+  await tree(page).getByRole('button', { name: `${C.preview} Lưng nhẹ buổi tối` }).click();
+  await expect(panel).toContainText('Thả lỏng vai');
+  await expect(panel).toContainText(C.otherLesson);
+  await expect(page.locator('body')).not.toContainText('vid-mcy');
+  expect(f.plane.filter(p => p.action === 'read_content').map(p => [p.itemId, p.seq])).toEqual([['vid-le', 1], ['khoa-lung', 4]]);
+});
+
+test('LC3d empty, load error with retry, switch off for the list only', async ({ page }) => {
+  const f = contentFake({ content: { items: {} } });
+  const panel = await openStep2(page, f);
+  await expect(panel).toContainText(C.empty('Cô Lan Thử'));
+  await expect(panel.getByRole('region', { name: C.bar })).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/lc3d-owner-11-empty.png', fullPage: true });
+
+  f.content = catalog();
+  f.fail = { mcy_owner_teacher_deletion_content: { code: 'XX000', message: 'boom' } };
+  await panel.getByRole('button', { name: O.back, exact: false }).click();
+  await panel.getByRole('button', { name: /Mở X O A/ }).click();
+  await expect(panel.getByRole('alert')).toContainText(C.loadFailed);
+  await expect(panel.getByRole('region', { name: C.bar })).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/lc3d-owner-12-error.png', fullPage: true });
+  f.fail = {};
+  await panel.getByRole('alert').getByRole('button', { name: C.retry }).click();
+  await expect(panel).toContainText(C.header(2, 7, 5));
+
+  f.contentOff = true;
+  await panel.getByRole('button', { name: O.back, exact: false }).click();
+  await panel.getByRole('button', { name: /Mở X O A/ }).click();
+  await expect(panel).toContainText(C.off);
+  await expect(panel.getByRole('region', { name: C.bar })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: O.approve })).toBeVisible();
+  await page.screenshot({ path: 'test-results/lc3d-owner-13-off.png', fullPage: true });
 });
