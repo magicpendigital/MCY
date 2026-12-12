@@ -1,0 +1,35 @@
+/* LC1a learner notifications (board "LC1 Học viên · thông báo"). Status is always text; colour only supports it. Touch targets >= 44px.
+   iOS 15 safe (INC-001 list: none of the newer selectors, queries, colour functions or viewport units). No animation. */
+.mcy-nf-bell-slot { display: flex; justify-content: flex-end; margin: -6px 0 -38px; }
+.mcy-nf-bell { position: relative; display: inline-flex; width: 44px; height: 44px; min-width: 44px; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--mcy-border); border-radius: 999px; background: #fffdf9; color: var(--color-forest-dark); }
+.mcy-nf-bell svg { width: 20px; height: 20px; }
+.mcy-nf-bell-dot { position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border: 2px solid #fffdf9; border-radius: 50%; background: var(--color-terracotta, #b4593b); }
+.mcy-nf-bell:focus-visible { outline: 3px solid var(--color-forest, #2f5b46); outline-offset: 2px; }
+
+.mcy-nf-list { margin: 0; padding: 0; list-style: none; }
+.mcy-nf-item { display: flex; width: 100%; min-height: 64px; gap: 12px; align-items: flex-start; padding: 14px 2px; border: 0; border-top: 1px solid var(--mcy-border); background: transparent; color: var(--mcy-ink); text-align: left; font: inherit; }
+.mcy-nf-list li:last-child .mcy-nf-item { border-bottom: 1px solid var(--mcy-border); }
+.mcy-nf-item:focus-visible { outline: 3px solid var(--color-forest, #2f5b46); outline-offset: -3px; }
+.mcy-nf-dot { flex: none; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: transparent; }
+.mcy-nf-item[data-fresh="true"] .mcy-nf-dot { background: var(--color-terracotta, #b4593b); }
+.mcy-nf-body { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
+.mcy-nf-new { color: #8a4a33; font: 700 11px/1.2 var(--font-sans); letter-spacing: .12em; }
+.mcy-nf-title { font: 500 16px/1.35 var(--font-sans); overflow-wrap: anywhere; }
+.mcy-nf-meta { margin: 0; color: var(--mcy-muted); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.mcy-nf-pill { display: inline-block; margin-right: 6px; padding: 1px 8px; border: 1px solid var(--mcy-border); border-radius: 999px; background: #fffdf9; color: var(--color-forest-dark); font: 500 12px/1.4 var(--font-sans); white-space: nowrap; }
+.mcy-nf-pill[data-tone="moved"] { border-color: #c3d0d8; background: #eaf0f3; color: #34505f; }
+.mcy-nf-pill[data-tone="cancelled"] { border-color: #e3bdb3; background: #f7e4df; color: #7a3328; }
+.mcy-nf-pill[data-tone="ending"], .mcy-nf-pill[data-tone="warning"] { border-color: #e6cfa5; background: #f8eedb; color: #6b4a17; }
+.mcy-nf-pill[data-tone="ready"] { background: var(--color-sage-soft); }
+.mcy-nf-footnote { margin: 18px 0 0; color: var(--mcy-muted); font-size: 14px; line-height: 1.5; }
+.mcy-nf-state { margin: 18px 0; color: var(--mcy-muted); font-size: 15px; line-height: 1.55; }
+.mcy-nf-retry, .mcy-nf-more { display: inline-flex; min-height: 44px; align-items: center; padding: 6px 0; border: 0; background: transparent; color: var(--mcy-sage, #4d6b58); font: 700 14px/1.2 var(--font-sans); }
+.mcy-nf-off-note { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--mcy-border); border-radius: 16px; background: #fffdf9; color: var(--mcy-ink); font-size: 14px; line-height: 1.5; }
+.mcy-nf-off-note button { display: inline-flex; min-height: 44px; align-items: center; padding: 0; border: 0; background: transparent; color: var(--mcy-sage, #4d6b58); font: 700 14px/1.2 var(--font-sans); }
+
+.mcy-nf-prefs { margin: 4px 0 8px; }
+.mcy-nf-prefs .mcy-section-label { display: block; margin: 18px 0 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mcy-nf-bell, .mcy-nf-item { transition: none; }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { BottomSheet, MobileScroll, useFlow } from "../../mobile";
 import { backendConfigured, getSupabaseClient } from "../../backend/supabase";
 import { rememberedPace } from "../../practice/feedbackMemory";
@@ -9,6 +9,9 @@ import { DemoNote, Eyebrow } from "../../app/ui/controls";
 import { AccountRow } from "../../app/ui/AccountRow";
 import { EarlyAccessProfileRow } from "../../earlyAccess/EarlyAccessEntry";
 import { FeedbackProfileRow } from "../../feedback/FeedbackEntry";
+
+// LC1a: the bell loads only for a signed-in account; it renders nothing on Android/iOS or while the Owner switch is off.
+const NotificationBell = lazy(() => import("../../notifications/NotificationBell"));
 
 export function ProfileScreen() {
   const flow = useFlow();
@@ -71,6 +74,7 @@ export function ProfileScreen() {
     }
   };
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-account-home">
+    {backendConfigured && previewUserId && <Suspense fallback={null}><NotificationBell key={previewUserId} userId={previewUserId} /></Suspense>}
     <Eyebrow>CÁ NHÂN · {state.signedIn ? "TÀI KHOẢN HỌC VIÊN" : "KHÁCH"}</Eyebrow><h1>{state.signedIn ? `Chào${state.displayName ? `, ${state.displayName}` : " bạn"}.` : "Bạn kiểm soát tài khoản và dữ liệu."}</h1>
     <p className="mcy-lead">{state.signedIn ? `${state.accountEmail} · Email đã xác minh.` : "Bạn có thể xem nội dung mà không cần tài khoản. Đăng nhập để lưu hồ sơ, lựa chọn quyền và check-in đã đồng ý."}</p>
     {!state.signedIn ? <div className="mcy-profile-card"><span className="mcy-tag">TÀI KHOẢN</span><strong>Lưu hành trình trên tài khoản của bạn</strong><p>Đăng nhập bằng email để đồng bộ hồ sơ, quyền dữ liệu và check-in có đồng ý.</p><button onClick={() => { update({ authMode: "create", authReturnTo: "profile" }); flow.push(routes.authEmail); }}>Tạo tài khoản hoặc đăng nhập</button></div> : <div className="mcy-profile-card"><span className="mcy-tag">TRẠNG THÁI</span><strong>Đang dùng tài khoản học viên</strong><p>Hồ sơ, quyền riêng tư và check-in được lưu theo lựa chọn của bạn.</p><button disabled={signingOut} onClick={() => setSignOutOpen(true)}>{signingOut ? "Đang đăng xuất…" : "Đăng xuất thiết bị này"}</button></div>}

@@ -1,0 +1,23 @@
+/* LC1a staff notifications and the Owner switch (board "LC1 Giảng viên · Owner"). Status is always text. iOS 15 safe. */
+.snf-warn { display: grid; gap: 6px; margin-top: 14px; padding: 12px 14px; border: 1px dashed #b4643f; border-radius: 12px; background: #fbefe8; color: #4d2a1d; }
+.snf-warn strong { font-size: 15px; line-height: 1.4; }
+.snf-warn p { margin: 0; font-size: 13px; line-height: 1.5; }
+.snf-warn button { justify-self: start; min-height: 44px; }
+.snf-list { margin: 14px 0 0; padding: 0; list-style: none; }
+.snf-list li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--owner-border); }
+.snf-list li:last-child { border-bottom: 1px solid var(--owner-border); }
+.snf-list li > button { flex: none; min-height: 44px; }
+.snf-dot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: transparent; }
+.snf-list li[data-fresh="true"] .snf-dot { background: #b4593b; }
+.snf-body { display: grid; flex: 1; min-width: 0; gap: 3px; color: var(--owner-ink); }
+.snf-body strong { font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.snf-body p { margin: 0; color: var(--owner-muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.snf-new { color: #8a4a33; font-size: 11px; font-weight: 700; letter-spacing: .12em; }
+.snf-badge { display: inline-block; min-width: 20px; margin-left: 8px; padding: 0 6px; border-radius: 999px; background: #b4593b; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+.nsp-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--owner-border); border-radius: 14px; background: #fff; }
+.nsp-row p { margin: 0; color: var(--owner-ink); font-size: 14px; line-height: 1.5; }
+.nsp-row .eao-muted { margin: 0; flex-basis: 100%; }
+.nsp-toggle { min-width: 88px; min-height: 44px; }
+.nsp-limit input { width: 96px; min-height: 44px; }
+.nsp-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.nsp-actions button { min-height: 44px; }
