@@ -29,5 +29,5 @@ Còn lại:
 ## Giao diện Owner LC3d (rà soát R2 độc lập 12/12: OK TO MERGE)
 - L8: loadMore (TeacherDeletionContent.tsx) ghi lại bản `ready` cũ nếu một lần tải lại xong trong lúc nó chạy; chỉ xảy ra khi >1000 dòng. Sửa bằng bộ đếm thế hệ.
 - L6 chưa trọn: yêu cầu xóa gửi về màn Owner không có id giảng viên nên chỉ loại người đang rời theo tên khi duy nhất; cần thêm `teacher_id` (hoặc cờ đang rời) vào hợp đồng, qua migration/Edge mới.
-- Chữ NHÁP chờ Owner duyệt: 4 câu ở CONTENT_COPY (yêu cầu đổi trạng thái; chưa tải lại được danh sách; đang tải lại; ẩn tối đa 100).
+- Chữ mới: Owner đã duyệt 12/12 ("Duyệt 4 câu"): 4 câu ở CONTENT_COPY (yêu cầu đổi trạng thái; chưa tải lại được danh sách; đang tải lại; ẩn tối đa 100).
 - `tests/content-hub.spec.ts:209` hỏng sẵn trên main (chờ 5 tab, app có 9): cập nhật riêng.

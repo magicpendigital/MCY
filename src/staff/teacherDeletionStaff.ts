@@ -291,7 +291,7 @@ export const CONTENT_COPY = {
   teacherGone: (label: string) => `${label} vừa ngừng hoạt động. Hãy chọn người khác.`,
   changed: "Một bài vừa thay đổi. Đã tải lại danh sách.",
   failed: "Chưa chuyển được. Hãy kiểm tra kết nối rồi thử lại.",
-  // NHÁP (R3 review of the UI, L4/L5/L9, 12/12): not on the board yet; the Owner approves these before release.
+  // APPROVED by the Owner in chat on 12/12/2026 ("Duyệt 4 câu"): the four strings below (R3 review of the UI, L4/L5/L9), not on the board; change only with his sign-off.
   requestChanged: "Yêu cầu này vừa đổi trạng thái. Hãy quay lại hàng đợi rồi mở lại yêu cầu.",
   reloadFailed: "Chưa tải lại được danh sách sau thao tác vừa rồi. Danh sách dưới đây có thể đã cũ.",
   reloading: "Đang tải lại danh sách…",
