@@ -20,6 +20,8 @@ const ContactCopyLogPanel = lazy(() => import("./ContactCopyLogPanel"));
 const LiveClassesOwnerPanel = lazy(() => import("./LiveClassesOwnerPanel"));
 // LC2 part 2 (board LC2-Tao-lop): teachers' class proposals + their switch, under the LC0 panel; own file so LC0/LC1 edits stay apart.
 const LiveProposalsOwnerPanel = lazy(() => import("./LiveProposalsOwnerPanel"));
+// LC1a: "Thông báo lớp" (the in-app switch and the Owner's own class notifications), below the live classes panel; own file.
+const NotifySettingsPanel = lazy(() => import("./NotifySettingsPanel"));
 // LC3 (board LC3b-Owner-hang-doi-xoa, Owner 11/12): teacher deletion requests sit above the teacher list in "Giảng viên".
 const TeacherDeletionQueuePanel = lazy(() => import("./TeacherDeletionQueuePanel"));
 const OWNER_BADGE = (n: number) => `${n} yêu cầu xóa đang mở`;
@@ -237,7 +239,7 @@ export function OwnerWorkspace() {
         </>
         : tab === "early" ? <Suspense fallback={<p role="status">Đang mở dùng thử sớm…</p>}><EarlyAccessOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialProgramId={focus.program} /></Suspense>
         : tab === "feedback" ? <Suspense fallback={<p role="status">Đang mở hộp góp ý…</p>}><FeedbackOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialFeedbackId={focus.feedback} /></Suspense>
-        : tab === "live" ? <><Suspense fallback={<p role="status">Đang mở lớp trực tuyến…</p>}><LiveClassesOwnerPanel key={sessionUserId} userId={sessionUserId!} refresh={liveRefresh} onSettingsSaved={() => setProposalRefresh(v => v + 1)} /></Suspense><Suspense fallback={<p role="status">Đang mở đề xuất lớp…{/* NHÁP */}</p>}><LiveProposalsOwnerPanel key={`p-${sessionUserId}`} userId={sessionUserId!} refresh={proposalRefresh} onLiveChanged={() => setLiveRefresh(v => v + 1)} /></Suspense></>
+        : tab === "live" ? <><Suspense fallback={<p role="status">Đang mở lớp trực tuyến…</p>}><LiveClassesOwnerPanel key={sessionUserId} userId={sessionUserId!} refresh={liveRefresh} onSettingsSaved={() => setProposalRefresh(v => v + 1)} /></Suspense><Suspense fallback={<p role="status">Đang mở đề xuất lớp…{/* NHÁP */}</p>}><LiveProposalsOwnerPanel key={`p-${sessionUserId}`} userId={sessionUserId!} refresh={proposalRefresh} onLiveChanged={() => setLiveRefresh(v => v + 1)} /></Suspense><Suspense fallback={null}><NotifySettingsPanel key={`n-${sessionUserId}`} userId={sessionUserId!} /></Suspense></>
         : tab === "log" ? <Suspense fallback={<p role="status">Đang mở nhật ký email…</p>}><ContactCopyLogPanel key={sessionUserId} userId={sessionUserId!} onOpenProgram={openProgram} onOpenFeedback={openFeedback} /></Suspense>
         : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><TeacherDeletionQueuePanel key={`del:${sessionUserId}`} userId={sessionUserId!} onOpenLive={() => chooseTab("live")} onOpenCount={setDeletionOpen} /><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
         <Suspense fallback={<p role="status">Đang mở cổng và ngân sách AI…</p>}><AiOwnerPanel key={sessionUserId} userId={sessionUserId!} initialConfig={config} environment={environment} onConfigChange={setConfig} /></Suspense>

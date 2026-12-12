@@ -1,5 +1,11 @@
 import { newId } from '../compat';
-import { CONSENT_POLICY_VERSIONS, emptyConsentState, saveConsentEvent, type LearnerClient, type ConsentState, type ConsentPurpose, type ConsentPolicyVersions } from './learnerData';
+import { CONSENT_POLICY_VERSIONS, emptyConsentState, hasCurrentConsentForPurpose, saveConsentEvent, type LearnerClient, type ConsentState, type ConsentPurpose, type ConsentPolicyVersions } from './learnerData';
+
+/** Purposes whose switch reads a grant of an older version as off (LC1a: a 0.1 notifications grant). For them the saved state is
+ * compared version-aware, so leaving such a switch off writes no "revoked" event for a grant the person never saw as on (review round 2 B). */
+const VERSION_AWARE_PURPOSES: ConsentPurpose[] = ["notifications"];
+const effectiveConsent = (purpose: ConsentPurpose, consents: ConsentState, versions: ConsentPolicyVersions) =>
+  VERSION_AWARE_PURPOSES.indexOf(purpose) >= 0 ? hasCurrentConsentForPurpose(purpose, consents, versions) : consents[purpose];
 
 export async function persistConsentChoices(
   client: LearnerClient, userId: string, next: ConsentState, source: 'onboarding' | 'settings', retryKeys: Map<string,string>, channelValue: 'web' | 'ios' | 'android', current: () => boolean,
@@ -30,7 +36,7 @@ export async function persistConsentChoices(
     const currentPolicyVersion = CONSENT_POLICY_VERSIONS[purpose];
     const needsReacceptance = baseline.policyVersions[purpose] !== currentPolicyVersion
       && next[purpose];
-    return next[purpose] !== baseline.consents[purpose] || needsReacceptance;
+    return next[purpose] !== effectiveConsent(purpose, baseline.consents, baseline.policyVersions) || needsReacceptance;
   });
   const entries = events.map(purpose => {
     const signature = JSON.stringify([userId, purpose, next[purpose], CONSENT_POLICY_VERSIONS[purpose], source, channelValue]);
@@ -39,7 +45,7 @@ export async function persistConsentChoices(
   });
   const outcomes = await settle(entries);
   const { consents, policyVersions } = await read();
-  const matchesRequested = outcomes.every(outcome => outcome.status === "fulfilled") && (Object.keys(next) as ConsentPurpose[]).every(purpose => next[purpose] === consents[purpose]
+  const matchesRequested = outcomes.every(outcome => outcome.status === "fulfilled") && (Object.keys(next) as ConsentPurpose[]).every(purpose => next[purpose] === effectiveConsent(purpose, consents, policyVersions)
     && (!next[purpose] || policyVersions[purpose] === CONSENT_POLICY_VERSIONS[purpose]));
   return { consents, policyVersions, matchesRequested, hasUnsettledWrites: outcomes.some(result => result.status === "rejected") };
 }

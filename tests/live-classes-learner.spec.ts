@@ -50,6 +50,7 @@ type Handler = (body: Body, route: Route) => Promise<unknown>;
 const reply = (route: Route, status: number, body: unknown) => route.fulfill({ status, json: body });
 async function backend(page: Page, handler: Handler) {
   const calls: Body[] = [];
+  const notify: Body[] = [];
   const unexpected: string[] = [];
   await page.addInitScript(({ key, value }) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value)); }, { key, value: session });
   await page.route("https://*.supabase.co/**", route => { unexpected.push("forbidden-staging-host"); return route.abort("blockedbyclient"); });
@@ -68,6 +69,8 @@ async function backend(page: Page, handler: Handler) {
       expect(request.headers().authorization).toBe("Bearer fictional-live-a");
       const body = request.postDataJSON() as Body;
       expect(Object.keys(body).sort()).toEqual(["action", "payload"]);
+      // LC1a bell on Cá nhân (tests/notifications-ui.spec.ts covers it): answered as switched off and kept out of the live-class calls.
+      if (String(body.action).startsWith("notify_")) { notify.push(body); return reply(route, 200, { result: { enabled: false, unread: 0, folded_unread: 0 } }); }
       calls.push(body);
       // This account has no teacher-feedback class; only the live-class answers vary per test.
       if (body.action === "workspace") return reply(route, 403, { error: "collaboration_access_denied" });
@@ -77,7 +80,7 @@ async function backend(page: Page, handler: Handler) {
     unexpected.push(pathname);
     return route.fulfill({ status: 500, json: { message: "Unexpected fixture request" } });
   });
-  return { calls, unexpected, actions: () => calls.map(call => call.action) };
+  return { calls, notify, unexpected, actions: () => calls.map(call => call.action) };
 }
 async function openProfile(page: Page) {
   await page.goto("/?mode=web");

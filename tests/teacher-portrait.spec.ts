@@ -21,6 +21,8 @@ async function openTeacher(page: Page, handler: (route: Route, body: Record<stri
   await page.route("**/functions/v1/teacher-collaboration", route => reply(route, 404, { error: "not_available" }));
   await page.route(endpoint, route => {
     const body = route.request().postDataJSON();
+    // LC1a: the sidebar "Thông báo" count reads notify_unread (covered by notifications-ui.spec.ts); answered as switched off here.
+    if (body.action === "notify_unread") return reply(route, 404, { error: "live_classes_unavailable" });
     if (body.action === "list_content") return reply(route, 200, { role: "teacher", items: [] });
     if (body.action === "read_tracking" || body.action === "read_author_notes") return reply(route, 400, { error: "invalid_request" });
     if (body.action === "profile_read") return reply(route, 200, { public_name: "Lan Thử", draft: null, shown: null, pending: null, versions: [] });

@@ -46,6 +46,8 @@ async function backend(page: Page, handler: Handler) {
     if (request.url() === endpoint) {
       expect(request.headers().authorization).toBe("Bearer fictional-class-a");
       const body = request.postDataJSON();
+      // LC1a bell on Cá nhân (covered by notifications-ui.spec.ts): answered as switched off and kept out of the class calls.
+      if (String(body.action).startsWith("notify_")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ result: { enabled: false, unread: 0, folded_unread: 0 } }) });
       calls.push(body);
       return handler(body, route);
     }

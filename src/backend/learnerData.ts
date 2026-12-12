@@ -35,7 +35,9 @@ export const CONSENT_POLICY_VERSIONS: Record<ConsentPurpose, string> = {
   wellbeing_data: "wellbeing-data-review-0.2",
   ai_processing: "ai-processing-review-1.0",
   teacher_sharing: "teacher-sharing-review-0.1",
-  notifications: "notifications-review-0.1",
+  // LC1a (Owner Q7, 5/12): 0.2 covers class reminders; the server requires exactly this version (private.mcy_notify_settings.consent_version),
+  // so a 0.1 grant counts as not current and the learner turns it on again.
+  notifications: "notifications-review-0.2",
   marketing: "marketing-review-0.1",
 };
 
@@ -54,6 +56,19 @@ export function hasCurrentConsentForPurpose(
 ): boolean {
   return consents[purpose] === true
     && versions[purpose] === CONSENT_POLICY_VERSIONS[purpose];
+}
+
+/**
+ * The switches a saved consent answer turns on in the learner state (onboarding footer). The class reminders switch counts only for
+ * the current notifications version: a 0.1 grant reads as off and is asked again (LC1a, review L1).
+ */
+export function consentSwitchesFromSaved(consents: ConsentState, versions: ConsentPolicyVersions) {
+  return {
+    termsAccepted: consents.terms, privacyAccepted: consents.privacy,
+    saveFeedbackConsent: consents.wellbeing_data, aiConsent: consents.ai_processing,
+    teacherShareConsent: consents.teacher_sharing, notificationEnabled: hasCurrentConsentForPurpose("notifications", consents, versions),
+    marketingConsent: consents.marketing,
+  };
 }
 
 export function isCurrentLearnerSession(
