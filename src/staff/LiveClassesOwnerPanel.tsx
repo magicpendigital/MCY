@@ -44,7 +44,9 @@ function cohortSubtitle(c: LiveCohort): string {
   return `${KIND_LABEL[c.kind]} · ${span} · giờ Việt Nam · ${c.teacher_name ?? "Giảng viên"}`;
 }
 
-export default function LiveClassesOwnerPanel({ userId }: { userId: string }) {
+// `refresh` / `onSettingsSaved` (LC2, R2 M1): the LC2 proposal section under this panel shares the settings revision and adds cohorts;
+// a bump of `refresh` reads again without a remount (the selected cohort stays), `onSettingsSaved` tells that section the switch changed.
+export default function LiveClassesOwnerPanel({ userId, refresh = 0, onSettingsSaved }: { userId: string; refresh?: number; onSettingsSaved?: () => void }) {
   const { invoke } = useControlPlane(userId);
   const [state, setState] = useState<ReadState>({ kind: "loading" });
   const [reload, setReload] = useState(0);
@@ -81,7 +83,7 @@ export default function LiveClassesOwnerPanel({ userId }: { userId: string }) {
       setState(read ? { kind: "ready", read } : { kind: "error", text: COPY.loadFailed });
     })();
     return () => { active = false; };
-  }, [invoke, reload]);
+  }, [invoke, reload, refresh]);
 
   const cohorts = state.kind === "ready" ? state.read.cohorts : [];
   const now = Date.now();
@@ -134,7 +136,7 @@ export default function LiveClassesOwnerPanel({ userId }: { userId: string }) {
   async function act(body: Record<string, unknown>, scope: "cohort" | "entitlement" | "settings", okText: (data: Record<string, unknown>) => string | null, enrolled = 0) {
     setDialogError("");
     const out = await run(body, scope, okText, enrolled);
-    if (out.done) { setDialog(null); setDialogError(""); } else setDialogError(out.error);
+    if (out.done) { setDialog(null); setDialogError(""); if (scope === "settings" && onSettingsSaved) onSettingsSaved(); } else setDialogError(out.error);
   }
 
   const settings = state.kind === "ready" ? state.read.settings : null;

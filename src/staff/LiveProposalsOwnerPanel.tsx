@@ -17,6 +17,8 @@ import "./owner-live-proposals.css";
 // LC2 part 2 Owner section (board LC2-Tao-lop 3 and 5), shown under the LC0 "Lớp trực tuyến" tab: proposals waiting to open and those
 // already handled, the detail table, "Mở lớp…" and "Chưa mở…" (fixed reason codes, no free text, Q6) and the proposal switch
 // (LiveProposalsSwitch, NHÁP). One read (live_proposals_read) per load; the server re-checks everything on each click.
+// The proposal switch and the LC0 switch share one settings revision (R2 M1): `onLiveChanged` tells the LC0 panel to read again after
+// this panel changed something it shows (a new cohort, the revision); `refresh` (bumped by the LC0 panel's switch) reads this one again.
 
 type ReadState = { kind: "loading" } | { kind: "forbidden"; text: string } | { kind: "off"; text: string } | { kind: "error"; text: string }
   | { kind: "ready"; read: OwnerProposalsRead };
@@ -24,7 +26,7 @@ type Dialog = { kind: "open" | "decline"; proposal: LiveProposal };
 type Filter = "pending" | "done";
 const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
 
-export default function LiveProposalsOwnerPanel({ userId, onOpened }: { userId: string; onOpened?: () => void }) {
+export default function LiveProposalsOwnerPanel({ userId, refresh = 0, onLiveChanged }: { userId: string; refresh?: number; onLiveChanged?: () => void }) {
   const { invoke } = useControlPlane(userId);
   const [state, setState] = useState<ReadState>({ kind: "loading" });
   const [reload, setReload] = useState(0);
@@ -53,7 +55,7 @@ export default function LiveProposalsOwnerPanel({ userId, onOpened }: { userId: 
       setState({ kind: "ready", read });
     })();
     return () => { active = false; };
-  }, [invoke, reload]);
+  }, [invoke, reload, refresh]);
 
   const read = state.kind === "ready" ? state.read : null;
   const proposals = read ? read.proposals : [];
@@ -79,7 +81,7 @@ export default function LiveProposalsOwnerPanel({ userId, onOpened }: { userId: 
     setNotice(saved ? { tone: "ok", text: okText(saved) } : { tone: "conflict", text: LIVE_COPY.saveFailed });
     if (saved) { setFilter("done"); setSelectedId(saved.id); }
     setReload(v => v + 1);
-    if (opened && saved && onOpened) onOpened();
+    if (opened && saved && onLiveChanged) onLiveChanged();
   }
 
   return <section className="owner-panel eao lco lcp" aria-label="Đề xuất lớp của giảng viên">
@@ -95,7 +97,7 @@ export default function LiveProposalsOwnerPanel({ userId, onOpened }: { userId: 
     {state.kind === "error" && <div className="owner-error eao-retry" role="alert"><span>{state.text}</span><button type="button" onClick={() => setReload(v => v + 1)}>Thử lại</button></div>}
 
     {read && <LiveProposalsSwitch settings={read.settings} invoke={invoke} disabled={busy}
-      onDone={(tone, text) => { setNotice({ tone, text }); setReload(v => v + 1); }} />}
+      onDone={(tone, text) => { setNotice({ tone, text }); setReload(v => v + 1); if (onLiveChanged) onLiveChanged(); }} />}
 
     {read && <div className="eao-layout">
       <div className="eao-list">
@@ -113,29 +115,30 @@ export default function LiveProposalsOwnerPanel({ userId, onOpened }: { userId: 
             </button></li>)}</ul>}
       </div>
 
-      <div className="eao-detail" aria-live="polite">
+      <div className="eao-detail">
         {selected && <article className="eao-program" aria-labelledby="lcp-detail-title">
           <header className="eao-program-head"><div>
             <span className={`eao-pill is-${PROPOSAL_STATUS_TONE[selected.status]}`}>{PROPOSAL_STATUS_LABEL[selected.status]}</span>
             <h3 id="lcp-detail-title">{selected.title}</h3>
-            <p className="eao-muted">Đề xuất của {selected.teacher_name || COPY.teacherFallback} · {PROPOSAL_KIND_LABEL[selected.kind].toLowerCase()}
+            <p className="eao-muted">Đề xuất của{/* NHÁP */} {selected.teacher_name || COPY.teacherFallback} · {PROPOSAL_KIND_LABEL[selected.kind].toLowerCase()}
               {selected.course_title ? ` · khóa “${selected.course_title}” bản đã duyệt` : ""} · gửi {vnDayTime(selected.created_at)}</p>
             {selected.status === "declined" && <p className="eao-muted">{declineLine(selected.decline_reason_code)}</p>}
           </div></header>
           <table className="eao-table lcp-detail" aria-label="Đề xuất và phần Owner đặt khi mở">{/* NHÁP label */}
+            {/* NHÁP: every line of this table (headings, rows, small notes) awaits the Owner. */}
             <thead><tr><th scope="col">Mục</th><th scope="col">Giảng viên đề xuất</th><th scope="col">Owner đặt khi mở</th></tr></thead>
             <tbody>
               <tr><th scope="row">Giảng viên giảng dạy</th><td>{selected.teacher_name || COPY.teacherFallback} (người đề xuất)</td>
-                <td>Giữ nguyên khi mở<span className="lco-small">Muốn đổi người dạy: sửa đợt sau khi mở (Q3)</span></td></tr>
+                <td>Giữ nguyên khi mở<span className="lco-small">Muốn đổi người dạy: sửa đợt sau khi mở</span></td></tr>
               <tr><th scope="row">Hình thức · tên lớp</th><td>{PROPOSAL_KIND_LABEL[selected.kind]} · {selected.title}</td>
                 <td>Giữ hình thức (không đổi được sau khi mở)<span className="lco-small">Tên Owner sửa được</span></td></tr>
               <tr><th scope="row">Sĩ số</th><td>{selected.kind === "pt_1_1" ? "1" : selected.desired_capacity !== null ? `Mong muốn ${selected.desired_capacity}` : "—"}</td>
                 <td>{selected.kind === "pt_1_1" ? LIVE_COPY.ptMaxOne : "Sĩ số tối đa (1–500, để trống = không giới hạn)"}</td></tr>
               <tr><th scope="row">Lịch</th><td>{scheduleLine(selected)}</td>
-                <td>Mở lớp không tự tạo buổi; giảng viên thêm buổi theo lịch này ở “Đợt học của tôi”<span className="lco-small">Máy chủ kiểm trùng giờ và luật 24 giờ khi thêm từng buổi (LC0)</span></td></tr>
+                <td>Mở lớp không tự tạo buổi; giảng viên thêm buổi theo lịch này ở “Đợt học của tôi”<span className="lco-small">Máy chủ kiểm trùng giờ và luật 24 giờ khi thêm từng buổi</span></td></tr>
               <tr><th scope="row">Số buổi trả phí · hạn dùng</th><td>—</td>
                 <td>Chỉ Owner · hạn tự động tối đa 120 ngày (mặc định)<span className="lco-small">PT: bắt buộc số buổi trả phí, số buổi × 7 ≤ hạn</span></td></tr>
-              <tr><th scope="row">Ghi danh học viên</th><td>—</td><td>Chỉ Owner, sau khi mở (màn ghi danh LC0)</td></tr>
+              <tr><th scope="row">Ghi danh học viên</th><td>—</td><td>Chỉ Owner, sau khi mở, ở phần ghi danh của đợt học</td></tr>
               <tr><th scope="row">Ghi chú cho Owner</th><td className="lcp-quote">{selected.note ? `“${selected.note}”` : "—"}</td>
                 <td><span className="lco-small">Chỉ Owner thấy · không ghi vào nhật ký</span></td></tr>
             </tbody>
@@ -176,10 +179,10 @@ function OpenDialog({ proposal, busy, error, onCancel, onSubmit }: {
   return <AiDialog titleId="lcp-open-title" title={`Mở lớp “${proposal.title}”`} onCancel={onCancel} lock={busy} wide>
     <form className="eao-dlg lco-dlg lcp-dlg" noValidate onSubmit={submit}>
       <div className="eao-field">Giảng viên giảng dạy
-        <span className="lcp-locked">{proposal.teacher_name || COPY.teacherFallback} (người đề xuất) <span className="eao-pill is-off">cố định</span></span></div>
+        <span className="lcp-locked">{proposal.teacher_name || COPY.teacherFallback} (người đề xuất){/* NHÁP */} <span className="eao-pill is-off">cố định{/* NHÁP */}</span></span></div>
       <div className="lcp-grid">
         {proposal.kind === "group" ? <label className="eao-field">Sĩ số tối đa
-          <input type="number" inputMode="numeric" min={1} max={500} step={1} value={form.maxLearners} placeholder="Để trống = không giới hạn" disabled={busy}
+          <input type="number" inputMode="numeric" min={1} max={500} step={1} value={form.maxLearners} placeholder={"Để trống = không giới hạn" /* NHÁP */} disabled={busy}
             aria-invalid={!!errors.maxLearners} aria-describedby={errors.maxLearners ? "lcp-o-err-maxLearners" : undefined}
             onChange={e => set("maxLearners", e.target.value)} />{err("maxLearners")}</label>
           : <label className="eao-field">Số buổi trả phí
@@ -190,10 +193,10 @@ function OpenDialog({ proposal, busy, error, onCancel, onSubmit }: {
           <input type="number" inputMode="numeric" min={7} max={400} step={1} value={form.autoMaxDays} disabled={busy} aria-invalid={!!errors.autoMaxDays}
             aria-describedby={errors.autoMaxDays ? "lcp-o-err-autoMaxDays" : undefined} onChange={e => set("autoMaxDays", e.target.value)} />{err("autoMaxDays")}</label>
       </div>
-      {proposal.kind === "pt_1_1" ? <p className="eao-muted">{LIVE_COPY.ptMaxOne}</p> : <p className="eao-muted">Lớp PT: thêm ô bắt buộc “Số buổi trả phí”.</p>}
-      <p className="eao-field">Sau khi mở<span className="eao-muted">Mở, chưa bắt đầu · Owner ghi danh trước buổi đầu</span></p>
+      {proposal.kind === "pt_1_1" && <p className="eao-muted">{LIVE_COPY.ptMaxOne}</p>}
+      <p className="eao-field">Sau khi mở{/* NHÁP */}<span className="eao-muted">Mở, chưa bắt đầu · Owner ghi danh trước buổi đầu{/* NHÁP */}</span></p>
       {error && <p className="owner-error" role="alert">{error}</p>}
-      <div className="ai-dialog-actions"><button type="button" data-safe disabled={busy} onClick={onCancel}>Thôi</button>
+      <div className="ai-dialog-actions"><button type="button" data-safe disabled={busy} onClick={onCancel}>Thôi{/* NHÁP */}</button>
         <button type="submit" className="owner-primary" disabled={busy}>{busy ? "Đang lưu…" : "Mở lớp"}</button></div>
       <p className="eao-muted">{COPY.openAudit}</p>
     </form>
@@ -208,12 +211,12 @@ function DeclineDialog({ busy, error, onCancel, onSubmit }: {
   const [missing, setMissing] = useState(false);
   return <AiDialog titleId="lcp-decline-title" title="Chưa mở đề xuất này" onCancel={onCancel} lock={busy}>
     <div className="eao-dlg">
-      <fieldset className="eao-field eao-fieldset lco-radios" aria-describedby={missing ? "lcp-d-err" : undefined}><legend>Lý do (giảng viên thấy lý do này)</legend>
+      <fieldset className="eao-field eao-fieldset lco-radios" aria-describedby={missing ? "lcp-d-err" : undefined}><legend>Lý do (giảng viên thấy lý do này){/* NHÁP */}</legend>
         {LIVE_PROPOSAL_DECLINE_CODES.map(c => <label key={c} className="eao-check"><input type="radio" name="lcp-decline" checked={code === c} disabled={busy}
           onChange={() => { setCode(c); setMissing(false); }} /> {DECLINE_LABEL[c]}</label>)}</fieldset>
       {missing && <span id="lcp-d-err" className="eao-field-error">{COPY.errReason}</span>}
       {error && <p className="owner-error" role="alert">{error}</p>}
-      <div className="ai-dialog-actions"><button type="button" data-safe disabled={busy} onClick={onCancel}>Thôi</button>
+      <div className="ai-dialog-actions"><button type="button" data-safe disabled={busy} onClick={onCancel}>Thôi{/* NHÁP */}</button>
         <button type="button" className="ai-danger" disabled={busy} onClick={() => { if (code) onSubmit(code); else setMissing(true); }}>{busy ? "Đang lưu…" : "Chưa mở"}</button></div>
       <p className="eao-muted">{COPY.declineAudit}</p>
     </div>

@@ -62,8 +62,10 @@ function displayError(error: unknown) {
 export function OwnerWorkspace() {
   const [session, setSession] = useState<Session | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
-  // Bumped after the Owner opens a teacher proposal, so the LC0 cohort list reads the new cohort.
+  // LC0 and LC2 share the live settings revision (R2 M1): each panel's write bumps the other's counter, which reads it again
+  // without a remount (LC0 keeps its selected cohort). Opening a proposal also bumps LC0 so it lists the new cohort.
   const [liveRefresh, setLiveRefresh] = useState(0);
+  const [proposalRefresh, setProposalRefresh] = useState(0);
   const [loadingConfig, setLoadingConfig] = useState(false);
   const [sendingLink, setSendingLink] = useState(false);
   const [email, setEmail] = useState("");
@@ -235,7 +237,7 @@ export function OwnerWorkspace() {
         </>
         : tab === "early" ? <Suspense fallback={<p role="status">Đang mở dùng thử sớm…</p>}><EarlyAccessOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialProgramId={focus.program} /></Suspense>
         : tab === "feedback" ? <Suspense fallback={<p role="status">Đang mở hộp góp ý…</p>}><FeedbackOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialFeedbackId={focus.feedback} /></Suspense>
-        : tab === "live" ? <Suspense fallback={<p role="status">Đang mở lớp trực tuyến…</p>}><LiveClassesOwnerPanel key={`${sessionUserId}-${liveRefresh}`} userId={sessionUserId!} /><LiveProposalsOwnerPanel key={`p-${sessionUserId}`} userId={sessionUserId!} onOpened={() => setLiveRefresh(v => v + 1)} /></Suspense>
+        : tab === "live" ? <><Suspense fallback={<p role="status">Đang mở lớp trực tuyến…</p>}><LiveClassesOwnerPanel key={sessionUserId} userId={sessionUserId!} refresh={liveRefresh} onSettingsSaved={() => setProposalRefresh(v => v + 1)} /></Suspense><Suspense fallback={<p role="status">Đang mở đề xuất lớp…{/* NHÁP */}</p>}><LiveProposalsOwnerPanel key={`p-${sessionUserId}`} userId={sessionUserId!} refresh={proposalRefresh} onLiveChanged={() => setLiveRefresh(v => v + 1)} /></Suspense></>
         : tab === "log" ? <Suspense fallback={<p role="status">Đang mở nhật ký email…</p>}><ContactCopyLogPanel key={sessionUserId} userId={sessionUserId!} onOpenProgram={openProgram} onOpenFeedback={openFeedback} /></Suspense>
         : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><TeacherDeletionQueuePanel key={`del:${sessionUserId}`} userId={sessionUserId!} onOpenLive={() => chooseTab("live")} onOpenCount={setDeletionOpen} /><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
         <Suspense fallback={<p role="status">Đang mở cổng và ngân sách AI…</p>}><AiOwnerPanel key={sessionUserId} userId={sessionUserId!} initialConfig={config} environment={environment} onConfigChange={setConfig} /></Suspense>

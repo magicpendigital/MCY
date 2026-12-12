@@ -46,7 +46,7 @@ export default function LiveProposalsSwitch({ settings, invoke, disabled, onDone
       <p><strong>Giảng viên đề xuất lớp: {on ? "đang bật" : "đang tắt"}</strong>{/* NHÁP */}</p>
       <button type="button" className={on ? "ai-btn-danger" : "owner-primary"} disabled={disabled || busy}
         aria-label={on ? "Tắt đề xuất lớp của giảng viên" /* NHÁP */ : "Bật đề xuất lớp của giảng viên" /* NHÁP */}
-        onClick={() => { setError(""); setOpen(true); }}>{on ? "Tắt" : "Bật"}</button>
+        onClick={() => { setError(""); setOpen(true); }}>{on ? "Tắt" /* NHÁP */ : "Bật" /* NHÁP */}</button>
       <p className="eao-muted">{on ? COPY.switchOn : COPY.switchOff}{!settings.live_enabled ? ` ${COPY.switchNeedsLive}` : ""}</p>
     </div>
     {open && <AiDialog titleId="lcp-switch-title" title={on ? "Tắt đề xuất lớp của giảng viên?" /* NHÁP */ : "Bật đề xuất lớp của giảng viên?" /* NHÁP */}
@@ -54,9 +54,9 @@ export default function LiveProposalsSwitch({ settings, invoke, disabled, onDone
       <div className="eao-dlg">
         <p>{on ? COPY.switchConfirmOff : COPY.switchConfirmOn}</p>
         {error && <p className="owner-error" role="alert">{error}</p>}
-        <div className="ai-dialog-actions"><button type="button" data-safe disabled={busy} onClick={close}>Hủy</button>
+        <div className="ai-dialog-actions"><button type="button" data-safe disabled={busy} onClick={close}>Hủy{/* NHÁP */}</button>
           <button type="button" className={on ? "ai-danger" : "owner-primary"} disabled={busy} onClick={() => void save()}>
-            {busy ? "Đang lưu…" : on ? "Tắt" : "Bật"}</button></div>
+            {busy ? "Đang lưu…" : on ? "Tắt" /* NHÁP */ : "Bật" /* NHÁP */}</button></div>
       </div></AiDialog>}
   </>;
 }
