@@ -14,6 +14,7 @@ const TeacherInvitePanel = lazy(() => import("./TeacherInvitePanel"));
 const TeacherRosterPanel = lazy(() => import("./TeacherRosterPanel"));
 const AiOwnerPanel = lazy(() => import("./AiOwnerPanel"));
 const AiCatalogPanel = lazy(() => import("./AiCatalogPanel"));
+const ChutPoolPanel = lazy(() => import("./ChutPoolPanel"));
 const EarlyAccessOwnerPanel = lazy(() => import("./EarlyAccessOwnerPanel"));
 const FeedbackOwnerPanel = lazy(() => import("./FeedbackOwnerPanel"));
 const ContactCopyLogPanel = lazy(() => import("./ContactCopyLogPanel"));
@@ -27,8 +28,8 @@ const TeacherDeletionQueuePanel = lazy(() => import("./TeacherDeletionQueuePanel
 const OWNER_BADGE = (n: number) => `${n} yêu cầu xóa đang mở`;
 
 // Board AI10 places "Cho AI chọn" beside the review lists; the existing review panel keeps its own pending/approved views.
-type ReviewView = "review" | "catalog";
-const reviewViews: { id: ReviewView; label: string }[] = [{ id: "review", label: "Chờ duyệt · Đã duyệt" }, { id: "catalog", label: "Cho AI chọn" }];
+type ReviewView = "review" | "catalog" | "chut";
+const reviewViews: { id: ReviewView; label: string }[] = [{ id: "review", label: "Chờ duyệt · Đã duyệt" }, { id: "catalog", label: "Cho AI chọn" }, { id: "chut", label: "Kho bài cho Chút" }];
 
 // W2 (Owner 28/11, Q5): the page opens on Nội dung; the invite box lives with the teacher list.
 // E3 wave 2b (boards E0a, E0d, Owner 8/12): "Dùng thử sớm" and "Góp ý" come after "Cấu hình AI".
@@ -235,6 +236,8 @@ export function OwnerWorkspace() {
           <nav className="owner-subnav" aria-label="Duyệt nội dung">{reviewViews.map(v => <button key={v.id} type="button" aria-pressed={reviewView === v.id} onClick={() => setReviewView(v.id)}>{v.label}</button>)}</nav>
           {reviewView === "catalog"
             ? <Suspense fallback={<p role="status">Đang mở danh sách cho AI chọn…</p>}><AiCatalogPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
+            : reviewView === "chut"
+            ? <Suspense fallback={<p role="status">Đang mở kho bài cho Chút…</p>}><ChutPoolPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
             : <Suspense fallback={<p role="status">Đang mở phiếu duyệt…</p>}><ContentReviewPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>}
         </>
         : tab === "early" ? <Suspense fallback={<p role="status">Đang mở dùng thử sớm…</p>}><EarlyAccessOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialProgramId={focus.program} /></Suspense>

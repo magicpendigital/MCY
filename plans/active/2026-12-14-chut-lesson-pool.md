@@ -94,9 +94,9 @@ Xét: giao diện (Owner + học viên), lưu trữ/schema/API (có), vai trò (
 6. Thao tác ra ngoài (push, deploy Edge, áp migration) sẽ xin riêng ở từng bước; kế hoạch này không tự làm.
 
 ## Progress
-- [~] 1 Vẽ bản CL4 trên canvas (14/12, trang "Chút" mục 7, bảng `CL4-Kho-bai-cho-Chut`: công tắc từng bài, kho theo vùng + công tắc toàn cục, việc của Owner, 3 màn học viên, chữ NHÁP, đánh giá); **chờ Owner duyệt chữ NHÁP trước bước 4–5**
+- [x] 1 Vẽ bản CL4 trên canvas (14/12, trang "Chút" mục 7, bảng `CL4-Kho-bai-cho-Chut`: công tắc từng bài, kho theo vùng + công tắc toàn cục, việc của Owner, 3 màn học viên, chữ NHÁP, đánh giá); Owner duyệt bản vẽ và chữ NHÁP 14/12 ("Duyệt, làm tiếp").
 - [x] 2 Client học viên nhận `labels` tùy chọn + test (14/12, chưa push; `contentSnapshot.ts`, `lessonLabelsParse.ts`, kiểu `PublishedLabels`/`CourseLesson.labels`)
 - [x] 3 Bộ chọn từ kho (hàm thuần `src/chut/lessonPool.ts`) + `tests/chut-lesson-pool.test.mjs` 6/6 (14/12; chưa nối vào màn Chút, công tắc `usePool` mặc định tắt)
-- [ ] 4 Migration + snapshot + Edge + diễn tập + rà soát
-- [ ] 5 Màn Owner + màn Chút + Playwright
-- [ ] 6 Cổng R3, `PLAN.md`, push/deploy/áp theo yêu cầu
+- [x] 4 Migration `20261214090000_chut_lesson_pool.sql` + `chut_pool` trong snapshot + 3 action Edge + diễn tập PGlite 14/14 + handler 6/6 + rà soát độc lập (không có lỗi Critical/High) — 14/12, commit `7e83667`; CHƯA ÁP, CHƯA DEPLOY. Ghi nhận chưa sửa: gỡ bài có thể bị một lần xuất snapshot cũ chạy song song ghi đè (màn Owner nói rõ khi `snapshotSynced` không phải true); vượt hạn 200 lần/24 giờ nhẹ khi chạy song song; rehearsal chưa nằm trong bộ CI (chạy tay trước khi áp).
+- [x] 5 Màn Owner `ChutPoolPanel.tsx` (+ `chutPool.ts`, test `chut-pool-owner.test.mjs` 9/9, `owner-chut-pool.spec.ts` 4/4) và màn Chút (`ChutSequenceScreen`, `ChutCard`, `InviteWeekCard` dùng `chutSequenceFor`, mục "Vì sao gợi ý này?", chữ i18n `chut.pool.*`; `chut-pool-learner.spec.ts` 3/3) — 14/12, chưa commit khi ghi dòng này
+- [~] 6 Cổng R3 (check:quick, check:runtime, test:unit, check:ios15 tĩnh, Playwright chut/catalog/owner/invite 74/74 PASS 14/12; iPhone iOS 15 thật CHƯA CHẠY), `PLAN.md`, push/deploy/áp theo yêu cầu

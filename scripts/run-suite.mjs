@@ -65,6 +65,7 @@ export const suites = {
     "test:chut-rules",
     "test:chut-resolve",
     "test:chut-pool",
+    "test:chut-pool-owner",
     "test:chut-pool-handler",
     "test:lesson-labels",
     "test:youtube-input",

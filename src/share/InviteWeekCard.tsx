@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Cross2Icon, Share2Icon } from "@radix-ui/react-icons";
-import { approxMinutes, buildChutSequence, chutRegion, type ChutRegionId } from "../chut/sequences";
+import { chutSequenceFor } from "../chut/lessonPool";
+import { approxMinutes, chutRegion, type ChutRegionId } from "../chut/sequences";
 import { localDay, mondayOf } from "../chut/practiceLog";
 import { INVITE_LINKS_ENABLED } from "./inviteLink";
 import { dismissInvite, INVITE_MORE_ENABLED, markInviteShown, readInvitePrompt, shouldOfferInvite, snoozeInvite, updateInvitePrompt, writeInvitePrompt } from "./invitePrompt";
@@ -16,7 +17,7 @@ function useSequenceMinutes(regionId: ChutRegionId): string | null {
     void import("../courses/contentSnapshot").then(async snapshot => {
       const { courses } = await snapshot.loadCatalog();
       if (!active) return;
-      const sequence = buildChutSequence(courses, region);
+      const sequence = chutSequenceFor(courses, region, { day: localDay(), usePool: true });
       setMinutes(sequence.totalSeconds > 0 ? approxMinutes(sequence.totalSeconds) : null);
     }).catch(() => undefined);
     return () => { active = false; };

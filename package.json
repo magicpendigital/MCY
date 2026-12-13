@@ -78,6 +78,7 @@
     "test:chut-rules": "node --test tests/chut-rules.test.mjs",
     "test:chut-resolve": "node --test tests/chut-sequences-resolve.test.mjs",
     "test:chut-pool": "node --test tests/chut-lesson-pool.test.mjs",
+    "test:chut-pool-owner": "node --test tests/chut-pool-owner.test.mjs",
     "test:chut-pool-handler": "node --test tests/chut-pool-handler.test.mjs",
     "test:chut-pool-rehearsal": "node --test tests/chut-lesson-pool-rehearsal.cjs",
     "test:lesson-labels": "node --test tests/lesson-labels.test.mjs",

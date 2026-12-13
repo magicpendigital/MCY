@@ -4,8 +4,9 @@ import { BottomSheet, useFlow, useKeyboard } from "../../mobile";
 import { useRoutes } from "../../app/navigation";
 import { useDemo } from "../../app/state";
 import { BrandMark } from "../../app/ui/Brand";
-import { approxMinutes, buildChutSequence, chipSummary, CHUT_REGIONS, chutRegion, type ChutRegion, type ChutRegionId } from "../../chut/sequences";
-import { dayLabel } from "../../chut/practiceLog";
+import { chutSequenceFor } from "../../chut/lessonPool";
+import { approxMinutes, chipSummary, CHUT_REGIONS, chutRegion, type ChutRegion, type ChutRegionId } from "../../chut/sequences";
+import { dayLabel, localDay } from "../../chut/practiceLog";
 import { startChutRun } from "../../chut/chutRun";
 import type { OutcomeCode } from "../../chut/practiceSync";
 import { formatMessage, msg, type AppLocale } from "../../i18n";
@@ -28,8 +29,9 @@ export function useChutCatalogSummaries(): CatalogSummaries {
     void import("../../courses/contentSnapshot").then(async snapshot => {
       const { courses } = await snapshot.loadCatalog();
       if (!active) return;
-      const full = CHUT_REGIONS.map(region => buildChutSequence(courses, region));
-      const short = CHUT_REGIONS.map(region => buildChutSequence(courses, region, { short: true }));
+      const day = localDay();
+      const full = CHUT_REGIONS.map(region => chutSequenceFor(courses, region, { day, usePool: true }));
+      const short = CHUT_REGIONS.map(region => chutSequenceFor(courses, region, { short: true, day, usePool: true }));
       const lengths: ChutLengths = {};
       CHUT_REGIONS.forEach((region, index) => {
         if (full[index].fallback || !short[index].short) return;

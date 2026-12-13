@@ -1,0 +1,13 @@
+/* CL4 Owner screen "Kho bài cho Chút": only what owner-ai.css and owner-ai-catalog.css do not already give. */
+.ocp-lead { margin: 6px 0 0; max-width: 62ch; color: var(--owner-muted); line-height: 1.5; }
+.ocp-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--owner-muted); }
+.ocp-global { border: 1px solid var(--owner-border); border-radius: 14px; padding: 14px; background: #fffefa; }
+.ocp-global h3 { margin: 0 0 4px; }
+.ocp-global p { margin: 0; color: var(--owner-muted); line-height: 1.45; }
+.ocp-regions { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.ocp-regions li { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; border: 1px solid var(--owner-border); border-radius: 12px; padding: 12px; background: #fffefa; }
+.ocp-regions li > span:not(.aic-st) { font-size: 13px; color: var(--owner-muted); }
+.ocp-todo { border: 1px solid var(--owner-border); border-radius: 12px; padding: 12px 14px; background: #fffefa; }
+.ocp-todo h3 { margin: 0 0 6px; }
+.ocp-todo ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; line-height: 1.45; }
+.ocp-todo .ai-btn { margin-left: 6px; min-height: 40px; }

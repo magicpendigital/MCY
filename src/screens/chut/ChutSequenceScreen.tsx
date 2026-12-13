@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { PlayIcon } from "@radix-ui/react-icons";
-import { MobileScroll, useFlow } from "../../mobile";
+import { BottomSheet, MobileScroll, useFlow } from "../../mobile";
 import { useRoutes } from "../../app/navigation";
 import { Header } from "../../app/ui/Header";
-import { buildChutSequence, chutRegion, remainingLabel, type ChutSequence } from "../../chut/sequences";
+import { chutRegion, remainingLabel } from "../../chut/sequences";
+import { chutSequenceFor, type ChutPickSequence } from "../../chut/lessonPool";
+import { localDay } from "../../chut/practiceLog";
 import { finishChutRun, getChutRun, setChutClipCount, setChutRunShort, showZeroStopNotice, useChutRun } from "../../chut/chutRun";
 import { useDemo } from "../../app/state";
-import { msg } from "../../i18n";
+import { formatMessage, msg } from "../../i18n";
 import { loadChutMemory, updateChutMemory, withAutoAdvance } from "../../chut/chutMemory";
 import { controlSequencePlayer, type SequencePlayer } from "../../courses/youtubeProgress";
 import { recordLessonOpened, recordLessonProgress } from "../../courses/lessonMemory";
@@ -46,7 +48,8 @@ export function ChutSequenceScreen() {
   const { state } = useDemo();
   const run = useChutRun();
   const region = chutRegion(run?.regionId);
-  const [sequence, setSequence] = useState<ChutSequence | null>(null);
+  const [sequence, setSequence] = useState<ChutPickSequence | null>(null);
+  const [whyOpen, setWhyOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [index, setIndex] = useState(0);
@@ -75,7 +78,9 @@ export function ChutSequenceScreen() {
       const { courses } = await snapshot.loadCatalog();
       if (!active) return;
       // CL1 R2: the run says whether this is the 2-clip short version; a short version that fell back is an ordinary run.
-      const built = buildChutSequence(courses, region, { short: Boolean(getChutRun()?.short) });
+      // CL4: with labelled, Owner-enabled lessons in the catalogue (none until the Owner switches the pool on) the sequence comes from the
+      // pool, rotated by today; a region with too few of them (or none) gets exactly the approved fixed list as before.
+      const built = chutSequenceFor(courses, region, { short: Boolean(getChutRun()?.short), day: localDay(), usePool: true });
       setSequence(built);
       setChutRunShort(built.short);
       setChutClipCount(built.clips.length, built.totalSeconds);
@@ -245,7 +250,8 @@ export function ChutSequenceScreen() {
         <button type="button" role="switch" aria-checked={autoAdvance} aria-describedby="chut-toggle-help" onClick={toggleAutoAdvance}><span className="mcy-chut-toggle-copy"><strong>Tự chuyển sang bài tiếp</strong><small>Mỗi lần chuyển có 3 giây để bạn dừng.</small></span><span className="mcy-chut-switch" aria-hidden="true"><span /></span></button>
         <p id="chut-toggle-help">Tắt thì Chút chờ bạn bấm “Bài tiếp”. Lựa chọn này chỉ lưu trên máy này.</p>
       </div>
-      <p className="mcy-chut-reason" data-testid="chut-sequence-reason"><b>Chút:</b> {sequence?.short ? msg(state.locale, "chut.shortReason") : `Vì bạn chọn ${regionLower}.`} Gợi ý theo quy tắc, chưa dùng AI. Dừng nếu đau tăng.</p>
+      <p className="mcy-chut-reason" data-testid="chut-sequence-reason"><b>Chút:</b> {sequence.fromPool ? `${sequence.short ? `${msg(state.locale, "chut.shortReason")} ` : ""}${msg(state.locale, "chut.pool.reason")}` : sequence.short ? msg(state.locale, "chut.shortReason") : `Vì bạn chọn ${regionLower}.`} Gợi ý theo quy tắc, chưa dùng AI. Dừng nếu đau tăng.</p>
+      {sequence.fromPool && <button type="button" className="mcy-chut-why-link" data-testid="chut-pool-why-link" onClick={() => setWhyOpen(true)}>{msg(state.locale, "chut.pool.whyLink")}</button>}
       {upcoming.length > 0 && <section className="mcy-chut-upcoming" aria-labelledby="chut-upcoming-heading">
         <h3 id="chut-upcoming-heading">SẮP TỚI</h3>
         <ol>{upcoming.map((item, offset) => <li key={`${item.courseId}-${item.lessonId}`}><span className="mcy-chut-upcoming-number">{index + offset + 2}</span><span><strong>{item.lesson.title}</strong><small>{item.lesson.duration}</small></span></li>)}</ol>
@@ -255,5 +261,19 @@ export function ChutSequenceScreen() {
       <button type="button" className="mcy-quiet-link" onClick={() => flow.pop()}>Đổi vùng</button>
       {!sequence.fallback && <InviteButton regionId={region.id} minutes={sequence.totalSeconds > 0 ? minutesOf(sequence.totalSeconds) : ""} className="mcy-quiet-link" />}
     </div>
+    <BottomSheet open={whyOpen} onOpenChange={setWhyOpen} title={msg(state.locale, "chut.why.title")} snap={0.72}>
+      {sequence.fromPool && <div className="mcy-chut-why" data-testid="chut-pool-why">
+        <small className="mcy-chut-why-tag">Gợi ý theo quy tắc · chưa dùng AI</small>
+        <h3>{msg(state.locale, "chut.why.usedHeading")}</h3>
+        <ul>
+          <li>{formatMessage(state.locale, "chut.pool.usedArea", { area: region.label })}</li>
+          <li>{msg(state.locale, "chut.pool.usedLessons")}</li>
+          <li>{msg(state.locale, "chut.pool.usedDay")}</li>
+        </ul>
+        <h3>{msg(state.locale, "chut.why.unusedHeading")}</h3>
+        <p>{msg(state.locale, "chut.pool.unused")}</p>
+        <button type="button" className="mcy-chut-primary" onClick={() => setWhyOpen(false)}>{msg(state.locale, "chut.why.close")}</button>
+      </div>}
+    </BottomSheet>
   </main></MobileScroll>;
 }
