@@ -1,4 +1,6 @@
--- NOT APPLIED. CL3 follow-up (Owner 13/12/2026: "Có làm migration nhỏ"). Plan: plans/active/2026-12-13-lesson-labels-for-chut.md. Risk R2.
+-- APPLIED to staging mhumbczqrzutdnraafhs on 13/12/2026 on the Owner's request (remote version 20261213015031; staging md5 of the function after the apply 0e16f39e91bf3d52851a66e6548a9d27;
+-- readback: security definer, search_path "", EXECUTE service_role only, counts unchanged 71/77/77/63, Owner call answers 71 items, 51 video lessons with labels_missing, no payload).
+-- CL3 follow-up (Owner 13/12/2026: "Có làm migration nhỏ"). Plan: plans/active/2026-12-13-lesson-labels-for-chut.md. Risk R2.
 -- The teacher's and the Owner's content list answers, for each VIDEO LESSON, which of the four things Chút needs the lesson still lacks
 -- (key labels_missing: a subset of ["areas","pace","floorContact","guidance"]; null for other kinds), so the list can show
 -- "Đủ nhãn" / "Chưa đủ nhãn · thiếu …" without opening each lesson. Read-only: no table, no write, no new function, no grant change.
@@ -8,8 +10,7 @@
 -- actor check first. Every other line is the applied text.
 -- Drift guard: the body must have the md5 of pg_get_functiondef of the function as it is on staging, 23d9cd724ce4b143032b490a3d21e92d
 -- (read on staging 13/12/2026 before writing this file). Any other value -> 55000, no change; already patched -> 55000.
--- Order: the client already tolerates a missing labels_missing key (no tag), so this file may be applied at any time after main is
--- pushed; apply only on the Owner's request. Rollback: re-create the function with the body of 20261108111116 (no key).
+-- Order: the client tolerates a missing labels_missing key (no tag), so the apply did not depend on the client push. Rollback: re-create the function with the body of 20261108111116 (no key).
 do $guard$
 declare
   v_fn regprocedure := pg_catalog.to_regprocedure('public.mcy_content_list(uuid)');

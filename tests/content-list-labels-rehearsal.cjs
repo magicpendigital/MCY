@@ -1,4 +1,4 @@
-// CL3 follow-up rehearsal (plan plans/active/2026-12-13-lesson-labels-for-chut.md): 20261213120000_content_list_labels_missing.sql
+// CL3 follow-up rehearsal (plan plans/active/2026-12-13-lesson-labels-for-chut.md): 20261213015031_content_list_labels_missing.sql
 // on the staging chain through 20261211040058 (public.mcy_content_list is still the foundation body there, as on staging).
 // Fictional people (example.test). LIMIT: ONE PGlite connection; proves the answer per payload shape, who sees which rows, no payload leak,
 // the ACL / search_path, the drift guard and that nothing else changed. Not concurrency, real Auth, the Edge or staging. Evidence only.
@@ -8,7 +8,7 @@ const { createHash } = require('node:crypto');
 const { assert, one } = require('./support/pglite-chain.cjs');
 const { lc3Db, read } = require('./support/lc3d-chain.cjs');
 
-const file = '20261213120000_content_list_labels_missing.sql';
+const file = '20261213015031_content_list_labels_missing.sql';
 const MD5_STAGING = '23d9cd724ce4b143032b490a3d21e92d'; // read on staging 13/12/2026 before the file was written
 const fn = 'public.mcy_content_list(uuid)';
 const id = n => `c1000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
