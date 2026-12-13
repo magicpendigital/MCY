@@ -11,7 +11,7 @@ import { CHUT_SEQUENCE_VERSIONS, CHUT_SEQUENCES, chutSequenceSeconds, isLayer2Me
 type Server = ReturnType<OwnerControlPlaneDependencies["clients"]>["server"];
 type Result = { status: number; body: Record<string, unknown> };
 
-const actions = ["list_content", "read_content", "save_content", "submit_content", "review_content", "import_catalog", "read_display", "save_display", "set_visibility", "sync_content_snapshot", "read_author_notes", "save_author_note", "read_tracking", "share_set", "share_read", "shared_list", "share_note", "legacy_lessons", "teacher_roster", "read_expert_review", "set_expert_review", "read_ai_catalog", "set_ai_catalog"];
+const actions = ["list_content", "read_content", "save_content", "submit_content", "review_content", "import_catalog", "read_display", "save_display", "set_visibility", "sync_content_snapshot", "read_author_notes", "save_author_note", "read_tracking", "share_set", "share_read", "shared_list", "share_note", "legacy_lessons", "teacher_roster", "read_expert_review", "set_expert_review", "read_ai_catalog", "set_ai_catalog", "read_chut_pool", "set_chut_pool", "set_chut_pool_global"];
 const allowedKeys: Record<string, string[]> = {
   list_content: ["action"],
   read_content: ["action", "itemId", "seq"],
@@ -36,6 +36,9 @@ const allowedKeys: Record<string, string[]> = {
   set_expert_review: ["action", "itemId", "seq", "reviewed", "expertName"],
   read_ai_catalog: ["action"],
   set_ai_catalog: ["action", "kind", "itemId", "seq", "eligible", "meta"],
+  read_chut_pool: ["action"],
+  set_chut_pool: ["action", "itemId", "seq", "enabled"],
+  set_chut_pool_global: ["action", "enabled"],
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const itemId = /^[a-z0-9_-]{1,80}$/;
@@ -61,8 +64,8 @@ function failure(error: { code?: string; message?: string } | null): Result {
     if (m === "content_not_submitted") return { status: 409, body: { error: "content_not_submitted" } };
     if (m === "content_item_not_found") return { status: 404, body: { error: "content_item_not_found" } };
     if (m === "review_checks_incomplete") return { status: 400, body: { error: "review_checks_incomplete" } };
-    if (m === "content_not_approved" || m === "editors_choice_not_shown" || m === "expert_review_not_applicable" || m === "duration_unknown") return { status: 409, body: { error: m } };
-    if (m === "invalid_display_config" || m === "invalid_visibility" || m === "invalid_note" || m === "invalid_share" || m === "invalid_expert_review" || m === "invalid_ai_catalog_entry" || m === "duration_mismatch") return { status: 400, body: { error: m } };
+    if (m === "content_not_approved" || m === "labels_incomplete" || m === "editors_choice_not_shown" || m === "expert_review_not_applicable" || m === "duration_unknown") return { status: 409, body: { error: m } };
+    if (m === "invalid_display_config" || m === "invalid_visibility" || m === "invalid_note" || m === "invalid_share" || m === "invalid_expert_review" || m === "invalid_ai_catalog_entry" || m === "invalid_chut_pool_entry" || m === "duration_mismatch") return { status: 400, body: { error: m } };
     return { status: 400, body: { error: "invalid_content" } };
   }
   return { status: 503, body: { error: "content_result_uncertain" } };
@@ -236,6 +239,28 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
     const { data, error } = await server.rpc("mcy_ai_layer2_set", { p_actor_id: actor, p_kind: kind, p_item_id: payload.itemId, p_seq: kind === "video_lesson" ? payload.seq : null,
       p_content_version: chutVersion, p_eligible: payload.eligible, p_meta: payload.eligible ? payload.meta : null });
     return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data } };
+  }
+
+  // CL4 (plan 2026-12-14-chut-lesson-pool): the Owner's "cho Chút dùng" switch per lesson version and the global "Chút dùng kho bài"
+  // switch (default off). Owner only (the RPCs re-check the actor after the lock). A lesson goes on only for a version the Owner
+  // approved whose four required labels are complete. Switching rebuilds the public snapshot, because that file is what Chút reads;
+  // the receipt says whether it was rewritten (snapshotSynced) and sync_content_snapshot repeats it. Nothing here approves content.
+  if (action === "read_chut_pool") {
+    const { data, error } = await server.rpc("mcy_chut_pool_list", { p_actor_id: actor });
+    if (error || !plain(data) || typeof data.global !== "boolean" || !Array.isArray(data.rows) || !Array.isArray(data.events) || typeof data.truncated !== "boolean") return failure(error);
+    return { status: 200, body: { global: data.global, rows: data.rows, truncated: data.truncated, events: data.events } };
+  }
+  if (action === "set_chut_pool") {
+    if (typeof payload.itemId !== "string" || !itemId.test(payload.itemId) || !natural(payload.seq, 1) || typeof payload.enabled !== "boolean") return { status: 400, body: { error: "invalid_chut_pool_entry" } };
+    const { data, error } = await server.rpc("mcy_chut_pool_set", { p_actor_id: actor, p_item_id: payload.itemId, p_seq: payload.seq, p_enabled: payload.enabled });
+    if (error || !plain(data)) return failure(error);
+    return { status: 200, body: { receipt: data, snapshotSynced: await publishSnapshot(actor, server) } };
+  }
+  if (action === "set_chut_pool_global") {
+    if (typeof payload.enabled !== "boolean") return { status: 400, body: { error: "invalid_chut_pool_entry" } };
+    const { data, error } = await server.rpc("mcy_chut_pool_global_set", { p_actor_id: actor, p_enabled: payload.enabled });
+    if (error || !plain(data)) return failure(error);
+    return { status: 200, body: { receipt: data, snapshotSynced: await publishSnapshot(actor, server) } };
   }
 
   if (action === "sync_content_snapshot") {

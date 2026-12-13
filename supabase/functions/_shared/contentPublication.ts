@@ -1,8 +1,8 @@
 import { internalWording } from "./readingPublication.ts";
-import { validPayload, validAreas, isScreenTextKey, validScreenValue } from "./contentWorkspaceContract.ts";
+import { validPayload, validAreas, validLabels, missingForChut, isScreenTextKey, validScreenValue } from "./contentWorkspaceContract.ts";
 import { portraitPublicName } from "./teacherPortraitContract.ts";
 import { certificateHttpsUrl, certificatePublicMax, certificatePublicName, publicMimeOfName } from "./teacherCertificateContract.ts";
-import type { ContentManifest, PublishedCertificate, PublishedGroup, PublishedLesson, PublishedScreens, PublishedTeacher } from "./contentManifestTypes.ts";
+import type { ContentManifest, PublishedCertificate, PublishedGroup, PublishedLabels, PublishedLesson, PublishedScreens, PublishedTeacher } from "./contentManifestTypes.ts";
 export type { ContentManifest, PublishedCertificate, PublishedGroup, PublishedLesson, PublishedScreens, PublishedTeacher };
 
 // The public snapshot of stored content that is effectively shown (phase 4). The database returns only versions that are approved
@@ -14,7 +14,7 @@ export const EDITORS_CHOICE_LABEL = "Lựa chọn của biên tập · MCY biên
 /** LC3d Q3 (Owner 12/12/2026, option a): the byline of an item a teacher handed to MCY, or of a deleted or ended teacher. */
 export const MCY_TEACHER_LABEL = "Giảng viên MCY";
 
-export type SnapshotItem = { item_id: string; kind: string; seq: number; content_hash: string; title: string; payload: Record<string, unknown>; author_kind: string; origin: string; author_label: string | null; author_ref?: string | null; byline_mcy_teacher?: boolean };
+export type SnapshotItem = { item_id: string; kind: string; seq: number; content_hash: string; title: string; payload: Record<string, unknown>; author_kind: string; origin: string; author_label: string | null; author_ref?: string | null; byline_mcy_teacher?: boolean; chut_pool?: boolean };
 export type SnapshotSource = { display: { discover_order: string[]; policies: { show_teacher_names: boolean; ai_image_label: boolean }; editors_choice: string[] }; display_version: number; items: SnapshotItem[]; teachers?: unknown[] };
 const plain = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === "object" && !Array.isArray(v));
 const clean = (...texts: unknown[]) => texts.every(t => typeof t === "string" && t.length > 0 && !internalWording.test(t));
@@ -97,7 +97,10 @@ export function buildManifest(source: SnapshotSource, now = new Date()): Content
     lessons.push({
       id: item.item_id, title: item.title, youtube_id: p.youtubeId as string, summary: p.summary as string, duration: p.durationLabel as string, orientation: p.orientation as "portrait" | "landscape",
       ...(typeof p.visibility === "string" ? { visibility: p.visibility } : {}), captions_verified: p.captionsVerified === true, caption_languages: strings(p.captionLanguages),
-      ...(Array.isArray(p.tags) && p.tags.length ? { tags: strings(p.tags) } : {}), ...(validAreas(p.areas) ? { areas: p.areas } : {}), byline: nameOf(item),
+      ...(Array.isArray(p.tags) && p.tags.length ? { tags: strings(p.tags) } : {}), ...(validAreas(p.areas) ? { areas: p.areas } : {}),
+      // CL4: labels leave the building only for a lesson the Owner switched on for Chút (the database says so in chut_pool, and only
+      // while the global switch is on); a lesson whose labels are not complete or not well formed publishes none.
+      ...(item.chut_pool === true && validLabels(p.labels) && missingForChut(p).length === 0 ? { labels: p.labels as PublishedLabels } : {}), byline: nameOf(item),
       ...refOf(item, nameOf(item)),
     });
   }
