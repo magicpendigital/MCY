@@ -182,6 +182,9 @@ test("the lesson list tags each video lesson from labels_missing, and shows no t
   await expect(rowOf("Bài thiếu nhãn").getByTestId("row-labels-tag")).toHaveText("Chưa đủ nhãn · thiếu nhịp, mức hướng dẫn");
   await expect(rowOf("Bài máy chủ cũ").getByTestId("row-labels-tag")).toHaveCount(0);
   await expect(rowOf("Bài trả lời lạ").getByTestId("row-labels-tag")).toHaveCount(0);
+  // the "?" beside the list explains what the tag means and how to complete it
+  await page.getByTestId("row-tag-help").getByRole("button", { name: "Giải thích: Thẻ nhãn của bài" }).click();
+  await expect(page.getByRole("note").filter({ hasText: "Thẻ nhãn của bài" })).toContainText("Hiện Chút chưa chọn bài theo nhãn");
 });
 
 test("writing a lesson validates locally, saves a version with the exact expected version and sends it to the Owner", async ({ page }) => {

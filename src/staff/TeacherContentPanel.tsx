@@ -6,6 +6,7 @@ import { youtubeIdFrom } from "./youtubeInput";
 import { LessonWizard, blankLesson, validLocalLesson, upgradeLocalLesson, type LessonForm, type LessonStep, type SendChoice } from "./LessonWizard";
 import { labelsFromPayload, labelsToPayload, listLabelTag } from "./lessonLabels";
 import { LessonLabelsSummary } from "./LessonLabelsSummary";
+import { HelpToggle } from "./TeacherGuide";
 import { CourseWizard, blankCourse, guidanceOf, guidanceProblem, guidanceToText, validLocalCourse, type CourseChoice, type CourseForm, type CourseStep } from "./CourseWizard";
 import { TeacherHome, type HomeRow } from "./TeacherHome";
 import { ReadingEditor, type ReadingChoice } from "./ReadingEditor";
@@ -249,6 +250,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
 
   const tagOf = (r: Row) => listLabelTag(r.labels_missing);
   const listOf = (list: Row[], name: string) => <>
+    {list.some(r => r.kind === "video_lesson" && tagOf(r)) && <p className="owner-hub-note tw-tag-help" data-testid="row-tag-help">Thẻ dưới tên bài là thẻ nhãn cho Chút <HelpToggle topic="labelTag" /></p>}
     <div className="owner-row-head" aria-hidden="true"><span>Tên</span><span>Duyệt</span><span>Trên app</span></div>
     <ul className="owner-hub-list owner-hub-columns" aria-label={name}>{filtered(list).map(r => <li key={r.item_id}>
       <button type="button" aria-pressed={version?.item_id === r.item_id} disabled={busy} onClick={() => void open(r.item_id)}>
