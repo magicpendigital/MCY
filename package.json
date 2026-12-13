@@ -104,6 +104,7 @@
     "test:lc2-teacher-proposals-rehearsal": "node --test tests/lc2-teacher-proposals-rehearsal.cjs",
     "test:teacher-deletion-rehearsal": "node --test tests/teacher-deletion-rehearsal.cjs",
     "test:lc3d-rehearsal": "node --test tests/lc3d-content-rehearsal.cjs",
+    "test:content-list-labels-rehearsal": "node --test tests/content-list-labels-rehearsal.cjs",
     "test:teacher-deletion-concurrency": "node --test tests/teacher-deletion-concurrency.cjs",
     "test:ai-budget-rehearsal": "node --test tests/ai-budget-rehearsal.cjs",
     "test:ai-free-tier-consent-rehearsal": "node --test tests/ai-free-tier-consent-rehearsal.cjs",

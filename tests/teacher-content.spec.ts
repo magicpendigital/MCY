@@ -171,6 +171,19 @@ test("without an activated profile the teacher is told no name will show", async
   await expect(page.getByTestId("author-label")).toContainText("Chưa có tên hiển thị");
 });
 
+test("the lesson list tags each video lesson from labels_missing, and shows no tag when the server does not answer it", async ({ page }) => {
+  const items = [lessonRow({ item_id: "video-aaaaaaaaaaaaaaaa", title: "Bài đủ nhãn", labels_missing: [] }),
+    lessonRow({ item_id: "video-bbbbbbbbbbbbbbbb", title: "Bài thiếu nhãn", labels_missing: ["guidance", "pace"] }),
+    lessonRow({ item_id: "video-cccccccccccccccc", title: "Bài máy chủ cũ" }),
+    lessonRow({ item_id: "video-dddddddddddddddd", title: "Bài trả lời lạ", labels_missing: ["whatever"] })];
+  await openTeacher(page, (r, body) => body.action === "list_content" ? reply(r, 200, { role: "teacher", items }) : reply(r, 200, { notes: [] }));
+  const rowOf = (title: string) => page.getByRole("button", { name: new RegExp(title) });
+  await expect(rowOf("Bài đủ nhãn").getByTestId("row-labels-tag")).toHaveText("Đủ nhãn");
+  await expect(rowOf("Bài thiếu nhãn").getByTestId("row-labels-tag")).toHaveText("Chưa đủ nhãn · thiếu nhịp, mức hướng dẫn");
+  await expect(rowOf("Bài máy chủ cũ").getByTestId("row-labels-tag")).toHaveCount(0);
+  await expect(rowOf("Bài trả lời lạ").getByTestId("row-labels-tag")).toHaveCount(0);
+});
+
 test("writing a lesson validates locally, saves a version with the exact expected version and sends it to the Owner", async ({ page }) => {
   const writes: Record<string, any>[] = [];
   const mine = lessonRow({ seq: 1, status: "draft", review: { decision: "pending", revision: 0 } });

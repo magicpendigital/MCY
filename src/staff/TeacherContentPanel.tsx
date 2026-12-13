@@ -4,7 +4,7 @@ import { validPayload } from "../../supabase/functions/_shared/contentWorkspaceC
 import { lessonAreas } from "../courses/lessonFinder";
 import { youtubeIdFrom } from "./youtubeInput";
 import { LessonWizard, blankLesson, validLocalLesson, upgradeLocalLesson, type LessonForm, type LessonStep, type SendChoice } from "./LessonWizard";
-import { labelsFromPayload, labelsToPayload } from "./lessonLabels";
+import { labelsFromPayload, labelsToPayload, listLabelTag } from "./lessonLabels";
 import { LessonLabelsSummary } from "./LessonLabelsSummary";
 import { CourseWizard, blankCourse, guidanceOf, guidanceProblem, guidanceToText, validLocalCourse, type CourseChoice, type CourseForm, type CourseStep } from "./CourseWizard";
 import { TeacherHome, type HomeRow } from "./TeacherHome";
@@ -18,7 +18,7 @@ import "./teacher-wave-a.css";
 // A teacher's own video lessons (phase 3): write, save a new version, send it to the Owner, read the Owner's notes. The teacher
 // sees and edits only their own lessons; the Owner decides whether and where anything shows in the app. The name shown with a
 // lesson comes from the activated teacher profile, never from what is typed here.
-type Row = { item_id: string; kind: string; author_kind?: string; author_label: string | null; seq: number; title: string; status: "draft" | "submitted"; review: { decision: "pending" | "approved" | "changes_requested" | "withdrawn"; revision: number } };
+type Row = { item_id: string; kind: string; author_kind?: string; author_label: string | null; seq: number; title: string; status: "draft" | "submitted"; labels_missing?: unknown; review: { decision: "pending" | "approved" | "changes_requested" | "withdrawn"; revision: number } };
 type Version = { item_id: string; kind?: string; seq: number; latest_seq: number; title: string; payload: Record<string, unknown>; status: "draft" | "submitted"; review: { decision: string } };
 type Note = { seq: number; note: string; at: string };
 // Wave A (Owner 29/11): a lesson is written in the four-step LessonWizard and a course in the four-step CourseWizard; both keep
@@ -247,11 +247,12 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const when = (at: string) => { const d = new Date(at); return Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(d); };
   const lastSent = (itemId: string) => tracking?.get(itemId)?.history.find(h => h.event === "submit")?.at ?? null;
 
+  const tagOf = (r: Row) => listLabelTag(r.labels_missing);
   const listOf = (list: Row[], name: string) => <>
     <div className="owner-row-head" aria-hidden="true"><span>Tên</span><span>Duyệt</span><span>Trên app</span></div>
     <ul className="owner-hub-list owner-hub-columns" aria-label={name}>{filtered(list).map(r => <li key={r.item_id}>
       <button type="button" aria-pressed={version?.item_id === r.item_id} disabled={busy} onClick={() => void open(r.item_id)}>
-        <strong>{r.title}</strong><span data-col="review">{reviewText(r)} · bản {r.seq}</span><span data-col="app">{appText(r)}</span></button></li>)}</ul>
+        <strong>{r.title}{r.kind === "video_lesson" && tagOf(r) && <small className={`tw-row-tag${tagOf(r)?.complete ? "" : " is-waiting"}`} data-testid="row-labels-tag">{tagOf(r)?.text}</small>}</strong><span data-col="review">{reviewText(r)} · bản {r.seq}</span><span data-col="app">{appText(r)}</span></button></li>)}</ul>
     {list.length > 0 && filtered(list).length === 0 && <p className="owner-hub-note">Không có mục nào ở trạng thái “{filterLabel[filter]}”.</p>}
   </>;
   const filterBox = <label className="owner-field owner-filter">Lọc theo trạng thái<select value={filter} onChange={e => setFilter(e.target.value as Filter)}>

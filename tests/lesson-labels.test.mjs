@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validPayload, validLabels, missingForChut } from "../supabase/functions/_shared/contentWorkspaceContract.ts";
-import { blankLabels, labelChips, labelsFromPayload, labelsToPayload, missingFor, missingForPayload, missingWarning, MAX_CONTEXTS } from "../src/staff/lessonLabels.ts";
+import { blankLabels, labelChips, labelsFromPayload, labelsToPayload, missingFor, missingForPayload, missingWarning, MAX_CONTEXTS, listLabelTag } from "../src/staff/lessonLabels.ts";
 
 // CL3 (Owner 13/12): teacher labels for Chút. Fictional lesson, no real data.
 const base = { youtubeId: "AAAAAAAAAAA", summary: "Fictional", durationLabel: "0:43", orientation: "portrait", areas: ["back"] };
@@ -82,3 +82,16 @@ test("a new five-step draft keeps its step and labels; bad shapes are refused", 
   assert.equal(validLocalLesson({ ...stored, form: { ...stored.form, labels: { ...labels, contexts: "x" } } }), false);
   assert.equal(validLocalLesson(null), false);
 });
+
+test("the list tag follows labels_missing and is silent for anything the server did not answer in the known shape", () => {
+  assert.deepEqual(listLabelTag([]), { complete: true, text: "Đủ nhãn" });
+  assert.equal(listLabelTag(["pace", "guidance"]).text, "Chưa đủ nhãn · thiếu nhịp, mức hướng dẫn");
+  assert.equal(listLabelTag(["guidance", "areas"]).text, "Chưa đủ nhãn · thiếu vùng, mức hướng dẫn", "fixed order, whatever the server order");
+  for (const bad of [undefined, null, "x", {}, ["whatever"], ["pace", "pace"], ["areas", "pace", "floorContact", "guidance", "pace"]]) assert.equal(listLabelTag(bad), null);
+  // the server rule and the client rule agree on the same payloads
+  for (const p of [base, { ...base, labels: full }, { ...base, areas: [], labels: { pace: "slow" } }]) {
+    const fromList = listLabelTag(missingForChut(p));
+    assert.equal(fromList.complete, missingForPayload(p).length === 0);
+  }
+});
+

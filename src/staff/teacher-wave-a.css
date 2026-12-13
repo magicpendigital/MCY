@@ -244,3 +244,5 @@
 .tw-labels-summary { margin: 14px 0; }
 .tw-chips-read { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; padding: 0; list-style: none; }
 .tw-chips-read li { padding: 4px 10px; border-radius: 999px; background: #eef1ea; color: #2f4535; font-size: 13px; }
+.tw-row-tag { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: #2f4535; }
+.tw-row-tag.is-waiting { color: #7a5a2e; }

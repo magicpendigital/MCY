@@ -54,6 +54,15 @@ export const missingFor = (areas: string[], labels: LabelForm): MissingLabel[] =
 /** The same for a saved version's payload, as the Owner and the teacher's lesson page see it. */
 export const missingForPayload = (payload: unknown): MissingLabel[] => missingForChut(payload);
 
+// The lesson list answers `labels_missing` per video lesson (the server derives it from the latest version; the list never carries the payload).
+// A server that does not answer it yet (migration not applied) or an unknown shape gives no tag at all, never a wrong "Đủ nhãn".
+const MISSING_KEYS: readonly MissingLabel[] = ["areas", "pace", "floorContact", "guidance"];
+export function listLabelTag(missing: unknown): { complete: boolean; text: string } | null {
+  if (!Array.isArray(missing) || missing.length > 4 || new Set(missing).size !== missing.length || !missing.every(m => MISSING_KEYS.includes(m as MissingLabel))) return null;
+  const keys = MISSING_KEYS.filter(k => missing.includes(k));
+  return keys.length === 0 ? { complete: true, text: "Đủ nhãn" } : { complete: false, text: `Chưa đủ nhãn · thiếu ${keys.map(k => MISSING_NAME[k]).join(", ")}` };
+}
+
 const names = (missing: MissingLabel[]) => missing.map(m => MISSING_NAME[m]).join(", ");
 export const missingWarning = (missing: MissingLabel[]) => `Bài này chưa đủ nhãn: còn thiếu ${names(missing)}. Bạn vẫn lưu và gửi được, nhưng Chút sẽ chưa dùng bài này cho tới khi đủ.`;
 export const missingSendWarning = (missing: MissingLabel[]) => `Bài chưa đủ nhãn: thiếu ${names(missing)}. Gửi Owner vẫn được, nhưng Chút sẽ chưa dùng bài này.`;
