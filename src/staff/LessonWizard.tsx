@@ -189,12 +189,13 @@ export function LessonWizard({ userId, initial, initialStep, busy, stale, author
 
 // One required label: a single choice, with the word "Cần để Chút dùng" until chosen and a "?" that says why it matters.
 function LabelChoice<T extends string>({ name, legend, topic, required, value, choices, onChange }: {
-  name: string; legend: string; topic: "pace" | "floor" | "guidance"; required?: boolean; value: "" | T; choices: readonly { id: T; label: string }[]; onChange: (next: T) => void;
+  name: string; legend: string; topic: "pace" | "floor" | "guidance"; required?: boolean; value: "" | T; choices: readonly { id: T; label: string }[]; onChange: (next: T | "") => void;
 }) {
   return <fieldset className="tw-label-group" data-testid={`label-${topic}`}>
     <legend><span>{legend}</span>{required && <span className="tw-need">{value ? "Đã chọn" : "Cần để Chút dùng"}</span>}<HelpToggle topic={topic} /></legend>
     <div className="tw-chips">{choices.map(c => <label key={c.id} className={`tw-chip${value === c.id ? " is-on" : ""}`}>
-      <input type="radio" name={`label-${name}`} checked={value === c.id} onChange={() => onChange(c.id)} />{c.label}</label>)}</div>
+      <input type="radio" name={`label-${name}`} checked={value === c.id} onChange={() => onChange(c.id)} />{c.label}</label>)}
+      {value !== "" && <button type="button" className="tw-button tw-quiet" onClick={() => onChange("")}>Bỏ chọn</button>}</div>
   </fieldset>;
 }
 // An optional label: any number of choices, up to `max` when given (the rest are disabled, with the count shown).

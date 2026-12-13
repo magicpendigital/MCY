@@ -106,6 +106,11 @@ test("the Nhãn step explains each label, warns about what is missing without bl
   await form.getByRole("radio", { name: "Chậm" }).check();
   await form.getByRole("radio", { name: "Không nằm sàn" }).check();
   await expect(form.getByTestId("labels-missing")).toContainText("thiếu mức hướng dẫn");
+  // a wrong click can be undone: "Bỏ chọn" puts the label back to "not chosen" (and the warning names it again)
+  await form.getByTestId("label-floor").getByRole("button", { name: "Bỏ chọn" }).click();
+  await expect(form.getByRole("radio", { name: "Không nằm sàn" })).not.toBeChecked();
+  await expect(form.getByTestId("labels-missing")).toContainText("thiếu nằm sàn, mức hướng dẫn");
+  await form.getByRole("radio", { name: "Không nằm sàn" }).check();
   await form.getByRole("radio", { name: "Nói nhiều, từng bước" }).check();
   await expect(form.getByTestId("labels-complete")).toContainText("Đủ nhãn");
   await expect(form.getByTestId("labels-missing")).toHaveCount(0);
