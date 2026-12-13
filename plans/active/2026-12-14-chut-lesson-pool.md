@@ -1,12 +1,12 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Kho bài cho Chút theo nhãn giảng viên (CL4, giai đoạn B của CL2)
 
-Trạng thái: **chờ Owner duyệt hướng và trả lời mục 12; chưa sửa mã**. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-14-chut-lesson-pool.md`. Khi xong, cập nhật `PLAN.md`. Là giai đoạn B của [CL2](2026-12-13-chut-wider-suggestions.md); dùng nhãn đã có từ [CL3](2026-12-13-lesson-labels-for-chut.md).
+Trạng thái: **Owner duyệt hướng theo đề xuất mục 12 (14/12, "Duyệt, push"), gồm làm bước 1–3 ngay; bước 2–3 đã có mã (không đổi giao diện, không nối vào màn Chút); bước 1 (bản vẽ) và 4–6 chưa làm**. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-14-chut-lesson-pool.md`. Khi xong, cập nhật `PLAN.md`. Là giai đoạn B của [CL2](2026-12-13-chut-wider-suggestions.md); dùng nhãn đã có từ [CL3](2026-12-13-lesson-labels-for-chut.md).
 
 ## 1. Mục tiêu
 Owner 13/12 và 14/12: "Triển khai giai đoạn tiếp theo" sau CL3. Hôm nay Chút chỉ dùng **15 bài cố định** trong `src/chut/sequences.ts` (4 vùng, mỗi vùng 3–4 bài), dù app có 70 bài. Mục tiêu: Chút (luật, mọi học viên, không AI) chọn bài từ **kho bài đủ điều kiện** theo vùng, độ dài và nhãn giảng viên khai (nhịp, nằm sàn, mức hướng dẫn), nhiều chuỗi hơn, và **chỉ dùng bài Owner đã bật "cho Chút dùng"**. Nhãn là lời giảng viên khai; Owner xác nhận bằng công tắc từng bài trước khi Chút dùng.
 
-Sự thật hiện tại (đã đọc 14/12): (a) trên staging 51 bài video, **chưa bài nào khai nhãn**, nên kho nhãn đang rỗng; (b) bản công khai cho học viên (`contentPublication.ts` → `contentSnapshot.ts`) chỉ mang `areas`, **không mang `labels`**, và client kiểm hình rất chặt (bài có khóa lạ bị loại); (c) chưa có công tắc "cho Chút dùng" theo bài (chỉ có `ai_eligible` cho lớp AI trả phí, do Owner gắn tay, tối đa 50 mục).
+Sự thật hiện tại (đã đọc 14/12): (a) trên staging 51 bài video, **chưa bài nào khai nhãn**, nên kho nhãn đang rỗng; (b) bản công khai cho học viên (`contentPublication.ts` → `contentSnapshot.ts`) chỉ mang `areas`, **không mang `labels`** (đã kiểm 14/12: client chỉ kiểm các khóa nó biết và giữ khóa lạ, nên client cũ không loại bài vì `labels`); (c) chưa có công tắc "cho Chút dùng" theo bài (chỉ có `ai_eligible` cho lớp AI trả phí, do Owner gắn tay, tối đa 50 mục).
 
 Vì kho đang rỗng, thiết kế phải **không đổi gì học viên thấy cho tới khi Owner bật bài đầu tiên**: kho rỗng hoặc quá nhỏ thì Chút dùng đúng danh sách cố định cũ.
 
@@ -19,7 +19,7 @@ Vì kho đang rỗng, thiết kế phải **không đổi gì học viên thấy
 
 ## 3. Phạm vi sửa
 - Backend (cần migration, **chưa viết**): bảng/hàm công tắc "cho Chút dùng" theo bài + phiên bản (mẫu: `ai_eligible` ở `20261205111538`), RPC Owner `security definer`, `search_path` rỗng, chỉ `service_role`; `private.mcy_content_snapshot_build()` thêm `labels` cho bài đã bật; Edge `owner-control-plane` thêm hành động bật/tắt (hợp đồng chặt).
-- Client học viên: `src/courses/contentSnapshot.ts` (nhận `labels` tùy chọn), `src/courses/freeCourses.ts` (kiểu), `src/chut/` (bộ chọn mới cạnh `sequences.ts`; **giữ** `sequences.ts` làm dự phòng), màn Chút trong `Prototype.tsx`/`prototype.css` (vùng điểm nóng, một người ghi tại một thời điểm).
+- Client học viên: `src/courses/contentSnapshot.ts` + `lessonLabelsParse.ts` (nhận `labels` tùy chọn, nhãn sai bị bỏ riêng, bài vẫn giữ), `src/courses/freeCourses.ts` (kiểu), `src/chut/lessonPool.ts` (bộ chọn mới, hàm thuần; **giữ** `sequences.ts` làm dự phòng), màn Chút trong `Prototype.tsx`/`prototype.css` (vùng điểm nóng, một người ghi tại một thời điểm).
 - Client Owner: `src/staff/` (công tắc trong màn duyệt bài / danh sách; số bài đang bật theo vùng để Owner thấy kho còn mỏng).
 - Mức rủi ro cao nhất: **R3**, vì migration trên dữ liệu thật, đổi bản công khai học viên, đổi gợi ý học viên thấy, và an toàn (nằm sàn, nhẹ khớp) là lời khai.
 - Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): **chưa có, vẽ trước.** Cần bảng vẽ: (1) công tắc "cho Chút dùng" + bộ đếm kho theo vùng ở màn Owner; (2) màn Chút khi chuỗi lấy từ kho (câu lý do, chip số bài/thời lượng); (3) trạng thái kho mỏng/rỗng. Không viết mã giao diện trước khi Owner duyệt.
@@ -33,14 +33,14 @@ Vì kho đang rỗng, thiết kế phải **không đổi gì học viên thấy
 
 ### 4b. Thiết kế đề xuất (chờ duyệt)
 - **Kho đủ điều kiện** = bài video (1) đã công khai trong bản đang chạy, (2) đủ 4 nhãn bắt buộc ở phiên bản đã duyệt, (3) **Owner bật "cho Chút dùng"** cho đúng phiên bản đó (sửa bài tạo phiên bản mới thì công tắc tắt lại, như hiển thị).
-- **Chọn bài cho một vùng:** lọc theo `areas`; bài không nằm sàn đứng trước khi người dùng nói ngồi/văn phòng (chỉ khi luật hiện có đã biết; không suy đoán hoàn cảnh); sắp theo nhịp (chậm trước nếu hôm nay mệt: dùng đúng tín hiệu luật R-hiện-có, không thêm tín hiệu mới); lấy 3–4 bài, tránh bài học viên vừa tập trong 7 ngày (từ nhật ký trên máy, không lưu thêm); cùng ngày, cùng học viên cho cùng chuỗi (tất định, để không giật).
+- **Chọn bài cho một vùng:** lọc theo `areas`; lấy 4 bài (bản ngắn 2 bài), bài chậm đứng trước (khởi đầu nhẹ); **xoay theo ngày** nên mỗi ngày một chuỗi khác và cùng ngày thì giống nhau (tất định, không giật). Nhãn "nằm sàn" và "mức hướng dẫn" **chưa dùng để chọn** (chưa có tín hiệu từ người tập, và không suy đoán hoàn cảnh); nhật ký trên máy chỉ lưu vùng, không lưu bài, nên chưa tránh được bài vừa tập — thêm sau nếu Owner muốn (cần lưu mã bài trên máy).
 - **Ngưỡng:** vùng có dưới 3 bài trong kho thì dùng danh sách cố định cũ của vùng đó (từng vùng, không toàn cục). Câu hỏi mở: có cần bài mở đầu cố định do Owner chọn mỗi vùng (mục 12, câu 3).
 - **Lời khai an toàn:** "không nằm sàn", "nhẹ khớp" là lời giảng viên; Owner xem video đối chiếu rồi mới bật. Màn Owner nhắc lại điều này cạnh công tắc.
 
 ## 5. Ảnh hưởng
 | Lối vào / phụ thuộc | Thứ thay đổi | Ai dùng / hành vi kề cần giữ | Bằng chứng hoặc lý do loại trừ |
 |---|---|---|---|
-| Bản công khai (`contentPublication.ts`, `mcy_content_snapshot_build`) | thêm `labels` cho bài đã bật | mọi học viên; bản client cũ phải bỏ qua khóa lạ | test hợp đồng cũ/mới; kiểm hình client hiện loại bài có khóa lạ (`contentSnapshot.ts:40`) nên phải sửa client **trước** khi máy chủ phát khóa |
+| Bản công khai (`contentPublication.ts`, `mcy_content_snapshot_build`) | thêm `labels` cho bài đã bật | mọi học viên; bản client cũ phải bỏ qua khóa lạ | client hiện giữ khóa lạ (đọc `parseLesson`); test hợp đồng cũ/mới; vẫn nên cho client mới lên trước để Chút dùng được ngay khi máy chủ phát khóa |
 | Chút (`src/chut/*`, Hôm nay) | bộ chọn từ kho, dự phòng bằng danh sách cố định | học viên khách và có tài khoản; bài đã tập, nhật ký trên máy | test đơn vị; kho rỗng = hành vi cũ từng chữ |
 | Màn Owner (`src/staff/`) | công tắc + đếm kho | Owner; giảng viên không thấy công tắc | Playwright vai Owner/giảng viên |
 | Dữ liệu staging | bảng/hàm công tắc mới | Owner ghi, `service_role` đọc; không đụng bảng duyệt | diễn tập PGlite; đọc lại quyền; số liệu không đổi |
@@ -52,7 +52,7 @@ Xét: giao diện (Owner + học viên), lưu trữ/schema/API (có), vai trò (
 - Không bí mật mới. Công tắc do Owner ghi qua Edge có JWT, vai Owner kiểm trong RPC; giảng viên và học viên không ghi được; không ghi bản ghi duyệt hộ Owner.
 - `labels` chỉ lọt vào bản công khai khi Owner đã bật; không có email, tên người học hay dữ liệu cá nhân trong bản công khai.
 - Không nhật ký tập luyện rời máy vì kho; không đo lường mới.
-- Thứ tự bắt buộc: (1) client học viên nhận khóa `labels` → push; (2) migration + Edge; (3) Owner bật bài; lùi ngược thứ tự làm bài rơi khỏi snapshot (bài học CL3).
+- Thứ tự bắt buộc: (1) client học viên nhận khóa `labels` (bước 2, đã có mã, chưa push) → push; (2) migration + Edge; (3) Owner bật bài; lùi ngược thứ tự làm bài rơi khỏi snapshot (bài học CL3).
 
 ## 7. Hoàn tác
 - Owner tắt công tắc từng bài, hoặc một công tắc toàn cục "Chút dùng kho" (đề xuất, mục 12 câu 4): kho rỗng thì Chút quay về 15 bài cố định ngay, không cần deploy.
@@ -83,7 +83,7 @@ Xét: giao diện (Owner + học viên), lưu trữ/schema/API (có), vai trò (
 - Kho rỗng cho tới khi giảng viên khai nhãn và Owner bật bài: CL4 xong cũng chưa đổi gì học viên thấy (đúng thiết kế, nhưng Owner cần biết).
 - Nhãn an toàn là lời khai; sai nhãn "không nằm sàn" làm gợi ý nhầm. Giảm bằng công tắc Owner sau khi xem video; không xóa được rủi ro.
 - Mọi bài rất ngắn (17–67 giây): chuỗi 3–4 bài chỉ 2–3 phút; "rộng hơn" là đa dạng bài, không phải buổi dài hơn.
-- Client cũ trên máy học viên loại bài có khóa lạ cho tới khi cập nhật: vì vậy bước 2 phải lên trước bước 4.
+- Client cũ chỉ bỏ qua `labels` (không loại bài) nên không lỗi, nhưng chưa dùng kho cho tới khi cập nhật; bước 2 vẫn nên lên trước bước 4.
 
 ## 12. Cần duyệt
 1. **Hướng thiết kế mục 4b** (kho đủ điều kiện = công khai + đủ nhãn + Owner bật theo phiên bản; dự phòng từng vùng dưới 3 bài; tất định theo ngày) có đúng ý Owner không?
@@ -95,8 +95,8 @@ Xét: giao diện (Owner + học viên), lưu trữ/schema/API (có), vai trò (
 
 ## Progress
 - [ ] 1 Vẽ 3 bản trên canvas, Owner duyệt chữ NHÁP và mục 12
-- [ ] 2 Client học viên nhận `labels` tùy chọn + test
-- [ ] 3 Bộ chọn từ kho (hàm thuần) + test
+- [x] 2 Client học viên nhận `labels` tùy chọn + test (14/12, chưa push; `contentSnapshot.ts`, `lessonLabelsParse.ts`, kiểu `PublishedLabels`/`CourseLesson.labels`)
+- [x] 3 Bộ chọn từ kho (hàm thuần `src/chut/lessonPool.ts`) + `tests/chut-lesson-pool.test.mjs` 6/6 (14/12; chưa nối vào màn Chút, công tắc `usePool` mặc định tắt)
 - [ ] 4 Migration + snapshot + Edge + diễn tập + rà soát
 - [ ] 5 Màn Owner + màn Chút + Playwright
 - [ ] 6 Cổng R3, `PLAN.md`, push/deploy/áp theo yêu cầu

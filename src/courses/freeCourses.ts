@@ -17,6 +17,8 @@ export type CourseLesson = {
   teacherRef?: string;
   /** Browse areas set by the author (ids of LessonArea). When absent the finder falls back to the title rules (bundled lessons). */
   areas?: readonly string[];
+  /** CL4: teacher-declared labels of a lesson the Owner switched on for Chút (published snapshot only; absent for bundled lessons). */
+  labels?: { pace?: "slow" | "steady"; floorContact?: boolean; guidance?: "more" | "less"; intents?: readonly string[]; energy?: readonly string[]; contexts?: readonly string[] };
 };
 
 /** Benefits and cautions shown under a course. `reviewed: false` means a draft that a qualified person has not approved yet; the screen says so. */

@@ -5,6 +5,7 @@ import type { ContentManifest, PublishedCertificate, PublishedGroup, PublishedLe
 import type { CourseLesson, FreeCourse } from "./freeCourses";
 import { LESSON_AREAS } from "./lessonFinder";
 import { setScreenOverrides } from "../i18n";
+import { dropInvalidLabels } from "./lessonLabelsParse.ts";
 import { isScreenTextKey, validScreenValue } from "../../supabase/functions/_shared/contentWorkspaceContract";
 
 // The learner catalogue. When the Owner has approved and switched on content, the server writes one public snapshot file and
@@ -38,7 +39,7 @@ function parseLesson(raw: unknown): PublishedLesson | null {
     || typeof raw.captions_verified !== "boolean" || !textList(raw.caption_languages, 6, 12) || !(raw.byline === null || text(raw.byline, 120))
     || !(raw.visibility === undefined || ["private", "unlisted", "public"].includes(raw.visibility as string)) || !(raw.tags === undefined || textList(raw.tags, 8, 40))
     || !(raw.areas === undefined || (Array.isArray(raw.areas) && raw.areas.length <= 5 && new Set(raw.areas).size === raw.areas.length && raw.areas.every(a => typeof a === "string" && areaIds.includes(a))))) return null;
-  return raw as unknown as PublishedLesson;
+  return dropInvalidLabels(raw) as unknown as PublishedLesson;
 }
 // Teacher pages (wave B3) are tolerant like screen texts: a page that fails a check is dropped on its own, and every link to it with it,
 // so the course still opens and shows the plain name.
@@ -143,7 +144,7 @@ export function catalogFromManifest(m: ContentManifest): Catalog {
     const courseId = courseIdOf(g.id);
     const lessons: CourseLesson[] = g.lesson_ids.map(id => byId.get(id)!).map(l => ({
       id: lessonIdOf(courseId, l.id), youtubeId: l.youtube_id, title: l.title, duration: l.duration, description: l.summary, visibility: l.visibility === "private" || l.visibility === "public" ? l.visibility : "unlisted",
-      orientation: l.orientation, channelCaptionsVerified: l.captions_verified, channelCaptionLanguages: l.caption_languages, ...(l.areas ? { areas: l.areas } : {}), byline: show ? l.byline : null,
+      orientation: l.orientation, channelCaptionsVerified: l.captions_verified, channelCaptionLanguages: l.caption_languages, ...(l.areas ? { areas: l.areas } : {}), ...(l.labels ? { labels: l.labels } : {}), byline: show ? l.byline : null,
       ...(show && l.byline && l.teacher_ref ? { teacherRef: l.teacher_ref } : {}),
     }));
     return { id: courseId, title: g.title, description: g.summary, ...(g.guidance ? { guidance: g.guidance } : {}), lessons, ...(show && g.byline && g.teacher_ref ? { teacherRef: g.teacher_ref } : {}) };

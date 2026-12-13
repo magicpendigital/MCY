@@ -77,6 +77,7 @@
     "test:chut": "node --test tests/chut-sequences.test.mjs",
     "test:chut-rules": "node --test tests/chut-rules.test.mjs",
     "test:chut-resolve": "node --test tests/chut-sequences-resolve.test.mjs",
+    "test:chut-pool": "node --test tests/chut-lesson-pool.test.mjs",
     "test:lesson-labels": "node --test tests/lesson-labels.test.mjs",
     "test:youtube-input": "node --test tests/youtube-input.test.mjs",
     "test:ai-owner-screen": "node --test tests/ai-owner-screen.test.mjs",
