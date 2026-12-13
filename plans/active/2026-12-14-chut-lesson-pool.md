@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Kho bài cho Chút theo nhãn giảng viên (CL4, giai đoạn B của CL2)
 
-Trạng thái: **Owner duyệt hướng theo đề xuất mục 12 (14/12, "Duyệt, push"), gồm làm bước 1–3 ngay; bước 2–3 đã có mã (không đổi giao diện, không nối vào màn Chút); bước 1 (bản vẽ) và 4–6 chưa làm**. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-14-chut-lesson-pool.md`. Khi xong, cập nhật `PLAN.md`. Là giai đoạn B của [CL2](2026-12-13-chut-wider-suggestions.md); dùng nhãn đã có từ [CL3](2026-12-13-lesson-labels-for-chut.md).
+Trạng thái: **Owner duyệt hướng theo đề xuất mục 12 (14/12, "Duyệt, push"), gồm làm bước 1–3 ngay; bước 2–3 đã có mã (không đổi giao diện, không nối vào màn Chút); bước 1 (bản vẽ) đã vẽ xong trên canvas 14/12, chờ Owner duyệt chữ NHÁP; 4–6 chưa làm**. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-14-chut-lesson-pool.md`. Khi xong, cập nhật `PLAN.md`. Là giai đoạn B của [CL2](2026-12-13-chut-wider-suggestions.md); dùng nhãn đã có từ [CL3](2026-12-13-lesson-labels-for-chut.md).
 
 ## 1. Mục tiêu
 Owner 13/12 và 14/12: "Triển khai giai đoạn tiếp theo" sau CL3. Hôm nay Chút chỉ dùng **15 bài cố định** trong `src/chut/sequences.ts` (4 vùng, mỗi vùng 3–4 bài), dù app có 70 bài. Mục tiêu: Chút (luật, mọi học viên, không AI) chọn bài từ **kho bài đủ điều kiện** theo vùng, độ dài và nhãn giảng viên khai (nhịp, nằm sàn, mức hướng dẫn), nhiều chuỗi hơn, và **chỉ dùng bài Owner đã bật "cho Chút dùng"**. Nhãn là lời giảng viên khai; Owner xác nhận bằng công tắc từng bài trước khi Chút dùng.
@@ -94,7 +94,7 @@ Xét: giao diện (Owner + học viên), lưu trữ/schema/API (có), vai trò (
 6. Thao tác ra ngoài (push, deploy Edge, áp migration) sẽ xin riêng ở từng bước; kế hoạch này không tự làm.
 
 ## Progress
-- [ ] 1 Vẽ 3 bản trên canvas, Owner duyệt chữ NHÁP và mục 12
+- [~] 1 Vẽ bản CL4 trên canvas (14/12, trang "Chút" mục 7, bảng `CL4-Kho-bai-cho-Chut`: công tắc từng bài, kho theo vùng + công tắc toàn cục, việc của Owner, 3 màn học viên, chữ NHÁP, đánh giá); **chờ Owner duyệt chữ NHÁP trước bước 4–5**
 - [x] 2 Client học viên nhận `labels` tùy chọn + test (14/12, chưa push; `contentSnapshot.ts`, `lessonLabelsParse.ts`, kiểu `PublishedLabels`/`CourseLesson.labels`)
 - [x] 3 Bộ chọn từ kho (hàm thuần `src/chut/lessonPool.ts`) + `tests/chut-lesson-pool.test.mjs` 6/6 (14/12; chưa nối vào màn Chút, công tắc `usePool` mặc định tắt)
 - [ ] 4 Migration + snapshot + Edge + diễn tập + rà soát
