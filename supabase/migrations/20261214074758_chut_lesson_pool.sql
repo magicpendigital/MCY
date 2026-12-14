@@ -1,5 +1,5 @@
--- LOCAL DRAFT, NOT APPLIED to any cloud project. Applying it needs the Owner's request in that task (skill mcy-supabase-rollout);
--- the file is then renamed to the remote version. Never `supabase db push`.
+-- APPLIED to staging (mcy-staging) on 14/12/2026 at the Owner's request; remote version 20261214074758 (this file renamed to it). Readback: tables RLS on and no
+-- API-role privileges, functions security definer / search_path empty / EXECUTE service_role only, counts 71/77/77/153 unchanged, snapshot builds (56 items, none chut_pool).
 -- Plan: plans/active/2026-12-14-chut-lesson-pool.md (CL4, R3). Owner approved the direction and the board on 14/12/2026
 -- ("Duyệt, push", "Duyệt, làm tiếp"). Rehearsal: tests/chut-lesson-pool-rehearsal.cjs (PGlite).
 --

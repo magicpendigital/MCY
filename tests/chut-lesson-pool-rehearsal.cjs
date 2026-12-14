@@ -1,4 +1,4 @@
-// CL4 rehearsal (plan plans/active/2026-12-14-chut-lesson-pool.md, R3): the LOCAL DRAFT 20261214090000_chut_lesson_pool.sql on the
+// CL4 rehearsal (plan plans/active/2026-12-14-chut-lesson-pool.md, R3): the LOCAL DRAFT 20261214074758_chut_lesson_pool.sql on the
 // staging chain through 20261213015031 (the same state staging has), with fictional people (example.test). Proves: the file only adds
 // three private tables, one sequence, one private helper and three service_role-only definer RPCs, and changes one body in place
 // (private.mcy_content_snapshot_build, one added key); it seeds nothing; only the Owner switches; a lesson goes on only for an approved
@@ -10,7 +10,7 @@ const { test } = require('node:test');
 const { assert, one } = require('./support/pglite-chain.cjs');
 const { lc3Db, read } = require('./support/lc3d-chain.cjs');
 
-const file = '20261214090000_chut_lesson_pool.sql';
+const file = '20261214074758_chut_lesson_pool.sql';
 const MD5_STAGING = '61d8a0f6c69e3c95f4d6da0e2971ff8b'; // private.mcy_content_snapshot_build() read on staging 14/12/2026
 const applied = ['20261211190055_lc3d_owner_teacher_content_list.sql', '20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql',
   '20261212122817_lc3d_content_list_leaver_id.sql', '20261213015031_content_list_labels_missing.sql'];
