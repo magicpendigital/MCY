@@ -437,7 +437,14 @@ test('client: submit sends the token only when signed in, validates the answer, 
   assert.deepEqual(await submitFeedback({ endpoint: null, accessToken: null, fetcher: null, submission }), { ok: false, error: 'unavailable', retryable: false });
   // A request that never answers is cut by the timeout.
   const hanging = async (_url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))));
-  assert.deepEqual(await submitFeedback({ endpoint: 'e', accessToken: null, fetcher: hanging, submission, timeoutMs: 20 }), { ok: false, error: 'network', retryable: true });
+  // Node 22 unrefs the AbortSignal.timeout timer, so a request that never answers would let the test process exit with
+  // this promise still pending (cancelledByParent). Keep the loop alive until the timeout has fired; the assertion is unchanged.
+  const keepAlive = setTimeout(() => undefined, 5000);
+  try {
+    assert.deepEqual(await submitFeedback({ endpoint: 'e', accessToken: null, fetcher: hanging, submission, timeoutMs: 20 }), { ok: false, error: 'network', retryable: true });
+  } finally {
+    clearTimeout(keepAlive);
+  }
   assert.equal(feedbackMessageDraftVi({ ok: true, receipt: { ...receipt, duplicate: true } }), FEEDBACK_COPY_DRAFT_VI.duplicate);
 });
 
