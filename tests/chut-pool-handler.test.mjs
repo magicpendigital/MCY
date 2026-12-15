@@ -27,7 +27,7 @@ test('set_chut_pool validates strictly, sends the token actor and the version nu
   }
   const h=harness();const r=await h.run(on);
   assert.equal(r.status,200);
-  assert.deepEqual(h.calls.map(c=>c.name),['mcy_chut_pool_set','mcy_content_snapshot']);
+  assert.deepEqual(h.calls.map(c=>c.name),['mcy_chut_pool_set','mcy_content_snapshot','mcy_content_snapshot']); // K1: the second read verifies what was written
   assert.deepEqual(h.calls[0].args,{p_actor_id:actor,p_item_id:'video-a',p_seq:2,p_enabled:true});
   assert.equal(r.body.snapshotSynced,true);assert.equal(h.uploads.length,1);assert.equal(h.uploads[0].path,'manifest.json');
   assert.deepEqual(Object.keys(r.body).sort(),['receipt','snapshotSynced']);

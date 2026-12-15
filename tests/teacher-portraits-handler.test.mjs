@@ -86,7 +86,7 @@ test('approve copies the file to its random public name, confirms the copy, then
     : { data: { id: pid, public_path: pub, replaced: 0 }, error: null } });
   const r = await h.run({ action: 'owner_portrait_decide', teacherId: teacher, portraitId: pid, decision: 'approved', note: '' });
   assert.deepEqual([r.status, r.body], [200, { receipt: { id: pid, status: 'approved' }, published: true, snapshotSynced: true }]);
-  assert.deepEqual(h.names(), ['mcy_owner_teacher_portrait_decide', 'mcy_owner_teacher_portrait_published', 'mcy_content_snapshot']);
+  assert.deepEqual(h.names(), ['mcy_owner_teacher_portrait_decide', 'mcy_owner_teacher_portrait_published', 'mcy_content_snapshot', 'mcy_content_snapshot']); // K1: second read verifies the write
   assert.deepEqual(h.storage.filter(s => s[0] !== 'upload'), [['copy', 'teacher-private', tpath, pub, 'teacher-public']]);
   // A copy that already exists counts as done; any other copy failure leaves the portrait unpublished and the snapshot untouched.
   const again = harness({ copy: { data: null, error: { message: 'The resource already exists', statusCode: '409' } },
@@ -101,7 +101,7 @@ test('approve copies the file to its random public name, confirms the copy, then
 test('publish retries only an approved, unconfirmed portrait', async () => {
   const h = harness({ rpc: name => name === 'mcy_owner_teacher_portrait_unpublished' ? { data: { id: pid, path: tpath, public_path: pub }, error: null } : { data: { id: pid }, error: null } });
   const r = await h.run({ action: 'owner_portrait_publish', teacherId: teacher, portraitId: pid });
-  assert.deepEqual([r.status, r.body.published, h.names()], [200, true, ['mcy_owner_teacher_portrait_unpublished', 'mcy_owner_teacher_portrait_published', 'mcy_content_snapshot']]);
+  assert.deepEqual([r.status, r.body.published, h.names()], [200, true, ['mcy_owner_teacher_portrait_unpublished', 'mcy_owner_teacher_portrait_published', 'mcy_content_snapshot', 'mcy_content_snapshot']]);
   const done = harness({ rpc: { data: null, error: { code: 'PT409', message: 'portrait_conflict' } } });
   assert.deepEqual(await done.run({ action: 'owner_portrait_publish', teacherId: teacher, portraitId: pid }), { status: 409, body: { error: 'portrait_conflict' } });
   assert.equal(done.storage.length, 0);
@@ -118,7 +118,7 @@ test('not approved needs a note; removed withdraws from the page first, then rem
   const rm = harness({ rpc: { data: { id: pid, status: 'removed', path: tpath, public_path: pub }, error: null } });
   const x = await rm.run({ action: 'owner_portrait_decide', teacherId: teacher, portraitId: pid, decision: 'removed', note: 'Đổi ảnh khác' });
   assert.deepEqual(x.body, { receipt: { id: pid, status: 'removed', fileRemoved: true }, snapshotSynced: true });
-  assert.deepEqual(rm.names(), ['mcy_owner_teacher_portrait_decide', 'mcy_content_snapshot', 'mcy_portrait_cleanup_done']);
+  assert.deepEqual(rm.names(), ['mcy_owner_teacher_portrait_decide', 'mcy_content_snapshot', 'mcy_content_snapshot', 'mcy_portrait_cleanup_done']);
   assert.deepEqual(rm.storage.filter(s => s[0] === 'remove'), [['remove', 'teacher-public', [pub]]]);
   const self = harness({ rpc: { data: null, error: { code: '42501', message: 'self_review_not_allowed' } } });
   assert.deepEqual(await self.run({ action: 'owner_portrait_decide', teacherId: teacher, portraitId: pid, decision: 'approved' }), { status: 403, body: { error: 'self_review_not_allowed' } });
@@ -128,7 +128,7 @@ test('the teacher deleting a shown portrait takes it off the page, then removes 
   const h = harness({ rpc: { data: { id: pid, path, public_path: pub, was_shown: true }, error: null } });
   const r = await h.run({ action: 'portrait_delete', portraitId: pid });
   assert.deepEqual(r.body, { receipt: { id: pid, fileRemoved: true }, snapshotSynced: true });
-  assert.deepEqual(h.names(), ['mcy_teacher_portrait_delete', 'mcy_teacher_snapshot_refresh', 'mcy_portrait_cleanup_done', 'mcy_portrait_cleanup_done']);
+  assert.deepEqual(h.names(), ['mcy_teacher_portrait_delete', 'mcy_teacher_snapshot_refresh', 'mcy_teacher_snapshot_refresh', 'mcy_portrait_cleanup_done', 'mcy_portrait_cleanup_done']);
   assert.deepEqual(h.storage.filter(s => s[0] === 'remove'), [['remove', 'teacher-private', [path]], ['remove', 'teacher-public', [pub]]]);
   const quiet = harness({ rpc: { data: { id: pid, path, public_path: null, was_shown: false }, error: null }, remove: { data: null, error: { message: 'down' } } });
   const q = await quiet.run({ action: 'portrait_delete', portraitId: pid });

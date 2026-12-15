@@ -143,14 +143,43 @@ export function buildManifest(source: SnapshotSource, now = new Date()): Content
 
 // Rebuilds the public file from a snapshot RPC (the Owner's mcy_content_snapshot, or a teacher's mcy_teacher_snapshot_refresh). The
 // action that changed what is shown has already succeeded; undefined = no Storage in this runtime, false = the file was not rewritten.
-export async function republishSnapshot(server: { rpc: (name: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>; storage?: unknown },
-  rpc: "mcy_content_snapshot" | "mcy_teacher_snapshot_refresh", actor: string): Promise<boolean | undefined> {
+// K1 (15/12/2026): the file is written from a snapshot read a moment earlier, so two overlapping publishes could leave the OLDER snapshot
+// in the bucket (A reads, B reads and writes the newer one, A writes the older one over it). After every write the snapshot is read
+// again; if it no longer matches what was written, the file is rewritten from the newer read (at most PUBLISH_ATTEMPTS writes). The last
+// writer always verifies after its own write, so the file ends up equal to the database unless it keeps changing; then we say false.
+export const PUBLISH_ATTEMPTS = 3;
+type SnapshotServer = { rpc: (name: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>; storage?: unknown };
+const isSource = (d: unknown): d is SnapshotSource => plain(d) && plain(d.display) && Array.isArray(d.items);
+// The manifest without its timestamp: what the file says, independent of when it was built.
+const content = (m: ContentManifest): string => JSON.stringify({ ...m, generated_at: "" });
+
+// `first` is a snapshot the caller already read (and already mapped any error of); without it the first read happens here.
+export async function publishSnapshotConverging(server: SnapshotServer, rpc: "mcy_content_snapshot" | "mcy_teacher_snapshot_refresh", actor: string, first?: SnapshotSource): Promise<SyncResult | undefined> {
   if (!server.storage) return undefined;
   try {
-    const { data, error } = await server.rpc(rpc, { p_actor_id: actor });
-    if (error || !plain(data) || !plain(data.display) || !Array.isArray(data.items)) return false;
-    return (await syncContentSnapshot(server.storage as ContentStorage, data as unknown as SnapshotSource)).ok;
-  } catch { return false; }
+    let data: SnapshotSource;
+    if (first) data = first;
+    else {
+      const read = await server.rpc(rpc, { p_actor_id: actor });
+      if (read.error || !isSource(read.data)) return { ok: false, error: "write_failed" };
+      data = read.data;
+    }
+    for (let attempt = 1; ; attempt++) {
+      const written = await syncContentSnapshot(server.storage as ContentStorage, data);
+      if (!written.ok) return written;
+      const again = await server.rpc(rpc, { p_actor_id: actor });
+      // The write succeeded; if the verifying read itself fails we cannot prove the file is current, so we do not claim it.
+      if (again.error || !isSource(again.data)) return { ok: false, error: "write_failed" };
+      if (content(buildManifest(again.data)) === content(buildManifest(data))) return written;
+      if (attempt >= PUBLISH_ATTEMPTS) return { ok: false, error: "write_failed" };
+      data = again.data;
+    }
+  } catch { return { ok: false, error: "write_failed" }; }
+}
+
+export async function republishSnapshot(server: SnapshotServer, rpc: "mcy_content_snapshot" | "mcy_teacher_snapshot_refresh", actor: string): Promise<boolean | undefined> {
+  const result = await publishSnapshotConverging(server, rpc, actor);
+  return result === undefined ? undefined : result.ok;
 }
 
 export type ContentStorage = {

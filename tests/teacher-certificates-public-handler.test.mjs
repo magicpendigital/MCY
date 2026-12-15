@@ -284,7 +284,7 @@ test('replacing the covered file that learners see rebuilds the snapshot first, 
   assert.equal(r.status, 200);
   assert.deepEqual([r.body.snapshotChanged, r.body.snapshotSynced, r.body.publicFilesRemoved, r.body.path, r.body.token], [true, true, 1, redPath, 'fictional-token']);
   const order = h.log.filter(x => x === 'rpc:mcy_teacher_certificate_redacted_begin' || x === 'rpc:mcy_teacher_snapshot_refresh' || x === 'storage:remove:teacher-certificates-public');
-  assert.deepEqual(order, ['rpc:mcy_teacher_certificate_redacted_begin', 'rpc:mcy_teacher_snapshot_refresh', 'storage:remove:teacher-certificates-public'], 'learners stop seeing the old file before it is removed');
+  assert.deepEqual(order, ['rpc:mcy_teacher_certificate_redacted_begin', 'rpc:mcy_teacher_snapshot_refresh', 'rpc:mcy_teacher_snapshot_refresh', 'storage:remove:teacher-certificates-public'], 'learners stop seeing the old file before it is removed');
   assert.deepEqual(h.ops.find(o => o[0] === 'remove'), ['remove', 'teacher-certificates-public', [pub]]);
   assert.deepEqual(h.ops.filter(o => o[0] === 'upload_url'), [['upload_url', 'teacher-private', redPath]]);
   assert.equal(h.uploads.length, 1, 'the snapshot was rebuilt once');
@@ -381,7 +381,7 @@ test('accepting a certificate the teacher already ticked makes its public copy; 
   const accept = { action: 'owner_certificate_decide', teacherId: teacher, certificateId: cert, decision: 'accepted', note: 'Checked the registry.' };
   const h = harness({ actor: owner });
   const r = await h.run(accept);
-  assert.deepEqual(h.names().slice(0, 4), ['mcy_owner_teacher_certificate_decide', 'mcy_content_snapshot', 'mcy_certificate_public_plan', 'mcy_certificate_public_published']);
+  assert.deepEqual(h.names().slice(0, 4), ['mcy_owner_teacher_certificate_decide', 'mcy_content_snapshot', 'mcy_content_snapshot', 'mcy_certificate_public_plan']);
   assert.equal(r.body.publicCopy.published, true);
   assert.deepEqual(h.ops.find(o => o[0] === 'copy'), ['copy', 'teacher-private', origPath, pub, 'teacher-certificates-public']);
   const waiting = harness({ actor: owner, rpc: { mcy_certificate_public_plan: { data: { action: 'none', state: 'off' }, error: null } } });

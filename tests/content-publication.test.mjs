@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createOwnerControlPlaneHandler} from '../supabase/functions/_shared/ownerControlPlane.ts';
-import {buildManifest, syncContentSnapshot, EDITORS_CHOICE_LABEL, MCY_TEACHER_LABEL} from '../supabase/functions/_shared/contentPublication.ts';
+import {buildManifest, syncContentSnapshot, publishSnapshotConverging, republishSnapshot, PUBLISH_ATTEMPTS, EDITORS_CHOICE_LABEL, MCY_TEACHER_LABEL} from '../supabase/functions/_shared/contentPublication.ts';
 import {videoCatalogItems} from '../supabase/functions/_shared/videoCatalogCandidates.ts';
 const actor='56000000-0000-4000-8000-000000000001';
 const display=()=>({discover_order:['editors_choice','video_groups','quick_find','reading'],policies:{show_teacher_names:true,ai_image_label:true},editors_choice:[]});
@@ -51,6 +51,57 @@ test('sync writes one manifest, reports failures without throwing, and an empty 
   assert.deepEqual(await syncContentSnapshot({from:()=>({upload:async()=>{throw new Error('Private detail');}})},source([])),{ok:false,error:'write_failed'});
 });
 
+// K1 (15/12/2026): overlapping publishes must not leave the older snapshot in the bucket.
+function raceServer(snapshots,options={}){
+  const reads=[];const writes=[];let i=0;
+  return {reads,writes,server:{
+    storage:{from:()=>({upload:async(path,body)=>{writes.push(JSON.parse(body));return {data:{},error:options.uploadError?{message:'x'}:null};}})},
+    rpc:async(name,args)=>{reads.push([name,args]);if(options.failVerify&&reads.length>1)return {data:null,error:{code:'XX000'}};const next=snapshots[Math.min(i,snapshots.length-1)];i+=1;return {data:next,error:null};},
+  }};
+}
+const withLesson=(id)=>source([lesson(id),group('group-x',[id])]);
+const ids=(m)=>m.lessons.map(l=>l.id);
+test('K1: a stable snapshot is written once and verified by one extra read',async()=>{
+  const r=raceServer([withLesson('video-a')]);
+  const out=await publishSnapshotConverging(r.server,'mcy_content_snapshot',actor);
+  assert.deepEqual([out.ok,r.writes.length,r.reads.length,r.reads[0]],[true,1,2,['mcy_content_snapshot',{p_actor_id:actor}]]);
+  assert.equal(await republishSnapshot(r.server,'mcy_content_snapshot',actor),true);
+});
+test('K1: when the database moved on between the read and the write, the newer snapshot is written over the older one',async()=>{
+  // Publish A read the old snapshot; by the time it verifies, the database holds the new one.
+  const r=raceServer([withLesson('video-old'),withLesson('video-new'),withLesson('video-new')]);
+  const out=await publishSnapshotConverging(r.server,'mcy_content_snapshot',actor);
+  assert.equal(out.ok,true);
+  assert.deepEqual(r.writes.map(ids),[['video-old'],['video-new']]);
+  assert.equal(ids(r.writes.at(-1))[0],'video-new','the last write is the newest snapshot');
+  assert.equal(r.reads.length,3);
+});
+test('K1: a snapshot that keeps changing stops after the attempt limit and reports not synced instead of claiming success',async()=>{
+  const r=raceServer(['a','b','c','d','e','f'].map(x=>withLesson('video-'+x)));
+  const out=await publishSnapshotConverging(r.server,'mcy_content_snapshot',actor);
+  assert.deepEqual([out.ok,r.writes.length,PUBLISH_ATTEMPTS],[false,PUBLISH_ATTEMPTS,3]);
+  assert.equal(await republishSnapshot(raceServer(['a','b','c','d','e','f'].map(x=>withLesson('video-'+x))).server,'mcy_teacher_snapshot_refresh',actor),false);
+});
+test('K1: the timestamp alone never counts as a change; a failed verifying read or a failed write is reported without detail',async(t)=>{
+  // The clock is moved a second on every read, so the written and the verifying manifest carry different generated_at.
+  t.mock.timers.enable({apis:['Date'],now:Date.UTC(2026,11,15)});
+  const same=raceServer([withLesson('video-a')]);
+  const read=same.server.rpc;same.server.rpc=async(...args)=>{t.mock.timers.tick(1000);return read(...args);};
+  assert.equal((await publishSnapshotConverging(same.server,'mcy_content_snapshot',actor)).ok,true);
+  assert.equal(same.writes.length,1);
+  assert.equal(same.writes[0].generated_at,'2026-12-15T00:00:01.000Z');
+  t.mock.timers.reset();
+  const noVerify=raceServer([withLesson('video-a')],{failVerify:true});
+  assert.deepEqual(await publishSnapshotConverging(noVerify.server,'mcy_content_snapshot',actor),{ok:false,error:'write_failed'});
+  const badWrite=raceServer([withLesson('video-a')],{uploadError:true});
+  assert.deepEqual(await publishSnapshotConverging(badWrite.server,'mcy_content_snapshot',actor),{ok:false,error:'write_failed'});
+  assert.equal(badWrite.reads.length,1,'no verifying read after a failed write');
+  assert.equal(await publishSnapshotConverging({rpc:async()=>({data:withLesson('video-a'),error:null})},'mcy_content_snapshot',actor),undefined,'no Storage in this runtime');
+  const first=raceServer([withLesson('video-a')]);
+  assert.equal((await publishSnapshotConverging(first.server,'mcy_content_snapshot',actor,withLesson('video-a'))).ok,true);
+  assert.equal(first.reads.length,1,'a caller-supplied first snapshot skips the first read');
+});
+
 function harness(options={}) {
   const calls=[];const uploads=[];
   const storage=options.noStorage?undefined:{from:bucket=>({upload:async(path,body)=>{uploads.push({bucket,path,body});return {data:{},error:options.uploadError?{message:'x'}:null};}})};
@@ -64,7 +115,7 @@ function harness(options={}) {
 const snapshotRpc=name=>name==='mcy_content_snapshot'?{data:source([lesson('video-a'),group('group-x',['video-a'])]),error:null}:undefined;
 test('changing what is shown republishes the snapshot, and a publishing failure never undoes the saved change',async()=>{
   const vis=harness({rpc:snapshotRpc});const r=await vis.run({action:'set_visibility',itemId:'video-a',seq:1,visible:true});
-  assert.deepEqual([r.status,r.body.snapshotSynced,vis.calls.map(c=>c.name),vis.uploads.length,vis.uploads[0].path],[200,true,['mcy_content_set_visibility','mcy_content_snapshot'],1,'manifest.json']);
+  assert.deepEqual([r.status,r.body.snapshotSynced,vis.calls.map(c=>c.name),vis.uploads.length,vis.uploads[0].path],[200,true,['mcy_content_set_visibility','mcy_content_snapshot','mcy_content_snapshot'],1,'manifest.json']);
   const failed=harness({rpc:snapshotRpc,uploadError:true});const f=await failed.run({action:'set_visibility',itemId:'video-a',seq:1,visible:true});
   assert.deepEqual([f.status,f.body.snapshotSynced],[200,false]);
   const none=harness({rpc:snapshotRpc,noStorage:true});assert.equal((await none.run({action:'set_visibility',itemId:'video-a',seq:1,visible:true})).body.snapshotSynced,undefined);
@@ -182,11 +233,11 @@ test('approving a profile and deciding a certificate republish the snapshot; a r
   const rpc=name=>name==='mcy_content_snapshot'||name==='mcy_teacher_snapshot_refresh'?{data:withTeachers([tLesson('video-t','t-aaaaaaaaaaaa'),group('group-x',['video-t'])],[page('t-aaaaaaaaaaaa')]),error:null}
     :{data:{seq:2,decision:'approved',id:'59300000-0000-4000-8000-0000000000c1',badge:{on:false}},error:null};
   const a=harness({rpc});const r=await a.run({action:'owner_profile_decide',teacherId:teacher,seq:2,decision:'approved'});
-  assert.deepEqual([r.status,r.body.snapshotSynced,a.calls.map(c=>c.name),JSON.parse(a.uploads[0].body).teachers[0].ref],[200,true,['mcy_owner_teacher_profile_decide','mcy_content_snapshot'],'t-aaaaaaaaaaaa']);
+  assert.deepEqual([r.status,r.body.snapshotSynced,a.calls.map(c=>c.name),JSON.parse(a.uploads[0].body).teachers[0].ref],[200,true,['mcy_owner_teacher_profile_decide','mcy_content_snapshot','mcy_content_snapshot'],'t-aaaaaaaaaaaa']);
   const c=harness({rpc});const cr=await c.run({action:'owner_profile_decide',teacherId:teacher,seq:2,decision:'changes_requested',note:'Fictional note'});
   assert.deepEqual([cr.status,cr.body.published,c.uploads.length],[200,false,0]);
   const d=harness({rpc});const dr=await d.run({action:'owner_certificate_decide',teacherId:teacher,certificateId:'59300000-0000-4000-8000-0000000000c1',decision:'revoked',note:''});
-  assert.deepEqual([dr.status,dr.body.snapshotSynced,d.calls.map(x=>x.name)],[200,true,['mcy_owner_teacher_certificate_decide','mcy_content_snapshot']]);
+  assert.deepEqual([dr.status,dr.body.snapshotSynced,d.calls.map(x=>x.name)],[200,true,['mcy_owner_teacher_certificate_decide','mcy_content_snapshot','mcy_content_snapshot']]);
   const refused=harness({rpc:name=>name==='mcy_owner_teacher_profile_decide'?{data:null,error:{code:'PT409',message:'x'}}:rpc(name)});
   assert.deepEqual([(await refused.run({action:'owner_profile_decide',teacherId:teacher,seq:2,decision:'approved'})).status,refused.uploads.length],[409,0]);
 });

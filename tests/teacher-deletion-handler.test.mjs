@@ -298,7 +298,7 @@ test('execute: a finished deletion (and a replay) sweeps the cleanup queues and 
   assert.equal(done.status, 200);
   assert.equal(done.body.request.status, 'done');
   assert.equal(done.body.snapshotSynced, true);
-  assert.deepEqual(withStorage.calls.map(c => c.name), ['mcy_owner_teacher_deletion_execute', ...sweepNames]);
+  assert.deepEqual(withStorage.calls.map(c => c.name), ['mcy_owner_teacher_deletion_execute', ...sweepNames, 'mcy_content_snapshot']); // K1: second read verifies the write
   for (const call of withStorage.calls.slice(1)) assert.deepEqual(call.args, { p_actor_id: actor });
   // A replay sweeps again (the first call may have stopped before the sweep).
   const replay = ownerPlane({ storage: true, rpc: (n, a) => n === 'mcy_owner_teacher_deletion_execute' ? { data: { ok: true, replayed: true, request: ownerReq({ status: 'done', decided_at: T0, executed_step: 6, revision: 3 }) }, error: null } : goodAnswer(n, a) });
@@ -353,7 +353,8 @@ test('execute: a finished deletion (and a replay) sweeps the cleanup queues and 
   // rebuild is snapshotSynced:false on a finished move (never an error), no Storage means no flag.
   const once = ownerPlane({ storage: true });
   await once.run(staffBodies.teacher_deletion_content_transfer);
-  assert.equal(once.calls.filter(c => c.name === 'mcy_content_snapshot').length, 1);
+  // K1: one publish = one write plus one verifying read of the snapshot, so two reads still mean exactly one rebuild.
+  assert.equal(once.calls.filter(c => c.name === 'mcy_content_snapshot').length, 2);
   assert.deepEqual(once.calls.find(c => c.name === 'mcy_content_snapshot').args, { p_actor_id: actor });
   const late = ownerPlane({ storage: true, rpc: (n, a) => n === 'mcy_content_snapshot' ? { data: null, error: { code: 'XX000', message: 'down' } } : goodAnswer(n, a) });
   const lr = await late.run(staffBodies.teacher_deletion_content_transfer);
@@ -413,7 +414,7 @@ test('teacher hide: rebuilds the learner snapshot only when something was hidden
   const t = teacherPlane({ storage: true });
   const r = await t.run('teacher_deletion_hide_content', teacherBodies.teacher_deletion_hide_content);
   assert.equal(r.body.result.snapshotSynced, true);
-  assert.deepEqual(t.calls.map(c => c.name), ['mcy_teacher_content_hide', 'mcy_teacher_snapshot_refresh']);
+  assert.deepEqual(t.calls.map(c => c.name), ['mcy_teacher_content_hide', 'mcy_teacher_snapshot_refresh', 'mcy_teacher_snapshot_refresh']); // K1: second read verifies the write
   const none = teacherPlane({ storage: true, rpc: (n, a) => n === 'mcy_teacher_content_hide' ? { data: { ok: true, hidden: 0, already_hidden: 2 }, error: null } : goodAnswer(n, a) });
   const q = await none.run('teacher_deletion_hide_content', teacherBodies.teacher_deletion_hide_content);
   assert.deepEqual(q.body.result, { ok: true, hidden: 0, already_hidden: 2 });

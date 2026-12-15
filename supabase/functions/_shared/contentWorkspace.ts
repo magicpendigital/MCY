@@ -3,7 +3,7 @@ import { reviewChecks } from "./contentReviewContract.ts";
 import { authorableKinds, readingEditProblem, validDisplayConfig, validPayload } from "./contentWorkspaceContract.ts";
 import { readingUnitCandidates } from "./readingUnitCandidates.ts";
 import { videoCatalogItems } from "./videoCatalogCandidates.ts";
-import { republishSnapshot, syncContentSnapshot, type ContentStorage, type SnapshotSource } from "./contentPublication.ts";
+import { publishSnapshotConverging, republishSnapshot, type SnapshotSource } from "./contentPublication.ts";
 import { CHUT_SEQUENCE_VERSIONS, CHUT_SEQUENCES, chutSequenceSeconds, isLayer2Meta } from "./layer2Catalog.ts";
 
 // Versioned content store (phase 1 of the content workspace). Every action is a thin, validated call to a service-only RPC
@@ -267,7 +267,8 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
     if (!server.storage) return { status: 503, body: { error: "content_publication_not_ready" } };
     const { data, error } = await server.rpc("mcy_content_snapshot", { p_actor_id: actor });
     if (error || !plain(data) || !plain(data.display) || !Array.isArray(data.items)) return failure(error);
-    const result = await syncContentSnapshot(server.storage as unknown as ContentStorage, data as unknown as SnapshotSource);
+    const result = await publishSnapshotConverging(server as unknown as Parameters<typeof republishSnapshot>[0], "mcy_content_snapshot", actor, data as unknown as SnapshotSource);
+    if (!result) return { status: 503, body: { error: "content_publication_not_ready" } };
     return result.ok ? { status: 200, body: { synced: true, groups: result.groups, lessons: result.lessons } } : { status: 503, body: { error: "content_publication_not_ready" } };
   }
 
