@@ -33,7 +33,29 @@ jobs:
       # One list for agents and CI: scripts/run-suite.mjs (unit = every offline Node test/contract check)
       - run: npm run test:unit
       - run: npm run test:sites
-      - run: npm run test:runtime
       # Process hygiene (PLAN.md fresh, plans complete): visible in CI, never a release blocker
       - run: npm run check:plan
         continue-on-error: true
+
+  # The browser suite (about 70 spec files) did not fit one 20-minute job: runs of 2026-12-15 were cancelled at the limit with no spec proven red
+  # (plans/backlog/2026-12-15-ci-runtime-timeout.md). Same suite, same timeouts and retries, split in three parallel jobs with Playwright's own
+  # --shard; nothing is skipped and no limit is loosened. Every shard serves its own Vite dev server (globalSetup), so the shards cannot collide.
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/3', '2/3', '3/3']
+    name: runtime (${{ matrix.shard }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:runtime -- --shard=${{ matrix.shard }}
