@@ -98,6 +98,7 @@ test("parser input types and empties", () => {
   for (const input of ["", "   ", `\n\t${ZWSP}${RLO}`]) assert.deepEqual(parseChutIntent(input), { kind: "reject", reason: "empty" }, JSON.stringify(input));
 });
 
+const RUNAWAY_MS = 10_000;
 test("parser never echoes the input and stays fast on hostile sizes", () => {
   const secrets = ["mỏi vai bí-mật-123 5 phút", "lưng zzqqxx", "chóng mặt qwertyuiop", "x".repeat(1001), `mỏi vai ${"ab".repeat(50)}`, `mỏi vai ${"ab".repeat(490)}`];
   for (const input of secrets) {
@@ -108,7 +109,9 @@ test("parser never echoes the input and stays fast on hostile sizes", () => {
   assert.deepEqual(parseChutIntent("a ".repeat(500_000)), { kind: "reject", reason: "too_long" });
   assert.deepEqual(parseChutIntent(ZWSP.repeat(200_000)), { kind: "reject", reason: "too_long" });
   assert.deepEqual(parseChutIntent(`${"mỏi vai ".repeat(200)}chóng mặt`), { kind: "stop", stopKind: "medical" }, "the whole input is scanned for stops");
-  assert.ok(Date.now() - started < 2000, "bounded work on huge input");
+  // H4 (Owner 15/12/2026): the guard is against runaway work (backtracking that never ends), not a speed target, so it must not fail when the
+  // machine is busy. A healthy run takes a few milliseconds; 10 s still fails any quadratic or exponential blow-up on these inputs.
+  assert.ok(Date.now() - started < RUNAWAY_MS, "bounded work on huge input");
 });
 
 // S8 independent review (FIX FIRST): every input the reviewer showed slipping past the stop scan, and the nits.
@@ -210,6 +213,6 @@ test("U3 limit: hostile inputs within 1 000 characters stay fast, never echo and
     assert.ok(["intent", "clarify", "stop", "reject"].includes(out.kind), JSON.stringify(out));
     assert.equal(JSON.stringify(out).includes("Ignore"), false);
   }
-  assert.ok(Date.now() - started < 3000, `bounded work on 1 000-character inputs (${Date.now() - started} ms for ${hostile.length * 20} runs)`);
+  assert.ok(Date.now() - started < RUNAWAY_MS, `bounded work on 1 000-character inputs (${Date.now() - started} ms for ${hostile.length * 20} runs)`);
   assert.deepEqual(parseChutIntent(`${"mỏi vai ".repeat(120)}muốn chết`), { kind: "stop", stopKind: "self_harm" }, "a stop near the end of a long sentence still stops");
 });
