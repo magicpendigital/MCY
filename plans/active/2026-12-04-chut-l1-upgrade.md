@@ -97,6 +97,9 @@ Owner: (a), (c), (d) "phân tích và chọn giúp"; (b) giữ chia sẻ/rủ b�
 - (c) **Nguyên tắc: một thẻ không được tự mâu thuẫn, câu đã chốt không đổi nếu không cần.** (1) Dòng "Lần trước: …": ẩn khi một quy tắc R1–R5 đang hiện câu lý do (lý do đã nói điều đó), giữ nguyên khi R6 (như trước); khớp mock trạng thái D. (2) Ghi chú đã chốt "Một chạm là bắt đầu. Gợi ý theo vùng bạn chọn, chưa phải chỉ định. Bạn dừng bất cứ lúc nào." **vẫn hiện ở mọi trạng thái kể cả R2**: nó là câu trung thực (chưa phải chỉ định), mock bỏ sót chứ không phải quyết định bỏ; cập nhật mock thêm câu này. (3) Câu quy tắc ở trang "Vì sao" mâu thuẫn với R2 (gợi ý lại đúng vùng vừa tập): giữ nguyên câu đã chốt cho R3/R4; **thêm một biến thể cho R2, chữ mới cần Owner nhìn trên mock**: "Bạn dừng giữa chừng nên Chút gợi ý lại đúng vùng đó, bản ngắn 2 bài. Câu trả lời của bạn chỉ quyết định chuỗi đủ bài, bản ngắn, hay tạm không gợi ý."
 - (d) **Độ dài tính từ độ dài thật của các clip, làm tròn phút, viết "khoảng N phút" (không dùng "~"), tối thiểu "khoảng 1 phút"; hiện cả hai bản cùng một dòng:** "Chuỗi đầy đủ: N bài · khoảng X phút. Bản ngắn: 2 bài · khoảng Y phút." Mock cập nhật cho cả R2. Bản tiếng Anh trong `src/i18n/chut.ts` giữ là nháp nội bộ, không phát hành (production chỉ tiếng Việt), không cần Owner duyệt.
 
+### Owner duyệt mục 14 (15/12/2026)
+Owner (chat 15/12, câu 3 trả lời kế hoạch [việc Chút còn lại](2026-12-15-chut-remaining-tasks.md)): "Đồng ý theo phương án đề xuất 4 lựa chọn mục 14": (a) R5 trước R2, (b) khôi phục chia sẻ/rủ bạn sau buổi dừng sớm khi trả lời "Dễ chịu hơn" hoặc "Như cũ", (c) ba chỗ lệch mock theo nguyên tắc "một thẻ không tự mâu thuẫn", (d) độ dài từ clip thật "khoảng N phút". Các lựa chọn trên từ nay là **đã duyệt**; mã đã khớp từ 5/12 (`0a72b7b`), không đổi mã.
+
 ## Progress
 - [x] 1 Kế hoạch
 - [x] 2 Quy tắc + dữ liệu trên máy + test node (96dfb66)

@@ -137,8 +137,8 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 - [x] Mock CL2 vẽ 3/12 (chưa dựng hình kiểm, chưa đăng lên canvas, chờ Owner nhìn)
 - [x] Owner trả lời Q1–Q7 và duyệt mock (5/12: theo đề xuất)
 - [x] Bước 1–5 (N1, N2) trên nhánh `claude/chut-wave-a` (83adc22 mã, spec `tests/invite-more.spec.ts`)
-- [ ] Bước 6: cổng R2 đã chạy trên nhánh; gộp `--no-ff` vào `main` do coordinator, push khi Owner bảo
-- [ ] Bước 7 (N3, cùng màn chương trình)
+- [x] Bước 6: cổng R2 PASS trên nhánh; đã gộp `--no-ff` vào `main` (`720f3a7`) và đã lên `origin/main` (kiểm 15/12)
+- [ ] Bước 7 (N3, cùng màn chương trình 7 ngày; màn đó chưa có mã, kế hoạch + bản vẽ: [2026-12-15-seven-day-programme.md](2026-12-15-seven-day-programme.md))
 - [ ] Bước 8 (N4, để sau)
 
 Tiến độ (5/12): N1 (thẻ "Rủ một người bạn tập một chút?" dưới "Tuần này" trên Hôm nay, khoá máy `mcy.invite.prompt.v1` chỉ giữ ngày thứ Hai và cờ ẩn) và N2 (công tắc "Kèm link rủ bạn tập" ở "Chia sẻ nhịp tuần", link `s1` tới vùng tập nhiều nhất, hoà thì Toàn thân) đã có mã và test. Cách hiểu cần Owner xem: thẻ chỉ hiện khi biết số phút của chuỗi; đã hiện thì không quay lại trong tuần sau khi rời Hôm nay; dòng "Link mở chuỗi …" chỉ hiện khi một vùng thật sự dẫn đầu; chữ kèm của S2 chỉ thêm link (như S1), chưa thêm câu mời như mẫu trên bảng. Không đổi backend, không đếm. iPhone iOS 15 thật, TalkBack, bảng chia sẻ Zalo/Messenger thật: CHƯA CHẠY.

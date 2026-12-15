@@ -135,7 +135,8 @@ Xét: giao diện (C2, K2, K3), lưu trữ/API (K1), vai trò (không đổi), n
 - [x] 1 Rà soát hiện trạng (15/12): CI `main`, kế hoạch, mã (`contentPublication.ts`, 7 ngày, `TODO-Owner`), trạng thái staging chỉ-đọc
 - [x] 2 Sửa `test:feedback` phía test (Node 22 tái hiện và hết lỗi; commit `a6e2809`, chưa push)
 - [x] 3 Kế hoạch phân tích này (15/12)
-- [ ] 4 Owner trả lời mục 12
-- [ ] 5 H1, H2
-- [ ] 6 K1
-- [ ] 7 C2 (kế hoạch + bản vẽ)
+- [x] 4 Owner trả lời mục 12 (15/12): đồng ý thứ tự H1 → H2 → K1 → C1 + C2 → H3–H5 → K3–K5 → nhóm AI; push 2 commit cũ + kế hoạch; mục 14 CL1 theo đề xuất; làm K1 ngay; lập kế hoạch + bản vẽ 7 ngày; câu 6 theo đề xuất
+- [x] 5 H1 push (`e521cdf`), H2 cắt dòng PLAN.md (lưu bản gốc ở `docs/status/PLAN_CHUT_ROW_ARCHIVE_2026-12-15.md`)
+- [x] 6 K1 mã + test (`b1ad042`, cục bộ; chưa push, chưa deploy Edge, Deno type-check CHƯA CHẠY); H4 chốt thời gian 10 giây (`b51824a`); C1 ghi duyệt mục 14 trong kế hoạch CL1
+- [x] 7 C2 kế hoạch [chương trình 7 ngày](2026-12-15-seven-day-programme.md) + bản vẽ CP1 trên canvas (chờ Owner duyệt)
+- [ ] 8 H3 ghi cách chạy rehearsal PGlite; H5 dọn nhánh/worktree đã gộp và sạch; K3–K5 khi kho có số liệu; nhóm AI khi Owner cấp đầu vào
