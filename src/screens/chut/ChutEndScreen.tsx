@@ -21,11 +21,16 @@ import { answerText, useChutCatalogSummaries } from "./ChutCard";
 import { usePracticeWeek, WeekBlock } from "./PracticeWeek";
 import { SHARE_CARDS_ENABLED, ShareSheet, type ShareData } from "../../share/ShareSheet";
 import { InviteButton, makeInviteLink } from "../../share/InviteButton";
+import { recordProgrammeDay } from "../../chut/useProgramme";
+import { PROGRAMME_CLIPS_PER_DAY } from "../../chut/programme";
+import { ProgrammeEndBlock, type ProgrammeOutcome } from "../programme/ProgrammeParts";
 import { inviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, recordSession, updateChutMemory } from "../../chut/chutMemory";
 
 type EndChoice = Exclude<Outcome, null> | "skip";
 // X3: the practice row recorded for each run, so the answer given afterwards is saved under the same id.
 const recordedRuns = new Map<number, { entry: PracticeEntry; recordedAt: string }>();
+// 7-day programme: the day this run finished (both clips watched), kept per run so a re-render of the screen still shows it.
+const programmeOutcomes = new Map<number, ProgrammeOutcome>();
 const CHOICES: { value: EndChoice; label: string }[] = [
   { value: "Dễ chịu hơn", label: "Dễ chịu hơn" },
   { value: "Như cũ", label: "Như cũ" },
@@ -52,6 +57,7 @@ export function ChutEndScreen() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [answeredId, setAnsweredId] = useState<string | null>(null);
+  const [programmeOutcome, setProgrammeOutcome] = useState<ProgrammeOutcome | null>(() => run ? programmeOutcomes.get(run.id) ?? null : null);
   usePracticeSyncVersion();
 
   const practice = usePracticeWeek();
@@ -62,6 +68,12 @@ export function ChutEndScreen() {
     if (!claimChutSessionCount()) return;
     updateChutMemory(recordSession);
     const finished = run?.result;
+    // 7-day programme: a day counts only when both of its clips were watched to the end; a stopped day records nothing.
+    if (run?.programmeDay && finished && finished.total >= PROGRAMME_CLIPS_PER_DAY && finished.watched >= finished.total && !finished.endedEarly) {
+      const outcome: ProgrammeOutcome = { day: run.programmeDay, first: recordProgrammeDay(run.programmeDay) };
+      programmeOutcomes.set(run.id, outcome);
+      setProgrammeOutcome(outcome);
+    }
     if (run && finished && finished.watched >= 1) {
       const areasAllowed = !state.signedIn || state.saveFeedbackConsent;
       // CL1: a short version (rule R2) is marked on this device only; the account row never carries it.
@@ -80,7 +92,7 @@ export function ChutEndScreen() {
   const watched = result?.watched ?? 0;
   const endedEarly = result?.endedEarly ?? false;
   const minutes = result && result.seconds > 0 ? approxMinutes(result.seconds) : "";
-  const eyebrow = [region?.label.toUpperCase(), minutes ? `KHOẢNG ${minutes} PHÚT` : ""].filter(Boolean).join(" · ");
+  const eyebrow = [run?.programmeDay ? `NGÀY ${run.programmeDay} TRONG 7` : "", region?.label.toUpperCase(), minutes ? `KHOẢNG ${minutes} PHÚT` : ""].filter(Boolean).join(" · ");
   const summary = `Đã xem ${watched}/${total} bài${minutes ? ` · khoảng ${minutes} phút` : ""}`;
   const nextRegion = chutRegion(suggestNextRegion(practice.entries, run?.regionId ?? null, CHUT_REGIONS.map(item => item.id)));
   const worse = answered === "Khó chịu hơn";
@@ -186,7 +198,7 @@ export function ChutEndScreen() {
         <WeekBlock week={practice.week} light={worse} />
         {canShare && <button type="button" className="mcy-chut-secondary mcy-chut-share" data-testid="chut-share" onClick={openShare}>Chia sẻ buổi này</button>}
         {canInvite && run && <InviteButton regionId={run.regionId} minutes={inviteMinutes} className="mcy-chut-secondary mcy-chut-invite-friend" />}
-        {!worse && !stoppedEarly && nextRegion && <section className="mcy-chut-next" aria-labelledby="chut-next-heading" data-testid="chut-next">
+        {!worse && !stoppedEarly && nextRegion && !run?.programmeDay && <section className="mcy-chut-next" aria-labelledby="chut-next-heading" data-testid="chut-next">
           <small>Gợi ý cho lần sau</small>
           <h2 id="chut-next-heading">{`Lần sau, thử ${nextRegion.label}?`}</h2>
           {nextReason && <p className="mcy-chut-next-reason" data-testid="chut-next-reason">{nextReason}</p>}
@@ -217,6 +229,7 @@ export function ChutEndScreen() {
         </div>
         <p className="mcy-chut-note">Đây là cảm nhận của riêng bạn về cả buổi. Chút không tính phần trăm và không so sánh bạn với ai. Nếu bạn chưa có tài khoản, câu trả lời chỉ ở trên máy này.</p>
       </section>}
+    {programmeOutcome && <ProgrammeEndBlock outcome={programmeOutcome} onLater={goHome} canContinue={Boolean(answered) && !worse} inviteOpen={inviteOpen} />}
     {answered && <div className="mcy-chut-end-actions">
       <button type="button" className="mcy-chut-primary mcy-chut-done" onClick={goHome}>Xong, về Hôm nay</button>
       <button type="button" className="mcy-quiet-link mcy-chut-journey-link" onClick={goJourney}>Xem Hành trình</button>

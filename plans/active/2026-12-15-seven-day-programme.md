@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Chương trình "7 ngày làm quen" (C2)
 
-Trạng thái: **Owner duyệt bản vẽ CP1 ngày 15/12/2026**; mục 12 câu 2–5 còn chờ trả lời (xem ghi chú ở mục 12); chưa có mã. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-15-seven-day-programme.md`.
+Trạng thái: **mã đã làm và kiểm ở máy (15/12/2026), chưa push, chưa thử trên máy thật**; Owner duyệt CP1 và trả lời "Theo đề xuất" mục 12 (15/12). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-15-seven-day-programme.md`.
 
 ## 1. Mục tiêu
 Cho người học (kể cả khách) một chương trình miễn phí "7 ngày làm quen": mỗi ngày hai bài ngắn lấy từ các bài đã nằm trong danh sách Chút, một trang chương trình bảy dòng, thẻ "Ngày 3 trong 7" ở Hôm nay khi đã bắt đầu, và điểm rủ bạn cùng bắt đầu (N3 của [kế hoạch rủ bạn](2026-12-05-chut-invite-friends.md)). Không thêm buổi tập mới.
@@ -91,13 +91,18 @@ Xét thêm: trợ năng (nút ≥ 44 px, thứ tự đọc TalkBack: tên ngày,
 5. Thứ tự với việc rủ bạn: làm N3 cùng đợt chương trình hay sau N1/N2 (đề xuất: sau).
 
 ### Ghi chú trả lời 15/12
-Owner trả lời "1. Duyệt bản vẽ CP1" rõ ràng. Phần "trả lời 5 mục" nhắc bản vẽ CL3, danh sách nhãn, cảnh báo không chặn và deploy Edge: đó là các mục của kế hoạch CL3 (nhãn cho Chút), không phải 5 câu trên, nên **câu 2–5 ở đây chưa có trả lời**. Chưa viết mã cho tới khi Owner trả lời lại (hoặc nói "theo đề xuất" cho đúng 4 câu này: ghép ngày như mục 3; không đo; không đồng bộ tài khoản; rủ bạn làm sau N1/N2).
+Owner trả lời "1. Duyệt bản vẽ CP1" rõ ràng. Phần "trả lời 5 mục" nhắc bản vẽ CL3, danh sách nhãn, cảnh báo không chặn và deploy Edge: đó là các mục của kế hoạch CL3 (nhãn cho Chút), không phải 5 câu trên, nên **câu 2–5 ở đây chưa có trả lời**. **Cập nhật: Owner trả lời lại "Theo đề xuất" cho đúng 4 câu này (15/12): ghép ngày như mục 3, không đo, không đồng bộ tài khoản, rủ bạn sau N1/N2 (N1/N2 đã có trên `main`).** Dòng sau là ghi chú cũ: chưa viết mã cho tới khi Owner trả lời lại (hoặc nói "theo đề xuất" cho đúng 4 câu này: ghép ngày như mục 3; không đo; không đồng bộ tài khoản; rủ bạn làm sau N1/N2).
 
 ## Progress
 - [x] 1 Vẽ CP1 trên canvas thiết kế (15/12)
 - [x] 2a Owner duyệt bản vẽ CP1 (15/12)
-- [ ] 2b Owner trả lời mục 12 câu 2–5
-- [ ] 3 `programme.ts` và test Node
-- [ ] 4 Trang, thẻ và chạy một ngày
-- [ ] 5 Điểm rủ bạn N3
-- [ ] 6 Kiểm, rà soát độc lập, báo cáo
+- [x] 2b Owner trả lời mục 12 câu 2–5: theo đề xuất (15/12)
+- [x] 3 `programme.ts` và test Node (22 test, 15/12)
+- [x] 4 Trang, thẻ và chạy một ngày (Hôm nay, Khám phá, trình phát chuỗi, màn cuối)
+- [x] 5 Điểm rủ bạn N3 (dùng liên kết Chút có sẵn; liên kết riêng "vào 7 ngày" cần việc máy chủ, để sau — xem mục Lệch so với CP1)
+- [x] 6 Kiểm, rà soát độc lập, báo cáo (rà soát chỉ ra 3 lỗi mức vừa, đã sửa: sau "Khó chịu hơn" không còn nút ngày tiếp/rủ bạn; không chồng lời mời; một ngày chỉ tính khi đủ 2 bài). Chờ Owner: ngày 7 chữ NHÁP, thử trên máy thật
+
+## Lệch so với CP1 (ghi để Owner biết)
+- Lời mời sau ngày 1: bản vẽ CP1 nói bạn mở ra trang chương trình. Làm đúng như vậy cần đường `/tap/` mới, trang tĩnh, ảnh xem trước và chủ đề mới trong Edge `invite-open` (việc máy chủ + trang tĩnh). Bản này dùng liên kết Chút sẵn có (`/tap/co-vai?k=s4&m=…`, không mang tiến độ hay danh tính) và câu mô tả được sửa cho đúng: "Gửi một đường dẫn. Bạn của bạn mở là tập được một bài ngắn, không cần tài khoản." Liên kết riêng "vào 7 ngày" là việc sau, cần Owner quyết.
+- Nút "Tập ngày kế" và lời mời chỉ hiện sau khi người học đã trả lời hoặc bỏ qua câu cảm nhận, và không hiện sau "Khó chịu hơn" (cùng quy tắc với chia sẻ/rủ bạn của Chút).
+- Bài thay thế (khi thiếu bài trong danh mục): ngày vẫn được tính nếu xem hết đủ hai bài thay thế, có ghi chú rõ cho người học.

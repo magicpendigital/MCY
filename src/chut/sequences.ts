@@ -65,6 +65,11 @@ function resolve(courses: readonly FreeCourse[], refs: readonly ChutClipRef[]): 
   return clips;
 }
 
+/** The same lookup for any list of clip references (the 7-day programme resolves its own slices with it). Missing or hidden clips are skipped. */
+export function resolveChutClips(courses: readonly FreeCourse[], refs: readonly ChutClipRef[]): ChutClip[] {
+  return resolve(courses, refs);
+}
+
 /** The area's approved sequence, or with `short` its first two clips. A short version that lost a clip falls back the
  * same way as a full one. */
 export function buildChutSequence(courses: readonly FreeCourse[], region: ChutRegion, options: { short?: boolean } = {}): ChutSequence {

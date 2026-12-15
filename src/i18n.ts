@@ -10,6 +10,7 @@ import { viChut, enChut } from "./i18n/chut";
 import { viEarlyAccess, enEarlyAccess } from "./i18n/earlyAccess";
 import { viFeedback, enFeedback } from "./i18n/feedback";
 import { viLiveClasses, enLiveClasses } from "./i18n/liveClasses";
+import { viProgramme, enProgramme } from "./i18n/programme";
 
 export type AppLocale = "vi-VN" | "en-US";
 
@@ -26,6 +27,7 @@ const vi = {
   ...viEarlyAccess,
   ...viFeedback,
   ...viLiveClasses,
+  ...viProgramme,
 } as const;
 
 const en: Record<keyof typeof vi, string> = {
@@ -41,6 +43,7 @@ const en: Record<keyof typeof vi, string> = {
   ...enEarlyAccess,
   ...enFeedback,
   ...enLiveClasses,
+  ...enProgramme,
 };
 
 const messages = { "vi-VN": vi, "en-US": en } as const;

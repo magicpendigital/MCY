@@ -543,7 +543,7 @@ test("CL1 R3 and “Vì sao gợi ý này”: the learner's own answer keeps the
   await expect(body).toContainText("Gợi ý theo quy tắc · chưa dùng AI");
   await expect(body.locator("h3")).toHaveText(["CHÚT ĐÃ DÙNG", "QUY TẮC", "CHÚT KHÔNG DÙNG"]);
   // CL1 (d, Owner 5/12): both real lengths in one line, rounded to the half minute like the chips.
-  await expect(body.locator("li")).toHaveText([/^Buổi lần trước: Cổ và vai · Thứ .+ \d+\/\d+$/, "Bạn ghi sau buổi đó: Như cũ", /^Độ dài thật của Lưng: Chuỗi đầy đủ: 4 bài · khoảng \d+(,5)? phút\. Bản ngắn: 2 bài · khoảng \d+(,5)? phút\.$/]);
+  await expect(body.locator("li")).toHaveText([/^Buổi lần trước: Cổ và vai · (Thứ .+|Chủ nhật) \d+\/\d+$/, "Bạn ghi sau buổi đó: Như cũ", /^Độ dài thật của Lưng: Chuỗi đầy đủ: 4 bài · khoảng \d+(,5)? phút\. Bản ngắn: 2 bài · khoảng \d+(,5)? phút\.$/]);
   await expect(body).toContainText("Không gợi ý lại vùng vừa tập, ưu tiên vùng lâu chưa tập. Câu trả lời của bạn chỉ quyết định chuỗi đủ bài, bản ngắn, hay tạm không gợi ý.");
   await expect(body).toContainText("Ghi nhận cơ thể (check-in), AI, dữ liệu của người khác.");
   await expect(body).toContainText("Các thông tin trên chỉ đọc trên máy này. Gợi ý theo quy tắc, chưa phải chỉ định.");

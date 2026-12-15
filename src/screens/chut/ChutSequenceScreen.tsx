@@ -15,6 +15,7 @@ import { recordLessonOpened, recordLessonProgress } from "../../courses/lessonMe
 import { lessonThumbnailUrl } from "../../courses/lessonThumbnail";
 import { approxMinutes as minutesOf } from "../../chut/sequences";
 import { InviteButton } from "../../share/InviteButton";
+import { buildProgrammeDay } from "../../chut/programme";
 
 const COUNTDOWN_SECONDS = 3;
 const STALL_MS = 6000;
@@ -23,7 +24,10 @@ const FRAME_TIMEOUT_MS = 12_000;
 export function ChutSequenceHeader() {
   const run = useChutRun();
   const region = chutRegion(run?.regionId);
-  const title = region ? (run && run.clipCount ? `${region.label} · chuỗi ${run.clipCount} bài` : region.label) : "Chút";
+  const { state } = useDemo();
+  // 7-day programme: the header names the day, not the area's sequence.
+  const title = run?.programmeDay ? formatMessage(state.locale, "programme.header", { day: run.programmeDay })
+    : region ? (run && run.clipCount ? `${region.label} · chuỗi ${run.clipCount} bài` : region.label) : "Chút";
   return <Header title={title} back />;
 }
 
@@ -49,6 +53,7 @@ export function ChutSequenceScreen() {
   const run = useChutRun();
   const region = chutRegion(run?.regionId);
   const [sequence, setSequence] = useState<ChutPickSequence | null>(null);
+  const [programmeRepeated, setProgrammeRepeated] = useState(false);
   const [whyOpen, setWhyOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -80,7 +85,13 @@ export function ChutSequenceScreen() {
       // CL1 R2: the run says whether this is the 2-clip short version; a short version that fell back is an ordinary run.
       // CL4: with labelled, Owner-enabled lessons in the catalogue (none until the Owner switches the pool on) the sequence comes from the
       // pool, rotated by today; a region with too few of them (or none) gets exactly the approved fixed list as before.
-      const built = chutSequenceFor(courses, region, { short: Boolean(getChutRun()?.short), day: localDay(), usePool: true });
+      // 7-day programme: the run plays that day's two clips, not the area's sequence.
+      const programmeDay = getChutRun()?.programmeDay;
+      const programme = programmeDay ? buildProgrammeDay(courses, programmeDay) : null;
+      const built: ChutPickSequence = programme
+        ? { region, clips: programme.clips, fallback: programme.fallback, totalSeconds: programme.totalSeconds, short: false, fromPool: false }
+        : chutSequenceFor(courses, region, { short: Boolean(getChutRun()?.short), day: localDay(), usePool: true });
+      setProgrammeRepeated(Boolean(programme?.repeated));
       setSequence(built);
       setChutRunShort(built.short);
       setChutClipCount(built.clips.length, built.totalSeconds);
@@ -219,10 +230,12 @@ export function ChutSequenceScreen() {
   const done = () => { seen.current.add(index); finish(false); };
   const upcoming = clips.slice(index + 1);
   const regionLower = region.label.toLowerCase();
+  const programmeDay = run?.programmeDay ?? null;
 
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-chut-page" data-testid="chut-sequence">
     {run?.invited && <p className="mcy-chut-invited" role="note" data-testid="chut-invited">Bạn được rủ tập một chút. Không cần tài khoản.</p>}
-    {sequence.fallback && <p className="mcy-chut-fallback" role="note" data-testid="chut-fallback">Mình chưa có bài khớp với lựa chọn này. Đây là vài bài nhẹ nhàng chung.</p>}
+    {sequence.fallback && <p className="mcy-chut-fallback" role="note" data-testid="chut-fallback">{programmeDay ? msg(state.locale, "programme.sequence.fallback") : "Mình chưa có bài khớp với lựa chọn này. Đây là vài bài nhẹ nhàng chung."}</p>}
+    {programmeDay && !sequence.fallback && programmeRepeated && <p className="mcy-chut-fallback" role="note" data-testid="programme-repeated">{msg(state.locale, "programme.sequence.repeated")}</p>}
     {clip ? <>
       <div ref={frameHolder} className={`mcy-chut-video mcy-chut-video-${(started && frameClip ? frameClip : clip).lesson.orientation}`} data-testid="chut-video">
         {started && frameClip && !offline
@@ -250,17 +263,19 @@ export function ChutSequenceScreen() {
         <button type="button" role="switch" aria-checked={autoAdvance} aria-describedby="chut-toggle-help" onClick={toggleAutoAdvance}><span className="mcy-chut-toggle-copy"><strong>Tự chuyển sang bài tiếp</strong><small>Mỗi lần chuyển có 3 giây để bạn dừng.</small></span><span className="mcy-chut-switch" aria-hidden="true"><span /></span></button>
         <p id="chut-toggle-help">Tắt thì Chút chờ bạn bấm “Bài tiếp”. Lựa chọn này chỉ lưu trên máy này.</p>
       </div>
-      <p className="mcy-chut-reason" data-testid="chut-sequence-reason"><b>Chút:</b> {sequence.fromPool ? `${sequence.short ? `${msg(state.locale, "chut.shortReason")} ` : ""}${msg(state.locale, "chut.pool.reason")}` : sequence.short ? msg(state.locale, "chut.shortReason") : `Vì bạn chọn ${regionLower}.`} Gợi ý theo quy tắc, chưa dùng AI. Dừng nếu đau tăng.</p>
+      {programmeDay
+        ? <p className="mcy-chut-reason" data-testid="chut-sequence-reason"><b>7 ngày làm quen:</b> {formatMessage(state.locale, "programme.sequence.reason", { day: programmeDay, area: regionLower })}</p>
+        : <p className="mcy-chut-reason" data-testid="chut-sequence-reason"><b>Chút:</b> {sequence.fromPool ? `${sequence.short ? `${msg(state.locale, "chut.shortReason")} ` : ""}${msg(state.locale, "chut.pool.reason")}` : sequence.short ? msg(state.locale, "chut.shortReason") : `Vì bạn chọn ${regionLower}.`} Gợi ý theo quy tắc, chưa dùng AI. Dừng nếu đau tăng.</p>}
       {sequence.fromPool && <button type="button" className="mcy-chut-why-link" data-testid="chut-pool-why-link" onClick={() => setWhyOpen(true)}>{msg(state.locale, "chut.pool.whyLink")}</button>}
       {upcoming.length > 0 && <section className="mcy-chut-upcoming" aria-labelledby="chut-upcoming-heading">
         <h3 id="chut-upcoming-heading">SẮP TỚI</h3>
         <ol>{upcoming.map((item, offset) => <li key={`${item.courseId}-${item.lessonId}`}><span className="mcy-chut-upcoming-number">{index + offset + 2}</span><span><strong>{item.lesson.title}</strong><small>{item.lesson.duration}</small></span></li>)}</ol>
       </section>}
     </> : null}
-    <div className="mcy-chut-sequence-links">
+    {!programmeDay && <div className="mcy-chut-sequence-links">
       <button type="button" className="mcy-quiet-link" onClick={() => flow.pop()}>Đổi vùng</button>
       {!sequence.fallback && <InviteButton regionId={region.id} minutes={sequence.totalSeconds > 0 ? minutesOf(sequence.totalSeconds) : ""} className="mcy-quiet-link" />}
-    </div>
+    </div>}
     <BottomSheet open={whyOpen} onOpenChange={setWhyOpen} title={msg(state.locale, "chut.why.title")} snap={0.72}>
       {sequence.fromPool && <div className="mcy-chut-why" data-testid="chut-pool-why">
         <small className="mcy-chut-why-tag">Gợi ý theo quy tắc · chưa dùng AI</small>

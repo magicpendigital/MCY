@@ -13,6 +13,8 @@ import "../library/reading-learner.css";
 
 type DiscoverScreenProps = {
   locale: AppLocale;
+  /** A compact card under the page lead (the 7-day programme); the lessons stay the focus of the page. */
+  intro?: React.ReactNode;
   onOpenCourse: (courseId: FreeCourseId, firstLessonId: string | null) => void;
   onOpenGuide: () => void;
   /** Opens one illustrated reading unit, or the whole list when null. Omit to hide the section. */
@@ -128,7 +130,7 @@ function MyLessons({ courses, onOpenCourse, savedAccount, onOpenSaved, onCreateA
   </section>;
 }
 
-export default function DiscoverScreen({ locale, onOpenCourse, onOpenGuide, onOpenReading, checkinRegions, savedAccount, onOpenSaved, onCreateAccount }: DiscoverScreenProps) {
+export default function DiscoverScreen({ locale, intro, onOpenCourse, onOpenGuide, onOpenReading, checkinRegions, savedAccount, onOpenSaved, onCreateAccount }: DiscoverScreenProps) {
   const { courses, display, failed, retry } = useFreeCourseCatalog();
   const catalogMainRef = useRef<HTMLElement | null>(null);
   const [showCatalogScrollCue, setShowCatalogScrollCue] = useState(false);
@@ -181,6 +183,7 @@ export default function DiscoverScreen({ locale, onOpenCourse, onOpenGuide, onOp
 
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-discover-page" ref={catalogMainRef}>
     <Eyebrow>KHÁM PHÁ</Eyebrow><h1>Bài học yoga miễn phí</h1><p className="mcy-lead">Chọn một nhóm video từ kênh Một chút yoga. Mỗi bài được phát trong ứng dụng; bạn tự chọn thứ tự và nhịp tập phù hợp với mình.</p>
+    {intro}
     {display.order.map(id => <Fragment key={id}>{blocks[id]}</Fragment>)}
     <button className="mcy-account-row" onClick={onOpenGuide}><span><strong>Cách chọn bài học video</strong><small>Duyệt bài miễn phí và ghi lại cảm nhận</small></span><ArrowRightIcon /></button>
   </main></MobileScroll>;

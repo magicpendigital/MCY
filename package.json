@@ -92,6 +92,7 @@
     "test:invite-prompt": "node --test tests/invite-prompt.test.mjs",
     "test:agents-size": "node --test tests/agents-size.test.mjs",
     "test:rehearsal-doc": "node --test tests/rehearsal-doc.test.mjs",
+    "test:programme": "node --test tests/programme.test.mjs",
     "test:reading-publication-rehearsal": "node --test tests/reading-publication-rehearsal.cjs tests/glute-region-rehearsal.cjs",
     "test:content-review-rehearsal": "node --test tests/content-review-rehearsal.cjs",
     "test:teacher-control-plane-rehearsal": "node --test tests/teacher-control-plane-rehearsal.cjs",

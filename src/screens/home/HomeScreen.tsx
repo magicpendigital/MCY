@@ -10,6 +10,7 @@ import { DemoNote, Eyebrow } from "../../app/ui/controls";
 import { chutRegion, type ChutRegionId } from "../../chut/sequences";
 import { dayLabel } from "../../chut/practiceLog";
 import { ChutCard } from "../chut/ChutCard";
+import { ProgrammeHomeCard } from "../programme/ProgrammeCards";
 import { useChutSuggestion } from "../chut/useChutSuggestion";
 import { useZeroStopNotice } from "../../chut/chutRun";
 import { msg } from "../../i18n";
@@ -46,6 +47,7 @@ export function HomeScreen() {
     <h1>{returning ? "Hôm nay bạn muốn bắt đầu thế nào?" : "Một chút thời gian cho chính mình."}</h1>
     {last && <p className="mcy-home-last" data-testid="home-last">Lần trước: <b>{lastArea ? `${lastArea.label} · ${dayLabel(last.day)}` : dayLabel(last.day)}</b></p>}
     <ChutCard suggestion={suggestion} />
+    <ProgrammeHomeCard />
     <EarlyAccessHomeCard />
     {paceMemory ? <div className="mcy-memory-hint"><MagicWandIcon /><span>Lần trước bạn nói nhịp hơi nhanh. Lần này bạn có thể chọn chậm hơn.</span></div> : null}
     {returning

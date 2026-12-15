@@ -74,6 +74,7 @@
 @import "./courses/styles/teacher.css";
 @import "./screens/chut/styles/chut.css";
 @import "./screens/chut/styles/chutText.css";
+@import "./screens/programme/styles/programme.css";
 @import "./share/styles/share.css";
 @import "./sync/styles/sync.css";
 @import "./app/styles/companion.css";
