@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Chương trình "7 ngày làm quen" (C2)
 
-Trạng thái: chờ duyệt bản vẽ (lập 15/12/2026). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-15-seven-day-programme.md`.
+Trạng thái: **Owner duyệt bản vẽ CP1 ngày 15/12/2026**; mục 12 câu 2–5 còn chờ trả lời (xem ghi chú ở mục 12); chưa có mã. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-15-seven-day-programme.md`.
 
 ## 1. Mục tiêu
 Cho người học (kể cả khách) một chương trình miễn phí "7 ngày làm quen": mỗi ngày hai bài ngắn lấy từ các bài đã nằm trong danh sách Chút, một trang chương trình bảy dòng, thẻ "Ngày 3 trong 7" ở Hôm nay khi đã bắt đầu, và điểm rủ bạn cùng bắt đầu (N3 của [kế hoạch rủ bạn](2026-12-05-chut-invite-friends.md)). Không thêm buổi tập mới.
@@ -19,7 +19,7 @@ Nguồn quyết định: Owner 30/11 (chương trình 7 ngày ghép từ clip s�
 ## 3. Phạm vi sửa
 - Vùng "Learner app" (một người ghi tại một thời điểm với `src/Prototype.tsx`, `src/prototype.css`) và `src/chut/` (module mới `src/chut/programme.ts` thuần, không import React để chạy được trong test Node; màn mới `src/chut/ProgrammeScreen.tsx`), `src/i18n/` (chuỗi tiếng Việt), `tests/` (test Node cho `programme.ts`, một spec Playwright). Không sửa tệp runtime bảo vệ, không sửa `supabase/`.
 - Mức rủi ro cao nhất: R2 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì đổi cái người học thấy ở Hôm nay và lưu trạng thái trên máy; không chạm máy chủ, dữ liệu người dùng, đồng ý hay AI.
-- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): bản vẽ CP1 đã vẽ ngày 15/12 trên canvas thiết kế, trang "Đề xuất · Trợ lý Chút", bản nháp **chờ Owner duyệt**; chưa có phê duyệt thì không viết mã giao diện.
+- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): bản vẽ CP1 trên canvas thiết kế, trang "Đề xuất · Trợ lý Chút", **Owner duyệt 15/12/2026** ("Duyệt bản vẽ CP1"); chữ vẫn là NHÁP cho tới khi Owner chốt từng câu.
 - Hiện trạng: `main` tại `b51824a` cộng sửa tài liệu chưa commit; không có màn chương trình trong `src` (chỉ nhãn lọc `journey.days7` ở Hành trình, khác nghĩa); tệp đang dở của người khác: không.
 
 ### Cách dựng bảy ngày (đề xuất, chờ Owner)
@@ -90,9 +90,13 @@ Xét thêm: trợ năng (nút ≥ 44 px, thứ tự đọc TalkBack: tên ngày,
 4. Có đồng bộ tiến độ cho tài khoản không (mặc định: không, chỉ trên máy; cần migration và RPC riêng nếu có)?
 5. Thứ tự với việc rủ bạn: làm N3 cùng đợt chương trình hay sau N1/N2 (đề xuất: sau).
 
+### Ghi chú trả lời 15/12
+Owner trả lời "1. Duyệt bản vẽ CP1" rõ ràng. Phần "trả lời 5 mục" nhắc bản vẽ CL3, danh sách nhãn, cảnh báo không chặn và deploy Edge: đó là các mục của kế hoạch CL3 (nhãn cho Chút), không phải 5 câu trên, nên **câu 2–5 ở đây chưa có trả lời**. Chưa viết mã cho tới khi Owner trả lời lại (hoặc nói "theo đề xuất" cho đúng 4 câu này: ghép ngày như mục 3; không đo; không đồng bộ tài khoản; rủ bạn làm sau N1/N2).
+
 ## Progress
 - [x] 1 Vẽ CP1 trên canvas thiết kế (15/12)
-- [ ] 2 Owner duyệt bản vẽ và trả lời mục 12
+- [x] 2a Owner duyệt bản vẽ CP1 (15/12)
+- [ ] 2b Owner trả lời mục 12 câu 2–5
 - [ ] 3 `programme.ts` và test Node
 - [ ] 4 Trang, thẻ và chạy một ngày
 - [ ] 5 Điểm rủ bạn N3

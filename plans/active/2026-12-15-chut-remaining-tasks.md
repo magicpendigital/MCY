@@ -139,4 +139,5 @@ Xét: giao diện (C2, K2, K3), lưu trữ/API (K1), vai trò (không đổi), n
 - [x] 5 H1 push (`e521cdf`), H2 cắt dòng PLAN.md (lưu bản gốc ở `docs/status/PLAN_CHUT_ROW_ARCHIVE_2026-12-15.md`)
 - [x] 6 K1 mã + test (`b1ad042`, cục bộ; chưa push, chưa deploy Edge, Deno type-check CHƯA CHẠY); H4 chốt thời gian 10 giây (`b51824a`); C1 ghi duyệt mục 14 trong kế hoạch CL1
 - [x] 7 C2 kế hoạch [chương trình 7 ngày](2026-12-15-seven-day-programme.md) + bản vẽ CP1 trên canvas (chờ Owner duyệt)
-- [ ] 8 H3 ghi cách chạy rehearsal PGlite; H5 dọn nhánh/worktree đã gộp và sạch; K3–K5 khi kho có số liệu; nhóm AI khi Owner cấp đầu vào
+- [x] 8 Owner cho push + deploy K1 + làm H3, H5 (15/12): đã push `0eec6e7`; deploy `owner-control-plane` v56 và `teacher-collaboration` v17 (staging, 401 khi không đăng nhập); H5 gỡ 5 worktree + 6 nhánh đã gộp và sạch (giữ 2 nhánh agent còn 1 commit chưa gộp); H3 trang [PGLITE_REHEARSALS](../../docs/quality/PGLITE_REHEARSALS.md) + `tests/rehearsal-doc.test.mjs`
+- [ ] 9 Mới phát hiện: CI `test:runtime` > 20 phút ([backlog](../backlog/2026-12-15-ci-runtime-timeout.md)); `teacher-collaboration` rehearsal đỏ; C2 chờ trả lời mục 12 câu 2–5; K3–K5 khi kho có số liệu; nhóm AI khi Owner cấp đầu vào

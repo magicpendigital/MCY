@@ -14,6 +14,7 @@ export const suites = {
     "test:input-font-size",
     "test:skills",
     "test:agents-size",
+    "test:rehearsal-doc",
     "test:dependency-security",
     "test:checkin-migration-contract",
     "test:consent-event-migration-contract",

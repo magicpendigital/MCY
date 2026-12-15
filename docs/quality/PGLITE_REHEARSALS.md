@@ -1,0 +1,74 @@
+# Diễn tập PGlite (rehearsal): chạy tay trước khi áp migration
+
+Các tệp `tests/*-rehearsal.cjs` dựng chuỗi migration của staging trong PGlite (Postgres chạy trong tiến trình Node) rồi thử từng vai: Owner, giảng viên, giảng viên khác, học viên, vai hết hạn, hạn mức, chạy lặp, trigger bất biến, quyền hiệu lực, RLS và `search_path`. Chúng **không nằm trong CI** (`npm run test:unit` không gọi chúng) nên một rehearsal đỏ không ai thấy. Quy tắc áp dụng nằm ở skill [mcy-supabase-rollout](../../.claude/skills/mcy-supabase-rollout/SKILL.md), mục 2; trang này là chỗ duy nhất ghi cách chạy và lần chạy gần nhất.
+
+## Khi nào bắt buộc
+- Trước **mọi** migration hoặc thay đổi hàm Edge chạm bảng/RPC mà một rehearsal bên dưới kiểm: chạy tệp liên quan, sửa điều nó tìm ra rồi mới đụng staging.
+- Một rehearsal PASS chứng minh logic SQL trong chuỗi giả lập, **không** chứng minh RLS thật, phiên đăng nhập thật, đồng thời thật hay thiết bị.
+
+## Cách chạy (Windows)
+1. Cài `@electric-sql/pglite` vào một thư mục tạm ngoài repo (không thêm vào `package.json`): `npm install @electric-sql/pglite` trong thư mục đó.
+2. Đặt biến môi trường trỏ tới gói đã cài, ví dụ trong PowerShell: `$env:MCY_PGLITE_MODULE_PATH = "<thư mục tạm>/node_modules/@electric-sql/pglite"`.
+3. Chạy một tệp: `node --test tests/chut-lesson-pool-rehearsal.cjs`. Mỗi tệp từ vài giây tới vài phút (ví dụ `ai-budget`). Chạy cả bộ tuần tự mất khoảng 40 phút; chạy 5 tệp song song mất khoảng 12 phút và dùng nhiều bộ nhớ.
+4. Ghi PASS / FAIL / CHƯA CHẠY, lệnh và commit vào báo cáo. Không nới assertion để xanh.
+
+## Lần chạy gần nhất
+15/12/2026 trên `main` tại `0eec6e7` (Node 26, Windows, PGlite cài trong thư mục tạm): 49 tệp, 45 PASS, 4 FAIL. Bốn FAIL **không do thay đổi nào của ngày hôm nay** (không đổi migration). Ba tệp đầu đã nằm trong [backlog rehearsal đỏ](../../plans/backlog/2026-12-03-red-rehearsals.md); `teacher-collaboration` là mới ghi, chưa tìm nguyên nhân.
+
+| Tệp | Kết quả | Ghi chú |
+|---|---|---|
+| `account-deletion-rehearsal.cjs` | PASS |  |
+| `account-sync-rehearsal.cjs` | PASS |  |
+| `ai-budget-rehearsal.cjs` | PASS |  |
+| `ai-free-text-consent-rehearsal.cjs` | PASS |  |
+| `ai-free-tier-consent-rehearsal.cjs` | PASS |  |
+| `ai-layer2-catalog-rehearsal.cjs` | PASS |  |
+| `body-status-migration-rehearsal.cjs` | PASS |  |
+| `chut-lesson-pool-rehearsal.cjs` | PASS |  |
+| `content-display-rehearsal.cjs` | PASS |  |
+| `content-foundation-rehearsal.cjs` | PASS |  |
+| `content-list-labels-rehearsal.cjs` | PASS |  |
+| `content-publication-rehearsal.cjs` | PASS |  |
+| `content-review-limit-rehearsal.cjs` | PASS |  |
+| `content-review-reading-scope-rehearsal.cjs` | PASS |  |
+| `content-review-rehearsal.cjs` | PASS |  |
+| `content-share-rehearsal.cjs` | PASS |  |
+| `content-transfer-rehearsal.cjs` | PASS |  |
+| `course-expert-review-rehearsal.cjs` | PASS |  |
+| `early-access-rehearsal.cjs` | PASS |  |
+| `entitlements-cohorts-rehearsal.cjs` | PASS |  |
+| `feedback-rehearsal.cjs` | PASS |  |
+| `glute-region-rehearsal.cjs` | PASS |  |
+| `lc1a-notifications-rehearsal.cjs` | PASS |  |
+| `lc2-teacher-proposals-rehearsal.cjs` | PASS |  |
+| `lc3d-content-rehearsal.cjs` | PASS |  |
+| `learner-sync-rehearsal.cjs` | PASS |  |
+| `learner-write-clean-rehearsal.cjs` | PASS |  |
+| `owner-conflict-full-schema-rehearsal.cjs` | PASS |  |
+| `owner-conflict-migration-rehearsal.cjs` | PASS |  |
+| `owner-contact-copy-log-rehearsal.cjs` | PASS |  |
+| `owner-contact-copy-rehearsal.cjs` | PASS |  |
+| `owner-roster-rehearsal.cjs` | PASS |  |
+| `practice-admission-rehearsal.cjs` | PASS |  |
+| `reading-publication-rehearsal.cjs` | PASS |  |
+| `saved-by-account-rehearsal.cjs` | PASS |  |
+| `teacher-certificates-public-rehearsal.cjs` | PASS |  |
+| `teacher-certificates-rehearsal.cjs` | PASS |  |
+| `teacher-collaboration-rehearsal.cjs` | FAIL | đỏ, **mới ghi 15/12**: "ai free-tier consent: drift in public.record_my_consent (… chain is not supported)" |
+| `teacher-consent-versions-rehearsal.cjs` | PASS |  |
+| `teacher-control-plane-rehearsal.cjs` | FAIL | đỏ sẵn có (backlog 3/12) |
+| `teacher-course-group-rehearsal.cjs` | FAIL | đỏ sẵn có (backlog 3/12) |
+| `teacher-course-guidance-rehearsal.cjs` | FAIL | đỏ sẵn có (backlog 3/12) |
+| `teacher-deletion-rehearsal.cjs` | PASS |  |
+| `teacher-portraits-rehearsal.cjs` | PASS |  |
+| `teacher-profile-rehearsal.cjs` | PASS |  |
+| `teacher-profile-save-send-rehearsal.cjs` | PASS |  |
+| `teacher-public-pages-rehearsal.cjs` | PASS |  |
+| `teacher-reading-units-rehearsal.cjs` | PASS |  |
+| `teacher-tracking-rehearsal.cjs` | PASS |  |
+
+## Giữ trang này đúng
+`tests/rehearsal-doc.test.mjs` (trong `npm run test:unit`) báo đỏ nếu thêm hoặc xóa một tệp `*-rehearsal.cjs` mà không sửa bảng trên. Kết quả từng dòng là bằng chứng của lần chạy ghi ở trên, không tự cập nhật.
+
+## Chưa làm
+- Đưa rehearsal vào CI (cần phụ thuộc phát triển `@electric-sql/pglite`, tăng thời gian CI, và trước hết sửa 4 tệp đỏ). Cần Owner đồng ý nếu đổi workflow.

@@ -7,3 +7,6 @@ Không nằm trong `npm run test:unit`, nên CI không thấy. Cả ba FAIL ở 
 - `tests/teacher-course-guidance-rehearsal.cjs` ca "an approved and switched-on teacher course reaches learners with its guidance still marked unreviewed…".
 
 Việc: tìm nguyên nhân từng ca (không nới assertion), sửa, rồi cân nhắc đưa các rehearsal này vào một bước chạy định kỳ để chúng không đỏ âm thầm nữa.
+
+## Cập nhật 2026-12-15
+- Chạy đủ 49 rehearsal ở `0eec6e7` (xem [PGLITE_REHEARSALS](../../docs/quality/PGLITE_REHEARSALS.md)): 45 PASS, 4 FAIL: ba tệp trên cộng `tests/teacher-collaboration-rehearsal.cjs` (mới ghi; lỗi: "ai free-tier consent: drift in public.record_my_consent (it has the 20261003031137 grant-cap body; this chain is not supported)", tái hiện khi chạy riêng, mã 55000). Chưa tìm nguyên nhân.
