@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Lộ trình tổng thể tới ra mắt 1.0 và các mốc sau (rà soát 17/12/2026)
 
-Trạng thái: **Owner duyệt "Theo đề xuất" cho cả 6 câu mục 12 (17/12/2026)**; đang chạy giai đoạn 0. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-17-master-roadmap-to-launch.md`. Khi được duyệt, tài liệu này **thay** [roadmap 14/11](2026-11-14-roadmap-retention-loop.md) (A–E) làm kế hoạch chủ; Claude giữ vai điều phối dự án (PM) theo mục 8. Không sửa mã trong tài liệu này.
+Trạng thái: **Owner duyệt "Theo đề xuất" cho cả 6 câu mục 12 (17/12/2026)**; đang chạy giai đoạn 0. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-17-master-roadmap-to-launch.md`. Khi được duyệt, tài liệu này **thay** [roadmap 14/11](../done/2026-11-14-roadmap-retention-loop.md) (A–E) làm kế hoạch chủ; Claude giữ vai điều phối dự án (PM) theo mục 8. Không sửa mã trong tài liệu này.
 
 ## 1. Mục tiêu
 Owner 17/12: rà soát kế hoạch, sắp xếp lại thành **kế hoạch dài hơn tới mục tiêu cuối**, sau khi duyệt thì Claude điều phối, bảo đảm đúng hướng và đúng chuẩn chất lượng; việc chi tiết giao cho sub-agent chuyên trách hoặc mca, và nếu mca không giữ được tiến độ thì tự dựng sub-agent thay để sản phẩm không bị gián đoạn.

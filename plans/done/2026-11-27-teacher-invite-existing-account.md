@@ -1,7 +1,9 @@
 <!-- plan-template v1 -->
 # Kế hoạch — thư mời giảng viên cho tài khoản đã có
 
-Trạng thái: Owner đã duyệt §12 (27/11); mã, migration `20261127072022` và Edge v4 đã lên staging; chờ Owner thử thật. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-27-teacher-invite-existing-account.md`. Khi xong, cập nhật `PLAN.md`. Thuộc P0 của [kế hoạch thử giảng viên](2026-11-26-teacher-pilot.md).
+> **ĐÃ ĐÓNG (17/12/2026, gói P0-2):** bước 8 của kế hoạch này ghi Owner 27/11 báo thư đến hộp thư và người nhận đăng nhập trang giảng viên thành công; PLAN.md cũ ghi cùng điều (bản lưu [PLAN_ARCHIVE_2026-12-17](../../docs/status/PLAN_ARCHIVE_2026-12-17.md), dòng "Thử luồng giảng viên"). Chuyển từ `plans/active/`; nội dung giữ nguyên. Nhánh tài khoản mới hoàn toàn chưa thử (ghi ở bước 8).
+
+Trạng thái: Owner đã duyệt §12 (27/11); mã, migration `20261127072022` và Edge v4 đã lên staging; chờ Owner thử thật. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-11-27-teacher-invite-existing-account.md`. Khi xong, cập nhật `PLAN.md`. Thuộc P0 của [kế hoạch thử giảng viên](../active/2026-11-26-teacher-pilot.md).
 
 Quy ước riêng tư: kho mã công khai. Không ghi email của bất kỳ ai vào tệp nào; người được mời gọi là GV1 hoặc "người được mời".
 
@@ -79,7 +81,7 @@ Khi đọc mã còn thấy thêm một lỗi nhỏ, sửa chung trong việc nà
 - Luôn ghi CHƯA CHẠY: iPhone iOS 15 thật, TalkBack.
 
 ## 10. Lệnh kiểm
-- `npm run check:quick`; `npm run check:plan plans/active/2026-11-27-teacher-invite-existing-account.md`.
+- `npm run check:quick`; `npm run check:plan plans/done/2026-11-27-teacher-invite-existing-account.md`.
 - R3: `npm test`; `node --test tests/teacher-control-plane.test.mjs tests/teacher-migration-contract.test.mjs`; `npm run test:teacher-control-plane-rehearsal` (PGlite); Playwright `teacher-workspace` và spec ô mời; `npm run check:ios15` trước push; đọc lại quyền thực tế trên staging (anon, authenticated, service_role, PUBLIC).
 
 ## 11. Rủi ro còn lại
