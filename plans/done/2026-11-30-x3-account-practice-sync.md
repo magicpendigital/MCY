@@ -3,7 +3,7 @@
 
 > **ĐÃ ĐÓNG (17/12/2026, gói P0-2):** Owner "thử ổn 10/12" X3 và xác nhận "chia sẻ hoạt động, hình hiển thị ổn (X0–X3)" (ghi ở PLAN.md cũ, bản lưu [PLAN_ARCHIVE_2026-12-17](../../docs/status/PLAN_ARCHIVE_2026-12-17.md), mục 3). Chuyển từ `plans/active/`; nội dung giữ nguyên.
 
-Trạng thái: Owner duyệt 30/11 ("Duyệt theo đề xuất": Q1–Q6, chữ ★, mock); đang viết mã. Mock: [x3-mock.html](x3-mock.html) (bản xem: https://claude.ai/artifact/GLHBUDbB7kpKpfMCLS52yx). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-x3-account-practice-sync.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt 30/11 ("Duyệt theo đề xuất": Q1–Q6, chữ ★, mock); đang viết mã. Mock: [x3-mock.html](x3-mock.html) (bản xem: https://claude.ai/artifact/GLHBUDbB7kpKpfMCLS52yx). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-11-30-x3-account-practice-sync.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner 30/11: "Triển khai tiếp X3". X3 trong [chiến lược chia sẻ](../backlog/social-sharing-strategy-2026-11-29.md) sửa U7, U10, U16:

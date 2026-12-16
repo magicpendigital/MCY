@@ -1,6 +1,6 @@
 # Biên nhận: thư hướng dẫn cho tài khoản đã có, chặn tài khoản quản trị (mcy-staging, 27/11/2026)
 
-Kế hoạch: [plans/active/2026-11-27-teacher-invite-existing-account.md](../../../plans/active/2026-11-27-teacher-invite-existing-account.md). Owner duyệt §12 theo khuyến nghị (27/11). Mã: commit `a33efd6` trên `claude/teacher-invite-existing-account`, gộp vào `main` cùng biên nhận này. Không có địa chỉ email nào của người thật trong tệp này.
+Kế hoạch: [plans/done/2026-11-27-teacher-invite-existing-account.md](../../../plans/done/2026-11-27-teacher-invite-existing-account.md). Owner duyệt §12 theo khuyến nghị (27/11). Mã: commit `a33efd6` trên `claude/teacher-invite-existing-account`, gộp vào `main` cùng biên nhận này. Không có địa chỉ email nào của người thật trong tệp này.
 
 ## Kiểm trước khi áp (máy cục bộ)
 | Lệnh | Kết quả |

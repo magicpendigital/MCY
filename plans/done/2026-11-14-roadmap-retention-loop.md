@@ -24,7 +24,7 @@ Tám quyết định đã duyệt (theo khuyến nghị):
 - `npm run check:plan` xanh sau thay đổi này.
 
 ## 3. Phạm vi sửa
-- Kế hoạch này (`plans/active/2026-11-14-roadmap-retention-loop.md`) và `PLAN.md`. Không sửa `src/`, `supabase/`, `AGENTS.md`, runtime bảo vệ, `docs/product/PRODUCT_DECISIONS.md`.
+- Kế hoạch này (`plans/done/2026-11-14-roadmap-retention-loop.md`) và `PLAN.md`. Không sửa `src/`, `supabase/`, `AGENTS.md`, runtime bảo vệ, `docs/product/PRODUCT_DECISIONS.md`.
 - Mức rủi ro cao nhất của **thay đổi này**: R0 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì chỉ là tài liệu kế hoạch, không đổi hành vi. Các hạng mục tương lai mang mức cao hơn (bảng dưới).
 - Hiện trạng: nhánh `claude/yoga-app-strategy-analysis-8ae991` vừa fast-forward lên `main` tại `3b875d3`; checkout chính chỉ có tệp chưa theo dõi `supabase/.temp/`; có phiên mca khác đang chạy trên worktree riêng (không đụng).
 
