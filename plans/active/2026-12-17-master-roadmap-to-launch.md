@@ -196,5 +196,5 @@ Mỗi mục một quyết định; mặc định đề xuất ghi sau dấu →.
 - [x] 1 Rà soát `PLAN.md`, roadmap, kế hoạch Chút/7 ngày, sổ phát hành, CI, mca (17/12)
 - [x] 2 Lập kế hoạch tổng thể (tài liệu này)
 - [x] 3 Owner trả lời mục 12: "Theo đề xuất" (17/12) — M1 đầu–giữa 2/2027, đóng băng tính năng mới có ngoại lệ, backend B1 (Owner quyết trước 31/12), RC1 ngay khi CI xanh, mô hình điều hành mục 8, việc 7 ngày tới
-- [ ] 4 P0-1 CI xanh; P0-2 vệ sinh điều hành; P0-3 bộ tuyển tester; P0-4 phạm vi RC1
+- [ ] 4 P0-1 CI xanh (1 run xanh trọn trên 18b1c8a; còn 1 run sau khi đẩy); [x] P0-2 vệ sinh điều hành (gộp main cục bộ 17/12); [x] P0-3 bộ tuyển tester (nháp, Owner duyệt); [x] P0-4 phạm vi RC1 (nháp, Owner duyệt)
 - [ ] 5 Giai đoạn 1 → 4 theo mục 5, mỗi gói có kế hoạch con
