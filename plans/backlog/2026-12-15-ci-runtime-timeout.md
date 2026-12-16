@@ -11,3 +11,6 @@ Owner chọn chia ba phần. `.github/workflows/quality.yml`: job `verify` giữ
 
 ## Kết quả lần chạy 3 phần và đổi sang 4 phần (2026-12-16)
 Run `49598256675` (commit `46de307`): `verify` xanh; `runtime (2/3)` xanh (192 test, 9,7 phút) và `runtime (3/3)` xanh (199 test, 12,7 phút); `runtime (1/3)` (238 test) bị hủy ở 20 phút vì bước `playwright install --with-deps chromium` mất 12 phút trên runner đó (các phần kia 1 phút), chỉ còn khoảng 7,5 phút chạy test. Không spec nào đỏ. Đã soạn (chưa push): ma trận 4 phần (160 + 165 + 155 + 149 = 629 test, bằng tổng chưa chia) và `timeout-minutes: 6` riêng cho bước cài trình duyệt để cài chậm báo đỏ sớm. CHƯA CHẠY: chưa biết cả 4 phần xanh trên runner.
+
+## Lần chạy 4 phần (2026-12-16, run `49851324048`, commit `9aaceb1`)
+Lần đầu bước kiểm trình duyệt chạy đủ 629 test trên CI: mỗi phần 8–10 phút chạy test, cài trình duyệt 20–25 giây. Kết quả: 3 phần xanh; phần 1/4 có 1 spec đỏ thật (`tests/content-hub.spec.ts:209` mong 5 tab Owner, app có 9: thêm Dùng thử sớm, Góp ý, Nhật ký email, Lớp trực tuyến; đã sửa kỳ vọng theo `ownerTabs` trong `src/staff/owner.tsx`, spec file 9/9 PASS ở máy này, chưa push) và 2 spec flaky qua lần thử lại (`tests/content-bulk-visibility.spec.ts:186`, `tests/teacher-collaboration.spec.ts:11`, chưa tìm nguyên nhân). CHƯA CHẠY: CI xanh trọn vẹn sau bản sửa.
