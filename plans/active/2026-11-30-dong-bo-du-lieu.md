@@ -9,7 +9,7 @@ Owner 30/11: "Đồng bộ dữ liệu." Đây là việc tiếp theo của tran
 Người cần nhất là chị Hạnh: học viên thường xuyên, có tài khoản, không muốn mất nhật ký khi đổi điện thoại.
 
 Hiện trạng trên `main` (`8bf2fb8`):
-- **Nhật ký buổi đã đồng bộ một phần nhờ X3** ([kế hoạch X3](2026-11-30-x3-account-practice-sync.md), đã lên staging và `origin/main` ngày 30/11):
+- **Nhật ký buổi đã đồng bộ một phần nhờ X3** ([kế hoạch X3](../done/2026-11-30-x3-account-practice-sync.md), đã lên staging và `origin/main` ngày 30/11):
   - bảng `private.practice_entries`, Edge `learner-practice`, RPC `public.mcy_practice_entries_save|list|delete`;
   - lưu ngày, vùng, số bài đã xem trên tổng, số giây, câu trả lời sau buổi;
   - có hàng chờ khi mất mạng, câu hỏi một lần "Đưa {n} buổi…" và nút "Xóa nhịp tập trong tài khoản".

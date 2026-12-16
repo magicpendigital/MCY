@@ -4,7 +4,7 @@
 Trạng thái: Owner duyệt 30/11 ("Duyệt theo đề xuất"); đang viết mã. Owner 30/11 "Đồng ý phương án đề xuất": cho ngoại lệ một hàm máy chủ `invite-open` không cần đăng nhập, chỉ ghi. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-30-x2-invite-open-count.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
-QS5 (Owner 29/11) và Q3 = a của [kế hoạch X2](2026-11-29-x2-invite-links.md): đếm số lần link rủ bạn tập được mở, ẩn danh, để biết thẻ chia sẻ (S1) hay nút "Rủ bạn tập cùng" (S4) đem người mới tới. Link X2 đã mang `k` (s1/s4) và `m` (mã ngẫu nhiên 8 ký tự); X2 chưa ghi gì. Ngoại lệ Owner cho ngày 30/11: một Edge Function công khai (không JWT), chỉ ghi, vì quy tắc chung bắt mọi Edge phải có JWT và RPC riêng tư chỉ cho `service_role`.
+QS5 (Owner 29/11) và Q3 = a của [kế hoạch X2](../done/2026-11-29-x2-invite-links.md): đếm số lần link rủ bạn tập được mở, ẩn danh, để biết thẻ chia sẻ (S1) hay nút "Rủ bạn tập cùng" (S4) đem người mới tới. Link X2 đã mang `k` (s1/s4) và `m` (mã ngẫu nhiên 8 ký tự); X2 chưa ghi gì. Ngoại lệ Owner cho ngày 30/11: một Edge Function công khai (không JWT), chỉ ghi, vì quy tắc chung bắt mọi Edge phải có JWT và RPC riêng tư chỉ cho `service_role`.
 
 ## 2. Tiêu chí xong
 - Mở `/tap/co-vai?k=s4&m=ab12cd34` lần đầu trên một máy ghi đúng một dòng (ngày, chủ đề, loại, mã); mở lại cùng link trên cùng máy không ghi thêm (cờ trên máy); cùng mã từ máy khác ghi thêm một dòng.

@@ -22,7 +22,7 @@ Chưa có hoặc đang mâu thuẫn với "điểm nhấn trung tâm":
 | G4 | **Vắng đúng lúc cần.** Khi mệt, khó chịu, chưa chắc, đau, server từ chối hoàn toàn | `eligibleSessions` | Người cần hỗ trợ nhất chỉ nhận "không"; chưa có đường nhẹ đã duyệt thay thế |
 | G5 | **Vòng học.** Phản hồi sau tập chưa được dùng để chọn buổi kế tiếp; chưa có "vì sao gợi ý này" bằng dữ liệu của chính người dùng | `rememberedPace` tách rời bộ chọn | Mất giá trị của việc điền phản hồi |
 | G6 | **Đo lường.** Không có mốc so sánh AI với quy tắc đơn giản | Roadmap Q4 chưa làm | Không biết AI có đáng chi phí và rủi ro |
-| G7 | **Phạm vi phát hành.** 1.0 là "không AI"; Production chưa; khóa Edge còn kiểu cũ; nhóm ≤20 | `AGENTS.md`, [kế hoạch 15/11](../active/2026-11-14-roadmap-retention-loop.md) | Trợ lý trung tâm cần quyết định phạm vi mới |
+| G7 | **Phạm vi phát hành.** 1.0 là "không AI"; Production chưa; khóa Edge còn kiểu cũ; nhóm ≤20 | `AGENTS.md`, [kế hoạch 15/11](../done/2026-11-14-roadmap-retention-loop.md) | Trợ lý trung tâm cần quyết định phạm vi mới |
 | G8 | **Duyệt chuyên môn.** Chưa có người duyệt có tên; 38 clip chưa có hồ sơ quyền, caption, duyệt (đã duyệt: 0) | `PLAN.md` mục 3 | Nút thắt thật của cả AI lẫn gợi ý theo vùng |
 
 ## 2. Nguyên tắc thiết kế (không nới cổng nào)

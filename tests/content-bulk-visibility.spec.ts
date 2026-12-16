@@ -199,7 +199,7 @@ test("'Tắt' lists what is shown, switches the shown version off, warns about w
   await expect(section.getByText("Đã tắt hiển thị 1/1 mục", { exact: false })).toBeVisible();
   expect(writesOf(calls)[0]).toMatchObject({ itemId: G.id, seq: 1, visible: false, deferSnapshot: true });
   expect(syncsOf(calls)).toHaveLength(1);
-  expect(section.getByText("Dự báo:", { exact: false })).toHaveCount(0);
+  await expect(section.getByText("Dự báo:", { exact: false })).toHaveCount(0);
 });
 
 test("the shared 200-per-24-hours limit is explained up front", async ({ page }) => {

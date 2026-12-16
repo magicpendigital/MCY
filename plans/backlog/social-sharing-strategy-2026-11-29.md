@@ -12,7 +12,7 @@
 2. **App chạy bộ lan truyền không phải nhờ nút Chia sẻ** mà nhờ: một con số khách quan, một hình ký hiệu riêng (bản đồ đường chạy), khoảnh khắc thành tích, và người xem có thể làm theo ngay. Yoga không có bản đồ; MCY cần một hình riêng (hàng "chút" trong tuần) và một **đường link mở thẳng bài tập trên web, không cần cài app**. Hiện MCY chưa có link tới từng bài, nên dù người dùng có chia sẻ thì người xem cũng không có chỗ để bấm vào. Đây là chỗ hổng lớn nhất cho chiến lược 0 đồng.
 3. **Phải vá chỗ rò trước khi mời thêm người.** Rà soát thấy 16 vấn đề; ba vấn đề nặng nhất chạm đúng khoảnh khắc chia sẻ: màn kết thúc buổi là ngõ cụt, Hành trình mở ra bằng một hàng "Chưa ghi", và người đã có tài khoản bị mất phản hồi sau tập (khách lại được lưu trên máy).
 4. **Thứ tự đề xuất:** X0 dọn hành trình (không backend) → X1 thẻ chia sẻ sinh trên máy → X2 link mở thẳng chuỗi bài trên web → X3 lưu phản hồi lên tài khoản (R3) → X4 thử thách 7 ngày, rủ bạn → X5 chia sẻ gốc Android (R3).
-5. **Owner đã quyết QS1–QS7 (29/11, mục 9).** Owner duyệt mục 9a bản 2 ngày 29/11; kế hoạch X0 đã lập (`plans/active/2026-11-29-x0-journey-cleanup.md`), chờ Owner duyệt chữ và mock.
+5. **Owner đã quyết QS1–QS7 (29/11, mục 9).** Owner duyệt mục 9a bản 2 ngày 29/11; kế hoạch X0 đã lập (`plans/done/2026-11-29-x0-journey-cleanup.md`), chờ Owner duyệt chữ và mock.
 
 ---
 
