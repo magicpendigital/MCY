@@ -19,8 +19,8 @@ Ký hiệu: ✅ xong · 🟡 đang làm · ⬜ chưa bắt đầu · ⛔ chờ O
 ## 2. Bảng giai đoạn (gói theo mục 5 kế hoạch chủ)
 | Giai đoạn / gói | Việc | Ai | Trạng thái |
 |---|---|---|---|
-| **0 · P0-1** | CI `main` xanh 2 run liên tiếp (sửa nguyên nhân, không nới khẳng định) | sub-agent `ci-fixer` | 🟡 đang chạy |
-| **0 · P0-2** | PLAN.md ngắn, đóng kế hoạch đã xong, một bảng chờ Owner | sub-agent `doc-hygiene` | ✅ xong, đã gộp vào nhánh `claude/master-roadmap-p0` (check:quick PASS); chờ gộp `main` |
+| **0 · P0-1** | CI `main` xanh 2 run liên tiếp (sửa nguyên nhân, không nới khẳng định) | sub-agent `ci-fixer` | 🟡 `main` (18b1c8a) đã xanh trọn 1 lần (run 49859923400); thêm `await` ở spec bulk-visibility đã gộp `main` cục bộ, **chưa đẩy**; cần đẩy (Owner nói) + 1 run xanh nữa |
+| **0 · P0-2** | PLAN.md ngắn, đóng kế hoạch đã xong, một bảng chờ Owner | sub-agent `doc-hygiene` | ✅ xong, đã gộp `main` cục bộ (check:quick PASS); `main` đang trước `origin/main` 14 commit, chưa đẩy |
 | **0 · P0-3** | Bộ tuyển tester; 12 người đủ điều kiện trước 24/12 | mca `write_content` (Codex; Claude auth của mca hết hạn) | ✅ bản nháp ở `docs/release/tester-kit/`; ⛔ Owner đọc, điền các chỗ trống trong bộ lời mời, gửi |
 | **0 · P0-4** | Phạm vi RC1 Android + danh sách thử tay 45 phút | Claude | ✅ nháp `docs/release/RC1_SCOPE.vi.md`; ⛔ Owner duyệt |
 | **1** 24/12–14/1 | P1-0 RC1 (`versionCode` 10; tải lên cần Owner nói) · P1-1 đo ẩn danh R3 (chưa có bản vẽ chữ đồng ý) · P1-2 quyết backend production (B1) + diễn tập khôi phục · P1-3 MFA nhân sự · P1-4 Owner Day #1 · P1-5 quyền nội dung · P1-6 RC2 | Claude, sub-agent, QC độc lập bằng engine khác | ⬜ |
