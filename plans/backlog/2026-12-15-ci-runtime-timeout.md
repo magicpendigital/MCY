@@ -14,3 +14,9 @@ Run `49598256675` (commit `46de307`): `verify` xanh; `runtime (2/3)` xanh (192 t
 
 ## Lần chạy 4 phần (2026-12-16, run `49851324048`, commit `9aaceb1`)
 Lần đầu bước kiểm trình duyệt chạy đủ 629 test trên CI: mỗi phần 8–10 phút chạy test, cài trình duyệt 20–25 giây. Kết quả: 3 phần xanh; phần 1/4 có 1 spec đỏ thật (`tests/content-hub.spec.ts:209` mong 5 tab Owner, app có 9: thêm Dùng thử sớm, Góp ý, Nhật ký email, Lớp trực tuyến; đã sửa kỳ vọng theo `ownerTabs` trong `src/staff/owner.tsx`, spec file 9/9 PASS ở máy này, chưa push) và 2 spec flaky qua lần thử lại (`tests/content-bulk-visibility.spec.ts:186`, `tests/teacher-collaboration.spec.ts:11`, chưa tìm nguyên nhân). CHƯA CHẠY: CI xanh trọn vẹn sau bản sửa.
+
+## Hai spec đỏ ở shard 1/4 và nguyên nhân gốc (2026-12-17, nhánh claude/master-roadmap-p0, chưa push)
+Run `49851324048` (commit `9aaceb1`): chỉ shard 1/4 đỏ. (a) `tests/content-hub.spec.ts` "status filter narrows the list" đỏ cả lần thử lại: spec còn mong năm tab của 29/11 trong khi `src/staff/owner.tsx` có chín tab (`cc691c3` 8/12 thêm "Dùng thử sớm", "Góp ý"; `df1932e` thêm "Nhật ký email"; `5c8b20a` thêm "Lớp trực tuyến"); lỗi tất định, tái hiện cục bộ, đã sửa danh sách mong đợi (vẫn so khớp đúng cả chín tab). (b) `tests/content-bulk-visibility.spec.ts` "…rebuilds once" chỉ chập chờn (qua ở lần thử lại): dòng cuối `expect(...).toHaveCount(0)` thiếu `await` từ `af38e95` (2/12), nên đây là một lời hứa trôi nổi, kết quả phụ thuộc việc trang bị đóng trước hay sau; đã thêm `await`. Không phải lỗi sản phẩm. CHƯA CHẠY: một run CI thật trên main sau khi hợp nhất.
+
+## Kết quả sau sửa (2026-12-17)
+Run `49859923400` (commit `18b1c8a`, `main`, đã có sửa danh sách tab): toàn bộ `success` (lần xanh trọn đầu tiên của 4 phần). Còn thiếu để đóng P0-1: một lần xanh nữa liên tiếp sau khi thêm `await` ở `content-bulk-visibility` (đang ở nhánh `claude/master-roadmap-p0`, chưa lên `main`).
