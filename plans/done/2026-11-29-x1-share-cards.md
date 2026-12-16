@@ -1,6 +1,8 @@
 <!-- plan-template v1 -->
 # Kế hoạch — X1 Thẻ chia sẻ S1 "Một chút hôm nay" và S2 "Nhịp tuần" (vẽ trên máy)
 
+> **ĐÃ ĐÓNG (17/12/2026, gói P0-2):** Owner xác nhận 10/12 "chia sẻ hoạt động, hình hiển thị ổn (X0–X3)" (ghi ở PLAN.md cũ, bản lưu [PLAN_ARCHIVE_2026-12-17](../../docs/status/PLAN_ARCHIVE_2026-12-17.md), mục 3). Chuyển từ `plans/active/`; nội dung giữ nguyên. Plugin Android của kế hoạch này vẫn chưa build (việc nằm ở RC1, xem PLAN.md).
+
 Trạng thái: đã duyệt 29/11 (Owner: "Duyệt theo đề xuất" cho Q1–Q4: phạm vi và chữ ★, Q2a plugin Android, Q3 nhớ ảnh mặc định tắt, Q4 mặc định Ngà/Story/hiện chủ đề). Mock bước 1 Owner duyệt 29/11 ("Duyệt mock, viết mã"); bước 2–7 đã viết mã, chờ Owner thử. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-x1-share-cards.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu

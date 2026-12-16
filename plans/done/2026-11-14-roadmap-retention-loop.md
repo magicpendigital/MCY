@@ -1,6 +1,8 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Roadmap "từ phát hành đến người dùng quay lại" (thay lịch G0–G8)
 
+> **ĐÃ ĐƯỢC THAY THẾ (17/12/2026):** kế hoạch chủ là [Lộ trình tổng thể tới ra mắt 1.0](../active/2026-12-17-master-roadmap-to-launch.md) (Owner duyệt "Theo đề xuất" 17/12). Giai đoạn A–E dưới đây giữ làm lịch sử; không dùng làm lịch đang chạy.
+
 Trạng thái: đã duyệt hướng (2026-11-14, Owner bấm "Duyệt khuyến nghị" cho cả tám quyết định Q1–Q8 của báo cáo roadmap). Đây là **kế hoạch hướng đi**, không phải lệnh làm: mỗi giai đoạn B–E vẫn cần kế hoạch riêng, được duyệt trước khi sửa code.
 
 ## 1. Mục tiêu

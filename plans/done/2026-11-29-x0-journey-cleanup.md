@@ -1,6 +1,8 @@
 <!-- plan-template v1 -->
 # Kế hoạch — X0 Dọn hành trình học viên (Hôm nay, màn kết thúc buổi, Hành trình, check-in, Khám phá)
 
+> **ĐÃ ĐÓNG (17/12/2026, gói P0-2):** Owner xác nhận 10/12 "chia sẻ hoạt động, hình hiển thị ổn (X0–X3)" (ghi ở PLAN.md cũ, bản lưu [PLAN_ARCHIVE_2026-12-17](../../docs/status/PLAN_ARCHIVE_2026-12-17.md), mục 3). Chuyển từ `plans/active/`; nội dung giữ nguyên.
+
 Trạng thái: đã duyệt (29/11: Owner trả lời Q1 "Duyệt mock và chữ của X0", Q2–Q5 "Đồng ý"). Bảng chữ mục 12 là chữ đã duyệt; mock bước 1 và 6 câu ★ Owner duyệt 29/11 ("Duyệt, viết mã"), mã bước 2–8 xong 29/11 trên nhánh `claude/magical-grothendieck-a5a4de`, gộp vào `main` và Owner cho push, đã lên `origin/main` 29/11 (`5b022ed`); Owner duyệt 3 câu mới 29/11; chờ Owner thử trên Preview. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-11-29-x0-journey-cleanup.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
