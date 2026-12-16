@@ -20,9 +20,9 @@ Ký hiệu: ✅ xong · 🟡 đang làm · ⬜ chưa bắt đầu · ⛔ chờ O
 | Giai đoạn / gói | Việc | Ai | Trạng thái |
 |---|---|---|---|
 | **0 · P0-1** | CI `main` xanh 2 run liên tiếp (sửa nguyên nhân, không nới khẳng định) | sub-agent `ci-fixer` | 🟡 đang chạy |
-| **0 · P0-2** | PLAN.md ngắn, đóng kế hoạch đã xong, một bảng chờ Owner | sub-agent `doc-hygiene` | 🟡 xong ở nhánh, chờ Claude kiểm |
-| **0 · P0-3** | Bộ tuyển tester; 12 người đủ điều kiện trước 24/12 | mca `write_content` | 🟡 đang chạy trong mca |
-| **0 · P0-4** | Phạm vi RC1 Android + danh sách thử tay 45 phút | Claude | ⬜ |
+| **0 · P0-2** | PLAN.md ngắn, đóng kế hoạch đã xong, một bảng chờ Owner | sub-agent `doc-hygiene` | ✅ xong, đã gộp vào nhánh `claude/master-roadmap-p0` (check:quick PASS); chờ gộp `main` |
+| **0 · P0-3** | Bộ tuyển tester; 12 người đủ điều kiện trước 24/12 | mca `write_content` (Codex; Claude auth của mca hết hạn) | ✅ bản nháp ở `docs/release/tester-kit/`; ⛔ Owner đọc, điền chỗ `{{…}}`, gửi |
+| **0 · P0-4** | Phạm vi RC1 Android + danh sách thử tay 45 phút | Claude | ✅ nháp `docs/release/RC1_SCOPE.vi.md`; ⛔ Owner duyệt |
 | **1** 24/12–14/1 | P1-0 RC1 (`versionCode` 10; tải lên cần Owner nói) · P1-1 đo ẩn danh R3 (chưa có bản vẽ chữ đồng ý) · P1-2 quyết backend production (B1) + diễn tập khôi phục · P1-3 MFA nhân sự · P1-4 Owner Day #1 · P1-5 quyền nội dung · P1-6 RC2 | Claude, sub-agent, QC độc lập bằng engine khác | ⬜ |
 | **2** 14/1–~15/2 | P2-1 Closed testing 12×14 ngày, nộp Production · P2-2 reset khóa upload, Data safety · P2-3 chuyển backend · P2-4 Vercel Production · P2-5/5b Owner Day #2, hồ sơ Play · P2-6 phát hành theo bậc, theo dõi 7 ngày | Owner + Claude | ⬜ |
 | **3** 2–3/2027 (M2) | Nhắc tập, nhịp tuần, link sâu, K3–K5 Chút, bài dài GV1, tăng trưởng hữu cơ | — | ⬜ |
