@@ -43,10 +43,18 @@ Ghi mỗi dòng **Đạt / Lỗi (mô tả) / Không thử**. Mọi thứ chưa 
 2. **Khách ≤ 3 chạm (5 phút):** từ màn đầu tới khi video bài đầu phát. Đếm số chạm.
 3. **Hôm nay và Chút (5 phút):** thẻ gợi ý có lý do; mở "Vì sao gợi ý này"; chọn một vùng; làm bài ngắn; màn kết có câu phản hồi trung thực (tốt hơn / như cũ / tệ hơn / chưa rõ / bỏ qua).
 4. **Chương trình 7 ngày (8 phút):** bắt đầu ngày 1, xem hết một clip, đóng app, mở lại: tiến độ còn; lời mời sau ngày 1 hiện đúng một lần.
-5. **Chia sẻ (8 phút, lần đầu native):** bấm chia sẻ thẻ và link rủ bạn; bảng chia sẻ của Android mở; gửi thử cho chính bạn; ảnh/thẻ không méo; hủy bảng chia sẻ không làm app lỗi.
+5. **Chia sẻ và Lưu ảnh (8 phút, lần đầu native):** bấm chia sẻ thẻ và link rủ bạn; thử cả **Lưu ảnh** (trên Android 12 trở xuống việc ghi vào Documents có thể bị từ chối; app phải báo "chưa hỗ trợ" nhẹ nhàng, không lỗi); bảng chia sẻ của Android mở; gửi thử cho chính bạn; ảnh/thẻ không méo; hủy bảng chia sẻ không làm app lỗi.
 6. **Tài khoản (8 phút):** đăng ký bằng mã email; đặt mật khẩu tùy chọn; đăng xuất; đăng nhập lại bằng mật khẩu; bật đồng bộ và thấy dữ liệu sau khi đăng nhập trên thiết bị thứ hai (nếu có).
 7. **Mạng yếu (3 phút):** bật chế độ máy bay, mở app, vào Hôm nay: không treo, thông báo lỗi tiếng Việt dễ hiểu.
 8. **Nút Back và xoay (2 phút):** Back từ màn sâu về đúng chỗ, Back ở màn gốc thoát app; xoay ngang không vỡ bố cục.
+
+## 5b. Bằng chứng chạy thử (17/12/2026, commit 3dcc599, sub-agent `release-builder`)
+
+- `npm run check:ios15` **PASS**; `npm run test:sites` **PASS** 4/4; dựng APK debug `versionCode 10 / 1.0.8-mcydebug` bằng `android:parallel:build` **PASS** (Gradle 6 phút 51 giây); hai plugin `share` 8.0.3 và `filesystem` 8.1.6 có trong APK. Tệp thử này gắn khóa debug, **không dùng cho Play**, chưa cài lên máy nào.
+- Quyền Android: manifest nguồn **không đổi** từ 98e598a; hai plugin mới không khai báo quyền hay thành phần. Bản dựng chỉ có `INTERNET`. Chưa dựng 98e598a để so manifest gộp đầy đủ. Khai báo Data safety không cần đổi vì hai plugin này.
+- Chút lớp 3 theo mã: chỉ hiện ô nhập khi đã đăng nhập **và** đã đồng ý AI **và** máy chủ trả `available`; máy chủ trả 404/`disabled` khi công tắc AI tắt. Mặc định (khách, hoặc chưa đồng ý AI) không bao giờ thấy ô. Trạng thái công tắc AI trên staging lúc này: **CHƯA CHẠY** (không gọi live).
+- Điểm cần thử tay: `saveImage` ghi vào `Documents`; trên Android 12 trở xuống cần quyền ghi bộ nhớ không khai báo nên sẽ bị từ chối rồi báo "chưa hỗ trợ" (mã bắt lỗi). Chưa biết phiên bản Android của Air1 Ultra.
+- Không commit tệp `android/capacitor.settings.gradle` nếu dựng native từ worktree có junction `node_modules` (`cap sync` ghi lại đường dẫn).
 
 ## 6. Cổng và rủi ro
 
