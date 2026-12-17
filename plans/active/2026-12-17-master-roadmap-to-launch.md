@@ -72,6 +72,7 @@ Mục tiêu: có nền xanh, có điều hành, và **đồng hồ Closed testin
 | P0-4 | Xác định phạm vi **RC1** Android (HEAD xanh, không đợi đo lường) và danh sách thử tay 45 phút cho Owner | R1 | Claude | Tài liệu một trang, Owner duyệt |
 
 ### Giai đoạn 1 — Đủ tính năng 1.0 (24/12–14/1)
+Thứ tự làm và lý do: xem mục 13.3 (backend và đo lường bắt đầu sớm, song song với RC1; không đi theo số thứ tự gói).
 | Gói | Việc | Rủi ro | Ai làm | Kết quả đo được |
 |---|---|---|---|---|
 | P1-0 | **RC1** → Closed testing: dựng AAB/APK từ bản xuất sạch của HEAD đã xanh, `versionCode` 10, dòng sổ phát hành; **tải lên cần yêu cầu của Owner** | R3 | Claude (kịch bản `play-release.ps1`, Owner nhập mật khẩu khóa) | Sổ phát hành có dòng 10; Owner cài và mở thử |
@@ -81,6 +82,8 @@ Mục tiêu: có nền xanh, có điều hành, và **đồng hồ Closed testin
 | P1-4 | **Owner Day #1:** Owner thử RC1 trên máy thật theo danh sách (iPhone iOS 15.8, Android, TalkBack nếu có), duyệt hàng chờ nội dung (39 video + 2 khóa), duyệt chữ đồng ý đo lường | — | Owner | Bảng PASS/FAIL/CHƯA CHẠY |
 | P1-5 | Hồ sơ quyền và duyệt chuyên môn của nội dung phát hành 1.0; nhãn Chút cho kho bài (Owner + giảng viên đang làm) | R2 | Owner + giảng viên | Danh mục "đủ điều kiện công khai" chốt |
 | P1-6 | **RC2** (thêm đo lường) lên Closed testing, cập nhật dòng sổ | R3 | Claude | Dòng sổ 11 |
+| P1-7 | Nháp hồ sơ Play sớm (mô tả, ảnh chụp, khai báo nội dung, Data safety, tài khoản người duyệt); thêm 17/12 theo mục 13 | R0 | mca/Codex + Claude; Owner duyệt | Tài liệu nháp trong `docs/release/` |
+| P1-8 | Kiểm kê nội dung đủ điều kiện công khai (quyền, caption, duyệt chuyên môn) làm gốc cho P1-5; thêm 17/12 theo mục 13 | R0 | Sub-agent đọc cục bộ; Owner/GV xác nhận | Một bảng bài × điều kiện |
 
 ### Giai đoạn 2 — Đóng cổng Production (14/1–~15/2; sớm nhất khi 14 ngày xong)
 | Gói | Việc | Ai |
@@ -192,9 +195,52 @@ Mỗi mục một quyết định; mặc định đề xuất ghi sau dấu →.
 5. **Mô hình điều hành** (mục 8): sub-agent là nòng cho việc trên đường găng, mca cho rà soát độc lập, quét, test/refactor cơ học và nội dung, với giao thức dự phòng → đồng ý.
 6. **Việc của Owner trong 7 ngày tới:** (a) bắt đầu tuyển ≥ 15–20 tester (bộ lời mời sẽ có ở P0-3), (b) đọc con số "đã tham gia" hiện tại trong Play Console và gửi lại, (c) cho phép Claude thực hiện P0-1 và P0-2 ngay (chỉ commit cục bộ trên nhánh riêng, **chưa đẩy**; đẩy cần yêu cầu riêng).
 
+## 13. Rà soát lần 1 sau giai đoạn 0 và thứ tự ưu tiên (17/12/2026)
+
+### 13.1 Trạng thái thật của các giai đoạn
+| Giai đoạn | Trạng thái | Còn thiếu |
+|---|---|---|
+| 0 | Mã và tài liệu **xong**: CI xanh 2 run liên tiếp (18b1c8a, 3dcc599), `PLAN.md` 15 KB, bộ tuyển tester và phạm vi RC1 ở dạng nháp, dựng thử APK debug PASS (không quyền mới, plugin chia sẻ dựng được). Đã đẩy `main` (abfe5d2) | **Việc của Owner:** gửi bộ tuyển tester, đọc số "đã tham gia", duyệt RC1_SCOPE, đóng/giữ nhóm kế hoạch (dòng 20 bảng chờ Owner). Đồng hồ 14 ngày **chưa chạy**; đây vẫn là đường găng |
+| 1 | Chưa bắt đầu. P1-0 chặn ở một việc chỉ Owner làm được: nhập mật khẩu khóa upload để ký AAB | Xem 13.3 |
+| 2–4 | Chưa bắt đầu; phụ thuộc giai đoạn 1 | Không đổi |
+
+### 13.2 Điều mới phát hiện khi rà soát (đổi thứ tự hoặc thêm gói)
+1. **B1 giữ nguyên địa chỉ máy chủ.** Nếu chọn B1 (giữ project hiện tại làm production), app Closed testing đang nói chuyện với đúng project sẽ thành production, nên **không phải dựng lại bản app vì đổi địa chỉ**; ngược lại, người thử RC1/RC2 đang tạo dữ liệu thật trên project đó. Hệ quả: (a) phải quyết B1/B2 **trước khi** tester đông (dọn dữ liệu tester ở lúc chuyển giao cần thông báo và đồng ý của họ); (b) B2 sẽ buộc bản app mới hoặc cấu hình theo môi trường. Đây là lý do đưa quyết định backend lên **đầu** giai đoạn 1.
+2. **Hồ sơ quyền và duyệt chuyên môn của clip** (F9, ghi 14/11: 38 clip chưa có hồ sơ quyền/caption/duyệt, danh mục đã duyệt 0) là việc **dài hạn nhất ngoài Closed testing** vì nằm ở Owner và giảng viên. Cần một bản kiểm kê "bài nào đủ điều kiện công khai ở 1.0" làm gốc cho P1-5; nếu số bài đủ điều kiện ít, phải biết sớm để cắt phạm vi nội dung 1.0 thay vì phát hiện ở giờ chót.
+3. **Hồ sơ Play có thời gian chờ riêng** (ảnh chụp màn hình, ảnh đồ họa, mô tả, khai báo nội dung, Data safety, tài khoản cho người duyệt). Dồn hết vào giai đoạn 2 là rủi ro; đưa bản nháp lên giai đoạn 1 (gói mới P1-7).
+4. **Tết Nguyên đán 2027 rơi khoảng 6/2/2027** (cần kiểm lịch chính thức). Ra mắt giữa kỳ nghỉ vừa khó hỗ trợ (Owner, Play duyệt chậm, người dùng vắng) vừa khó đo. Đề xuất đổi mốc M1 từ "đầu–giữa 2/2027" thành **"nộp Production ngay khi đủ 14 ngày; phát hành trước 3/2/2027, nếu trượt thì sau 15/2/2027"**, và chọn mục tiêu nội bộ **sẵn sàng 15/1**.
+5. **mca:** engine Claude của mca đang hết hạn đăng nhập (`claude auth login` do Owner chạy); engine Codex chạy tốt (bộ tuyển tester 5 phút, nội dung đạt). Việc nội dung và rà soát độc lập vẫn dùng mca bằng Codex; việc trên đường găng vẫn do sub-agent.
+6. **Hai điểm cần thử tay thêm cho RC1:** "Lưu ảnh" của thẻ chia sẻ (Android 12 trở xuống có thể bị từ chối quyền, mã báo nhẹ) và máy Air1 Ultra chạy Android nào.
+7. **Nợ nhỏ chuyển backlog, không làm trước M1:** spec `content-hub` đòi danh sách tab chính xác nên vỡ mỗi khi thêm tab (đề xuất hằng dùng chung); `content-catalog` đôi khi chập chờn ở máy cục bộ; chú thích trong mã còn trỏ đường dẫn kế hoạch cũ.
+
+### 13.3 Thứ tự ưu tiên tiếp theo
+Tiêu chí xếp: (1) nằm trên đường găng hoặc làm chậm đường găng; (2) thời gian chờ dài ngoài tầm Claude (Owner, Play, giảng viên); (3) rủi ro cao nếu làm muộn (R3, khó hoàn tác); (4) làm được ngay song song, không chờ nhau.
+
+**Làm ngay (17–24/12), theo thứ tự:**
+| # | Việc | Ai | Vì sao ở đây | Xong khi |
+|---|---|---|---|---|
+| 1 | **Tuyển tester** (gửi bộ lời mời; báo số "đã tham gia" mỗi tuần) | Owner | Đường găng; mỗi ngày chậm là lùi ngày ra mắt | Đủ 12 người đã opt-in; ghi ngày T |
+| 2 | **RC1:** Owner chạy `play-release.ps1 -Build -VersionCode 10 -VersionName 1.0.8` (tự nhập mật khẩu), Claude kiểm AAB, ghi sổ; **tải lên khi Owner nói** | Owner + Claude | Người thử cần bản mới và là lần đầu thử native chia sẻ | Sổ phát hành dòng 10; AAB trên track Closed |
+| 3 | **Gói quyết định backend (P1-2):** một trang so B1/B2, danh sách dọn dữ liệu, kế hoạch diễn tập khôi phục, chi phí, hệ quả với tester; Owner quyết **trước 31/12** | Claude soạn; Owner quyết | Chuỗi R3 dài nhất, mỗi bước ghi live cần Owner; quyết muộn là chuyển giao muộn | Owner chọn bằng một câu |
+| 4 | **Bản vẽ đo lường trên canvas** (chữ đồng ý, danh sách sự kiện, màn đếm cho Owner) theo cổng thiết kế; song song sub-agent `measure-backend` soạn migration và rehearsal PGlite **cục bộ, chưa áp** | Claude + sub-agent; Owner duyệt bản vẽ | Cổng thiết kế cần Owner duyệt trước khi viết giao diện; phần máy chủ không chờ được duyệt | Bản vẽ được duyệt; rehearsal PASS cục bộ |
+| 5 | **Kiểm kê nội dung đủ điều kiện công khai** (từ manifest và màn Owner) và danh sách việc còn lại cho giảng viên | Sub-agent (đọc cục bộ) + Owner/GV xác nhận | Việc dài ngoài tầm Claude | Một bảng: bài, quyền, caption, duyệt chuyên môn |
+| 6 | **Bản nháp hồ sơ Play** (mô tả, ảnh chụp, khai báo, Data safety, tài khoản người duyệt) | mca/Codex + Claude; Owner duyệt | Có thời gian chờ; không chặn ai | Tài liệu nháp trong `docs/release/` |
+
+**Kế tiếp (24/12–15/1):** P1-1 viết mã đo lường sau khi bản vẽ được duyệt (áp staging chỉ khi Owner yêu cầu trong gói đó) → P1-6 RC2; P1-3 MFA nhân sự (gói giao diện cần bản vẽ riêng); Owner Day #1 (một buổi, gom thử RC1, bản vẽ đo lường, hàng chờ nội dung); diễn tập khôi phục và chuyển giao theo phương án đã chọn.
+
+**Sau đó:** giai đoạn 2 như mục 5; **P2-1 nộp Production ngay ngày thứ 14** của đồng hồ; chuyển giao backend và Vercel Production xong **trước** ngày đó để không đẩy ngày nộp.
+
+**Hạ ưu tiên có chủ đích (không làm trước M1):** đóng thêm kế hoạch cũ ngoài danh sách chờ Owner; tối ưu spec; mọi thứ của giai đoạn 3–4.
+
+### 13.4 Cần Owner xác nhận (từ rà soát này)
+1. **Mốc ra mắt theo Tết** (13.2 mục 4): nộp ngay khi đủ 14 ngày, phát hành trước 3/2 hoặc sau 15/2, mục tiêu nội bộ sẵn sàng 15/1 → đồng ý.
+2. **Thứ tự mục 13.3** (backend và đo lường bắt đầu song song, kiểm kê nội dung và nháp hồ sơ Play đưa lên sớm) → đồng ý.
+3. **Việc của Owner trong tuần:** gửi bộ tuyển tester; tự chạy `play-release.ps1` cho RC1 khi tôi báo sẵn sàng; chọn B1 hay B2 trước 31/12; chạy `claude auth login` nếu muốn mca dùng Claude lại.
+
 ## Progress
 - [x] 1 Rà soát `PLAN.md`, roadmap, kế hoạch Chút/7 ngày, sổ phát hành, CI, mca (17/12)
 - [x] 2 Lập kế hoạch tổng thể (tài liệu này)
 - [x] 3 Owner trả lời mục 12: "Theo đề xuất" (17/12) — M1 đầu–giữa 2/2027, đóng băng tính năng mới có ngoại lệ, backend B1 (Owner quyết trước 31/12), RC1 ngay khi CI xanh, mô hình điều hành mục 8, việc 7 ngày tới
 - [x] 4 P0-1 CI xanh (2 run liên tiếp success: 18b1c8a, 3dcc599; 17/12); [x] P0-2 vệ sinh điều hành (gộp main cục bộ 17/12); [x] P0-3 bộ tuyển tester (nháp, Owner duyệt); [x] P0-4 phạm vi RC1 (nháp, Owner duyệt)
+- [x] 4b Rà soát lần 1 sau giai đoạn 0 và xếp lại thứ tự ưu tiên (mục 13; 17/12)
 - [ ] 5 Giai đoạn 1 → 4 theo mục 5, mỗi gói có kế hoạch con
