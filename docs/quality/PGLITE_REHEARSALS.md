@@ -44,6 +44,7 @@ Các tệp `tests/*-rehearsal.cjs` dựng chuỗi migration của staging trong 
 | `lc3d-content-rehearsal.cjs` | PASS |  |
 | `learner-sync-rehearsal.cjs` | PASS |  |
 | `learner-write-clean-rehearsal.cjs` | PASS |  |
+| `measure-rehearsal.cjs` | PASS (18/12/2026, nhánh `claude/measure-backend-p1-1`, chưa gộp) | Bản nháp migration cục bộ P1-1, chưa áp lên staging; chạy lại sau khi đổi tên về phiên bản remote. |
 | `owner-conflict-full-schema-rehearsal.cjs` | PASS |  |
 | `owner-conflict-migration-rehearsal.cjs` | PASS |  |
 | `owner-contact-copy-log-rehearsal.cjs` | PASS |  |
