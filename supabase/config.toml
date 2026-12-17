@@ -26,6 +26,12 @@ verify_jwt = false
 [functions.mcy-feedback]
 verify_jwt = false
 
+# P1-1 anonymous consented measurement (plans/active/2026-12-18-anonymous-measurement-p1-1.md; the third public function, same exception as
+# invite-open). Write-only: closed event list, tiny body, app origins only, no IP and no token read; the service-only RPCs keep their own
+# limits and the Owner's database switch is OFF by default. Not deployed until the Owner asks.
+[functions.mcy-measure]
+verify_jwt = false
+
 [functions.learner-practice]
 verify_jwt = true
 
