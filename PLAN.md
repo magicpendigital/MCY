@@ -45,6 +45,7 @@ Thời lượng là ước tính; "Từ" = ngày bắt đầu chờ. **Nguồn**
 | 10 | Cho phép riêng sửa tệp runtime bảo vệ (`styles.css` `100dvh`, `FlowStack.tsx` `inert`), chỉ khi thiết bị thật chứng minh cần | khi cần | 14/11 | B:ux-audit-2026-11-18 |
 | 10a | RC1: chạy `scripts/play-release.ps1 -Build -VersionCode 10 -VersionName 1.0.8` (tự nhập mật khẩu khóa); duyệt `docs/release/RC1_SCOPE.vi.md`; nói "tải lên" khi sẵn sàng; cho biết Air1 Ultra chạy Android nào | 15 p | 17/12 | P:master-roadmap-to-launch §13.3 mục 2, S:RC1_SCOPE |
 | 10c | (Tuỳ chọn) chạy `claude auth login` để mca dùng lại engine Claude; xoá tệp rác `D:\tmp_unit.log` | 2 p | 17/12 | P:master-roadmap-to-launch §13.2 mục 5 |
+| 10d | Nội dung 1.0 (kiểm kê 18/12): đối chiếu trạng thái thật trong Content Hub (snapshot nói 49 video, bảng 11 nói 39 chờ); xác nhận ai quay và quyền 15 clip tối thiểu; duyệt chuyên môn và phụ đề cho 15 clip; quyết định đóng gói sẵn 15 hay 38 clip | 5–6 giờ | 18/12 | P:docs/status/CONTENT_ELIGIBILITY_2026-12-18.md |
 | **B. Thử và duyệt trên Preview (workspace Owner/giảng viên)** | | | | |
 | 11 | Tự duyệt 39 video + 2 khóa chờ (giới hạn 50 lượt/24 giờ; thử quá 20 bài); "Chuẩn hoá bài cũ" (38 bài) rồi duyệt từng bài; thử mời GV1 góp ý một bài | 30–60 p | 28/11 | P:owner-bulk-review-lessons-courses, P:review-limit-50-owner-list, P:mcy-content-share-and-standardise, P:transfer-lectures-to-teacher |
 | 12 | Thử "Chọn nhiều bài" mời một GV và thu hồi; thẻ Giảng viên, mục "Cần Owner xử lý" | 15 p | 29/11 | P:bulk-share-for-comment, P:owner-workspace-w2 |
