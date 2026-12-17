@@ -190,7 +190,7 @@ Giữ nguyên tiêu chuẩn hiện có (không nới): `check:quick` mỗi lần
 Mỗi mục một quyết định; mặc định đề xuất ghi sau dấu →.
 1. **Mục tiêu cuối và mốc** (mục 1.1): M1 đầu–giữa 2/2027 (thuận lợi: cuối 1/2027), M2 Q1–Q2/2027, M3 có điều kiện từ Q2/2027 → đồng ý.
 2. **Đóng băng tính năng mới tới hết M1** (mục 6) → đồng ý; công tắc DB và mã đã có giữ nguyên.
-3. **Backend production** (mục 4.4) → phương án B1; Owner quyết trước 31/12 (kế hoạch R3 riêng sẽ lập, chưa làm gì live).
+3. **Backend production** (mục 4.4) → phương án B1; **Owner chọn B1 ngày 17/12** (kế hoạch R3 riêng sẽ lập, chưa làm gì live).
 4. **RC1 Android ngay khi CI xanh** thay vì đợi đo lường → đồng ý; tải lên Play vẫn cần Owner nói "tải lên" trong gói P1-0.
 5. **Mô hình điều hành** (mục 8): sub-agent là nòng cho việc trên đường găng, mca cho rà soát độc lập, quét, test/refactor cơ học và nội dung, với giao thức dự phòng → đồng ý.
 6. **Việc của Owner trong 7 ngày tới:** (a) bắt đầu tuyển ≥ 15–20 tester (bộ lời mời sẽ có ở P0-3), (b) đọc con số "đã tham gia" hiện tại trong Play Console và gửi lại, (c) cho phép Claude thực hiện P0-1 và P0-2 ngay (chỉ commit cục bộ trên nhánh riêng, **chưa đẩy**; đẩy cần yêu cầu riêng).
@@ -242,5 +242,6 @@ Tiêu chí xếp: (1) nằm trên đường găng hoặc làm chậm đường g
 - [x] 2 Lập kế hoạch tổng thể (tài liệu này)
 - [x] 3 Owner trả lời mục 12: "Theo đề xuất" (17/12) — M1 đầu–giữa 2/2027, đóng băng tính năng mới có ngoại lệ, backend B1 (Owner quyết trước 31/12), RC1 ngay khi CI xanh, mô hình điều hành mục 8, việc 7 ngày tới
 - [x] 4 P0-1 CI xanh (2 run liên tiếp success: 18b1c8a, 3dcc599; 17/12); [x] P0-2 vệ sinh điều hành (gộp main cục bộ 17/12); [x] P0-3 bộ tuyển tester (nháp, Owner duyệt); [x] P0-4 phạm vi RC1 (nháp, Owner duyệt)
+- [x] 4c Owner trả lời 17/12: chọn **B1** (backend production = project hiện tại; tạo staging mới), đồng ý mốc Tết (nộp ngay khi đủ 14 ngày; phát hành trước 3/2 hoặc sau 15/2; sẵn sàng nội bộ 15/1) và thứ tự 13.3
 - [x] 4b Rà soát lần 1 sau giai đoạn 0 và xếp lại thứ tự ưu tiên (mục 13; 17/12)
 - [ ] 5 Giai đoạn 1 → 4 theo mục 5, mỗi gói có kế hoạch con
