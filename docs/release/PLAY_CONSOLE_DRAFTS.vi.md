@@ -1,5 +1,7 @@
 # Bản nháp hồ sơ Google Play — Một chút yoga (23/10/2026)
 
+**Hồ sơ cho bản Production 1.0 (bản kiểm đã có/còn thiếu, mô tả, ghi chú phát hành, kế hoạch chụp ảnh, rủi ro bị từ chối, câu hỏi Owner, 18/12/2026): xem [PLAY_LISTING_PRODUCTION_1_0.vi.md](PLAY_LISTING_PRODUCTION_1_0.vi.md).** Tệp này giữ nhật ký Console tới 27/10 và bản nháp Data safety đầu tiên; các mục 2 và 4 dưới đây đã cũ, bản mới thay thế (chưa gồm Góp ý, nhật ký buổi tập, bài đã lưu, đo lường).
+
 Bản nháp để Owner xem và tự điền vào Play Console; chưa gửi gì lên Google. Biểu mẫu Play thay đổi theo thời gian — đối chiếu lại câu hỏi hiện hành khi điền. Phạm vi: bản 1.0 = khách dùng ngay, tài khoản email tùy chọn, **không AI**, không buổi thực hành mới.
 
 ## 0. Trạng thái trên Play Console (25/10/2026)
