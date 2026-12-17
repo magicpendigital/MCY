@@ -28,12 +28,13 @@ function harness(rpcResult) {
   return { calls, run };
 }
 
-// E4 (8/12) added mcy-feedback, which verifies an optional token itself; the list stays exact, so a third public function fails here.
-test('config: invite-open and mcy-feedback are the only functions without gateway JWT, and learner-practice keeps it', async () => {
+// E4 (8/12) added mcy-feedback, which verifies an optional token itself; P1-1 (18/12) added mcy-measure (anonymous measurement, Owner exception pending in
+// plans/active/2026-12-18-anonymous-measurement-p1-1.md section 13). The list stays exact, so a fourth public function fails here.
+test('config: invite-open, mcy-feedback and mcy-measure are the only functions without gateway JWT, and learner-practice keeps it', async () => {
   const config = await readFile(new URL('../supabase/config.toml', import.meta.url), 'utf8');
   const sections = config.split(/(?=^\[)/m).filter(section => section.trimStart().startsWith('[functions.'));
   const open = sections.filter(section => /^verify_jwt\s*=\s*false\s*$/m.test(section)).map(section => section.trim().split(']')[0]);
-  assert.deepEqual(open, ['[functions.invite-open', '[functions.mcy-feedback']);
+  assert.deepEqual(open, ['[functions.invite-open', '[functions.mcy-feedback', '[functions.mcy-measure']);
   assert.ok(sections.some(section => section.trimStart().startsWith('[functions.learner-practice]') && /^verify_jwt\s*=\s*true\s*$/m.test(section)));
 });
 
