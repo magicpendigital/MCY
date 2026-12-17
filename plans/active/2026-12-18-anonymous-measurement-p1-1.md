@@ -68,13 +68,13 @@ Cố ý không có mã bài: một chuỗi bài theo mã gắn với một mã n
 ### 4.3 Định danh ẩn danh
 - `install_id`: UUID v4 ngẫu nhiên sinh trên máy **sau khi đồng ý** (client dùng lớp `src/compat`, không `crypto.randomUUID` thô, INC-001), lưu ở bộ nhớ cục bộ riêng, không đồng bộ, không gắn tài khoản.
 - Máy chủ lưu **băm**: `sha256('mcy-measure-install:' || id)` (64 hex), không lưu id gốc; chỉ người đang giữ id mới xóa được dữ liệu của máy đó. Băm không có bí mật máy chủ (không dùng khóa); mục đích là dữ liệu máy chủ không chứa giá trị đang nằm trên máy.
-- **Vòng đời:** id xoay vòng mỗi 90 ngày (client sinh id mới; dữ liệu id cũ không còn nối được và máy chủ xóa sau 90 ngày không hoạt động). Giữ chân D1/D7 không bị ảnh hưởng. Gỡ app: id mất theo máy; máy chủ xóa dòng sau 90 ngày không hoạt động.
+- **Vòng đời:** id xoay vòng mỗi 90 ngày (client sinh id mới; dữ liệu id cũ không còn nối được và máy chủ xóa sau 90 ngày không hoạt động). Giữ chân D1/D7 không bị ảnh hưởng. Gỡ app: id mất theo máy; máy chủ xóa dòng sau 90 ngày không hoạt động. Máy chủ cũng tự dừng một mã sau 97 ngày kể từ lần đầu thấy (90 + 7 ngày ân hạn) hoặc 90 ngày im lặng, và khi đó máy gọi lại được tính như máy mới.
 - **Tắt/rút đồng ý:** client gọi `forget` với id (xóa mọi dòng của máy đó trên máy chủ), rồi xóa id cục bộ. Nếu mất mạng: giữ id trong một mục "chờ xóa" duy nhất, thử lại mỗi lần mở app, hết 90 ngày thì máy chủ tự xóa. Công tắc tắt trong lúc chờ không gửi thêm sự kiện nào.
 - Giữ lại sau khi xóa: chỉ các bộ đếm toàn cục theo ngày (`events`, `new_installs`), không có id, tự xóa sau 48 giờ.
 
 ### 4.4 Lưu giữ
 - Sự kiện thô: **90 ngày**. Dòng máy: xóa khi 90 ngày không hoạt động. Bộ đếm theo ngày: 48 giờ. **Không có bảng tổng hợp lâu dài** trong 1.0 (đơn giản hơn và ít dữ liệu hơn); nếu M2 cần xu hướng dài hơn 90 ngày, Owner quyết bảng tổng hợp không có id (kế hoạch riêng).
-- Xóa **lười**, không có tác vụ nền (như `mcy_feedback`): mỗi lần nhận sự kiện (tối đa 200 dòng) và mỗi lần Owner đọc số đo (tất cả). Nếu không có lưu lượng, dữ liệu quá hạn nằm tới lần gọi kế tiếp: "90 ngày" là **cận trên chỉ khi dịch vụ còn được dùng**; chữ chính sách phải nói đúng như vậy.
+- Xóa **lười**, không có tác vụ nền (như `mcy_feedback`): mỗi lần nhận sự kiện (tối đa 200 dòng) và mỗi lần Owner đọc số đo (tất cả). Nếu không có lưu lượng, dữ liệu quá hạn nằm tới lần gọi kế tiếp: "90 ngày" là **cận trên chỉ khi dịch vụ còn được dùng**; chữ chính sách phải nói đúng như vậy. Việc xóa cũng chạy khi công tắc đang TẮT (xóa trước khi kiểm công tắc), để tắt đo không làm dữ liệu cũ nằm lại; giữ tối đa 90 ngày lịch (hôm nay + 89 ngày trước); chỉ một lượt xóa chạy một lúc (khóa), lượt giới hạn bỏ qua nếu lượt khác đang chạy.
 
 ### 4.5 Chống lạm dụng (không dùng IP)
 Máy chủ **không đọc, không băm, không lưu** địa chỉ IP (khác `mcy-feedback`): IP đã nằm ở nhật ký hạ tầng của nhà cung cấp (đã nêu ở `privacy.html` mục "Dữ liệu kỹ thuật"), không thêm một bản nữa trong dữ liệu của chúng ta. Giới hạn:
@@ -184,7 +184,7 @@ Xét và loại trừ: giao diện/ngôn ngữ/trợ năng (chưa có UI), nội
 - `npm run test:measure` (handler) và `npm run test:unit`.
 - Rehearsal: `node --test tests/measure-rehearsal.cjs` với `MCY_PGLITE_MODULE_PATH` (không nằm trong CI).
 - `npm run check:ios15`: CHƯA CHẠY, không áp dụng cho gói này (không có mã client/CSS); bắt buộc khi có client.
-- Kết quả thật ghi ở Progress. **CHƯA CHẠY:** đọc lại quyền trên staging, JWT/gọi thật, Playwright, thiết bị, rà soát độc lập bằng engine khác.
+- Kết quả thật ghi ở Progress. **CHƯA CHẠY:** đọc lại quyền trên staging, JWT/gọi thật, Playwright, thiết bị, rà soát độc lập bằng engine khác (mca lỗi cấu hình, mới có rà soát sub-agent cùng engine).
 
 ## 12. Rủi ro còn lại
 - Máy chủ không chứng minh được từng máy đã đồng ý (không có danh tính); chỉ có công tắc và bản chữ do Owner đặt. Client phải đúng; test client ở gói sau.
@@ -209,8 +209,8 @@ Xét và loại trừ: giao diện/ngôn ngữ/trợ năng (chưa có UI), nội
 ## Progress
 - [x] 1 Đọc AGENTS, PLAN, kế hoạch chủ, quyết định sản phẩm, skills, mẫu `invite-open`/`mcy-feedback`, `privacy.html` (18/12)
 - [x] 2 Lập kế hoạch này trước khi sửa mã
-- [ ] 3 Hợp đồng dùng chung, handler, Edge, cấu hình, test handler
-- [ ] 4 Migration cục bộ và rehearsal PGlite
-- [ ] 5 `check:quick`, `test:unit`, ghi kết quả thật
-- [ ] 6 Rà soát độc lập (engine khác) và xử lý phát hiện
+- [x] 3 Hợp đồng dùng chung, handler, Edge, cấu hình, test handler: `npm run test:measure` PASS 12/12; `tests/invite-open.test.mjs` PASS 7/7 (danh sách hàm công khai cố ý mở rộng, cần Owner OK, mục 13 việc 6) — 18/12, nhánh `claude/measure-backend-p1-1`
+- [x] 4 Migration cục bộ và rehearsal PGlite: `node --test tests/measure-rehearsal.cjs` PASS 18/18 (quyền hiệu lực gồm TRUNCATE và PUBLIC, RLS, cột đóng, hình dạng sự kiện, giới hạn, lặp, rút đồng ý, xóa lười, xoay mã, tổng hợp Owner) — chạy trong PGlite, KHÔNG phải bằng chứng staging
+- [x] 5 `npm run check:quick` PASS; `npm run test:unit` PASS (all steps passed, gồm `test:measure` và `rehearsal-doc`), chạy lại sau lần sửa theo rà soát (18/12)
+- [x] 6 Rà soát độc lập: mca không dùng được (`capabilities.yaml` của mca lỗi cấu trúc, lỗi `model_kind`), nên dùng phương án dự phòng: một sub-agent Claude chỉ đọc, được giao không kèm kết luận của tôi. Đây là **rà soát độc lập theo ngữ cảnh, KHÔNG phải engine khác**; vẫn cần Codex/engine khác trước khi áp lên staging. Đã sửa: (1) xóa lười chạy cả khi công tắc TẮT hoặc bản chữ bị từ chối; (2) `where true` ở xóa toàn bộ (pg_safeupdate, chưa kiểm trên staging); (3) khóa một-lượt-xóa, xóa sự kiện theo ngày trước rồi mới xóa máy không còn sự kiện; (4) D1/D7 chỉ tính nhóm đã qua ngày đích; (6) máy chủ tự dừng mã sau 97 ngày hoặc 90 ngày im lặng; (7) giữ đúng 90 ngày lịch; (8) gửi lại sự kiện đã lưu không bị 429. **Chưa sửa, ghi là rủi ro/Owner quyết:** trần 200 sự kiện/máy/ngày và 50.000/ngày dễ bị kẻ xấu làm cạn với chi phí thấp (rà soát đề xuất hạ trần mỗi máy xuống 30–50); thời gian của `forget` (không đáng kể).
 - [ ] 7 Bản vẽ hai màn trên canvas và Owner duyệt (ngoài gói này)

@@ -16,8 +16,9 @@
 --  * private.mcy_measure_daily_caps: two global counters per day (events, new installs), the circuit breakers, kept 48 hours.
 -- Limits (no IP is read anywhere): 20 events per request, 200 events per install per day, 50,000 events and 2,000 new installs per day in
 -- total. Repeating an event id never creates a second row. Retention: raw events 90 days; an install silent for 90 days is deleted with
--- its events. Deletion is LAZY (no background job): every accepted ingest (up to 200 rows) and every Owner summary read (all) purges, so
--- "90 days" is an upper bound only while the service is used.
+-- its events. Deletion is LAZY (no background job): every ingest that passes validation (up to 200 event rows, even
+-- while the switch is off) and every Owner summary read (all) purges, so "90 days" is an upper bound only while the service is used. A key
+-- is also retired by the server after 97 days (client rotates at 90) or 90 silent days.
 -- Withdrawal: mcy_measure_forget deletes every row of one install id and is allowed even when the switch is off.
 -- Owner: mcy_owner_measure_config_get / _set (optimistic revision, audited), _summary (aggregates with denominators), _purge_all (typed
 -- confirmation, audited). Owner only (private.mcy_live_require_owner from 20261203141401).
@@ -132,19 +133,31 @@ begin
   return false;
 end $$;
 
--- Lazy deletion, run by every accepted ingest (p_limit 200) and every Owner summary read (p_limit null = all). Nothing runs on a timer.
+-- Lazy deletion, run by every ingest that passes validation (p_limit 200, also while the switch is off or the version is refused, so
+-- switching measurement off never freezes old rows) and by every Owner summary read (p_limit null = all). Nothing runs on a timer.
+-- One purge at a time: a capped purge that finds another running skips (returns 0); the uncapped one waits. Events go first, oldest day
+-- first (index on occurred_on), at most p_limit rows; an install silent for the retention period is deleted once no event of it remains,
+-- so the cascade stays small. Kept: today and the 89 days before it (90 calendar days).
 create function private.mcy_measure_purge_expired(p_limit integer) returns integer language plpgsql set search_path = '' as $$
 declare
   v_today date := (pg_catalog.now() at time zone 'Asia/Ho_Chi_Minh')::date;
   v_retention constant integer := 90;
+  v_lock constant bigint := pg_catalog.hashtextextended('mcy.measure.purge', 0);
   v_count integer;
 begin
+  if p_limit is null then
+    perform pg_catalog.pg_advisory_xact_lock(v_lock);
+  elsif not pg_catalog.pg_try_advisory_xact_lock(v_lock) then
+    return 0;
+  end if;
   delete from private.mcy_measure_events e where e.id in (
-    select x.id from private.mcy_measure_events x where x.occurred_on < v_today - v_retention order by x.id limit p_limit);
+    select x.id from private.mcy_measure_events x where x.occurred_on <= v_today - v_retention order by x.occurred_on, x.id limit p_limit);
   get diagnostics v_count = row_count;
-  -- An install silent for the whole retention period goes with all its events (the foreign key cascades).
   delete from private.mcy_measure_installs i where i.install_key in (
-    select y.install_key from private.mcy_measure_installs y where y.last_on < v_today - v_retention order by y.last_on limit p_limit);
+    select y.install_key from private.mcy_measure_installs y
+    where y.last_on <= v_today - v_retention
+      and not exists (select 1 from private.mcy_measure_events z where z.install_key = y.install_key)
+    order by y.last_on limit p_limit);
   delete from private.mcy_measure_daily_caps c where c.day < v_today - 1;
   return v_count;
 end $$;
@@ -182,6 +195,9 @@ begin
     end if;
   end loop;
 
+  -- Expired rows go first, whatever the switch says (deletes only).
+  perform private.mcy_measure_purge_expired(200);
+
   -- The Owner's switch and accepted copy versions; with the switch off nothing is written.
   select * into v_config from private.mcy_measure_config c where c.id = 1;
   if v_config.enabled is not true then
@@ -194,7 +210,10 @@ begin
   v_key := private.mcy_measure_key(p_install_id);
   -- One writer per install at a time, so the daily count and the repeat check hold under concurrent calls.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy.measure:' || v_key, 0));
-  perform private.mcy_measure_purge_expired(200);
+  -- The server enforces the rotation the client promises: a key silent for 90 days, or first seen 97 days ago (90 + 7 days of grace),
+  -- is deleted with its events and the caller starts again as a new install.
+  delete from private.mcy_measure_installs i
+  where i.install_key = v_key and (i.last_on <= v_today - 90 or i.first_on <= v_today - 97);
 
   insert into private.mcy_measure_installs (install_key, first_on, last_on, consent_version)
   values (v_key, v_today, v_today, p_consent_version)
@@ -211,17 +230,18 @@ begin
     where i.install_key = v_key;
   end if;
 
-  select pg_catalog.count(*) into v_today_count from private.mcy_measure_events e where e.install_key = v_key and e.occurred_on = v_today;
-  if v_today_count + v_len > v_install_cap then
-    raise exception using errcode = 'PT429', message = 'measure_install_daily_cap';
-  end if;
-
   insert into private.mcy_measure_events (install_key, event_id, occurred_on, name, platform, app_version, source, programme_day, share_kind)
   select v_key, (s.value ->> 'id')::uuid, v_today, s.value ->> 'name', p_platform, p_app_version,
     s.value ->> 'source', (s.value ->> 'day')::smallint, s.value ->> 'kind'
   from pg_catalog.jsonb_array_elements(p_events) as s
   on conflict do nothing;
   get diagnostics v_accepted = row_count;
+  -- Per-install daily cap counted after the insert (only events really stored count, so a retry of stored events is never refused);
+  -- raising rolls the insert back.
+  select pg_catalog.count(*) into v_today_count from private.mcy_measure_events e where e.install_key = v_key and e.occurred_on = v_today;
+  if v_today_count > v_install_cap then
+    raise exception using errcode = 'PT429', message = 'measure_install_daily_cap';
+  end if;
 
   if v_accepted > 0 then
     v_total := null;
@@ -305,7 +325,7 @@ end $$;
 
 -- Aggregates for the Owner screen. Every figure comes with its denominator; hiding a rate for a small sample is the screen's job.
 -- Retention is classic day-N: an install first seen on day X "returned" on D1 when it has an app_open on X + 1 (D7: X + 7); only
--- cohorts old enough to have had that day are counted. Activation: a lesson_start on the first day seen.
+-- cohorts whose target day is already finished are counted (first seen 2 days ago for D1, 8 days ago for D7). Activation: a lesson_start on the first day seen.
 create function public.mcy_owner_measure_summary(p_actor uuid, p_days integer)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -368,12 +388,12 @@ begin
 
   select pg_catalog.jsonb_build_object(
     'd1', pg_catalog.jsonb_build_object(
-      'cohort', pg_catalog.count(*) filter (where i.first_on <= v_today - 1),
-      'returned', pg_catalog.count(*) filter (where i.first_on <= v_today - 1 and exists (
+      'cohort', pg_catalog.count(*) filter (where i.first_on <= v_today - 2),
+      'returned', pg_catalog.count(*) filter (where i.first_on <= v_today - 2 and exists (
         select 1 from private.mcy_measure_events e where e.install_key = i.install_key and e.name = 'app_open' and e.occurred_on = i.first_on + 1))),
     'd7', pg_catalog.jsonb_build_object(
-      'cohort', pg_catalog.count(*) filter (where i.first_on <= v_today - 7),
-      'returned', pg_catalog.count(*) filter (where i.first_on <= v_today - 7 and exists (
+      'cohort', pg_catalog.count(*) filter (where i.first_on <= v_today - 8),
+      'returned', pg_catalog.count(*) filter (where i.first_on <= v_today - 8 and exists (
         select 1 from private.mcy_measure_events e where e.install_key = i.install_key and e.name = 'app_open' and e.occurred_on = i.first_on + 7))),
     'activation', pg_catalog.jsonb_build_object(
       'cohort', pg_catalog.count(*),
@@ -406,9 +426,9 @@ begin
   end if;
   select pg_catalog.count(*)::integer into v_events from private.mcy_measure_events;
   select pg_catalog.count(*)::integer into v_installs from private.mcy_measure_installs;
-  delete from private.mcy_measure_events;
-  delete from private.mcy_measure_installs;
-  delete from private.mcy_measure_daily_caps;
+  delete from private.mcy_measure_events where true;
+  delete from private.mcy_measure_installs where true;
+  delete from private.mcy_measure_daily_caps where true;
   perform private.mcy_live_audit(p_actor, 'measure.purge_all', 'mcy_measure_events', null, 'Owner deleted all measurement data',
     pg_catalog.jsonb_build_object('events', v_events, 'installs', v_installs));
   return pg_catalog.jsonb_build_object('deleted_events', v_events, 'deleted_installs', v_installs);

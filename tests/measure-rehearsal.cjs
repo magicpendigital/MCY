@@ -372,21 +372,21 @@ test('retention: rows past 90 days are deleted lazily (200 per ingest, all on an
     await db.query(`insert into private.mcy_measure_events (install_key, event_id, occurred_on, name, platform, app_version, source)
       select $1, gen_random_uuid(), ${today} - 95, 'lesson_start', 'web', '1.0.0', 'today' from generate_series(1, 250)`, [keyOf(old)]);
   });
-  assert.equal(await count('mcy_measure_events', `occurred_on < ${today} - 90`), 253);
+  assert.equal(await count('mcy_measure_events', `occurred_on <= ${today} - 90`), 253);
   await ingest(fresh, [ev('checkin_save')]);
-  assert.equal(await count('mcy_measure_events', `occurred_on < ${today} - 90`), 53, 'at most 200 expired rows per ingest');
+  assert.equal(await count('mcy_measure_events', `occurred_on <= ${today} - 90`), 53, 'at most 200 expired rows per ingest');
   assert.equal(await count('mcy_measure_installs', 'install_key = $1', [keyOf(stale)]), 0, 'a silent install is deleted');
   assert.equal(await count('mcy_measure_events', 'install_key = $1', [keyOf(stale)]), 0, 'and its events with it');
   assert.equal(await count('mcy_measure_installs', 'install_key = $1', [keyOf(old)]), 1, 'an active install stays');
   const s = await summary(O, 90);
   assert.equal(s.days, 90);
-  assert.equal(await count('mcy_measure_events', `occurred_on < ${today} - 90`), 0, 'an Owner summary read deletes all of it');
+  assert.equal(await count('mcy_measure_events', `occurred_on <= ${today} - 90`), 0, 'an Owner summary read deletes all of it');
   assert.equal(await count('mcy_measure_events'), 2, 'fresh: app_open and checkin_save');
-  // Edge of the window: exactly 90 days old stays, 91 goes.
-  await admin(() => db.query(`update private.mcy_measure_events set occurred_on = ${today} - 90 where name = 'checkin_save'`));
+  // Edge of the window: today and the 89 days before it stay (90 calendar days), the 90th day back goes.
+  await admin(() => db.query(`update private.mcy_measure_events set occurred_on = ${today} - 89 where name = 'checkin_save'`));
   await summary(O, 7);
   assert.equal(await count('mcy_measure_events', "name = 'checkin_save'"), 1);
-  await admin(() => db.query(`update private.mcy_measure_events set occurred_on = ${today} - 91 where name = 'checkin_save'`));
+  await admin(() => db.query(`update private.mcy_measure_events set occurred_on = ${today} - 90 where name = 'checkin_save'`));
   await summary(O, 7);
   assert.equal(await count('mcy_measure_events', "name = 'checkin_save'"), 0);
 });
@@ -407,18 +407,18 @@ test('Owner summary: counts with denominators, day-1 and day-7 return, first-day
     await add(i1, 10, 'checkin_open', 'android'); await add(i1, 10, 'checkin_save', 'android');
     // i2 (android): never returned, started its first lesson only on its second day.
     await add(i2, 10, 'app_open', 'android'); await add(i2, 9, 'lesson_start', 'android', { source: 'today' });
-    // i3 (web): returned on day 1 and day 7, started a programme lesson on its first day, did programme days 1 and 2, shared twice.
+    // i3 (web): returned on day 1 and (today) on day 7 but its day 7 is today, still running, so it is in the D1 cohort only; started a programme lesson on its first day, did programme days 1 and 2, shared twice.
     await add(i3, 7, 'app_open', 'web'); await add(i3, 6, 'app_open', 'web'); await add(i3, 0, 'app_open', 'web');
     await add(i3, 7, 'lesson_start', 'web', { source: 'programme' });
     await add(i3, 7, 'programme_day_done', 'web', { day: 1 }); await add(i3, 6, 'programme_day_done', 'web', { day: 2 });
     await add(i3, 6, 'share_tap', 'web', { kind: 'card' }); await add(i3, 0, 'share_tap', 'web', { kind: 'invite' });
-    // i4 (web): first seen yesterday: in the day-1 cohort but not returned yet; too young for the day-7 cohort.
+    // i4 (web): first seen yesterday: its day 1 is today, still running, so it is in neither cohort yet.
     await add(i4, 1, 'app_open', 'web');
   });
   const s = await summary(O, 30);
   assert.deepEqual(s.retention, {
-    d1: { cohort: 4, returned: 2 },
-    d7: { cohort: 3, returned: 2 },
+    d1: { cohort: 3, returned: 2 },
+    d7: { cohort: 2, returned: 1 },
     activation: { cohort: 4, started_lesson_on_first_day: 2 },
   });
   assert.deepEqual(s.lessons, [
@@ -438,7 +438,7 @@ test('Owner summary: counts with denominators, day-1 and day-7 return, first-day
   assert.deepEqual([first.active_installs, first.app_open, first.lesson_start, first.lesson_complete, first.checkin_open, first.checkin_save], [2, 2, 1, 1, 1, 1], 'oldest day');
   // A shorter range counts the installs first seen inside it and the events inside it only (i4 alone, with i1 and i3 events as returns).
   const short = await summary(O, 5);
-  assert.deepEqual(short.retention, { d1: { cohort: 1, returned: 0 }, d7: { cohort: 0, returned: 0 }, activation: { cohort: 1, started_lesson_on_first_day: 0 } });
+  assert.deepEqual(short.retention, { d1: { cohort: 0, returned: 0 }, d7: { cohort: 0, returned: 0 }, activation: { cohort: 1, started_lesson_on_first_day: 0 } });
   assert.equal(short.daily.length, 3);
 });
 
@@ -478,4 +478,54 @@ test('kill switch: an Owner switch-off through the RPC takes effect on the very 
   assert.deepEqual(await ingest(install, [ev('checkin_open')]), { collecting: false, reason: 'off' });
   assert.equal(await count('mcy_measure_events'), 1);
   assert.deepEqual(await forget(install), { deleted_events: 1, deleted_install: true });
+});
+
+test('switch off or refused version still deletes expired rows (switching measurement off never freezes old data)', async () => {
+  await clear();
+  const install = randomUUID(), caller = randomUUID();
+  await ingest(install, [ev('app_open'), ev('checkin_open')]);
+  await admin(() => db.query(`update private.mcy_measure_events set occurred_on = ${today} - 120 where install_key = $1`, [keyOf(install)]));
+  await admin(() => db.query(`update private.mcy_measure_installs set first_on = ${today} - 120, last_on = ${today} - 120 where install_key = $1`, [keyOf(install)]));
+  await setConfig(false, []);
+  assert.deepEqual(await ingest(caller, [ev('app_open')]), { collecting: false, reason: 'off' });
+  assert.equal(await count('mcy_measure_events'), 0);
+  assert.equal(await count('mcy_measure_installs'), 0);
+  await setConfig(true, [VERSION]);
+});
+
+test('key rotation is enforced by the server: a key first seen 97+ days ago or silent 90+ days starts again as a new install', async () => {
+  await clear();
+  const old = randomUUID(), silent = randomUUID();
+  await ingest(old, [ev('app_open'), ev('lesson_start', { source: 'today' })]);
+  await ingest(silent, [ev('app_open')]);
+  await admin(async () => {
+    await db.query(`update private.mcy_measure_installs set first_on = ${today} - 97 where install_key = $1`, [keyOf(old)]);
+    // "silent" came back before any purge reached it: last_on is 91 days ago.
+    await db.query(`update private.mcy_measure_installs set first_on = ${today} - 95, last_on = ${today} - 91 where install_key = $1`, [keyOf(silent)]);
+    await db.query(`update private.mcy_measure_events set occurred_on = ${today} - 91 where install_key = $1`, [keyOf(silent)]);
+    await db.exec('delete from private.mcy_measure_daily_caps');
+  });
+  assert.equal((await ingest(old, [ev('checkin_open')])).accepted, 1);
+  assert.equal((await ingest(silent, [ev('app_open')])).accepted, 1);
+  for (const key of [keyOf(old), keyOf(silent)]) {
+    const row = await admin(() => one(db, `select (first_on = ${today}) as fresh from private.mcy_measure_installs where install_key = $1`, [key]));
+    assert.equal(row.fresh, true);
+  }
+  assert.equal(await count('mcy_measure_events', 'install_key = $1', [keyOf(old)]), 1, 'its older events went with the old key');
+  assert.equal(await admin(() => q(db, "select count as v from private.mcy_measure_daily_caps where scope = 'new_installs'")), 2);
+  // 96 days after the first day is still inside the grace period.
+  await admin(() => db.query(`update private.mcy_measure_installs set first_on = ${today} - 96 where install_key = $1`, [keyOf(old)]));
+  await ingest(old, [ev('checkin_save')]);
+  assert.equal(await admin(() => q(db, 'select (first_on = (now() at time zone \'Asia/Ho_Chi_Minh\')::date - 96) as v from private.mcy_measure_installs where install_key = $1', [keyOf(old)])), true);
+});
+
+test('a retry of events already stored is answered as duplicates even at the per-install cap; only new events past the cap are refused', async () => {
+  await clear();
+  const install = randomUUID();
+  const lastBatch = Array.from({ length: 20 }, () => ev('lesson_complete', { source: 'today' }));
+  for (let i = 0; i < 9; i++) await ingest(install, Array.from({ length: 20 }, () => ev('lesson_complete', { source: 'today' })));
+  assert.equal((await ingest(install, lastBatch)).accepted, 20);
+  assert.deepEqual(await ingest(install, lastBatch), { collecting: true, accepted: 0, duplicates: 20 });
+  await refused(() => ingest(install, [ev('checkin_open')]), 'PT429', 'measure_install_daily_cap');
+  assert.equal(await count('mcy_measure_events'), 200);
 });
