@@ -23,7 +23,7 @@ Ký hiệu: ✅ xong · 🟡 đang làm · ⬜ chưa bắt đầu · ⛔ chờ O
 | **0 · P0-2** | PLAN.md ngắn, đóng kế hoạch đã xong, một bảng chờ Owner | sub-agent `doc-hygiene` | ✅ xong, đã gộp `main` cục bộ (check:quick PASS); `main` đang trước `origin/main` 14 commit, chưa đẩy |
 | **0 · P0-3** | Bộ tuyển tester; 12 người đủ điều kiện trước 24/12 | mca `write_content` (Codex; Claude auth của mca hết hạn) | ✅ bản nháp ở `docs/release/tester-kit/`; ⛔ Owner đọc, điền các chỗ trống trong bộ lời mời, gửi |
 | **0 · P0-4** | Phạm vi RC1 Android + danh sách thử tay 45 phút | Claude | ✅ nháp `docs/release/RC1_SCOPE.vi.md`; ⛔ Owner duyệt |
-| **1** 24/12–14/1 | **Thứ tự (rà soát 17/12, kế hoạch chủ mục 13):** ① tuyển tester (Owner) ② RC1 (Owner ký AAB, tải lên khi nói) ③ gói quyết định backend B1/B2 (Owner quyết trước 31/12) ④ bản vẽ + rehearsal đo lường ⑤ kiểm kê nội dung đủ điều kiện ⑥ nháp hồ sơ Play; sau đó P1-1 mã đo lường · P1-6 RC2 · P1-3 MFA · P1-4 Owner Day #1 | Claude, sub-agent, mca/Codex, Owner | ⬜ |
+| **1** 24/12–14/1 | **Owner duyệt thứ tự và mốc Tết 17/12.** **Thứ tự (rà soát 17/12, kế hoạch chủ mục 13):** ① tuyển tester (Owner) ② RC1 (Owner ký AAB, tải lên khi nói) ③ gói backend **B1 (Owner chọn 17/12)**: kế hoạch R3 chuyển giao + diễn tập khôi phục (đang soạn) ④ bản vẽ + rehearsal đo lường ⑤ kiểm kê nội dung đủ điều kiện ⑥ nháp hồ sơ Play; sau đó P1-1 mã đo lường · P1-6 RC2 · P1-3 MFA · P1-4 Owner Day #1 | Claude, sub-agent, mca/Codex, Owner | ⬜ |
 | **2** 14/1–trước 3/2 (hoặc sau 15/2: Tết ~6/2) | P2-1 Closed testing 12×14 ngày, nộp Production · P2-2 reset khóa upload, Data safety · P2-3 chuyển backend · P2-4 Vercel Production · P2-5/5b Owner Day #2, hồ sơ Play · P2-6 phát hành theo bậc, theo dõi 7 ngày | Owner + Claude | ⬜ |
 | **3** 2–3/2027 (M2) | Nhắc tập, nhịp tuần, link sâu, K3–K5 Chút, bài dài GV1, tăng trưởng hữu cơ | — | ⬜ |
 | **4** từ Q2/2027 (M3) | F0–F4 trả phí, lớp online thu phí, AI cho thành viên, người duyệt có tên | — | ⬜ chờ cổng Owner |
@@ -35,7 +35,6 @@ Thời lượng là ước tính; "Từ" = ngày bắt đầu chờ. **Nguồn**
 |---|---|---|---|---|
 | **A. Đường găng tới M1** | | | | |
 | 1 | Tuyển 15–20 tester (bộ lời mời có ở P0-3); đọc số "đã tham gia" trong Play Console, gửi lại; ngày đủ 12 người là ngày đếm 14 | vài ngày | 17/12 | P:master-roadmap-to-launch §12 |
-| 2 | Quyết backend production: B1 (giữ project hiện tại, tạo staging mới) trước 31/12 | 10 p | 17/12 | P:master-roadmap-to-launch §4.4 |
 | 3 | Công tắc "Chút dùng kho bài": bật khi vùng đủ 3 bài hay giữ danh sách cố định cho 1.0 | 5 p | 17/12 | P:master-roadmap-to-launch §6, P:chut-lesson-pool |
 | 4 | Owner Day #1 (sau RC1): thử máy thật (iPhone iOS 15.8, Android, TalkBack nếu có); duyệt chữ đồng ý đo lường; nói "tải lên" cho RC1 | 45 p | khi có RC1 | P:master-roadmap-to-launch P1-0, P1-4 |
 | 5 | Chữ cho 1.0: màn chào mới, chữ và nhóm clip cho gợi ý, chữ đồng ý đo lường (cần bản vẽ trước) | 30 p | 10/12 | P:master-roadmap-to-launch P1-1 |
@@ -45,7 +44,6 @@ Thời lượng là ước tính; "Từ" = ngày bắt đầu chờ. **Nguồn**
 | 9 | Thiếu bằng chứng iOS 15.0 hoặc TalkBack lúc ra mắt: chấp nhận bằng văn bản (ghi CHƯA CHẠY) | 5 p | 17/12 | P:master-roadmap-to-launch §11 |
 | 10 | Cho phép riêng sửa tệp runtime bảo vệ (`styles.css` `100dvh`, `FlowStack.tsx` `inert`), chỉ khi thiết bị thật chứng minh cần | khi cần | 14/11 | B:ux-audit-2026-11-18 |
 | 10a | RC1: chạy `scripts/play-release.ps1 -Build -VersionCode 10 -VersionName 1.0.8` (tự nhập mật khẩu khóa); duyệt `docs/release/RC1_SCOPE.vi.md`; nói "tải lên" khi sẵn sàng; cho biết Air1 Ultra chạy Android nào | 15 p | 17/12 | P:master-roadmap-to-launch §13.3 mục 2, S:RC1_SCOPE |
-| 10b | Xác nhận mốc ra mắt theo Tết (nộp ngay khi đủ 14 ngày; phát hành trước 3/2 hoặc sau 15/2) và thứ tự ưu tiên mục 13.3 | 5 p | 17/12 | P:master-roadmap-to-launch §13.4 |
 | 10c | (Tuỳ chọn) chạy `claude auth login` để mca dùng lại engine Claude; xoá tệp rác `D:\tmp_unit.log` | 2 p | 17/12 | P:master-roadmap-to-launch §13.2 mục 5 |
 | **B. Thử và duyệt trên Preview (workspace Owner/giảng viên)** | | | | |
 | 11 | Tự duyệt 39 video + 2 khóa chờ (giới hạn 50 lượt/24 giờ; thử quá 20 bài); "Chuẩn hoá bài cũ" (38 bài) rồi duyệt từng bài; thử mời GV1 góp ý một bài | 30–60 p | 28/11 | P:owner-bulk-review-lessons-courses, P:review-limit-50-owner-list, P:mcy-content-share-and-standardise, P:transfer-lectures-to-teacher |
