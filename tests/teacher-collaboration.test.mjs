@@ -5,7 +5,7 @@ import { readBoundedJson, RequestBodyTimeoutError, RequestBodyTooLargeError } fr
 const actor='10000000-0000-4000-8000-000000000001';
 function setup({enabled=true,url='https://mhumbczqrzutdnraafhs.supabase.co',verified=true,confirmed=true,error=null,reader=readBoundedJson}={}){
  const calls=[];
- const handler=createTeacherCollaborationHandler({env:name=>name==='SUPABASE_URL'?url:enabled?'true':'false',readJson:reader,
+ const handler=createTeacherCollaborationHandler({env:name=>name==='SUPABASE_URL'?url:name==='MCY_ALLOWED_PROJECT_URLS'?undefined:enabled?'true':'false',readJson:reader,
  isBodyTooLarge:e=>e instanceof RequestBodyTooLargeError,isBodyTimeout:e=>e instanceof RequestBodyTimeoutError,
  clients:()=>({user:{auth:{getUser:async()=>({data:{user:verified?{id:actor,email_confirmed_at:confirmed?'synthetic-confirmation':null}:null},error:null})}},
  server:{rpc:async(name,args)=>{calls.push({name,args});return {data:{saved:true},error:error?{code:error,message:'confidential SQL value'}:null};}}})});
