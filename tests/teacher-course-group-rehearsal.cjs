@@ -117,8 +117,8 @@ test('an approved and switched-on teacher course reaches the public snapshot wit
     const c = await save(db, T, null, 'course_group', 'Course of T', { summary: 'Fictional course', lessonIds: [a.item_id, b.item_id] }, 0);
     for (const item of [a.item_id, c.item_id]) { await submit(db, T, item, 1); await review(db, item, 1, 0); await show(db, item); }
     const manifest = buildManifest(await snapshot(db), new Date('2026-11-27T00:00:00Z'));
-    assert.deepEqual(manifest.groups.map(g => [g.id, g.title, g.lesson_ids, g.byline, 'guidance' in g]), [[c.item_id, 'Course of T', [a.item_id], 'Fictional teacher T', false]], 'lesson B is not approved, so the course shows lesson A only');
-    assert.deepEqual(manifest.lessons.map(l => [l.id, l.byline]), [[a.item_id, 'Fictional teacher T']]);
+    assert.deepEqual(manifest.groups.map(g => [g.id, g.title, g.lesson_ids, g.byline, 'guidance' in g]), [[c.item_id, 'Course of T', [a.item_id], null, false]], 'lesson B is not approved, so the course shows lesson A only; the byline is null because this teacher has no verified public page (Owner 3/12, ce4b39e: a name reaches learners only with an accepted certificate; the shown-byline case is covered by tests/content-publication.test.mjs and tests/teacher-profile-rehearsal.cjs)');
+    assert.deepEqual(manifest.lessons.map(l => [l.id, l.byline]), [[a.item_id, null]]);
     // Without the course switched on, the approved lesson alone is not published (why S1 is needed)
     await q(db, 'select public.mcy_content_set_visibility($1::uuid,$2,1,false) as v', [O, c.item_id]);
     const bare = buildManifest(await snapshot(db));

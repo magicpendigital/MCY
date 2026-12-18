@@ -24,7 +24,9 @@ const checks=[];
  create function storage.foldername(text) returns text[] language sql immutable as $$select string_to_array($1,'/')$$;
  grant usage on schema auth,storage,public to anon,authenticated,service_role;
  grant select,insert,update,delete on storage.objects to authenticated;`);
- const files=fs.readdirSync(dir).filter(f=>f.endsWith('.sql')).sort();
+ // 20261003031137 is local-only and NOT on staging; the AI free-tier consent migration (20261205111434) refuses a chain that contains it (errcode 55000), so it is not replayed (same rule as tests/teacher-control-plane-rehearsal.cjs notOnStaging).
+ const notOnStaging=['20261003031137_limit_my_consent_events.sql'];
+ const files=fs.readdirSync(dir).filter(f=>f.endsWith('.sql')&&!notOnStaging.includes(f)).sort();
  for(const file of files)await db.exec(fs.readFileSync(dir+'/'+file,'utf8'));
  await db.exec(`insert into auth.users(id,email,email_confirmed_at) values ${ids.map((id,i)=>`('${id}','synthetic${i}@example.test',now())`).join(',')};
  insert into public.teachers(user_id,public_name,active) values('${A}','Fictional A',true),('${B}','Fictional B',true);

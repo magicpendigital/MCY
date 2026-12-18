@@ -77,10 +77,35 @@ test("Carousel preserves momentum and edge rubber-banding", async ({ page }) => 
 
   // Keep the release comfortably inside the scroll range and sample enough
   // pointer positions for the velocity-based motion to be observable.
+  // Carousel estimates the release velocity from pointer samples stamped with performance.now() inside a 100 ms window. On a loaded
+  // machine the 8 ms waits between mouse moves stretch past that window, one sample is left and the velocity is 0 (flaky, not a product
+  // defect). Stamp the samples from a virtual clock that advances 8 ms per pointer event, so the fling is the same at any load. Only
+  // performance.now() is replaced, and only while the drag runs; the momentum itself still runs on real animation frames.
+  await page.evaluate(() => {
+    let virtual = 0;
+    const real = performance.now.bind(performance);
+    let on = true;
+    performance.now = () => (on ? virtual : real());
+    const tick = () => { virtual += 8; };
+    window.addEventListener("pointerdown", tick, true);
+    window.addEventListener("pointermove", tick, true);
+    window.addEventListener("pointerup", () => { queueMicrotask(() => { on = false; performance.now = real; }); }, { capture: false, once: true });
+  });
   await drag(page, card, -60, 5, 5);
   const releasedOffset = await carousel.evaluate((element) => element.scrollLeft);
   await expect.poll(() => carousel.evaluate((element) => element.scrollLeft), { timeout: 2_000 }).toBeGreaterThan(releasedOffset);
 
+  // Let the fling finish before the edge check: a frame of leftover momentum between the reset and the next press moves the
+  // content off the edge (observed under load as "data-overscroll stays 0").
+  await carousel.evaluate((element) => new Promise<void>((resolve) => {
+    let last = -1; let still = 0;
+    const frame = () => {
+      still = element.scrollLeft === last ? still + 1 : 0;
+      last = element.scrollLeft;
+      if (still >= 6) resolve(); else requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }));
   await carousel.evaluate((element) => {
     element.scrollLeft = 0;
   });

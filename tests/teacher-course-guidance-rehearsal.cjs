@@ -138,6 +138,6 @@ test('an approved and switched-on teacher course reaches learners with its guida
     await show(db, c.item_id);
     const [g] = buildManifest(await snapshot(db), new Date('2026-11-30T00:00:00Z')).groups;
     assert.deepEqual(g.guidance, { reviewed: false, benefits: guidance.benefits, cautions: guidance.cautions });
-    assert.equal(g.byline, 'Fictional teacher T');
+    assert.equal(g.byline, null, 'no verified public page, so no name reaches learners (Owner 3/12, ce4b39e); the shown-byline case is covered by tests/content-publication.test.mjs and tests/teacher-profile-rehearsal.cjs');
   } finally { await db.close(); }
 });
