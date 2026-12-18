@@ -36,9 +36,11 @@ export const MEASURE_LIMITS = {
   maxEventsPerRequest: 20,
   /** Bytes of a request body the Edge reads (20 events of about 120 bytes plus the header fields fit with room to spare). */
   maxRequestBytes: 4096,
-  perInstallPerDay: 200,
-  eventsPerDayTotal: 50000,
-  newInstallsPerDay: 2000,
+  /** Per random install and day. Cheap to get around (every new UUID is a new install), so this only makes flooding dearer. */
+  perInstallPerDay: 40,
+  /** Global circuit breakers, sized for Closed testing and an early Production; changed only by a new reviewed migration. */
+  eventsPerDayTotal: 10000,
+  newInstallsPerDay: 500,
   retentionDays: 90,
   /** The client replaces its random id this often; the server also deletes an install that was silent this long. */
   installRotationDays: 90,

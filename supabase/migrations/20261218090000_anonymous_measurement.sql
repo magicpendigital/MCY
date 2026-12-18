@@ -14,12 +14,19 @@
 --    kind), the platform and the app version. No lesson id, body region, check-in content, rating or free text. One app_open per
 --    install per day. The day is assigned here, not by the client.
 --  * private.mcy_measure_daily_caps: two global counters per day (events, new installs), the circuit breakers, kept 48 hours.
--- Limits (no IP is read anywhere): 20 events per request, 200 events per install per day, 50,000 events and 2,000 new installs per day in
--- total. Repeating an event id never creates a second row. Retention: raw events 90 days; an install silent for 90 days is deleted with
+-- Limits (no IP is read by our code): 20 events per request, 40 events per install per day, 10,000 events and 500 new installs per day in
+-- total (sized for Closed testing and an early Production; a fixed constant here, raised only by a new reviewed migration, because a
+-- Owner-editable cap would need its own audited config and the tables' CHECKs repeat the numbers). The caps make flooding dearer, they do
+-- not stop it: every random UUID is a new install, and Origin can be forged outside a browser. Repeating an event id never creates a second row. Retention: raw events 90 days; an install silent for 90 days is deleted with
 -- its events. Deletion is LAZY (no background job): every ingest that passes validation (up to 200 event rows, even
 -- while the switch is off) and every Owner summary read (all) purges, so "90 days" is an upper bound only while the service is used. A key
 -- is also retired by the server after 97 days (client rotates at 90) or 90 silent days.
 -- Withdrawal: mcy_measure_forget deletes every row of one install id and is allowed even when the switch is off.
+-- LOCK ORDER (deadlock rule, 40P01 must never happen): every transaction takes locks in this one order only: (1) the per-install advisory
+-- lock 'mcy.measure:' || key, (2) the purge advisory lock 'mcy.measure.purge', (3) row locks. Everything that deletes events or installs
+-- (lazy purge, forget, key rotation, Owner delete-all) holds the purge lock first, so two deleters never lock the same rows in opposite
+-- order (events first vs install first through the cascade). Plain inserts and updates of ingest touch only their own install's rows,
+-- which the per-install lock already serialises. tests/measure-handler.test.mjs checks this order in the source.
 -- Owner: mcy_owner_measure_config_get / _set (optimistic revision, audited), _summary (aggregates with denominators), _purge_all (typed
 -- confirmation, audited). Owner only (private.mcy_live_require_owner from 20261203141401).
 -- Expand-only. RLS on, every table privilege revoked from public, anon, authenticated, service_role; RPCs security definer with an empty
@@ -85,7 +92,7 @@ create index mcy_measure_events_day_name_idx on private.mcy_measure_events (occu
 create table private.mcy_measure_daily_caps (
   scope text not null check (scope in ('events', 'new_installs')),
   day date not null,
-  count integer not null check (count >= 1 and count <= case when scope = 'events' then 50000 else 2000 end),
+  count integer not null check (count >= 1 and count <= case when scope = 'events' then 10000 else 500 end),
   primary key (scope, day)
 );
 
@@ -137,7 +144,8 @@ end $$;
 -- switching measurement off never freezes old rows) and by every Owner summary read (p_limit null = all). Nothing runs on a timer.
 -- One purge at a time: a capped purge that finds another running skips (returns 0); the uncapped one waits. Events go first, oldest day
 -- first (index on occurred_on), at most p_limit rows; an install silent for the retention period is deleted once no event of it remains,
--- so the cascade stays small. Kept: today and the 89 days before it (90 calendar days).
+-- so the cascade stays small. Kept: today and the 89 days before it (90 calendar days). Lock order: see the header; this function takes the
+-- purge lock only (step 2), so a caller may hold the per-install lock (ingest does) but must never take a per-install lock afterwards.
 create function private.mcy_measure_purge_expired(p_limit integer) returns integer language plpgsql set search_path = '' as $$
 declare
   v_today date := (pg_catalog.now() at time zone 'Asia/Ho_Chi_Minh')::date;
@@ -167,9 +175,10 @@ create function public.mcy_measure_ingest(p_install_id uuid, p_consent_version t
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_today date := (pg_catalog.now() at time zone 'Asia/Ho_Chi_Minh')::date;
-  v_install_cap constant integer := 200;
-  v_events_cap constant integer := 50000;
-  v_installs_cap constant integer := 2000;
+  v_install_cap constant integer := 40;
+  v_events_cap constant integer := 10000;
+  v_installs_cap constant integer := 500;
+  v_purge_lock constant bigint := pg_catalog.hashtextextended('mcy.measure.purge', 0);
   v_config private.mcy_measure_config;
   v_key text;
   v_len integer;
@@ -195,7 +204,12 @@ begin
     end if;
   end loop;
 
-  -- Expired rows go first, whatever the switch says (deletes only).
+  -- Lock order step 1: the per-install lock comes first (before any purge lock, see the header), so one writer per install at a time
+  -- holds the daily count and the repeat check under concurrent calls.
+  v_key := private.mcy_measure_key(p_install_id);
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy.measure:' || v_key, 0));
+
+  -- Expired rows go next, whatever the switch says (deletes only; takes the purge lock, step 2, without waiting).
   perform private.mcy_measure_purge_expired(200);
 
   -- The Owner's switch and accepted copy versions; with the switch off nothing is written.
@@ -207,13 +221,15 @@ begin
     raise exception using errcode = 'PT409', message = 'consent_version_not_accepted';
   end if;
 
-  v_key := private.mcy_measure_key(p_install_id);
-  -- One writer per install at a time, so the daily count and the repeat check hold under concurrent calls.
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy.measure:' || v_key, 0));
   -- The server enforces the rotation the client promises: a key silent for 90 days, or first seen 97 days ago (90 + 7 days of grace),
-  -- is deleted with its events and the caller starts again as a new install.
-  delete from private.mcy_measure_installs i
-  where i.install_key = v_key and (i.last_on <= v_today - 90 or i.first_on <= v_today - 97);
+  -- is deleted with its events and the caller starts again as a new install. The delete cascades to the events, so it holds the purge
+  -- lock (step 2, waiting if a purge runs; the key lock above is already held, which is the allowed order).
+  if exists (select 1 from private.mcy_measure_installs i
+    where i.install_key = v_key and (i.last_on <= v_today - 90 or i.first_on <= v_today - 97)) then
+    perform pg_catalog.pg_advisory_xact_lock(v_purge_lock);
+    delete from private.mcy_measure_installs i
+    where i.install_key = v_key and (i.last_on <= v_today - 90 or i.first_on <= v_today - 97);
+  end if;
 
   insert into private.mcy_measure_installs (install_key, first_on, last_on, consent_version)
   values (v_key, v_today, v_today, p_consent_version)
@@ -264,7 +280,9 @@ declare
 begin
   if p_install_id is null then raise exception using errcode = '22023', message = 'invalid_measure_request'; end if;
   v_key := private.mcy_measure_key(p_install_id);
+  -- Lock order (header): the per-install lock, then the purge lock (waiting), then the rows; the delete cascades to the events.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy.measure:' || v_key, 0));
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy.measure.purge', 0));
   select pg_catalog.count(*)::integer into v_events from private.mcy_measure_events e where e.install_key = v_key;
   delete from private.mcy_measure_installs i where i.install_key = v_key;
   get diagnostics v_installs = row_count;
@@ -290,7 +308,7 @@ begin
     'events', (select pg_catalog.count(*) from private.mcy_measure_events),
     'events_today', coalesce((select c.count from private.mcy_measure_daily_caps c where c.scope = 'events' and c.day = v_today), 0),
     'new_installs_today', coalesce((select c.count from private.mcy_measure_daily_caps c where c.scope = 'new_installs' and c.day = v_today), 0),
-    'limits', pg_catalog.jsonb_build_object('events_per_day', 50000, 'new_installs_per_day', 2000, 'events_per_install_per_day', 200, 'retention_days', 90));
+    'limits', pg_catalog.jsonb_build_object('events_per_day', 10000, 'new_installs_per_day', 500, 'events_per_install_per_day', 40, 'retention_days', 90));
 end $$;
 
 create function public.mcy_owner_measure_config_set(p_actor uuid, p_enabled boolean, p_versions text[], p_expected_revision integer)
@@ -320,7 +338,11 @@ begin
   perform private.mcy_live_audit(p_actor, 'measure.config_update', 'mcy_measure_config', null, null,
     pg_catalog.jsonb_build_object('enabled', v_config.enabled, 'accepted_versions', pg_catalog.cardinality(v_config.accepted_consent_versions),
       'revision', v_config.revision));
-  return private.mcy_measure_config_json(v_config);
+  -- Switching on with no accepted copy version is allowed (it is a way to pause intake) but every request is then refused with PT409, so
+  -- the answer says so instead of leaving the Owner to wonder why nothing arrives.
+  return private.mcy_measure_config_json(v_config) || case
+    when v_config.enabled and pg_catalog.cardinality(v_config.accepted_consent_versions) = 0
+      then pg_catalog.jsonb_build_object('warning', 'enabled_without_accepted_versions') else '{}'::jsonb end;
 end $$;
 
 -- Aggregates for the Owner screen. Every figure comes with its denominator; hiding a rate for a small sample is the screen's job.
@@ -424,9 +446,12 @@ begin
   if p_confirm is distinct from 'delete-all-measurement-data' then
     raise exception using errcode = '22023', message = 'confirmation_required';
   end if;
+  -- Lock order (header): the purge lock (waiting). It holds no per-install lock, so a concurrent ingest of one install may still touch
+  -- its own rows; installs go first and take the events with them through the cascade (installs, then events, then counters, the same
+  -- order every ingest uses), so a deleting transaction never waits for an event row while holding the install row of the same writer.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy.measure.purge', 0));
   select pg_catalog.count(*)::integer into v_events from private.mcy_measure_events;
   select pg_catalog.count(*)::integer into v_installs from private.mcy_measure_installs;
-  delete from private.mcy_measure_events where true;
   delete from private.mcy_measure_installs where true;
   delete from private.mcy_measure_daily_caps where true;
   perform private.mcy_live_audit(p_actor, 'measure.purge_all', 'mcy_measure_events', null, 'Owner deleted all measurement data',
@@ -453,7 +478,7 @@ grant execute on function public.mcy_measure_ingest(uuid, text, text, text, json
   public.mcy_owner_measure_purge_all(uuid, text)
   to service_role;
 comment on function public.mcy_measure_ingest(uuid, text, text, text, jsonb)
-  is 'Stores up to 20 anonymous measurement events of one random install (closed list, no identity). Service role only (Edge mcy-measure). Switch off by default; limits 200 events per install per day, 50,000 events and 2,000 new installs per day; lazily deletes up to 200 expired rows.';
+  is 'Stores up to 20 anonymous measurement events of one random install (closed list, no identity). Service role only (Edge mcy-measure). Switch off by default; limits 40 events per install per day, 10,000 events and 500 new installs per day; lazily deletes up to 200 expired rows.';
 comment on function public.mcy_measure_forget(uuid)
   is 'Deletes every measurement row of one random install id (withdrawal). Service role only (Edge mcy-measure); allowed with the switch off.';
 comment on function public.mcy_owner_measure_config_get(uuid) is 'Owner reads the measurement switch, accepted consent versions and row counts.';

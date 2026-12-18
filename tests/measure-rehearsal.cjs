@@ -175,7 +175,7 @@ test('Owner config: only the Owner, optimistic revision, closed version names, a
   }
   const first = await cfgGet(O);
   assert.deepEqual([first.enabled, first.accepted_consent_versions, first.installs, first.events], [false, [], 0, 0]);
-  assert.deepEqual(first.limits, { events_per_day: 50000, new_installs_per_day: 2000, events_per_install_per_day: 200, retention_days: 90 });
+  assert.deepEqual(first.limits, { events_per_day: 10000, new_installs_per_day: 500, events_per_install_per_day: 40, retention_days: 90 });
   for (const bad of [['Bad Version'], ['a'], [''], ['UPPER-1.0'], [VERSION, VERSION], Array.from({ length: 11 }, (_, i) => `v-${i}.0`), [null]]) {
     await refused(() => cfgSet(O, true, bad, first.revision), '22023');
   }
@@ -188,6 +188,11 @@ test('Owner config: only the Owner, optimistic revision, closed version names, a
   const audit = await admin(() => db.query("select actor_id, action, metadata from private.audit_events where action = 'measure.config_update'").then(r => r.rows));
   assert.equal(audit.length, 1);
   assert.deepEqual([audit[0].actor_id, audit[0].metadata], [O, { enabled: true, accepted_versions: 1, revision: first.revision + 1 }]);
+  assert.equal(set.warning, undefined, 'no warning when versions are listed');
+  // Switching on with an empty list is allowed (a pause) but the answer says every request will be refused.
+  const empty = await cfgSet(O, true, [], set.revision);
+  assert.deepEqual([empty.enabled, empty.accepted_consent_versions, empty.warning], [true, [], 'enabled_without_accepted_versions']);
+  assert.equal((await cfgSet(O, false, [], empty.revision)).warning, undefined, 'off with no versions is the default state: no warning');
   await setConfig(true, [VERSION, 'measurement-review-0.2']);
 });
 
@@ -275,8 +280,8 @@ test('ingest: every shape outside the closed list is refused whole (22023), and 
     await assert.rejects(() => bare('tv', '1.0.0'), e => e.code === '23514');
     await assert.rejects(() => bare('web', 'v1'), e => e.code === '23514');
     await assert.rejects(() => db.query('insert into private.mcy_measure_installs values ($1, current_date, current_date, $2)', ['not-a-hash', VERSION]), e => e.code === '23514');
-    await assert.rejects(() => db.query("insert into private.mcy_measure_daily_caps values ('events', current_date, 50001)"), e => e.code === '23514');
-    await assert.rejects(() => db.query("insert into private.mcy_measure_daily_caps values ('new_installs', current_date, 2001)"), e => e.code === '23514');
+    await assert.rejects(() => db.query("insert into private.mcy_measure_daily_caps values ('events', current_date, 10001)"), e => e.code === '23514');
+    await assert.rejects(() => db.query("insert into private.mcy_measure_daily_caps values ('new_installs', current_date, 501)"), e => e.code === '23514');
     await db.exec('delete from private.mcy_measure_installs');
   });
 });
@@ -295,12 +300,12 @@ test('consent: a version the Owner has not accepted is refused with PT409 and no
   await setConfig(true, [VERSION, 'measurement-review-0.2']);
 });
 
-test('limits: 200 events per install per day, 2,000 new installs and 50,000 events per day in total, each PT429 with nothing kept', async () => {
+test('limits: 40 events per install per day, 500 new installs and 10,000 events per day in total, each PT429 with nothing kept', async () => {
   await clear();
   const heavy = randomUUID();
-  for (let i = 0; i < 10; i++) assert.equal((await ingest(heavy, Array.from({ length: 20 }, () => ev('lesson_complete', { source: 'today' })))).accepted, 20);
+  for (let i = 0; i < 2; i++) assert.equal((await ingest(heavy, Array.from({ length: 20 }, () => ev('lesson_complete', { source: 'today' })))).accepted, 20);
   await refused(() => ingest(heavy, [ev('checkin_open')]), 'PT429', 'measure_install_daily_cap');
-  assert.equal(await count('mcy_measure_events', 'install_key = $1', [keyOf(heavy)]), 200);
+  assert.equal(await count('mcy_measure_events', 'install_key = $1', [keyOf(heavy)]), 40);
   // Another install is not affected, and yesterday's rows of the same install do not count against today.
   assert.equal((await ingest(randomUUID(), [ev('checkin_open')])).accepted, 1);
   await admin(() => db.query(`update private.mcy_measure_events set occurred_on = ${today} - 1 where install_key = $1`, [keyOf(heavy)]));
@@ -308,17 +313,17 @@ test('limits: 200 events per install per day, 2,000 new installs and 50,000 even
 
   // Global events per day: the request that would pass the cap fails whole, the counter does not move, the new install rolls back.
   await clear();
-  await admin(() => db.query(`insert into private.mcy_measure_daily_caps values ('events', ${today}, 49990)`));
+  await admin(() => db.query(`insert into private.mcy_measure_daily_caps values ('events', ${today}, 9990)`));
   await refused(() => ingest(randomUUID(), Array.from({ length: 11 }, () => ev('checkin_open'))), 'PT429', 'measure_daily_cap');
   assert.equal(await count('mcy_measure_events'), 0);
   assert.equal(await count('mcy_measure_installs'), 0);
-  assert.equal(await admin(() => q(db, "select count as v from private.mcy_measure_daily_caps where scope = 'events'")), 49990);
+  assert.equal(await admin(() => q(db, "select count as v from private.mcy_measure_daily_caps where scope = 'events'")), 9990);
   assert.equal(await count('mcy_measure_daily_caps', "scope = 'new_installs'"), 0);
   assert.equal((await ingest(randomUUID(), Array.from({ length: 10 }, () => ev('checkin_open')))).accepted, 10);
-  assert.equal(await admin(() => q(db, "select count as v from private.mcy_measure_daily_caps where scope = 'events'")), 50000);
+  assert.equal(await admin(() => q(db, "select count as v from private.mcy_measure_daily_caps where scope = 'events'")), 10000);
   await refused(() => ingest(randomUUID(), [ev('checkin_open')]), 'PT429', 'measure_daily_cap');
   // Repeats add nothing to the counter, so a full day still answers them.
-  await admin(() => db.query("update private.mcy_measure_daily_caps set count = 49999 where scope = 'events'"));
+  await admin(() => db.query("update private.mcy_measure_daily_caps set count = 9999 where scope = 'events'"));
   const known = randomUUID();
   const again = ev('checkin_save');
   assert.equal((await ingest(known, [again])).accepted, 1);
@@ -326,7 +331,7 @@ test('limits: 200 events per install per day, 2,000 new installs and 50,000 even
 
   // New installs per day.
   await clear();
-  await admin(() => db.query(`insert into private.mcy_measure_daily_caps values ('new_installs', ${today}, 1999)`));
+  await admin(() => db.query(`insert into private.mcy_measure_daily_caps values ('new_installs', ${today}, 499)`));
   const last = randomUUID();
   assert.equal((await ingest(last, [ev('app_open')])).accepted, 1);
   await refused(() => ingest(randomUUID(), [ev('app_open')]), 'PT429', 'measure_new_install_cap');
@@ -523,9 +528,9 @@ test('a retry of events already stored is answered as duplicates even at the per
   await clear();
   const install = randomUUID();
   const lastBatch = Array.from({ length: 20 }, () => ev('lesson_complete', { source: 'today' }));
-  for (let i = 0; i < 9; i++) await ingest(install, Array.from({ length: 20 }, () => ev('lesson_complete', { source: 'today' })));
+  await ingest(install, Array.from({ length: 20 }, () => ev('lesson_complete', { source: 'today' })));
   assert.equal((await ingest(install, lastBatch)).accepted, 20);
   assert.deepEqual(await ingest(install, lastBatch), { collecting: true, accepted: 0, duplicates: 20 });
   await refused(() => ingest(install, [ev('checkin_open')]), 'PT429', 'measure_install_daily_cap');
-  assert.equal(await count('mcy_measure_events'), 200);
+  assert.equal(await count('mcy_measure_events'), 40);
 });

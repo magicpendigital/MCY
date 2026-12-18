@@ -220,3 +220,47 @@ test('contract numbers match the migration the database enforces', async () => {
     ['daily cap check (events)', new RegExp(`scope = 'events' then ${MEASURE_LIMITS.eventsPerDayTotal} else ${MEASURE_LIMITS.newInstallsPerDay} end`)],
   ]) assert.match(sql, pattern, label);
 });
+
+// Deadlock rule (40P01 must never reach a caller). A single PGlite connection cannot produce a real deadlock, so tests/measure-rehearsal.cjs
+// cannot catch one; this reads the migration and pins the one lock order instead: (1) per-install advisory lock, (2) purge advisory lock,
+// (3) row locks. Every function that deletes events or installs must take the purge lock before its first delete, and nothing may take a
+// per-install lock after the purge lock. Real concurrency (two connections) is CHƯA KIỂM until the staging apply.
+test('lock order: every deleter takes the purge lock before it deletes, and the per-install lock always comes first', async () => {
+  const sql = await readFile(new URL('../supabase/migrations/20261218090000_anonymous_measurement.sql', import.meta.url), 'utf8');
+  const body = name => {
+    const start = sql.search(new RegExp(`create function ${name.replace('.', '\\.')}\\(`));
+    assert.ok(start >= 0, `${name} exists`);
+    const end = sql.indexOf('end $$;', start);
+    return sql.slice(start, end).split('\n').filter(line => !/^\s*--/.test(line)).join('\n');
+  };
+  const keyLock = /pg_advisory_xact_lock\(pg_catalog\.hashtextextended\('mcy\.measure:'/;
+  const purgeLock = /pg_advisory_xact_lock\((?:v_purge_lock|pg_catalog\.hashtextextended\('mcy\.measure\.purge', 0\))\)/;
+  const firstDelete = /\bdelete from private\.mcy_measure_(?:events|installs)/;
+
+  const ingest = body('public.mcy_measure_ingest');
+  assert.ok(ingest.search(keyLock) >= 0 && ingest.search(keyLock) < ingest.indexOf('mcy_measure_purge_expired('), 'ingest: key lock before the capped purge');
+  const rotationDelete = ingest.search(firstDelete);
+  assert.ok(rotationDelete > ingest.search(keyLock), 'ingest: the rotation delete comes after the key lock');
+  assert.ok(ingest.search(purgeLock) > ingest.search(keyLock) && ingest.search(purgeLock) < rotationDelete, 'ingest: the rotation delete holds the purge lock');
+  assert.equal(ingest.match(/delete from private\.mcy_measure_installs/g).length, 1, 'ingest deletes installs only in the rotation branch');
+
+  const forget = body('public.mcy_measure_forget');
+  assert.ok(forget.search(keyLock) >= 0 && forget.search(keyLock) < forget.search(purgeLock) && forget.search(purgeLock) < forget.search(firstDelete), 'forget: key lock, purge lock, delete');
+
+  const purgeAll = body('public.mcy_owner_measure_purge_all');
+  assert.ok(purgeAll.search(purgeLock) >= 0 && purgeAll.search(purgeLock) < purgeAll.search(firstDelete), 'purge_all: purge lock before the first delete');
+  assert.doesNotMatch(purgeAll, keyLock, 'purge_all takes no per-install lock after the purge lock');
+  assert.doesNotMatch(purgeAll, /delete from private\.mcy_measure_events/, 'purge_all lets the cascade remove events with their install (install row first)');
+
+  const purge = body('private.mcy_measure_purge_expired');
+  assert.match(purge, /pg_(?:try_)?advisory_xact_lock\(v_lock\)/);
+  assert.ok(purge.search(/pg_try_advisory_xact_lock\(v_lock\)/) < purge.search(firstDelete), 'purge: lock before delete');
+  assert.doesNotMatch(purge, keyLock, 'purge takes no per-install lock');
+  assert.match(sql, /v_lock constant bigint := pg_catalog\.hashtextextended\('mcy\.measure\.purge', 0\);/);
+
+  // No other function may delete events or installs: a new deleter must be added to the order above on purpose.
+  const deleters = [...sql.matchAll(/create function ([a-z_.]+)\(/g)].map(m => m[1]).filter(name => firstDelete.test(body(name)));
+  assert.deepEqual(deleters.sort(), ['private.mcy_measure_purge_expired', 'public.mcy_measure_forget', 'public.mcy_measure_ingest', 'public.mcy_owner_measure_purge_all']);
+  // The summary read purges everything through the same function, which waits for the purge lock and holds no per-install lock.
+  assert.match(body('public.mcy_owner_measure_summary'), /mcy_measure_purge_expired\(null\)/);
+});

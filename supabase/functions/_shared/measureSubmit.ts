@@ -2,8 +2,11 @@
 // gave `invite-open` on 30/11 because guests have no account; plan plans/active/2026-12-18-anonymous-measurement-p1-1.md).
 // Nothing here trusts the caller: strict closed shape (measureContract.ts), tiny bounded body, app origins only, and the database
 // functions keep their own checks and limits. Anonymity rules this file must keep:
-// - It never reads Authorization, cookies, the IP, X-Forwarded-For or any other header except Origin and Content-Type, never logs
-//   anything and never echoes input. No IP is hashed or stored here (unlike mcy-feedback): limits are per random install key and global.
+// - Our code never reads Authorization, cookies, the IP, X-Forwarded-For or any other header except Origin and Content-Type, never logs
+//   anything and never echoes input. No IP is hashed or stored by this function or the database (unlike mcy-feedback): limits are per
+//   random install key and global. That is NOT a claim that no IP exists anywhere on the path: the gateway / Edge provider may record
+//   IP addresses and User-Agent in its own infrastructure logs (CHƯA KIỂM; the privacy text must not say "no IP anywhere").
+//   The stored install key is a pseudonym (unsalted sha256 of a random id), not absolute anonymity.
 // - The answer never says whether a given install existed. `forget` always answers {ok:true}.
 // - Server-side consent evidence is the Owner's switch and accepted copy versions (database); the server cannot prove a given device
 //   consented, so the client sends only after the person agreed.
