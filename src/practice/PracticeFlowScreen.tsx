@@ -11,6 +11,7 @@ import type { FreeCourse } from "../courses/freeCourses";
 import { CLIENT_TURN_TIMEOUT_MS, startTurnGuard } from "./turnGuard";
 import { autoSelectAllowed, autoSelectKey, createAutoSelect, LAYER2_SILENT_ERRORS, PRACTICE_CONTRACT_V2, readLayer2Answer, resolveLayer2Choice, selectPlanBody, type Layer2Selected, type Layer2Target, type PracticeContractVersion } from "./layer2Client";
 import type { ChutRegionId } from "../chut/sequences";
+import { AI_CLIENT_ENABLED } from "../app/aiClientGate";
 
 export { CLIENT_TURN_TIMEOUT_MS };
 
@@ -97,7 +98,8 @@ export default function PracticeFlowScreen(p: Props) {
   const plan = result?.status === "selected" && result.contextRevision === context.revision ? result.plan : null;
   /** `auto` (U5): the request the screen sends on its own; every failure of it is silent and the rule suggestion stays. */
   const invoke = async (action: "select_plan" | "start_plan", auto = false) => {
-    if (busy.current || pending || stopped || !p.userId || !p.consentCurrent || !p.active) return;
+    // B12 (Owner 19/12): never a request to the assistant while the AI client is off (the route is not offered either).
+    if (!AI_CLIENT_ENABLED || busy.current || pending || stopped || !p.userId || !p.consentCurrent || !p.active) return;
     if (auto && typeof navigator !== "undefined" && navigator.onLine === false) return;
     busy.current = true;
     const requestSignature = signature;

@@ -10,6 +10,7 @@ import { useDemo } from "../../app/state";
 import { hasCurrentAiConsent } from "../../app/predicates";
 import { RouteSuspense } from "../../app/RouteSuspense";
 import { useRoutes } from "../../app/navigation";
+import { AI_CLIENT_ENABLED } from "../../app/aiClientGate";
 
 const PracticeFlowScreen = lazy(() => import("../../practice/PracticeFlowScreen"));
 
@@ -21,7 +22,8 @@ export function PracticeRoute() {
   const routes = useRoutes();
   const { state, update } = useDemo();
   const active = flow.current.id === routes.dailyPractice.id;
-  const invite = active && !!state.userId && !freeTierAsked.has(state.userId)
+  // B12 (Owner 19/12): no free-tier invite while the AI client is off.
+  const invite = AI_CLIENT_ENABLED && active && !!state.userId && !freeTierAsked.has(state.userId)
     && shouldInviteFreeTier({ signedIn: state.signedIn, freeTier: state.aiFreeTier, mainAiConsentCurrent: hasCurrentAiConsent(state) });
   useEffect(() => {
     if (!invite || !state.userId || freeTierAsked.has(state.userId)) return;

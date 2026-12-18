@@ -3,6 +3,7 @@ import { getSupabaseClient } from "../backend/supabase";
 import { CHUT_TEXT_CAPABILITY_BODY, CHUT_TEXT_FUNCTION, parseChutTextCapability } from "../chut/chutTextAssist";
 import { hasCurrentAiConsent } from "./predicates";
 import { useDemo } from "./state";
+import { AI_CLIENT_ENABLED } from "./aiClientGate";
 
 /**
  * Slice U3 (boards AI7/AI8): asks the server once per account and ai_processing consent whether the "Viết cho Chút" box may
@@ -15,7 +16,8 @@ export function ChutTextCapabilityObserver() {
   const consentCurrent = hasCurrentAiConsent(state);
   useEffect(() => {
     const actor = state.userId;
-    if (!actor || !state.signedIn || !consentCurrent) { setState(p => p.chutText ? { ...p, chutText: null, chutTextNotice: null } : p); return; }
+    // B12 (Owner 19/12): with the AI client off no capability call is made and no box is offered.
+    if (!AI_CLIENT_ENABLED || !actor || !state.signedIn || !consentCurrent) { setState(p => p.chutText ? { ...p, chutText: null, chutTextNotice: null } : p); return; }
     const controller = new AbortController();
     void (async () => {
       let capability = null;

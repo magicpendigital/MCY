@@ -4,13 +4,15 @@ import { parseFreeTierTestCapability } from "../../supabase/functions/_shared/ai
 import { PRACTICE_CAPABILITY_BODY, readPracticeCapability } from "../practice/layer2Client";
 import type { DemoState } from "./model";
 import { useDemo } from "./state";
+import { AI_CLIENT_ENABLED } from "./aiClientGate";
 
 export function PracticeCapabilityObserver() {
   const { state, setState } = useDemo();
   const user = useRef(state.userId); user.current = state.userId;
   useEffect(() => {
     const actor = state.userId;
-    if (!actor || !state.signedIn) { setState(p => ({ ...p, aiCapability: "disabled", aiPracticeContract: null, aiFreeTier: null, aiFreeTierNotice: null })); return; }
+    // B12 (Owner 19/12): with the AI client off nothing is asked; the state reads as "AI off", exactly as for a guest.
+    if (!AI_CLIENT_ENABLED || !actor || !state.signedIn) { setState(p => ({ ...p, aiCapability: "disabled", aiPracticeContract: null, aiFreeTier: null, aiFreeTierNotice: null })); return; }
     const controller = new AbortController();
     // U4: a re-check keeps the last confirmed contract until the new answer arrives, so a request sent meanwhile never
     // falls back to a v1 body against a v2 server. Sign-out (above) and the new answer replace it.

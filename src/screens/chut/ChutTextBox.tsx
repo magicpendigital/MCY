@@ -19,6 +19,7 @@ import {
 import { startTurnGuard } from "../../practice/turnGuard";
 import { formatMessage, msg, type AppLocale } from "../../i18n";
 import { useChutTextConsent } from "./useChutTextConsent";
+import { AI_CLIENT_ENABLED } from "../../app/aiClientGate";
 
 // Slice U3 (plans/done/2026-12-06-ai-ui-build.md; boards AI7, AI8, AI9). The "Viết cho Chút" box on the Hôm nay card.
 // Order for one sentence (board AI8 "Thứ tự xử lý"): the device parser first (stop → stop screen; understood → chips,
@@ -41,6 +42,8 @@ const regionLabel = (id: ChutRegionId | null) => chutRegion(id ?? undefined)?.la
 
 /** The consent explanation (the "i" card of board AI7 screen 3). Provider name and policy link are TODO-Owner placeholders. */
 export function ChutTextInfoCard({ locale }: { locale: AppLocale }) {
+  // B12 (Owner 19/12): the TODO-Owner provider placeholders never reach a learner while the AI client is off.
+  if (!AI_CLIENT_ENABLED) return null;
   const rows = [["sentLabel", "sent"], ["notSentLabel", "notSent"], ["neverLabel", "never"], ["idsLabel", "ids"], ["doesLabel", "does"], ["doesNotLabel", "doesNot"]] as const;
   return <dl className="mcy-chut-text-info" data-testid="chut-text-info">
     {rows.map(([label, text]) => <div key={label}><dt>{msg(locale, `chut.consent.${label}`)}</dt><dd>{msg(locale, `chut.consent.${text}`)}</dd></div>)}
@@ -73,6 +76,7 @@ export function ChutTextConsentSheet({ open, stale, onOpenChange, onAnswered }: 
     onAnswered(granted);
   };
   const title = msg(locale, stale ? "chut.consent.titleStale" : "chut.consent.title");
+  if (!AI_CLIENT_ENABLED) return null; // B12: no AI consent sheet while the AI client is off.
   return <BottomSheet open={open} onOpenChange={onOpenChange} title={title} snap={0.74}>
     <div className="mcy-chut-consent" data-testid="chut-text-consent">
       <div className="mcy-chut-consent-head">
@@ -103,6 +107,8 @@ export function ChutTextConsentSheet({ open, stale, onOpenChange, onAnswered }: 
 /** The mode of the box for this learner, from the capability the server reported. */
 export function useChutTextMode(): ChutTextBoxMode {
   const { state } = useDemo();
+  // B12 (Owner 19/12): no "Viết cho Chút" box (nor its declined line) while the AI client is off.
+  if (!AI_CLIENT_ENABLED) return "absent";
   return chutTextBoxMode({ signedIn: state.signedIn, aiConsentCurrent: hasCurrentAiConsent(state), capability: state.chutText });
 }
 
@@ -146,7 +152,7 @@ export function ChutTextBox({ mode }: { mode: ChutTextBoxMode }) {
 
   const send = async (sentence: string) => {
     const userId = state.userId;
-    if (!userId) { sentFallback(); return; }
+    if (!AI_CLIENT_ENABLED || !userId) { sentFallback(); return; } // B12: nothing leaves the device while the AI client is off.
     cancel();
     const token = generation.current;
     const controller = new AbortController(); abort.current = controller;
