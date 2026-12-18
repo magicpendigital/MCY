@@ -2,6 +2,12 @@
 // trial-ended note for the Gemini free-tier test consent. Fixtures only (https://mcy-playwright.invalid); no staging, no
 // real provider. A fixture pass is UI evidence, not RLS, auth or device evidence.
 import { expect, test, type Page } from "@playwright/test";
+import { AI_CLIENT_ENABLED } from "../src/app/aiClientGate";
+
+// B12 (Owner 19/12): Release 1.0 ships with AI_CLIENT_ENABLED = false; no free-tier test state is fetched and the invite and
+// card cannot be reached (tests/ai-client-gate.test.mjs, tests/chut-text-box.spec.ts "AI client off"). The whole file is
+// skipped, not loosened, and runs again unchanged when the switch flips at M3.
+test.skip(!AI_CLIENT_ENABLED, "AI client off for Release 1.0 (Owner 19/12, B12); runs again when AI_CLIENT_ENABLED flips at M3");
 
 const actor = "11111111-1111-4111-8111-111111111111";
 const VERSION = "ai-free-tier-test-review-1.0";
