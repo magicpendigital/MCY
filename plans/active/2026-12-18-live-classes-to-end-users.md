@@ -258,3 +258,4 @@ Mỗi câu kèm khuyến nghị (đồng ý mặc định nếu Owner nói "theo
 - [ ] 5 L2: đưa vào môi trường thật ở dạng tắt (cùng B1), thử thật theo vai, Owner ký chữ, Owner Day lớp
 - [ ] 6 L3: bật Mức 1 (Owner tự bấm) và chạy 4 buổi
 - [ ] 7 L4: bật Mức 2 (thư, `.ics`)
+- Owner chọn "theo đề xuất" cho 14 câu mục "Cần duyệt" ngày 18/12/2026 (chat): phương án C, ngoại lệ đóng băng có điều kiện, Mức 1 theo mục 8.4. Chưa làm bước nào; công tắc vẫn tắt.

@@ -220,3 +220,4 @@ Thêm hai câu cho Owner trả lời: bản gốc 10/12 do ai điền; 4 mục c
 - Hậu quả hạn 27/12 (hết hạn gán, Owner giao lại) đọc từ migration, README và tài liệu; chưa thử trên staging.
 - Luồng "hỏi lại" chỉ là mô tả: chưa có bản vẽ canvas, chưa rà soát người dùng, hiệu năng, bảo mật; chữ nháp chưa qua Owner và người duyệt; chưa thử iPhone iOS 15 hay TalkBack.
 - Không có bản duyệt nào được ghi hay đổi; nhãn `proposed_pending_named_reviewer` và danh sách 46 cụm không đổi.
+- Owner chọn "theo phương án đề xuất" cho 4 câu ngày 18/12/2026 (chat). Chưa sửa danh sách dừng hay nhãn; Owner tự điền mục 4 và chuyển phiếu.
