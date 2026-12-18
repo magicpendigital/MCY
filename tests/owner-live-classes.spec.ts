@@ -18,7 +18,7 @@ test('Owner opens the tab, the teacher select lists active teachers only, and cr
   await installOwner(page, f);
   await openOwnerLive(page);
   const tabs = await page.getByRole('navigation', { name: 'Các phần quản trị' }).getByRole('button').allTextContents();
-  expect(tabs.slice(-3)).toEqual(['Góp ý', 'Nhật ký email', 'Lớp trực tuyến']);
+  expect(tabs.slice(-4)).toEqual(['Góp ý', 'Nhật ký email', 'Lớp trực tuyến', 'Đo lường']);
   const panel = page.getByRole('region', { name: 'Lớp trực tuyến' });
   await expect(panel.getByRole('heading', { name: 'Đợt học và ghi danh' })).toBeVisible();
   await expect(panel.getByText('Lớp trực tuyến: đang bật')).toBeVisible();
