@@ -7,15 +7,17 @@
     "stagingOrganizationId": "rzbpjfrndhrtxagpgdre",
     "productionOrganizationId": "rzbpjfrndhrtxagpgdre",
     "productionProvisioning": "same-project-promotion-blocked-until-target-cost-recovery-security-review",
-    "observedOrganizationId": "drxbmvimiekeoeesgssp",
-    "allocationStatus": "transfer-planned-not-executed-staging-not-production",
-    "allocationPlan": "docs/release/SUPABASE_ALLOCATION_2026-10-05.md",
-    "development": "local-synthetic-no-additional-paid-project"
+    "allocationStatus": "staging-only; separate production project and restore rehearsal (B1 cutover) not executed; Pro upgrade pending Owner",
+    "allocationPlan": "plans/active/2026-12-18-backend-b1-cutover.md (supersedes docs/release/SUPABASE_ALLOCATION_2026-10-05.md)",
+    "development": "local-synthetic-no-additional-paid-project",
+    "observedOrganization": "MagicpenDigital, plan Free (read-only check 2026-12-18, PLAN.md section 4; organization id not re-read). No backup/PITR on Free."
   },
   "blockers": [
-    "MCY three local-only migrations remain pending in the 2026-10-03 source report; independently review compatibility and current ledger before clearing.",
+    "Remote migration history not reconciled: local has 76 files up to 20261214074758 plus one unapplied measurement migration; reconcile read-only before applying anything (PLAN.md section 4, 2026-12-19).",
     "Official migration-list and authenticated learner A/B, teacher, reviewer and Owner evidence remain incomplete; source-only tests do not clear this gate.",
-    "MCY desired org is MagicpenDigital Pro; observed project still belongs to Nilaza Free. Transfer, exact costs and target promotion have not been executed/approved by this planning update."
+    "No production backend: mcy-staging is the only project (MagicpenDigital org, Free plan, no backup/PITR as of 2026-12-18); B1 cutover with restore rehearsal is planned, not executed, and needs Owner approval and the Pro upgrade.",
+    "PGlite rehearsal suite not fully green on a fresh checkout (A3 2026-12-19: 45 PASS, 4 old FAIL, 1 timeout); R3 backend changes need a green rehearsal.",
+    "Measurement migration and Edge mcy-measure are local only (not applied, not deployed); the client offer stays closed (MEASURE_OFFER_OPEN=false) until the Owner asks to apply."
   ],
   "inputRoots": [
     "src",
@@ -114,5 +116,12 @@
       "allowNotApplicable": false
     }
   ],
-  "validationResultType": "EvidenceBundleValidation"
+  "validationResultType": "EvidenceBundleValidation",
+  "androidNextRelease": {
+    "versionCode": 10,
+    "versionName": "1.0.8",
+    "label": "RC1",
+    "source": "docs/release/RC1_SCOPE.vi.md section 1 (proposal) and PLAN.md section 3 row 10a (Owner approved running -Build for RC1 with 10 / 1.0.8 on 2026-12-18)",
+    "note": "scripts/play-release.ps1 refuses -Build/-DryRun unless -VersionCode and -VersionName equal these values; change both here in a reviewed commit for the next release."
+  }
 }
