@@ -106,11 +106,12 @@ function Invoke-Preconditions {
       try { $runs = Invoke-Native "gh" @("run", "list", "--commit", $full, "--workflow", "quality.yml", "--limit", "20", "--json", "conclusion,status,databaseId,createdAt") }
       finally { Pop-Location }
       $list = $null
-      if ($runs.Code -eq 0) { try { $list = @($runs.Out | ConvertFrom-Json) } catch { $list = $null } }
+      # Windows PowerShell 5.1 emits a JSON array as one object; re-enumerate it so an empty array counts as zero runs.
+      if ($runs.Code -eq 0) { try { $parsed = ConvertFrom-Json $runs.Out; $list = @($parsed | ForEach-Object { $_ } | Where-Object { $null -ne $_ }) } catch { $list = $null } }
       if ($runs.Code -ne 0 -or $null -eq $list) { & $add "CI xanh trên commit" "FAIL" "Không đọc được danh sách lần chạy CI: $($runs.Out)" }
       elseif ($list.Count -eq 0) { & $add "CI xanh trên commit" "FAIL" "Chưa có lần chạy CI nào cho commit này (có thể commit chưa được đẩy lên GitHub). Không dựng bản chưa qua CI." }
       else {
-        $latest = $list | Sort-Object { [datetime]$_.createdAt } -Descending | Select-Object -First 1
+        $latest = $list | Sort-Object { "$($_.createdAt)" } -Descending | Select-Object -First 1
         if ($latest.status -ne "completed") { & $add "CI xanh trên commit" "FAIL" "CI đang chạy (run $($latest.databaseId)). Đợi chạy xong rồi thử lại." }
         elseif ($latest.conclusion -ne "success") { & $add "CI xanh trên commit" "FAIL" "Lần chạy CI mới nhất (run $($latest.databaseId)) kết quả '$($latest.conclusion)', không phải xanh. Không dựng." }
         else { & $add "CI xanh trên commit" "PASS" "run $($latest.databaseId) success" }
