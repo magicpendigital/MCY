@@ -1,5 +1,9 @@
+import { projectUrlInAllowlist } from "./projectGate.ts";
+
 export type AiGateEnvironment = {
   supabaseUrl?: string;
+  /** Raw MCY_AI_ALLOWED_PROJECT_URLS from the server environment (projectGate.ts); undefined = the old staging URL. */
+  allowedProjectUrls: string | undefined;
   stagingEnabled?: string;
   spendControlApproved?: string;
   providerApiKey?: string;
@@ -11,11 +15,9 @@ export type AiGateEnvironment = {
  */
 export type AiGateStatus = { stagingUrl: boolean; stagingFlag: boolean; spendControlFlag: boolean; providerKey: boolean };
 
-const STAGING_SUPABASE_URL = "https://mhumbczqrzutdnraafhs.supabase.co";
-
 export function aiSpendGateStatus(environment: AiGateEnvironment): AiGateStatus {
   return {
-    stagingUrl: environment.supabaseUrl?.replace(/\/$/, "") === STAGING_SUPABASE_URL,
+    stagingUrl: projectUrlInAllowlist(environment.allowedProjectUrls, environment.supabaseUrl),
     stagingFlag: environment.stagingEnabled === "true",
     spendControlFlag: environment.spendControlApproved === "true",
     providerKey: Boolean(environment.providerApiKey?.trim()),

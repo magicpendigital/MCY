@@ -1,4 +1,5 @@
 import { aiSpendGateOpen } from "./aiGates.ts";
+import { AI_PROJECT_URLS_ENV, projectGateOpen } from "./projectGate.ts";
 import { isPracticeContext, eligibleSessions, isReviewedSession, planReason, PRACTICE_CONTRACT_VERSION, type PracticeContext } from "./practiceContract.ts";
 import { AI_PROVIDER_DESCRIPTORS, createAiProvider, isAiProviderId } from "./aiProviders/registry.ts";
 import { isAiProviderError } from "./aiProviders/errors.ts";
@@ -42,7 +43,6 @@ export type AiAssistantDependencies = {
   newRequestId(): string;
 };
 
-export const AI_STAGING_SUPABASE_URL = "https://mhumbczqrzutdnraafhs.supabase.co";
 export const AI_CONSENT_VERSION = "ai-processing-review-1.0";
 const consentVersion = AI_CONSENT_VERSION;
 const headers = { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -93,7 +93,7 @@ function reserveFailure(error: { code?: unknown; message?: unknown }): string {
 
 /** The spend gate opens on staging, both flags and at least one provider key; which key is used is decided per attempt. */
 export function aiGateOpen(env: AiAssistantDependencies["env"]): boolean {
-  return aiSpendGateOpen({ supabaseUrl: env("SUPABASE_URL"), stagingEnabled: env("MCY_AI_ENABLE_STAGING"), spendControlApproved: env("MCY_AI_SPEND_CONTROL_APPROVED"), providerApiKey: anyProviderKey(env) });
+  return aiSpendGateOpen({ supabaseUrl: env("SUPABASE_URL"), allowedProjectUrls: env(AI_PROJECT_URLS_ENV), stagingEnabled: env("MCY_AI_ENABLE_STAGING"), spendControlApproved: env("MCY_AI_SPEND_CONTROL_APPROVED"), providerApiKey: anyProviderKey(env) });
 }
 
 /** The Owner's switch, configuration version and this learner's ai_processing consent; null = unreadable. */
@@ -340,7 +340,7 @@ export function createPracticeAssistantHandler(d: Dependencies) {
   return async (request: Request): Promise<Response> => {
     if (request.method === "OPTIONS") return aiPreflight();
     if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
-    if (d.env("SUPABASE_URL")?.replace(/\/$/, "") !== AI_STAGING_SUPABASE_URL) return json(404, { error: "ai_temporarily_unavailable" });
+    if (!projectGateOpen(d.env, "ai")) return json(404, { error: "ai_temporarily_unavailable" });
     const authorization = request.headers.get("Authorization") ?? "";
     const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) return json(401, { error: "authentication_required" });

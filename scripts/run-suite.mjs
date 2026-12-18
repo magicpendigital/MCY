@@ -21,6 +21,7 @@ export const suites = {
     "test:ai-gateway",
     "test:ai-providers",
     "test:owner-control-plane",
+    "test:project-gate",
     "test:practice-assistant",
     "test:ai-layer2",
     "test:practice-layer2-client",
