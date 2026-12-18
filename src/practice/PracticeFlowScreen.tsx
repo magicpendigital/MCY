@@ -99,7 +99,8 @@ export default function PracticeFlowScreen(p: Props) {
   /** `auto` (U5): the request the screen sends on its own; every failure of it is silent and the rule suggestion stays. */
   const invoke = async (action: "select_plan" | "start_plan", auto = false) => {
     // B12 (Owner 19/12): never a request to the assistant while the AI client is off (the route is not offered either).
-    if (!AI_CLIENT_ENABLED || busy.current || pending || stopped || !p.userId || !p.consentCurrent || !p.active) return;
+    if (!AI_CLIENT_ENABLED) return;
+    if (busy.current || pending || stopped || !p.userId || !p.consentCurrent || !p.active) return;
     if (auto && typeof navigator !== "undefined" && navigator.onLine === false) return;
     busy.current = true;
     const requestSignature = signature;
