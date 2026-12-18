@@ -85,6 +85,7 @@ import { ChutEndScreen } from "./screens/chut/ChutEndScreen";
 import { startChutRun } from "./chut/chutRun";
 import { inviteOpenBody, readInviteParams, withoutInviteParams, type InviteParams } from "./share/inviteLink";
 import { recordInviteOpen } from "./share/inviteOpen";
+import { MeasureLifecycle } from "./measure/MeasureLifecycle";
 import { ChutPainScreen } from "./screens/chut/ChutPainScreen";
 import { ProgrammeScreen } from "./screens/programme/ProgrammeScreen";
 import { PracticeCapabilityObserver } from "./app/PracticeCapabilityObserver";
@@ -416,7 +417,7 @@ function LearnerPrototype() {
       void appUrlListener?.remove();
     };
   }, [reviewConsentScreen, authInitNonce]);
-  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite || returningGuest ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><FlowRouteFocusManager /><PracticeCapabilityObserver /><ChutTextCapabilityObserver /><SavedLessonsSync /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
+  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite || returningGuest ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><FlowRouteFocusManager /><PracticeCapabilityObserver /><ChutTextCapabilityObserver /><SavedLessonsSync /><MeasureLifecycle /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
 }
 
 // X2: Hôm nay sits under the sequence, so "Quay lại" lands there. The parameters leave the address bar at once, so a reload

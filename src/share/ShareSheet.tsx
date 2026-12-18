@@ -6,6 +6,7 @@ import { drawShareCard, ensureShareFonts, canvasToPng, type ShareBackground, typ
 import { nextShareLine, pickShareLine, s1DateLabel, s1Group, s2WeekLabel, shareLine, shareLineCount, SHARE_CARD_LINE_MAX, topicInSentence, type ShareLine, type ShareLineGroup, type ShareLineValues } from "./shareLines";
 import { clearSharePhoto, hasRememberedSharePhoto, loadRememberedSharePhoto, loadSharePrefs, readSharePhoto, rememberSharePhoto, saveSharePrefs } from "./sharePhoto";
 import { copyText, saveImage, shareFilename, shareImage } from "./shareActions";
+import { trackMeasure } from "../measure/measure";
 
 // X1 (plan 2026-11-29-x1-share-cards, mock and copy approved by the Owner 29/11): "Xem lại trước khi đăng".
 // The card is drawn on this device; the photo, the line and the caption never leave it unless the learner shares.
@@ -276,6 +277,7 @@ ${link}` : link) : text;
 
   const share = async () => {
     if (busy) return;
+    trackMeasure("share_tap", { kind: "card" });
     keyboard.hide();
     setToast(null);
     setBusy(true);

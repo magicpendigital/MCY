@@ -16,6 +16,7 @@ import { useZeroStopNotice } from "../../chut/chutRun";
 import { msg } from "../../i18n";
 import { usePracticeWeek, WeekBlock } from "../chut/PracticeWeek";
 import { PracticeOfferSheet } from "../chut/PracticeOfferSheet";
+import { MeasureAskSheet } from "../../measure/MeasureAskSheet";
 import { InviteWeekCard } from "../../share/InviteWeekCard";
 import { latestAnswerWorse } from "../../share/invitePrompt";
 import { EarlyAccessHomeCard } from "../../earlyAccess/EarlyAccessEntry";
@@ -63,5 +64,6 @@ export function HomeScreen() {
     <button type="button" className="mcy-quiet-link mcy-home-checkin-link" onClick={() => flow.push(routes.checkin)}>{returning ? "Ghi nhận hôm nay" : "Bắt đầu check-in"}</button>
     <DemoNote>Khi đăng nhập, hồ sơ, lựa chọn quyền và check-in đã đồng ý lưu sẽ được kết nối với tài khoản của bạn.</DemoNote>
     <PracticeOfferSheet entries={practice.entries} account={practice.account} onOpenChange={setOfferOpen} />
+    <MeasureAskSheet ready={returning && !offerOpen && !zeroStop} />
   </main></MobileScroll>;
 }

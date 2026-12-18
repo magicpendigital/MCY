@@ -16,6 +16,7 @@ import { lessonThumbnailUrl } from "../../courses/lessonThumbnail";
 import { approxMinutes as minutesOf } from "../../chut/sequences";
 import { InviteButton } from "../../share/InviteButton";
 import { buildProgrammeDay } from "../../chut/programme";
+import { chutRunSource, trackMeasureOnce } from "../../measure/measure";
 
 const COUNTDOWN_SECONDS = 3;
 const STALL_MS = 6000;
@@ -207,6 +208,7 @@ export function ChutSequenceScreen() {
     if (typeof navigator !== "undefined" && navigator.onLine === false) { setOffline(true); return; }
     setOffline(false);
     recordLessonOpened({ courseId: clip.courseId, lessonId: clip.lessonId });
+    trackMeasureOnce(`chut-start:${getChutRun()?.id ?? "none"}`, "lesson_start", { source: chutRunSource(getChutRun()) });
     setFrameIndex(index);
     setLoadedFrame(null);
     setStarted(true);

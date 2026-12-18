@@ -6,6 +6,7 @@ import { mondayOf, localDay } from "../chut/practiceLog";
 import { INVITE_LINKS_ENABLED, inviteMessage, inviteOrigin, inviteUrl, newInviteCode } from "./inviteLink";
 import { INVITE_MORE_ENABLED, markInvited, updateInvitePrompt } from "./invitePrompt";
 import { shareInviteLink } from "./shareActions";
+import { trackMeasure } from "../measure/measure";
 
 function isNative(): boolean {
   try {
@@ -39,6 +40,7 @@ export function useInviteShare() {
     if (busy || !region) return;
     const url = makeInviteLink(regionId, "s4");
     if (!url) return;
+    trackMeasure("share_tap", { kind: "invite" });
     if (INVITE_MORE_ENABLED) updateInvitePrompt(memory => markInvited(memory, mondayOf(localDay())));
     setToast(null);
     setBusy(true);
