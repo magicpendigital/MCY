@@ -4,6 +4,8 @@ Lập 18/12/2026 theo gói P1-7 của [kế hoạch tổng thể](../../plans/ac
 
 **Giới hạn của tài liệu này.** Người soạn **không truy cập Play Console**; trạng thái Console lấy từ nhật ký 25–27/10 (đã cũ ~7 tuần) và phải đọc lại. Mọi quy định, giới hạn, tên mục của Play mà repo không có nguồn đều ghi **[đối chiếu Console/Trợ giúp Play]**: đó là hiểu biết chung, không phải số liệu đã kiểm. Không có tuyên bố "đã duyệt" nào ở đây là của Owner. Không đụng `privacy.html`, `terms.html`, `delete-account.html` (chỉ đọc, và ghi chỗ cần sửa ở mục 1.5).
 
+**Cập nhật 19/12/2026 (NHÁP, gói B15).** Chỉ **thêm** mục 7 ở cuối và dòng này; không sửa chữ "đã chốt" nào, không sửa văn bản nháp cũ ở mục 2. Mục 7 điền các chỗ trống có thể điền từ mã trong `main` (be91d34): trạng thái RC1 sau khi đo lường và AI bị đóng bằng hằng số, ghi chú phát hành RC1 đúng nhãn nút "Tải ảnh", bảng khai AI/đo lường/quyền cho RC1, và đường dẫn tới bản nháp Data safety và danh sách thử máy. **Không có nội dung nào là bản duyệt của Owner.** Việc chỉ Owner làm (Console, chữ pháp lý) vẫn ở mục 1.
+
 **Phạm vi 1.0 (AGENTS.md):** khách dùng ngay, tài khoản email tùy chọn có đồng bộ khi đồng ý, chương trình "7 ngày làm quen", Chút gợi ý theo luật, đo lường ẩn danh có đồng ý (P1-1, vào RC2), chỉ tiếng Việt, **không AI, không thanh toán, không quảng cáo**.
 
 ## 0. Phát hiện quan trọng khi soạn (cần Owner biết trước)
@@ -319,3 +321,37 @@ Bản nháp — Owner duyệt trước khi dùng
 ## 6. Nguồn trong repo (căn cứ)
 
 `AGENTS.md`; `PLAN.md` mục 3–4; kế hoạch chủ mục 5 (P1-7, P2-2, P2-5b) và mục 13; [PLAY_CONSOLE_DRAFTS](PLAY_CONSOLE_DRAFTS.vi.md); [ANDROID_PLAY_RELEASE](ANDROID_PLAY_RELEASE.md); [REVIEWER_ACCOUNT](REVIEWER_ACCOUNT.vi.md); [RC1_SCOPE](RC1_SCOPE.vi.md); `docs/product/PRODUCT_DECISIONS.md`; `brand/BRAND_GUIDELINES.md`; skill `mcy-brand-ux`; `public/privacy.html` 0.7, `terms.html` 0.2, `delete-account.html`; `android/app/src/main/AndroidManifest.xml` (chỉ `INTERNET`, FileProvider cho chia sẻ); `capacitor.config.ts`; `src/feedback/`, `supabase/functions/_shared/feedbackContract.ts`; `src/share/inviteOpen.ts`; `src/i18n/programme.ts`, `welcome.ts`, `journey.ts`.
+
+## 7. Bổ sung 19/12/2026 — NHÁP (từ mã trong `main`, chưa kiểm trên Console hay APK)
+
+### 7.1 Điều đã đúng theo mã và đổi cách điền hồ sơ cho RC1
+
+| Điều | Căn cứ trong mã | Tác động lên hồ sơ |
+|---|---|---|
+| Đo lường **đóng** trong bản dựng: `MEASURE_OFFER_OPEN = false`; chỉ bật được ở bản dev | `src/measure/measure.ts` | RC1 không gửi sự kiện đo lường, không hiện bảng đồng ý đo lường. **Data safety cho RC1 không cần dòng đo lường**; khai trước khi nộp **Production** nếu bản Production mở đo lường (xem 1.4). Mục 1.4 cũ nói "đo lường vào RC2": giờ chỉ đúng khi RC2 đổi hằng số này |
+| Client **không có AI**: `AI_CLIENT_ENABLED = false` | `src/app/aiClientGate.ts` | Khai "Thành phần do AI tạo" (1.2): vẫn là ảnh minh họa có nhãn; **không có tính năng AI cho người dùng** ở RC1. Server và mã AI còn trong repo cho giai đoạn sau: ghi rõ nếu biểu mẫu hỏi |
+| Xác thực nhân sự MFA **không** thuộc RC1 | `RC1_SCOPE.vi.md` mục 2 | Không ảnh hưởng hồ sơ Play (không phải tính năng người học) |
+| Quyền Android trong manifest nguồn chỉ có `INTERNET`; có `FileProvider` | `android/app/src/main/AndroidManifest.xml` | Giữ dòng "quyền nhạy cảm: không áp dụng"; manifest **gộp** của AAB thật vẫn **CHƯA KIỂM** |
+| `targetSdk` 36, `minSdk` 24 | `android/variables.gradle` | Cập nhật dòng "Mục tiêu API" ở 1.6 từ ghi chú 23/10; yêu cầu hiện hành của Play **[đối chiếu Console]** |
+
+### 7.2 Ghi chú phát hành RC1 — bản NHÁP thay thế cho khối "Closed testing RC1" ở 2.4
+
+Lý do thay: khối cũ ghi "thử cả nút Lưu ảnh"; nút trong app tên là **"Tải ảnh"** (`src/share/ShareSheet.tsx`). Đếm ký tự bằng bộ đếm Console **CHƯA CHẠY**.
+
+```
+Bản thử RC1. Mới: Hôm nay có gợi ý kèm lý do, chương trình 7 ngày làm quen, chia sẻ thẻ (thử cả nút Tải ảnh), đăng nhập bằng mã email hoặc mật khẩu tùy chọn. Đây là bản thử, có thể còn lỗi; bạn gửi góp ý trong Cá nhân → Góp ý hoặc nhắn người phụ trách.
+```
+
+### 7.3 Dùng thử máy và hồ sơ liên quan
+
+- Danh sách Owner thử trên Air1 Ultra: [RC1_DEVICE_TEST_LIST.vi.md](RC1_DEVICE_TEST_LIST.vi.md). Lưu ý: ảnh chụp cho cửa hàng (mục 3) nên chụp **sau** lượt thử này.
+- Bản nháp Data safety đối chiếu mã: [drafts/data-safety-matrix.md](drafts/data-safety-matrix.md); chữ chính sách 0.8: [drafts/privacy-0.8-draft.md](drafts/privacy-0.8-draft.md). Cả hai chờ Owner duyệt; chữ pháp lý không phải ý kiến luật sư.
+- Bộ tuyển người thử mở rộng (bài theo kênh, bảng theo dõi): [tester-kit/kenh-tuyen-va-theo-doi.md](tester-kit/kenh-tuyen-va-theo-doi.md).
+- Việc Owner cho 15 clip tối thiểu (liên quan mục 1.6 "Hồ sơ quyền nội dung" và cảnh chụp 4–5): [MIN_15_CLIPS_OWNER_TASKS.vi.md](MIN_15_CLIPS_OWNER_TASKS.vi.md).
+
+### 7.4 Chưa điền được (cần Owner hoặc Console)
+
+- Mọi ô `{{...}}` ở 2.6 (số người, ngày đủ 12 người, tóm tắt phản hồi): chỉ có sau Closed testing.
+- Trạng thái Console, nhật ký sau 27/10, và 12 câu hỏi ở 5.2: chưa có trả lời của Owner trong repo.
+- Ảnh chụp 8 cảnh: chưa chụp (cần bản cài thật và clip đủ điều kiện).
+
