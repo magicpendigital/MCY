@@ -5,7 +5,8 @@ import { CHUT_INTENT_CONTRACT, CHUT_INTENT_SCHEMA, CHUT_INTENT_SCHEMA_NAME, CHUT
 import { parseFreeTextConsentRow, type FreeTextConsent } from "./aiFreeTextConsent.ts";
 import { turnLimits, type AiTurnLimits } from "./aiFailover.ts";
 import { earlyAccessAiMember } from "./earlyAccessGate.ts";
-import { AI_CONSENT_VERSION, AI_STAGING_SUPABASE_URL, AI_UUID, aiGateOpen, aiJson as json, aiPreflight, beginAiTurn, closeAiTurn, cohortContains, finishAiTurn, newAiTurn, readAiAdmissionState, runAiAttempts, type AiAssistantClients, type AiAssistantDependencies } from "./practiceAssistant.ts";
+import { projectGateOpen } from "./projectGate.ts";
+import { AI_CONSENT_VERSION, AI_UUID, aiGateOpen, aiJson as json, aiPreflight, beginAiTurn, closeAiTurn, cohortContains, finishAiTurn, newAiTurn, readAiAdmissionState, runAiAttempts, type AiAssistantClients, type AiAssistantDependencies } from "./practiceAssistant.ts";
 
 // Chút layer 3b (plans/active/2026-12-05-ai-s9-layer3b.md): ONE short sentence, sent only when the device's layer 3a asked
 // again (clarify), is mapped by a model to closed enum values. Wire contract "chut-intent-1" on mcy-ai-assistant.
@@ -57,7 +58,7 @@ export function createChutIntentHandler(d: Dependencies) {
   return async (request: Request): Promise<Response> => {
     if (request.method === "OPTIONS") return aiPreflight();
     if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
-    if (d.env("SUPABASE_URL")?.replace(/\/$/, "") !== AI_STAGING_SUPABASE_URL) return json(404, { error: "ai_temporarily_unavailable" });
+    if (!projectGateOpen(d.env, "ai")) return json(404, { error: "ai_temporarily_unavailable" });
     const authorization = request.headers.get("Authorization") ?? "";
     const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
     // Guests are chip-only: no account, no free text.

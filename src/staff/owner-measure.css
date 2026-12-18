@@ -1,0 +1,28 @@
+/* P1-1 Owner screen "Đo lường" (board P1b): only what owner-ai.css and owner-ai-catalog.css do not already give. iOS 15: plain grid
+   and flex, no :has(), @container, color-mix or dvh. */
+.oms-lead { margin: 6px 0 0; max-width: 64ch; color: var(--owner-muted); line-height: 1.5; }
+.oms-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--owner-muted); }
+.oms-small { font-size: 13px; color: var(--owner-muted); }
+.oms-cards, .oms-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.oms-card, .oms-block, .oms-danger { border: 1px solid var(--owner-border); border-radius: 14px; padding: 14px; background: #fffefa; }
+.oms-card h3, .oms-block h3, .oms-danger h3 { margin: 0 0 6px; }
+.oms-card p, .oms-block p, .oms-danger p { margin: 0 0 8px; line-height: 1.45; }
+.oms-card > div > p { color: var(--owner-muted); }
+.oms-versions { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.oms-versions li { border: 1px solid var(--owner-border); border-radius: 999px; padding: 2px 10px; background: #fff; }
+.oms-banner { margin: 0; border-left: 4px solid var(--owner-leaf, #425d48); background: #eef3ea; border-radius: 8px; padding: 10px 12px; line-height: 1.45; font-size: 14px; }
+.oms-banner.is-warn { border-left-color: #b98a2c; background: #fbf3e2; }
+.oms-summary { display: flex; flex-direction: column; gap: 12px; }
+.oms-kpis { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.oms-kpis li { border: 1px solid var(--owner-border); border-radius: 12px; padding: 12px; background: #fffefa; }
+.oms-kpis h3 { margin: 0 0 6px; font-size: 14px; }
+.oms-kpi-main { margin: 0; font-size: 20px; font-weight: 700; color: var(--owner-ink); }
+.oms-kpi-sub { margin: 4px 0 0; font-size: 13px; color: var(--owner-muted); }
+.oms-days { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.oms-days li { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--owner-border); border-radius: 10px; padding: 8px 10px; background: #fff; font-size: 14px; }
+.oms-plain { margin: 0 0 8px; padding-left: 18px; line-height: 1.6; }
+.oms-danger { border-color: #d9a597; background: #fdf4f1; }
+.oms-skeleton { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.oms-skeleton span { display: block; height: 88px; border-radius: 12px; background: #f0eee7; }
+.oms .ai-switch-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.oms .aic-filters button { min-height: 44px; }

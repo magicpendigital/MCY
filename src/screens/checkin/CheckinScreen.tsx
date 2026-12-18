@@ -19,6 +19,7 @@ import { CHECKIN_SAVE_EVENT, SESSION_RESTORE_RETRY_EVENT } from "../../app/event
 import { hasStoredAuthSession } from "../../backend/supabase";
 import { checkinInviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, updateChutMemory } from "../../chut/chutMemory";
 import { checkinCanSave } from "./checkinSave";
+import { trackMeasure } from "../../measure/measure";
 
 // One screen for everyone: body areas or one overall state, then find lessons or save the check-in.
 // Energy and minutes stay in the model (older records keep them) but are no longer asked; a saved check-in sends energy as null.
@@ -39,6 +40,8 @@ export function CheckinScreen() {
   const [saveError, setSaveError] = useState("");
   const [saveNotice, setSaveNotice] = useState("");
   useEffect(() => { setSaving(false); setSaveError(""); setSaveNotice(""); }, [flow.current.key]);
+  const measureOpened = useRef(false);
+  useEffect(() => { if (!measureOpened.current) { measureOpened.current = true; trackMeasure("checkin_open"); } }, []);
   const captureContinuation = useLearnerContinuation();
   const latestCheckinState = useRef(state); latestCheckinState.current = state;
   const selected = editing ? state.preObservations.find(item => item.region === editing && item.side === editingStoredSide) ?? state.preObservations.find(item => item.region === editing) : undefined;
@@ -74,6 +77,7 @@ export function CheckinScreen() {
     // X0: the account invitation comes only after the save, under the same caps as the Chút one. While the account is
     // still loading nothing is written above, so no invitation ("Đã lưu trên máy này") is shown or counted.
     const written = !latestCheckinState.current.signedIn && latestCheckinState.current.backendStatus !== "loading";
+    if (written) trackMeasure("checkin_save");
     if (written && checkinInviteEligible(loadChutMemory(), inviteShownInThisRun())) {
       markInviteShownInThisRun();
       updateChutMemory(recordInviteShown);
@@ -112,6 +116,7 @@ export function CheckinScreen() {
     const current = captureContinuation();
     try {
       const remote = await persistCurrentCheckin(state, setState, "standalone", current);
+      trackMeasure("checkin_save");
       if (!current()) return;
       const original = state.pendingCheckinPayload ?? toLearnerCheckinPayload(state, "standalone", "comparison");
       const latestDraft = toLearnerCheckinPayload(latestCheckinState.current, "standalone", original.idempotencyKey);

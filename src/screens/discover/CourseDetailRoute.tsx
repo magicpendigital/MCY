@@ -3,6 +3,7 @@ import { MobileScroll, useFlow } from "../../mobile";
 import { useDemo } from "../../app/state";
 import { RouteSuspense } from "../../app/RouteSuspense";
 import { useRoutes } from "../../app/navigation";
+import { courseLessonSource } from "../../measure/measure";
 
 const CourseDetailScreen = lazy(() => import("../../courses/CourseDetailScreen"));
 
@@ -18,6 +19,7 @@ export function CourseDetailRoute() {
       active={flow.current.id === routes.courseDetail.id}
       onSelectLesson={lessonId => update({ selectedLessonId: lessonId })}
       onOpenSaved={() => flow.push(routes.savedLessons)}
+      measureSource={courseLessonSource(flow.stack)}
       onOpenTeacher={teacherRef => { update({ selectedTeacherRef: teacherRef }); flow.push(routes.teacherPage); }}
       onRecordReflection={(courseTitle, lessonTitle) => {
         update({ checkinBaselineReady: false, reflectionHasCheckinBaseline: state.checkinBaselineReady, reflectionBeforeStatus: state.checkinBaselineReady ? state.bodyStatus : null, reflectionBeforeObservations: state.checkinBaselineReady ? [...state.preObservations] : [], reflectionLessonTitle: `${courseTitle} · ${lessonTitle}`, postObservations: [], postBodyStatus: null, outcome: null, pace: null, note: "", endedEarly: false });

@@ -1,6 +1,10 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { SESSION } from "./fixtures/practice-harness.mjs";
 import { makeState as makeAiOwnerState } from "./support/aiOwnerFake";
+import { AI_CLIENT_ENABLED } from "../src/app/aiClientGate";
+// B12 (Owner 19/12): Release 1.0 ships with AI_CLIENT_ENABLED = false, so the AI-only paths below cannot be reached in the
+// build under test. Each such test is skipped (not deleted, not loosened) and runs again unchanged when the switch flips at M3.
+const AI_OFF_SKIP = "AI client off for Release 1.0 (Owner 19/12, B12); runs again when AI_CLIENT_ENABLED flips at M3";
 
 const actor = "11111111-1111-4111-8111-111111111111";
 async function seedSession(page: Page) {
@@ -42,6 +46,7 @@ const choose = (page: Page) => page.getByRole("button", { name: "Chọn buổi t
 const selected = (body: any) => ({ status: "selected", contextRevision: body.context.revision, requestId: body.requestId, plan: SESSION, reason: "5 phút · nhịp chậm · không nằm sàn. Nội dung từ danh mục đã duyệt." });
 
 for (const device of ["iphone", "pixel-10"]) test(`reviewed plan and explicit start/reflection in ${device} simulator`, async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const calls: any[] = [];
   await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ json: selected(body) }); });
   await enterPractice(page, `?mode=review&device=${device}`); await choose(page);
@@ -63,6 +68,7 @@ for (const device of ["iphone", "pixel-10"]) test(`reviewed plan and explicit st
 });
 
 for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) test(`board AI11 result screen at ${size.width}px: rule suggestion first, Dừng keeps it silently, details behind i`, async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   await page.setViewportSize(size);
   let calls = 0; let release: () => void = () => {}; const delayed = new Promise<void>(resolve => { release = resolve; });
   await learner(page, async (route, body) => { calls++; await delayed; await route.fulfill({ json: selected(body) }).catch(() => {}); });
@@ -109,6 +115,7 @@ async function answerPaceThenGuidance(page: Page, calls: any[]) {
 }
 
 test("clarification path: a pace answer, then a guidance answer, each re-asks once and ends in a plan", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const calls: any[] = [];
   await learner(page, async (route, body) => {
     calls.push(body);
@@ -128,6 +135,7 @@ test("clarification path: a pace answer, then a guidance answer, each re-asks on
 });
 
 test("start_plan pending shows neutral wording, not the search line", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   let starts = 0; let release: () => void = () => {}; const delayed = new Promise<void>(resolve => { release = resolve; });
   await learner(page, async (route, body) => {
     if (body.action === "start_plan") { starts++; await delayed; }
@@ -144,6 +152,7 @@ test("start_plan pending shows neutral wording, not the search line", async ({ p
 });
 
 test("no match and quota failure keep preferences and permit manual browsing without automatic retry", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   let calls = 0;
   await learner(page, async (route, body) => { calls++; if (calls === 1) await route.fulfill({ status: 429, json: { error: "ai_usage_limit_reached" } }); else await route.fulfill({ json: { status: "no_match", contextRevision: body.context.revision } }); });
   await enterPractice(page); await choose(page);
@@ -156,6 +165,7 @@ test("no match and quota failure keep preferences and permit manual browsing wit
 });
 
 test("late plan is discarded when current preferences change", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   let release: () => void = () => {};
   const delayed = new Promise<void>(resolve => { release = resolve; });
   let received = false;
@@ -168,6 +178,7 @@ test("late plan is discarded when current preferences change", async ({ page }) 
 });
 
 test("account switch invalidates pending plan and clears previous account preferences", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   let release: () => void = () => {}; const delayed = new Promise<void>(resolve => { release = resolve; }); const calls: any[] = [];
   await learner(page, async (route, body) => {
     calls.push(body);
@@ -188,6 +199,7 @@ test("account switch invalidates pending plan and clears previous account prefer
 });
 
 test("consent withdrawal through privacy invalidates pending plan and blocks a new request", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   let release: () => void = () => {}; const delayed = new Promise<void>(resolve => { release = resolve; }); let calls = 0;
   await learner(page, async (route, body) => { calls++; await delayed; await route.fulfill({ json: selected(body) }).catch(() => {}); });
   await page.route("https://mcy-playwright.invalid/rest/v1/rpc/record_my_consent", route => route.fulfill({ json: "99999999-9999-4999-8999-999999999999" }));
@@ -210,6 +222,7 @@ test("consent withdrawal through privacy invalidates pending plan and blocks a n
 });
 
 test("stop remains available offline and cannot trigger another model request", async ({ page, context }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   let calls = 0; await learner(page, async (route, body) => { calls++; await route.fulfill({ json: selected(body) }); });
   await enterPractice(page); await choose(page);
   await page.getByRole("region", { name: "Kế hoạch hôm nay" }).getByRole("button", { name: "Bắt đầu", exact: true }).click();
@@ -306,7 +319,9 @@ test("the AI practice path is not offered when the check-in reports tiredness or
     await expect(page.getByRole("button", { name: "Tìm bài phù hợp" })).toBeVisible();   // manual browsing stays
   }
   await status.getByRole("button", { name: "Bình thường", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toBeVisible();
+  // B12: with the AI client off (Release 1.0) the AI path is never offered, whatever the server says.
+  if (AI_CLIENT_ENABLED) await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toBeVisible();
+  else { await expect(page.getByRole("button", { name: "Tìm bài phù hợp" })).toBeVisible(); await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toHaveCount(0); }
 });
 
 // U4 (plans/done/2026-12-06-ai-u4-client-layer2.md, board AI11): the client asks for layer 2 ("reviewed-practice-2") and
@@ -326,6 +341,7 @@ async function enterLayer2(page: Page) {
 }
 
 test("layer 2: v2 capability and an automatic request on open; an AI lesson pick replaces the rule card and Bắt đầu opens that lesson", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const calls: any[] = []; const capabilities: any[] = [];
   await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ json: pick(body, { kind: "video_lesson", id: "video-gentle-02", version: LESSON_VERSION }) }); }, true, V2, capabilities);
   await enterLayer2(page);
@@ -359,6 +375,7 @@ test("layer 2: v2 capability and an automatic request on open; an AI lesson pick
 });
 
 test("layer 2: a rule-ranked Chút pick shows the rule tag and Bắt đầu opens the Chút sequence", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   await learner(page, async (route, body) => { await route.fulfill({ json: pick(body, { kind: "chut_sequence", ...CHUT_BACK }, "rule") }); }, true, V2);
   await enterLayer2(page);
   const card = page.getByTestId("practice-ai-pick-card");
@@ -383,6 +400,7 @@ const SILENT: ReadonlyArray<readonly [string, { status: number; json: unknown } 
   ["an unknown status", null],
 ];
 for (const [name, reply] of SILENT) test(`layer 2 stays silent on ${name}: the rule card stays, no error`, async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   let calls = 0;
   await learner(page, async (route, body) => {
     calls++;
@@ -406,6 +424,7 @@ for (const [name, reply] of SILENT) test(`layer 2 stays silent on ${name}: the r
 });
 
 test("layer 2 (U5): a v2 clarification is silent; nothing asks for pace or guidance and nothing is sent again", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const calls: any[] = [];
   await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ json: clarify("pace")(body) }); }, true, V2);
   await enterLayer2(page);
@@ -419,6 +438,7 @@ test("layer 2 (U5): a v2 clarification is silent; nothing asks for pace or guida
 });
 
 test("layer 2: no_match under v2 keeps the nearest rule suggestion line", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const calls: any[] = [];
   await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ json: { status: "no_match", contextRevision: body.context.revision } }); }, true, V2);
   await enterLayer2(page);
@@ -431,6 +451,7 @@ test("layer 2: no_match under v2 keeps the nearest rule suggestion line", async 
 });
 
 test("layer 2 (U5): re-renders do not send a second automatic request", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   let calls = 0;
   await learner(page, async route => { calls++; await route.fulfill({ status: 503, json: { error: "ai_layer2_unavailable" } }); }, true, V2);
   await enterLayer2(page);
@@ -446,6 +467,7 @@ test("layer 2 (U5): re-renders do not send a second automatic request", async ({
 });
 
 test("layer 2 (U5): a quick floor change sends only for the latest context, once per context", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const calls: any[] = [];
   await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ status: 503, json: { error: "ai_layer2_unavailable" } }); }, true, V2);
   await enterLayer2(page);
@@ -459,6 +481,7 @@ test("layer 2 (U5): a quick floor change sends only for the latest context, once
 });
 
 test("layer 2 (U5): Dừng while the automatic request waits keeps the rule card and sends nothing more", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   let calls = 0; let release: () => void = () => {}; const held = new Promise<void>(resolve => { release = resolve; });
   await learner(page, async (route, body) => { calls++; await held; await route.fulfill({ json: pick(body, { kind: "video_lesson", id: "video-gentle-02", version: LESSON_VERSION }) }).catch(() => {}); }, true, V2);
   await enterLayer2(page);
@@ -474,6 +497,7 @@ test("layer 2 (U5): Dừng while the automatic request waits keeps the rule card
 });
 
 test("layer 2 (U5): offline at open sends no automatic request and the rule card stays", async ({ page, context }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   let calls = 0;
   await learner(page, async route => { calls++; await route.fulfill({ status: 503, json: { error: "ai_layer2_unavailable" } }); }, true, V2);
   // First open online, so the screen's code is loaded (the dev server cannot serve a lazy chunk offline); it asks once.
@@ -492,6 +516,7 @@ test("layer 2 (U5): offline at open sends no automatic request and the rule card
 });
 
 test("a v1 server gets no automatic request; only the button asks", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const calls: any[] = [];
   await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ json: selected(body) }); });
   await enterPractice(page);
@@ -502,6 +527,7 @@ test("a v1 server gets no automatic request; only the button asks", async ({ pag
 });
 
 test("a v1 server keeps the v1 request body (no contract field)", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const calls: any[] = []; const capabilities: any[] = [];
   await learner(page, async (route, body) => { calls.push(body); await route.fulfill({ json: selected(body) }); }, true, "reviewed-practice-1", capabilities);
   await enterPractice(page); await choose(page);

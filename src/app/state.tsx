@@ -5,6 +5,7 @@ import type { DemoState } from "./model";
 
 export const initialState: DemoState = {
   locale: "vi-VN",
+  // Dead default: CheckinScreen no longer asks minutes (see its note); nothing sets it, 10 is only a placeholder for older readers.
   minutes: 10, energy: null, regions: [], bodyStyle: "feminine", bodyStatus: null, preObservations: [], postObservations: [], postBodyStatus: null, intent: "Bắt nhịp",
   dialogueChoice: null, dialogueText: "", unrecognizedText: "", aiConversation: [], aiPending: false, aiError: "",
   aiCapability: "disabled", aiPracticeContract: null, aiFreeTier: null, aiFreeTierNotice: null, chutText: null, chutTextNotice: null,
@@ -41,6 +42,7 @@ export function clearAccountScopedState(previous: DemoState): DemoState {
     accountEmail: "",
     displayName: "",
     bodyStyle: "feminine",
+    // Dead default: CheckinScreen no longer asks minutes (see its note); nothing sets it, 10 is only a placeholder for older readers.
     minutes: 10,
     energy: null,
     regions: [],

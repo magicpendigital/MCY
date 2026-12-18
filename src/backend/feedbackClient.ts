@@ -1,4 +1,4 @@
-// E4 user feedback, the typed client (plan plans/active/2026-12-08-feedback-backend-1b.md). No UI uses it yet (wave 2 does).
+// E4 user feedback, the typed client (plan plans/active/2026-12-08-feedback-backend-1b.md). The feedback screen (src/feedback/FeedbackScreen.tsx) uses it.
 // Pure and injected: the caller passes the endpoint (publicFunctionUrl("mcy-feedback")), the signed-in access token or null for a
 // guest, and fetch. Every answer is checked against the contract; anything else counts as "unavailable". Never throws.
 // iOS 15 (INC-001): ids and timeouts come from src/compat only.

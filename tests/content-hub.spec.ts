@@ -215,7 +215,7 @@ test("the Owner page opens on Nội dung and lists what waits for the Owner; a r
     { item_id: "video-aaaaaaaaaaaaaaaa", kind: "video_lesson", shown_seq: null, on_app: false, history: [], courses: [] },
   ], calls);
   const tabs = page.getByRole("navigation", { name: "Các phần quản trị" });
-  await expect(tabs.getByRole("button")).toHaveText(["Nội dung", "Giảng viên", "Hiển thị", "Duyệt nội dung", "Cấu hình AI", "Dùng thử sớm", "Góp ý", "Nhật ký email", "Lớp trực tuyến"]);
+  await expect(tabs.getByRole("button")).toHaveText(["Nội dung", "Giảng viên", "Hiển thị", "Duyệt nội dung", "Cấu hình AI", "Dùng thử sớm", "Góp ý", "Nhật ký email", "Lớp trực tuyến", "Đo lường"]);
   await expect(tabs.getByRole("button", { name: "Nội dung", exact: true })).toHaveAttribute("aria-pressed", "true");
   const attention = page.getByRole("region", { name: "Cần Owner xử lý" });
   await expect(attention).toContainText("1 Chờ duyệt");
