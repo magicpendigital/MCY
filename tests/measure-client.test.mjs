@@ -308,6 +308,21 @@ test('the id rotates after 90 days and the old queue is not sent under the new i
   void edge;
 });
 
+test('copy honesty: server-off says nothing is stored and the app asks once a day; one copy version is sent', async () => {
+  const copy = await import('../src/i18n/measure.ts');
+  assert.equal(copy.MEASURE_COPY_VERSION, 'measurement-review-0.1');
+  assert.equal(MEASURE_CONSENT_VERSION_CURRENT, copy.MEASURE_COPY_VERSION);
+  assert.match(copy.viMeasure['measure.serverOff'], /không lưu/);
+  assert.match(copy.viMeasure['measure.serverOff'], /mỗi ngày/i);
+  assert.doesNotMatch(copy.viMeasure['measure.serverOff'], /không có gì được gửi/);
+  const i18n = await readFile(new URL('../src/i18n/measure.ts', import.meta.url), 'utf8');
+  assert.match(i18n, /REVIEW TEXT/);
+  const row = await readFile(new URL('../src/measure/MeasurePrivacyRow.tsx', import.meta.url), 'utf8');
+  // "Nothing has been sent from this device" only where nothing ever was: never asked or declined, never after turning off.
+  assert.match(row, /view\.consent === "unasked" \|\| view\.consent === "declined"/);
+  assert.match(row, /measure\.off\.bodyAfter/);
+});
+
 test('stored state out of shape falls back to "never asked" with nothing kept', () => {
   assert.equal(readMeasureState(memoryStorage({ [MEASURE_STORAGE_KEY]: '{bad' })).consent, 'unasked');
   const granted = readMeasureState(memoryStorage({ [MEASURE_STORAGE_KEY]: JSON.stringify({ consent: 'granted', installId: 'not-a-uuid', queue: [{ id: 'x', name: 'app_open' }] }) }));

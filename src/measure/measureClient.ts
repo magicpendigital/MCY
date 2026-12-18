@@ -18,6 +18,7 @@
 //   delete" entry, retried once per app open; nothing else is sent meanwhile.
 
 import { timeoutSignal } from "../compat/index.ts";
+import { MEASURE_COPY_VERSION } from "../i18n/measure.ts";
 import {
   isMeasureEvent, MEASURE_APP_VERSION, MEASURE_CONSENT_VERSION, MEASURE_LIMITS, MEASURE_UUID, MEASURE_VERSION,
   type MeasureEvent, type MeasureEventName, type MeasureEventsRequest, type MeasureForgetRequest,
@@ -32,7 +33,7 @@ export const MEASURE_ENABLED = true;
 // Owner approved for the design (P1c decision 4, 18/12); privacy.html 0.8 and Play Data safety still have to match before any
 // collection opens. To swap the text, change the words and this version together; the server only accepts versions the Owner
 // lists, and a learner who agreed to an older version is paused until they read the new one (board P1 state 8).
-export const MEASURE_CONSENT_VERSION_CURRENT = "measurement-review-0.1";
+export const MEASURE_CONSENT_VERSION_CURRENT: string = MEASURE_COPY_VERSION;
 
 export const MEASURE_STORAGE_KEY = "mcy.measure.v1";
 export const MEASURE_TIMEOUT_MS = 10000;

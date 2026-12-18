@@ -2,6 +2,13 @@
 // (measure.sheet.*) are the DRAFT "measurement-review-0.1" with the two P1c decision-4 edits; they are NOT legally approved and must
 // change together with MEASURE_CONSENT_VERSION_CURRENT in src/measure/measureClient.ts. The en texts are an internal draft
 // (production is Vietnamese-only). Data only: msg(), overrides and the key type stay in src/i18n.ts.
+
+/**
+ * REVIEW TEXT — DRAFT, NOT legally approved. The version of the measurement copy below; it is the consent_version every events
+ * request sends (src/measure/measureClient.ts). Change it in the same change as any consent word, never alone.
+ */
+export const MEASURE_COPY_VERSION = "measurement-review-0.1";
+
 export const viMeasure = {
   "measure.sheet.title": "Giúp chúng tôi biết app có ích không",
   "measure.sheet.what": "Nếu bạn đồng ý, app gửi vài con số đếm ẩn danh: có mở app không, có bắt đầu hay xem xong một bài không, có hoàn thành một ngày của chương trình 7 ngày không, có mở và lưu check-in không, có bấm chia sẻ không.",
@@ -25,6 +32,7 @@ export const viMeasure = {
   "measure.switch.ariaOff": "Gửi số đếm ẩn danh, đang tắt",
   "measure.switch.ariaPaused": "Gửi số đếm ẩn danh, đang tạm dừng",
   "measure.off.body": "Không đồng ý thì app vẫn dùng bình thường. Chưa có gì được gửi từ máy này.",
+  "measure.off.bodyAfter": "App vẫn dùng bình thường. Từ lúc bạn tắt, app không gửi số đếm nào từ máy này.",
   "measure.readFull": "Đọc chữ đồng ý đầy đủ",
   "measure.on.agreed": "Đã đồng ý bản chữ {version}.",
   "measure.on.lastSentToday": "Gửi lần cuối: hôm nay.",
@@ -56,7 +64,7 @@ export const viMeasure = {
   "measure.paused.status": "Chữ đồng ý đã được cập nhật. App tạm dừng gửi cho đến khi bạn xem chữ mới và quyết định.",
   "measure.paused.view": "Xem chữ mới",
   "measure.paused.stop": "Tắt hẳn và xóa số đã gửi",
-  "measure.serverOff": "Hiện chưa thu số đếm, nên không có gì được gửi từ máy bạn. Lựa chọn của bạn vẫn được giữ.",
+  "measure.serverOff": "Hiện chưa thu số đếm, nên máy chủ không lưu gì từ máy bạn. Mỗi ngày app hỏi một lần xem việc thu đã bật lại chưa. Lựa chọn của bạn vẫn được giữ.",
 };
 
 export const enMeasure: Record<keyof typeof viMeasure, string> = {
@@ -82,6 +90,7 @@ export const enMeasure: Record<keyof typeof viMeasure, string> = {
   "measure.switch.ariaOff": "Send anonymous counts, off",
   "measure.switch.ariaPaused": "Send anonymous counts, paused",
   "measure.off.body": "If you say no, the app works as usual. Nothing has been sent from this device.",
+  "measure.off.bodyAfter": "The app works as usual. Since you turned this off, the app sends no counts from this device.",
   "measure.readFull": "Read the full consent text",
   "measure.on.agreed": "You agreed to text version {version}.",
   "measure.on.lastSentToday": "Last sent: today.",
@@ -113,5 +122,5 @@ export const enMeasure: Record<keyof typeof viMeasure, string> = {
   "measure.paused.status": "The consent text was updated. The app has paused sending until you read the new text and decide.",
   "measure.paused.view": "Read the new text",
   "measure.paused.stop": "Turn off and delete the counts sent",
-  "measure.serverOff": "Counts are not being collected right now, so nothing is sent from your device. Your choice is kept.",
+  "measure.serverOff": "Counts are not being collected right now, so the server stores nothing from your device. Once a day the app asks whether collection is back on. Your choice is kept.",
 };
