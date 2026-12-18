@@ -45,8 +45,8 @@ Thời lượng là ước tính; "Từ" = ngày bắt đầu chờ. **Nguồn**
 | 10f | Duyệt bản vẽ đo lường khi `design-canvas` xong (cùng dòng 5); duyệt chữ đồng ý NHÁP `measurement-review-0.1` và đoạn `privacy.html` 0.8. (Đã quyết 18/12: giữ `checkin_open/save`; hàm công khai thứ 3 `mcy-measure`; Q1–Q5 theo mặc định đề xuất; trần mỗi máy/ngày hạ xuống 30–50) | 15 p | 18/12 | P:anonymous-measurement-p1-1 §13 |
 | **B. Thử và duyệt trên Preview (workspace Owner/giảng viên): Owner báo đã thực hiện 18/12, xem mục 4** | | | | |
 | **C. Chút, lớp online, người duyệt** | | | | |
-| 21 | Phiếu từ dừng: Owner trả lời 18/12 "phân tích và đề xuất"; sub-agent `stoplist-analysis` đang soạn `docs/status/CHUT_STOP_LIST_PROPOSAL_2026-12-18.md`; hạn tài khoản A tới **27/12** | 30 p | 18/12 | S:OWNER_QUESTIONS_2026-12-10 §A, B:named-reviewer-proposal |
-| 24 | Lớp online: Owner yêu cầu 18/12 kiểm kê phần chưa hoàn thiện và kế hoạch chạy thật tới người dùng cuối; sub-agent `live-class-plan` đang lập `plans/active/2026-12-18-live-classes-to-end-users.md`; công tắc DB vẫn **tắt** | 60 p | 18/12 | S:OWNER_QUESTIONS_2026-12-10 §C–D |
+| 21 | Phiếu từ dừng: đọc đề xuất rồi chọn 4 câu (mục 4 Khai báo người duyệt; chuyển phiếu cho A; 4 cụm "Sửa"; hàng nút "Bỏ"); thêm 2 cụm đau ngực/ngất trước khi bật ô nhập; hạn tài khoản A **27/12** | 30 p | 18/12 | S:CHUT_STOP_LIST_PROPOSAL_2026-12-18 |
+| 24 | Lớp online: đọc kế hoạch và trả lời 14 câu ở mục "Cần duyệt" (khuyến nghị phương án C: chuẩn bị trong 14 ngày chờ, bật Mức 1 sau M1 ~22/2–8/3, cần ngoại lệ đóng băng riêng); công tắc DB vẫn **tắt**, giá trị hiện tại CHƯA XÁC NHẬN | 60 p | 18/12 | P:live-classes-to-end-users |
 | **D. AI và trả phí (M3, đang khóa): Owner đã chốt 18/12, xem mục 4** | | | | |
 
 ## 4. Trạng thái hiện tại (sửa tại chỗ; AGENTS.md trỏ về mục này)
