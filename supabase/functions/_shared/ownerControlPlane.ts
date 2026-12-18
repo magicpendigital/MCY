@@ -1,4 +1,5 @@
 import { aiSpendGateOpen, aiSpendGateStatus } from "./aiGates.ts";
+import { AI_PROJECT_URLS_ENV, projectGateOpen } from "./projectGate.ts";
 import { handleAiBudgetOwner, saveAiWithProvider } from "./aiBudgetOwner.ts";
 import { providerKey as providerKeyFor, providerWorkspaceId } from "./aiProviderSelection.ts";
 import { AI_PROVIDER_IDS } from "./aiProviders/registry.ts";
@@ -62,7 +63,6 @@ export type OwnerControlPlaneDependencies = {
   isBodyTimeout(error: unknown): boolean;
 };
 
-const STAGING_SUPABASE_URL = "https://mhumbczqrzutdnraafhs.supabase.co";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -83,7 +83,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
     const authorization = request.headers.get("Authorization") ?? "";
     const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) return json(401, { error: "authentication_required" });
-    if (dependencies.env("SUPABASE_URL")?.replace(/\/$/, "") !== STAGING_SUPABASE_URL) {
+    if (!projectGateOpen(dependencies.env, "workspace")) {
       return json(404, { error: "workspace_not_available" });
     }
 
@@ -164,13 +164,14 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
         const spendControlApproved = dependencies.env("MCY_AI_SPEND_CONTROL_APPROVED") === "true";
         const enableGateOpen = aiSpendGateOpen({
           supabaseUrl: dependencies.env("SUPABASE_URL"),
+          allowedProjectUrls: dependencies.env(AI_PROJECT_URLS_ENV),
           stagingEnabled: dependencies.env("MCY_AI_ENABLE_STAGING"),
           spendControlApproved: dependencies.env("MCY_AI_SPEND_CONTROL_APPROVED"),
           providerApiKey: providerKey,
         });
         // Owner catalogue readiness is a read, independent of inference admission.
         // Keep the DB switch, spend gate and learner cohort closed while choosing.
-        const providerModels = dependencies.env("SUPABASE_URL")?.replace(/\/$/, "") === "https://mhumbczqrzutdnraafhs.supabase.co" && providerKey
+        const providerModels = projectGateOpen(dependencies.env, "ai") && providerKey
           ? await dependencies.readModels(providerKey).catch(() => null) : null;
         // Applied Owner RPC cannot persist ':' variants; do not offer them.
         const models = providerModels?.filter(model => /^[a-z0-9][a-z0-9._/-]{1,200}$/.test(model.id)) ?? null;
@@ -226,6 +227,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
           if (ownerError || !currentConfig) return json(403, { error: "owner_access_required" });
           const gateEnvironment = {
             supabaseUrl: dependencies.env("SUPABASE_URL"),
+            allowedProjectUrls: dependencies.env(AI_PROJECT_URLS_ENV),
             stagingEnabled: dependencies.env("MCY_AI_ENABLE_STAGING"),
             spendControlApproved: dependencies.env("MCY_AI_SPEND_CONTROL_APPROVED"),
             providerApiKey: dependencies.env("OPENROUTER_API_KEY"),

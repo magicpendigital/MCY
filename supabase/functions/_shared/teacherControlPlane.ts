@@ -1,3 +1,4 @@
+import { projectGateOpen } from "./projectGate.ts";
 import {
   createResendSender,
   TEACHER_INVITE_EMAIL_SUBJECT,
@@ -50,7 +51,6 @@ export type TeacherControlPlaneDependencies = {
   emailSender?(apiKey: string): TeacherInviteEmailSender;
 };
 
-const STAGING_SUPABASE_URL = "https://mhumbczqrzutdnraafhs.supabase.co";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -244,7 +244,7 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
     const authorization = request.headers.get("Authorization") ?? "";
     const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) return json(401, { error: "authentication_required" });
-    if (dependencies.env("SUPABASE_URL")?.replace(/\/$/, "") !== STAGING_SUPABASE_URL
+    if (!projectGateOpen(dependencies.env, "workspace")
       || dependencies.env("MCY_TEACHER_API_ENABLED") !== "true") {
       return json(404, { error: "teacher_workspace_unavailable" });
     }

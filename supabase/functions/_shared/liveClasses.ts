@@ -6,16 +6,16 @@
 // - Inputs are checked for shape and type before any RPC; unknown keys are refused. Only named, reviewed error codes leave the
 //   Edge; SQL messages and details never do.
 
+import { projectGateOpen } from "./projectGate.ts";
+
 export type LiveRpcError = { code?: string; message?: string } | null;
 export type LiveServer = { rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: LiveRpcError }> };
 export type LiveResult = { status: number; body: Record<string, unknown> };
 type Env = (name: string) => string | undefined;
 
-const STAGING_SUPABASE_URL = "https://mhumbczqrzutdnraafhs.supabase.co";
-
-/** True only when the env switch is exactly "true" and the function runs against the staging project. */
+/** True only when the env switch is exactly "true" and the function runs on an allowed project (projectGate.ts, workspace). */
 export function liveClassesOpen(env: Env): boolean {
-  return env("MCY_LIVE_CLASSES_ENABLED") === "true" && env("SUPABASE_URL")?.replace(/\/$/, "") === STAGING_SUPABASE_URL;
+  return env("MCY_LIVE_CLASSES_ENABLED") === "true" && projectGateOpen(env, "workspace");
 }
 export const liveUnavailable: LiveResult = { status: 404, body: { error: "live_classes_unavailable" } };
 const invalid: LiveResult = { status: 400, body: { error: "invalid_request" } };

@@ -6,6 +6,7 @@
 // order or save) must be in that provider's live list, read server-side with its key (Owner 5/12: no typo can be saved). No money ceiling is coded anywhere (the Owner decides one later);
 // amounts are only required to be exact whole micro-USD numbers.
 import { aiSpendGateOpen, aiSpendGateStatus, type AiGateStatus } from "./aiGates.ts";
+import { AI_PROJECT_URLS_ENV } from "./projectGate.ts";
 import { isAnthropicModelId } from "./aiProviders/anthropic.ts";
 import { isAiModelListReason, modelListDetail, type AiModelListDetail, type AiModelListReason } from "./aiProviders/errors.ts";
 import { keyFingerprint } from "./aiProviders/fingerprint.ts";
@@ -118,7 +119,7 @@ function listFailure(live: { reason: AiModelListReason; detail: AiModelListDetai
 /** Staging spend-gate conditions as booleans, for the Owner only (every caller checks the Owner first). */
 function gateStatus(env: Env, key: string | null | undefined): AiGateStatus {
   return aiSpendGateStatus({
-    supabaseUrl: env("SUPABASE_URL"), stagingEnabled: env("MCY_AI_ENABLE_STAGING"),
+    supabaseUrl: env("SUPABASE_URL"), allowedProjectUrls: env(AI_PROJECT_URLS_ENV), stagingEnabled: env("MCY_AI_ENABLE_STAGING"),
     spendControlApproved: env("MCY_AI_SPEND_CONTROL_APPROVED"), providerApiKey: key ?? undefined,
   });
 }
@@ -397,6 +398,7 @@ export async function saveAiWithProvider(
     // Which condition is missing goes to the Owner only (checked just above), as booleans.
     if (!aiSpendGateOpen({
       supabaseUrl: dependencies.env("SUPABASE_URL"),
+      allowedProjectUrls: dependencies.env(AI_PROJECT_URLS_ENV),
       stagingEnabled: dependencies.env("MCY_AI_ENABLE_STAGING"),
       spendControlApproved: dependencies.env("MCY_AI_SPEND_CONTROL_APPROVED"),
       providerApiKey: key ?? undefined,

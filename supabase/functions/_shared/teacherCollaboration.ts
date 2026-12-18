@@ -2,6 +2,7 @@ import { handleLiveLearner, liveClassesOpen, liveLearnerActions, liveUnavailable
 import { handleLiveProposalsTeacher, liveProposalTeacherActions } from './liveProposals.ts';
 import { handleNotificationsLearner, notifyLearnerActionNames } from './notifications.ts';
 import { handleTeacherDeletionTeacher, teacherDeletionTeacherActions } from './teacherDeletion.ts';
+import { projectGateOpen } from './projectGate.ts';
 type RpcResult = { data: unknown; error: { code?: string; message?: string } | null };
 export type CollaborationClients = {
  user: { auth: { getUser(token: string): Promise<{ data: { user: { id: string; email_confirmed_at?: string | null } | null }; error: unknown }> } };
@@ -38,7 +39,7 @@ export function createTeacherCollaborationHandler(deps: CollaborationDependencie
  return async (request: Request): Promise<Response> => {
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(request.method!=='POST')return response(405,{error:'method_not_allowed'});
-  const collaborationOpen=deps.env('MCY_TEACHER_COLLABORATION_ENABLED')==='true' && deps.env('SUPABASE_URL')==='https://mhumbczqrzutdnraafhs.supabase.co';
+  const collaborationOpen=deps.env('MCY_TEACHER_COLLABORATION_ENABLED')==='true' && projectGateOpen(deps.env,'workspace',{exact:true});
   const liveOpen=liveClassesOpen(deps.env);
   if(!collaborationOpen && !liveOpen)return response(404,{error:'collaboration_unavailable'});
   const authorization=request.headers.get('authorization')??'';
