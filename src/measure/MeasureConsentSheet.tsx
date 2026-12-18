@@ -12,7 +12,7 @@ export function MeasureConsentSheet({ open, locale, onAgree, onDecline, testId =
   open: boolean; locale: AppLocale; onAgree: () => void; onDecline: () => void; testId?: string;
 }) {
   return <MotionConfig reducedMotion="user">
-    <BottomSheet open={open} onOpenChange={next => { if (!next) onDecline(); }} title={msg(locale, "measure.sheet.title")} snap={0.82}>
+    <BottomSheet open={open} onOpenChange={next => { if (!next) onDecline(); }} title={msg(locale, "measure.sheet.title")} snap={0.92}>
       <div className="mcy-measure-sheet" data-testid={testId}>
         <p>{msg(locale, "measure.sheet.what")}</p>
         <p>{msg(locale, "measure.sheet.notLead")} <strong>{msg(locale, "measure.sheet.not")}</strong> {msg(locale, "measure.sheet.notRest")}</p>
