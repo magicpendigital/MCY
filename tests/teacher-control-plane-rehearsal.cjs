@@ -77,7 +77,9 @@ const draft = { locale: 'vi-VN', title: 'Fictional draft', duration_seconds: 60,
   segments: [{ position: 1, start_ms: 0, end_ms: 30000, movement_name: 'Fictional movement' }] };
 
 test('the chain under test is exactly what staging has, with the candidate replayed last', () => {
-  const all = fs.readdirSync(dir).filter(n => /^\d{14}_.+\.sql$/.test(n)).sort();
+  // Migrations after the last one this rehearsal replays (20261128190142) are covered by their own rehearsals; only an unknown file at or before that horizon means the chain list is stale.
+  const horizon = laterCandidates[laterCandidates.length - 1].slice(0, 14);
+  const all = fs.readdirSync(dir).filter(n => /^\d{14}_.+\.sql$/.test(n) && n.slice(0, 14) <= horizon).sort();
   const staged = [...chain, ...later];
   assert.equal(staged.length, 31, 'staging listed 31 applied migrations through 20261110175347 before the candidate');
   assert.equal(candidate.slice(0, 14), '20261127031613', 'the candidate carries its remote staging version');

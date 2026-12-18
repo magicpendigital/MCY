@@ -10,3 +10,7 @@ Việc: tìm nguyên nhân từng ca (không nới assertion), sửa, rồi cân
 
 ## Cập nhật 2026-12-15
 - Chạy đủ 49 rehearsal ở `0eec6e7` (xem [PGLITE_REHEARSALS](../../docs/quality/PGLITE_REHEARSALS.md)): 45 PASS, 4 FAIL: ba tệp trên cộng `tests/teacher-collaboration-rehearsal.cjs` (mới ghi; lỗi: "ai free-tier consent: drift in public.record_my_consent (it has the 20261003031137 grant-cap body; this chain is not supported)", tái hiện khi chạy riêng, mã 55000). Chưa tìm nguyên nhân.
+
+
+## Cập nhật 2026-12-19
+Cả bốn rehearsal đỏ (`teacher-collaboration`, `teacher-control-plane`, `teacher-course-group`, `teacher-course-guidance`) là lệch test, không phải lỗi migration hay sản phẩm; đã sửa trong test và PASS (nguyên nhân từng tệp: [regression notes](../../docs/status/receipts/2026-12-19-regression-notes.md)). `ai-free-text-consent` treo sau ca cuối vẫn chưa tìm nguyên nhân.
