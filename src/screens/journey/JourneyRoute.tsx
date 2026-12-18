@@ -26,6 +26,7 @@ export function JourneyRoute() {
       DemoNoteComponent={DemoNote}
       onStartChut={() => finishAtAuthDestination(flow, routes, "home")}
       onStartNext={() => {
+        // Dead default: CheckinScreen no longer asks minutes (see its note); nothing sets it, 10 is only a placeholder for older readers.
         update({ dialogueChoice: null, dialogueText: "", aiConversation: [], aiPending: false, aiError: "", minutes: 10, energy: null, regions: [], preObservations: [], postObservations: [], bodyStatus: null, postBodyStatus: null, outcome: null, pace: null, note: "", endedEarly: false, usePreviousFeedback: false, lastReflection: null, checkinBaselineReady: false, reflectionHasCheckinBaseline: false, reflectionBeforeStatus: null, reflectionBeforeObservations: [], reflectionLessonTitle: "", currentRemoteCheckinId: null, pendingCheckinIdempotencyKey: null, pendingCheckinPayload: null });
         flow.push(routes.checkin);
       }}
