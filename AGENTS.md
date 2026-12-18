@@ -31,7 +31,7 @@ Add a new offline test to the `unit` list in `scripts/run-suite.mjs`, not as a n
 
 | Zone | Paths | Notes |
 |---|---|---|
-| Learner app | `src/Prototype.tsx`, `src/prototype.css`, `src/JourneyScreen.tsx`, `src/journey/`, `src/practice/`, `src/library/`, `src/share/`, `src/courses/`, `src/classes/`, `src/bodyRegions.ts`, `src/i18n.ts` | Hot files: one writer at a time until split (see `PLAN.md`). |
+| Learner app | `src/Prototype.tsx`, `src/prototype.css`, `src/JourneyScreen.tsx`, `src/practice/`, `src/library/`, `src/share/`, `src/courses/`, `src/classes/`, `src/bodyRegions.ts`, `src/i18n.ts` | Screens now live in `src/screens/` and `src/app/`; keep one writer at a time on `src/Prototype.tsx` only. |
 | Staff (Owner/teacher) | `src/staff/`, `staff.html` | Never reaches learner data by default. |
 | Client ↔ backend | `src/backend/`, `src/compat/` | `src/compat` = iOS 15 wrappers. |
 | Protected runtime | see **Editing Boundary** below | Change only on explicit Owner request. |
