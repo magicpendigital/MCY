@@ -13,11 +13,14 @@
 //   no network keeps the queue for the next app open or move to background; nothing retries in a loop.
 // - The server's "collecting:false" stops sending at once and empties the queue; the learner's switch stays as it was. The app
 //   asks again at most once per local day, at app open, with that day's single app_open (the server stores nothing while off).
-// - "Off" (opt-out): stop at once, empty the queue, ask the server to delete everything sent under this device's id ("forget",
-//   always allowed, even when collection is off), then destroy the id. Without network the id is kept only as one "waiting to
-//   delete" entry, retried once per app open; nothing else is sent meanwhile.
+// - "Off" (opt-out): stop at once, empty the queue, wait for a request already out, then ask the server to delete everything sent
+//   under this device's id and any older id still waiting ("forget", always allowed, even when collection is off), then destroy
+//   the ids. Without network the ids are kept only in a small "waiting to delete" list (at most 3), retried once per app open
+//   until the server answers 200; no event is sent while turned off.
+// - Every 90 days the id is replaced; the old id goes into the same waiting list first, so its rows are deleted too.
 
 import { timeoutSignal } from "../compat/index.ts";
+import { MEASURE_COPY_VERSION } from "../i18n/measure.ts";
 import {
   isMeasureEvent, MEASURE_APP_VERSION, MEASURE_CONSENT_VERSION, MEASURE_LIMITS, MEASURE_UUID, MEASURE_VERSION,
   type MeasureEvent, type MeasureEventName, type MeasureEventsRequest, type MeasureForgetRequest,
@@ -32,7 +35,7 @@ export const MEASURE_ENABLED = true;
 // Owner approved for the design (P1c decision 4, 18/12); privacy.html 0.8 and Play Data safety still have to match before any
 // collection opens. To swap the text, change the words and this version together; the server only accepts versions the Owner
 // lists, and a learner who agreed to an older version is paused until they read the new one (board P1 state 8).
-export const MEASURE_CONSENT_VERSION_CURRENT = "measurement-review-0.1";
+export const MEASURE_CONSENT_VERSION_CURRENT: string = MEASURE_COPY_VERSION;
 
 export const MEASURE_STORAGE_KEY = "mcy.measure.v1";
 export const MEASURE_TIMEOUT_MS = 10000;
@@ -72,7 +75,8 @@ export type MeasureDeps = {
   appVersion: () => Promise<string>;
   /** Local day "YYYY-MM-DD". */
   today: () => string;
-  newId: () => string;
+  /** A random v4 id from a strong source, or null when there is none (then nothing is offered: no weak ids, ever). */
+  newId: () => string | null;
   timeoutMs?: number;
 };
 
@@ -88,7 +92,8 @@ type Stored = {
   blockedDay: string | null;
   serverOffDay: string | null;
   paused: boolean;
-  pendingForget: string | null;
+  /** Ids waiting for the server to delete their rows (turned off, or replaced after 90 days), newest last, at most 3. */
+  pendingForget: string[];
   forget: MeasureForget;
   lastSentDay: string | null;
 };
@@ -100,12 +105,32 @@ const FORGETS: MeasureForget[] = ["none", "done", "offline", "busy"];
 function empty(): Stored {
   return {
     consent: "unasked", consentVersion: null, installId: null, installDay: null, queue: [], countDay: null, count: 0,
-    lastAppOpenDay: null, blockedDay: null, serverOffDay: null, paused: false, pendingForget: null, forget: "none", lastSentDay: null,
+    lastAppOpenDay: null, blockedDay: null, serverOffDay: null, paused: false, pendingForget: [], forget: "none", lastSentDay: null,
   };
 }
 
 const dayOrNull = (value: unknown): string | null => typeof value === "string" && DAY.test(value) ? value : null;
 const uuidOrNull = (value: unknown): string | null => typeof value === "string" && MEASURE_UUID.test(value) ? value : null;
+
+/** At most 3 ids wait for a delete. An older one dropped past that still expires on the server (90 days without events). */
+export const MEASURE_PENDING_FORGET_MAX = 3;
+
+function withPending(list: readonly string[], id: string | null): string[] {
+  const next = list.filter(item => item !== id);
+  if (id) next.push(id);
+  return next.slice(-MEASURE_PENDING_FORGET_MAX);
+}
+
+/** Reads the forget list; accepts the earlier single-id shape (a string) as well as a list. */
+function pendingList(value: unknown): string[] {
+  const items = Array.isArray(value) ? value : [value];
+  let list: string[] = [];
+  for (const item of items) {
+    const id = uuidOrNull(item);
+    if (id) list = withPending(list, id);
+  }
+  return list;
+}
 
 /** Reads the stored state; anything unreadable or out of shape falls back to "never asked" with nothing kept. */
 export function readMeasureState(storage: StorageLike | null): Stored {
@@ -120,9 +145,14 @@ export function readMeasureState(storage: StorageLike | null): Stored {
   const base = empty();
   const consent = CONSENTS.indexOf(value.consent as MeasureConsent) !== -1 ? value.consent as MeasureConsent : "unasked";
   const granted = consent === "granted";
-  const installId = granted ? uuidOrNull(value.installId) : null;
-  const queue = granted && installId && Array.isArray(value.queue) ? value.queue.filter(isMeasureEvent).slice(-MEASURE_LIMITS.clientQueueMax) : [];
+  const storedId = granted ? uuidOrNull(value.installId) : null;
   const consentVersion = granted && typeof value.consentVersion === "string" && MEASURE_CONSENT_VERSION.test(value.consentVersion) ? value.consentVersion : null;
+  // Agreed with an id but the text version is unreadable: treat as turned off, and the id (which may have rows) waits for a forget.
+  const orphan = storedId && !consentVersion ? storedId : null;
+  const installId = orphan ? null : storedId;
+  const queue = granted && installId && Array.isArray(value.queue) ? value.queue.filter(isMeasureEvent).slice(-MEASURE_LIMITS.clientQueueMax) : [];
+  const pendingForget = withPending(pendingList(value.pendingForget), orphan);
+  const forget = FORGETS.indexOf(value.forget as MeasureForget) !== -1 ? value.forget as MeasureForget : "none";
   return {
     ...base,
     consent: granted && (!installId || !consentVersion) ? "off" : consent,
@@ -135,9 +165,9 @@ export function readMeasureState(storage: StorageLike | null): Stored {
     lastAppOpenDay: dayOrNull(value.lastAppOpenDay),
     blockedDay: dayOrNull(value.blockedDay),
     serverOffDay: dayOrNull(value.serverOffDay),
-    paused: granted && value.paused === true,
-    pendingForget: uuidOrNull(value.pendingForget),
-    forget: FORGETS.indexOf(value.forget as MeasureForget) !== -1 ? value.forget as MeasureForget : "none",
+    paused: granted && Boolean(installId) && value.paused === true,
+    pendingForget,
+    forget: orphan ? "offline" : forget,
     lastSentDay: dayOrNull(value.lastSentDay),
   };
 }
@@ -156,12 +186,26 @@ export function createMeasureClient(deps: MeasureDeps) {
   const listeners = new Set<() => void>();
   let snapshot: MeasureView | null = null;
 
-  const offered = () => MEASURE_ENABLED && deps.offerOpen && Boolean(deps.endpoint) && Boolean(deps.fetcher);
+  let strongIds: boolean | null = null;
+  /** A fresh id from the strong source, or null (no crypto random on this device: measurement is never offered). */
+  function freshId(): string | null {
+    let id: string | null = null;
+    try { id = deps.newId(); } catch { id = null; }
+    return uuidOrNull(id);
+  }
+  /** Probed once: without a strong random source nothing is offered, so consent can never complete with a weak id. */
+  const canMakeIds = () => {
+    if (strongIds === null) strongIds = freshId() !== null;
+    return strongIds;
+  };
+  const offered = () => MEASURE_ENABLED && deps.offerOpen && Boolean(deps.endpoint) && Boolean(deps.fetcher) && canMakeIds();
+  /** Turned off (or never readable) while ids still wait for the server's delete. Ids replaced after 90 days do not count. */
+  const waitingAfterOff = () => state.consent !== "granted" && state.pendingForget.length > 0;
 
   function save() {
     snapshot = null;
     try {
-      const nothing = state.consent === "unasked" && !state.pendingForget && state.forget === "none";
+      const nothing = state.consent === "unasked" && !state.pendingForget.length && state.forget === "none";
       if (nothing) deps.storage?.removeItem(MEASURE_STORAGE_KEY);
       else deps.storage?.setItem(MEASURE_STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -186,12 +230,12 @@ export function createMeasureClient(deps: MeasureDeps) {
   const isServerOff = (today: string) => state.serverOffDay === today;
 
   function canQueue(today: string): boolean {
-    return offered() && state.consent === "granted" && Boolean(state.installId) && !isPaused() && !state.pendingForget
+    return offered() && state.consent === "granted" && Boolean(state.installId) && !isPaused()
       && !isServerOff(today) && state.blockedDay !== today;
   }
 
   function status(): MeasureStatus {
-    if (state.pendingForget) return state.forget === "busy" ? "forgetBusy" : "forgetPending";
+    if (waitingAfterOff()) return state.forget === "busy" ? "forgetBusy" : "forgetPending";
     if (state.consent === "granted") {
       if (isPaused()) return "paused";
       if (state.serverOffDay) return "serverOff";
@@ -218,7 +262,7 @@ export function createMeasureClient(deps: MeasureDeps) {
   function track(name: MeasureEventName, extra?: { source?: string; day?: number; kind?: string }): boolean {
     const today = deps.today();
     if (!canQueue(today)) return false;
-    const event = { id: deps.newId(), name, ...(extra ?? {}) } as MeasureEvent;
+    const event = { id: freshId(), name, ...(extra ?? {}) } as MeasureEvent;
     if (!isMeasureEvent(event)) return false;
     const count = state.countDay === today ? state.count : 0;
     if (count >= MEASURE_LIMITS.perInstallPerDay) return false;
@@ -263,7 +307,7 @@ export function createMeasureClient(deps: MeasureDeps) {
     for (let request = 0; request < MEASURE_MAX_REQUESTS_PER_SEND; request++) {
       const today = deps.today();
       if (!state.queue.length || !state.installId || !offered() || state.consent !== "granted" || isPaused()
-        || state.pendingForget || isServerOff(today) || state.blockedDay === today) return;
+        || isServerOff(today) || state.blockedDay === today) return;
       const installId = state.installId;
       let events = state.queue.slice(0, MEASURE_LIMITS.maxEventsPerRequest);
       const make = (list: MeasureEvent[]): MeasureEventsRequest => ({
@@ -309,20 +353,30 @@ export function createMeasureClient(deps: MeasureDeps) {
   }
 
   async function sendForget(): Promise<MeasureForget> {
-    const id = state.pendingForget;
-    if (!id) return state.forget;
+    // An events request already out must land first, or it could recreate rows after the delete.
+    if (sending) await sending;
+    if (!state.pendingForget.length) return state.forget;
     if (!deps.endpoint || !deps.fetcher) {
       set({ forget: "offline" });
       return "offline";
     }
-    const result = await post({ v: MEASURE_VERSION, action: "forget", install_id: id });
-    const data = result.data as { ok?: unknown } | null;
-    if (state.pendingForget !== id) return state.forget;
-    if (result.status === 200 && data && data.ok === true) {
-      set({ pendingForget: null, forget: "done" });
-      return "done";
+    // One request per waiting id (each id at most once per call); the first failure stops this round, nothing loops.
+    const tried: string[] = [];
+    let failed: MeasureForget | null = null;
+    for (;;) {
+      const id = state.pendingForget.filter(item => tried.indexOf(item) === -1)[0];
+      if (!id) break;
+      tried.push(id);
+      const result = await post({ v: MEASURE_VERSION, action: "forget", install_id: id });
+      const data = result.data as { ok?: unknown } | null;
+      if (result.status === 200 && data && data.ok === true) {
+        set({ pendingForget: state.pendingForget.filter(item => item !== id) });
+        continue;
+      }
+      failed = result.status === 0 || result.status === 408 ? "offline" : "busy";
+      break;
     }
-    const outcome: MeasureForget = result.status === 0 || result.status === 408 ? "offline" : "busy";
+    const outcome: MeasureForget = state.pendingForget.length ? failed ?? state.forget : "done";
     set({ forget: outcome });
     return outcome;
   }
@@ -330,7 +384,7 @@ export function createMeasureClient(deps: MeasureDeps) {
   /** Sends the pending delete once (the "Thử lại" buttons and each app open). Concurrent calls share one request. */
   function retryForget(): Promise<MeasureForget> {
     if (forgetting) return forgetting;
-    if (!state.pendingForget) return Promise.resolve(state.forget);
+    if (!state.pendingForget.length) return Promise.resolve(state.forget);
     setBusy(true);
     forgetting = sendForget().catch((): MeasureForget => "busy").then(outcome => {
       forgetting = null;
@@ -348,16 +402,18 @@ export function createMeasureClient(deps: MeasureDeps) {
     },
     /** True when the one-time question may be shown: offered and never answered on this device. */
     canAsk(): boolean {
-      return offered() && state.consent === "unasked" && !state.pendingForget;
+      return offered() && state.consent === "unasked" && !state.pendingForget.length;
     },
     /** "Đồng ý": a new random id (or the same id when re-agreeing from the paused state), today's app_open, then a send. */
     async grant(): Promise<void> {
-      if (!offered() || state.pendingForget) return;
+      if (!offered() || waitingAfterOff()) return;
       const today = deps.today();
       const keep = state.consent === "granted" && state.installId;
+      const installId = keep ? state.installId : freshId();
+      if (!installId) return; // No strong random id: the consent cannot complete, the question stays unanswered.
       set({
         consent: "granted", consentVersion: MEASURE_CONSENT_VERSION_CURRENT, paused: false, forget: "none",
-        installId: keep ? state.installId : deps.newId(), installDay: keep ? state.installDay : today,
+        installId, installDay: keep ? state.installDay : today,
         queue: keep ? state.queue : [], countDay: keep ? state.countDay : null, count: keep ? state.count : 0,
         lastAppOpenDay: keep ? state.lastAppOpenDay : null, blockedDay: keep ? state.blockedDay : null, serverOffDay: null,
       });
@@ -368,28 +424,41 @@ export function createMeasureClient(deps: MeasureDeps) {
     decline(): void {
       if (state.consent === "unasked") set({ consent: "declined" });
     },
-    /** "Tắt và xóa": stop now, empty the queue, delete on the server, then destroy the id (kept only while the delete waits). */
+    /**
+     * "Tắt và xóa": stop now, empty the queue, then delete on the server the current id and every id still waiting (after a
+     * request already out has landed), then destroy them (kept only while the delete waits).
+     */
     async optOut(): Promise<MeasureForget> {
-      const id = state.installId ?? state.pendingForget;
-      if (state.consent !== "granted" && !state.pendingForget) return state.forget;
+      if (state.consent !== "granted" && !state.pendingForget.length) return state.forget;
+      const pendingForget = withPending(state.pendingForget, state.installId);
       set({
         consent: "off", consentVersion: null, installId: null, installDay: null, queue: [], countDay: null, count: 0,
-        lastAppOpenDay: null, blockedDay: null, serverOffDay: null, paused: false, pendingForget: id, forget: id ? "offline" : "done",
+        lastAppOpenDay: null, blockedDay: null, serverOffDay: null, paused: false, pendingForget,
+        forget: pendingForget.length ? "offline" : "done",
       });
-      if (!id) return "done";
-      return retryForget();
+      if (!pendingForget.length) return "done";
+      let outcome = await retryForget();
+      // A round that was already running may have finished before it saw the id just added: one more round for it.
+      if (outcome === "done" && state.pendingForget.length) outcome = await retryForget();
+      return outcome;
     },
     retryForget,
     /**
-     * At each app open: retry a pending delete once; rotate an id older than 90 days; a new day lifts yesterday's 429 and asks
-     * a server that was off once more; then today's app_open (once per local day) and a send.
+     * At each app open: retry the waiting deletes once; replace an id older than 90 days (the old id is put on the delete list
+     * first and deleted on the server); a new day lifts yesterday's 429 and asks a server that was off once more; then today's
+     * app_open (once per local day) and a send.
      */
     async appOpen(): Promise<void> {
-      if (state.pendingForget) await retryForget();
+      if (state.pendingForget.length) await retryForget();
       if (!offered() || state.consent !== "granted" || !state.installId) return;
       const today = deps.today();
       if (state.installDay && daysBetween(state.installDay, today) >= MEASURE_LIMITS.installRotationDays) {
-        set({ installId: deps.newId(), installDay: today, queue: [] });
+        if (sending) await sending;
+        const fresh = freshId();
+        if (!fresh || state.consent !== "granted" || !state.installId) return;
+        set({ installId: fresh, installDay: today, queue: [], pendingForget: withPending(state.pendingForget, state.installId) });
+        await retryForget();
+        if (state.consent !== "granted" || !state.installId) return;
       }
       if (state.serverOffDay && state.serverOffDay !== today) set({ serverOffDay: null });
       if (state.lastAppOpenDay !== today) track("app_open");

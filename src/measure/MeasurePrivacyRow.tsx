@@ -72,7 +72,8 @@ export function MeasurePrivacyRow() {
       {status === "forgotten" && <p className="mcy-measure-note done" role="status" data-testid="measure-forgotten"><span aria-hidden="true">✓</span> {msg(locale, "measure.forgotten")}</p>}
 
       {(status === "off" || status === "forgotten") && <>
-        <p className="mcy-measure-text">{msg(locale, "measure.off.body")}</p>
+        {/* "Nothing has been sent" is true only when the learner never agreed; after turning off, a different true sentence. */}
+        <p className="mcy-measure-text" data-testid="measure-off-body">{msg(locale, view.consent === "unasked" || view.consent === "declined" ? "measure.off.body" : "measure.off.bodyAfter")}</p>
         <button type="button" className="mcy-measure-link" data-testid="measure-read" onClick={() => setSheet(true)}>{msg(locale, "measure.readFull")}</button>
       </>}
 

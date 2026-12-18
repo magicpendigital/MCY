@@ -250,7 +250,7 @@ test('opting out: forget is sent through the Edge, then the id and queue are wip
   const saved = stored(storage);
   assert.equal(saved.consent, 'off');
   assert.equal(saved.installId, null);
-  assert.equal(saved.pendingForget, null);
+  assert.deepEqual(saved.pendingForget, []);
   assert.deepEqual(saved.queue, []);
   assert.equal(client.view().status, 'forgotten');
   const count = edge.bodies.length;
@@ -269,7 +269,7 @@ test('forget offline: the id is kept only for the delete, retried at the next ap
   const id = client.debugState().installId;
   assert.equal(await client.optOut(), 'offline');
   assert.equal(client.view().status, 'forgetPending');
-  assert.equal(stored(storage).pendingForget, id);
+  assert.deepEqual(stored(storage).pendingForget, [id]);
   assert.equal(stored(storage).installId, null);
   assert.equal(client.track('app_open'), false);
   await client.grant();
@@ -277,7 +277,7 @@ test('forget offline: the id is kept only for the delete, retried at the next ap
   offline = false;
   await client.appOpen();
   assert.equal(client.view().status, 'forgotten');
-  assert.equal(stored(storage).pendingForget, null);
+  assert.deepEqual(stored(storage).pendingForget, []);
   assert.ok(edge.bodies.every(body => body.action === 'forget' || body.install_id === id));
   assert.equal(edge.bodies.filter(body => body.action === 'events').length, 1);
 });
@@ -306,6 +306,167 @@ test('the id rotates after 90 days and the old queue is not sent under the new i
   assert.notEqual(second, first);
   assert.deepEqual(client.debugState().queue.map(event => event.name), ['app_open']);
   void edge;
+});
+
+/** A fake Edge that keeps rows per install id, like the server: events add rows when answered, forget deletes them. */
+function rowEdge({ beforeEvents, forgetReply } = {}) {
+  const rows = new Map();
+  const edge = fakeEdge(async (body, index) => {
+    if (body.action === 'events') {
+      if (beforeEvents) await beforeEvents(body, index);
+      rows.set(body.install_id, (rows.get(body.install_id) ?? 0) + body.events.length);
+      return null;
+    }
+    const reply = forgetReply ? forgetReply(body) : null;
+    if (!reply) rows.delete(body.install_id);
+    return reply;
+  });
+  return { ...edge, rows };
+}
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+test('id rotation after 90 days forgets the old id on the server', async () => {
+  const edge = rowEdge();
+  const { client, day } = make({ edge });
+  await client.grant();
+  const first = client.debugState().installId;
+  assert.equal(edge.rows.get(first), 1);
+  day.value = '2027-04-10';
+  await client.appOpen();
+  const second = client.debugState().installId;
+  assert.notEqual(second, first);
+  assert.ok(edge.bodies.some(body => body.action === 'forget' && body.install_id === first), 'the old id receives a forget');
+  assert.equal(edge.rows.has(first), false, 'no rows left for the old id');
+  assert.equal(edge.rows.get(second), 1, 'today\'s app_open is sent under the new id');
+  assert.deepEqual(client.debugState().pendingForget, []);
+  assert.equal(client.view().status, 'on');
+});
+
+test('rotation while offline: the old id waits in a persisted forget list, retried at each app open until 200', async () => {
+  let down = true;
+  const edge = rowEdge({ forgetReply: () => (down ? new Error('offline') : null) });
+  const { client, day, storage } = make({ edge });
+  await client.grant();
+  const first = client.debugState().installId;
+  day.value = '2027-04-10';
+  await client.appOpen();
+  assert.deepEqual(stored(storage).pendingForget, [first]);
+  assert.equal(client.view().status, 'on', 'rotation keeps measurement on; the old id is only waiting to be deleted');
+  assert.equal(edge.rows.get(client.debugState().installId), 1);
+  // A new client from the same storage (next app run) retries the old id.
+  day.value = '2027-04-11';
+  down = false;
+  const again = make({ storage, day, edge });
+  await again.client.appOpen();
+  assert.equal(edge.rows.has(first), false);
+  assert.deepEqual(stored(storage).pendingForget, []);
+});
+
+test('opting out forgets the current id and every id still waiting from a rotation', async () => {
+  let down = true;
+  const edge = rowEdge({ forgetReply: () => (down ? { status: 503, data: { ok: false } } : null) });
+  const { client, day } = make({ edge });
+  await client.grant();
+  const first = client.debugState().installId;
+  day.value = '2027-04-10';
+  await client.appOpen();
+  const second = client.debugState().installId;
+  down = false;
+  assert.equal(await client.optOut(), 'done');
+  const forgotten = edge.bodies.filter(body => body.action === 'forget').map(body => body.install_id);
+  assert.ok(forgotten.includes(first) && forgotten.includes(second));
+  assert.equal(edge.rows.size, 0);
+  assert.equal(client.view().status, 'forgotten');
+});
+
+test('the forget list reads the old single-id shape and stays bounded to 3', () => {
+  const one = uuid();
+  const old = readMeasureState(memoryStorage({ [MEASURE_STORAGE_KEY]: JSON.stringify({ consent: 'off', pendingForget: one, forget: 'offline' }) }));
+  assert.deepEqual(old.pendingForget, [one]);
+  const many = [uuid(), uuid(), uuid(), uuid(), 'not-a-uuid'];
+  const list = readMeasureState(memoryStorage({ [MEASURE_STORAGE_KEY]: JSON.stringify({ consent: 'off', pendingForget: many, forget: 'offline' }) }));
+  assert.deepEqual(list.pendingForget, many.slice(1, 4));
+  assert.deepEqual(readMeasureState(memoryStorage({ [MEASURE_STORAGE_KEY]: JSON.stringify({ consent: 'off' }) })).pendingForget, []);
+});
+
+test('opting out while an events request is in flight: forget lands after it, the server keeps no rows', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const edge = rowEdge({ beforeEvents: () => gate });
+  const { client } = make({ edge });
+  const granting = client.grant();
+  while (!edge.bodies.length) await settle();
+  const id = client.debugState().installId;
+  const out = client.optOut();
+  setTimeout(release, 10);
+  const [, outcome] = await Promise.all([granting, out]);
+  assert.equal(outcome, 'done');
+  assert.equal(edge.rows.has(id), false, 'the late events request did not leave rows behind');
+  assert.equal(edge.bodies[edge.bodies.length - 1].action, 'forget');
+});
+
+test('granted with an id but an unreadable text version: turned off and the id waits for a forget', async () => {
+  const id = uuid();
+  const storage = memoryStorage({ [MEASURE_STORAGE_KEY]: JSON.stringify({ consent: 'granted', installId: id, consentVersion: 'BAD VERSION!', installDay: '2027-01-01' }) });
+  const state = readMeasureState(storage);
+  assert.equal(state.consent, 'off');
+  assert.equal(state.installId, null);
+  assert.deepEqual(state.pendingForget, [id]);
+  const edge = rowEdge();
+  const { client } = make({ storage, edge });
+  assert.equal(client.view().status, 'forgetPending');
+  await client.appOpen();
+  assert.deepEqual(edge.bodies, [{ v: 1, action: 'forget', install_id: id }]);
+  assert.equal(client.view().status, 'forgotten');
+});
+
+test('no strong random source: no offer, consent cannot complete, nothing stored or sent', async () => {
+  const edge = fakeEdge();
+  const storage = memoryStorage();
+  const client = createMeasureClient({
+    storage, endpoint: ENDPOINT, fetcher: edge.fetcher, offerOpen: true, platform: 'web', appVersion: async () => '0.0.0',
+    today: () => '2027-01-10', newId: () => null,
+  });
+  assert.equal(client.view().offered, false);
+  assert.equal(client.canAsk(), false);
+  await client.grant();
+  await client.appOpen();
+  assert.equal(client.debugState().consent, 'unasked');
+  assert.equal(client.debugState().installId, null);
+  assert.equal(edge.bodies.length, 0);
+  assert.equal(storage.data.size, 0);
+});
+
+test('compat: the strict id helper refuses without crypto; newId for other callers is unchanged', async () => {
+  const compat = await import('../src/compat/index.ts');
+  assert.equal(typeof compat.newSecureId, 'function');
+  assert.match(compat.newSecureId(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true, writable: true });
+  try {
+    assert.equal(compat.newSecureId(), null);
+    assert.match(compat.newId(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', descriptor);
+  }
+  const wiring = await readFile(new URL('../src/measure/measure.ts', import.meta.url), 'utf8');
+  assert.match(wiring, /newId: newSecureId/);
+});
+
+test('copy honesty: server-off says nothing is stored and the app asks once a day; one copy version is sent', async () => {
+  const copy = await import('../src/i18n/measure.ts');
+  assert.equal(copy.MEASURE_COPY_VERSION, 'measurement-review-0.1');
+  assert.equal(MEASURE_CONSENT_VERSION_CURRENT, copy.MEASURE_COPY_VERSION);
+  assert.match(copy.viMeasure['measure.serverOff'], /không lưu/);
+  assert.match(copy.viMeasure['measure.serverOff'], /mỗi ngày/i);
+  assert.doesNotMatch(copy.viMeasure['measure.serverOff'], /không có gì được gửi/);
+  const i18n = await readFile(new URL('../src/i18n/measure.ts', import.meta.url), 'utf8');
+  assert.match(i18n, /REVIEW TEXT/);
+  const row = await readFile(new URL('../src/measure/MeasurePrivacyRow.tsx', import.meta.url), 'utf8');
+  // "Nothing has been sent from this device" only where nothing ever was: never asked or declined, never after turning off.
+  assert.match(row, /view\.consent === "unasked" \|\| view\.consent === "declined"/);
+  assert.match(row, /measure\.off\.bodyAfter/);
 });
 
 test('stored state out of shape falls back to "never asked" with nothing kept', () => {

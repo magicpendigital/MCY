@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
-import { newId } from "../compat";
+import { newSecureId } from "../compat";
 import { clientChannel, publicFunctionUrl } from "../backend/supabase";
 import { localDay } from "../chut/practiceLog";
 import { createMeasureClient, measureAppVersion, type MeasureClient, type MeasureEventName, type MeasureView } from "./measureClient";
@@ -54,7 +54,7 @@ export function measureClient(): MeasureClient {
       platform: clientChannel(),
       appVersion,
       today: () => localDay(),
-      newId,
+      newId: newSecureId,
     });
   }
   return client;

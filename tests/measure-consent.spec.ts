@@ -75,6 +75,7 @@ test.describe("anonymous measurement consent", () => {
     const toggle = row.getByTestId("measure-switch");
     await expect(toggle).toHaveAttribute("role", "switch");
     await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(row.getByTestId("measure-off-body")).toContainText("Chưa có gì được gửi từ máy này");
     const box = await toggle.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     await toggle.click();
@@ -116,6 +117,10 @@ test.describe("anonymous measurement consent", () => {
     await expect.poll(() => bodies.length).toBe(2);
     expect(bodies[1]).toEqual({ v: 1, action: "forget", install_id: first.install_id });
     await expect(toggle).toHaveAttribute("aria-checked", "false");
+    // After turning off, "nothing has been sent" would be false: the deleted note and a different true sentence instead.
+    await expect(row.getByTestId("measure-forgotten")).toBeVisible();
+    await expect(row.getByTestId("measure-off-body")).toBeVisible();
+    await expect(row).not.toContainText("Chưa có gì được gửi");
     const saved = JSON.parse(await page.evaluate(() => localStorage.getItem("mcy.measure.v1") ?? "null"));
     expect(saved.installId).toBeNull();
     expect(saved.queue).toEqual([]);
