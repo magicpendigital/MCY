@@ -113,7 +113,7 @@ test("fixture agrees with the enums and limits the product already enforces", ()
   for (const minutes of [contract.minutes.min - 1, contract.minutes.max + 1, 5.5, "5", null]) assert.equal(isPracticeContext({ ...CONTEXT, minutes }), false, String(minutes));
   const entry = (regionId) => ({ id: REQUEST, day: "2026-12-01", recordedAt: "2026-12-01T10:00:00Z", kind: "chut", regionId, outcome: null, watched: 1, total: 2, seconds: 30 });
   for (const region of contract.regions) assert.equal(validPracticeEntry(entry(region)), true, region);
-  assert.equal(contract.maxInputChars, 1000, "1 000 since slice U3 of plans/active/2026-12-06-ai-ui-build.md (was 120, design section 8); change the fixture together with the plan if it moves");
+  assert.equal(contract.maxInputChars, 1000, "1 000 since slice U3 of plans/done/2026-12-06-ai-ui-build.md (was 120, design section 8); change the fixture together with the plan if it moves");
 });
 
 test("fixture self-check with a reference fold: every generated stop and region variant folds back to its phrase, and no firm intent case contains a stop phrase", t => {

@@ -86,7 +86,7 @@ Ký hiệu: ✅ có và chạy trên staging · ◐ có một phần · ✗ chư
 ## Quyết định của Owner (27/11)
 | # | Quyết định | Hệ quả |
 |---|---|---|
-| 1 | Làm S0 ngay: **đồng ý** | Commit `a90e3a2` ([kế hoạch](../active/2026-11-27-teacher-authoring-s0.md)); Owner 27/11 cho push, đã lên `origin/main` (`bf64cab`). |
+| 1 | Làm S0 ngay: **đồng ý** | Commit `a90e3a2` ([kế hoạch](../done/2026-11-27-teacher-authoring-s0.md)); Owner 27/11 cho push, đã lên `origin/main` (`bf64cab`). |
 | 2 | Kho "Soạn bài" cũ: **(a)** giữ làm kịch bản nháp, sau gắn vào bài video | S2 gắn kịch bản (đoạn có mốc giờ, lời dẫn, câu dừng, nhịp thở) vào phiên bản bài video; không xóa kho cũ. |
 | 3 | "Bài giảng có hình": **(c)**, tức là bài giảng có hình ảnh minh họa bên trong | S3 gồm cả ảnh minh họa trong nội dung bài (ảnh + chữ theo từng tư thế/đoạn) và ảnh bìa. Cần bucket ảnh riêng tư, Owner duyệt từng ảnh trong phiên bản, quyền dùng ảnh và người trong ảnh, nhãn ảnh AI. Kế hoạch R3 riêng. |
 | 4 | GV tự tạo khóa miễn phí: **có**, GV đề xuất, Owner duyệt như bài | S1. |

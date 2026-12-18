@@ -1,7 +1,7 @@
 // Replays the migration chain applied on mcy-staging (through 20261202163418_teacher_certificates_public.sql) and then the LOCAL DRAFT
 // 20261203141401_entitlements_and_cohorts.sql LAST, with fictional platform scaffolding and fictional people (example.test).
 // F0 + LC0 (plan plans/active/2026-12-04-f0-lc0-entitlements-cohorts.md, R3; Owner decisions 3/12 (a)-(g) and QC B3 in
-// plans/active/2026-12-04-lc0-backend.md): one entitlements table, PT 1-1 / group cohorts, sessions with a 24-hour teacher notice and
+// plans/done/2026-12-04-lc0-backend.md): one entitlements table, PT 1-1 / group cohorts, sessions with a 24-hour teacher notice and
 // no overlap, automatic end dates, a meeting link only enrolled learners can read inside a time window, teacher_sharing enforced for
 // teachers, audit for every change and every refused link read.
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).

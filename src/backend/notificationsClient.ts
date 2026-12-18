@@ -1,4 +1,4 @@
-// LC1a in-app notifications, client side (plans/active/2026-12-12-lc1a-ui.md). No UI and no network of its own: the learner calls
+// LC1a in-app notifications, client side (plans/done/2026-12-12-lc1a-ui.md). No UI and no network of its own: the learner calls
 // go through `teacher-collaboration` (body {action, payload}, snake_case, answer {result}) with an injected LiveInvoke; the staff calls
 // go through `owner-control-plane` (body {action, ...camelCase}, answer = the RPC object) with an injected StaffInvoke.
 // Every answer is checked against migration 20261210105531 (mcy_notify_my_list / _unread / _prefs, mcy_owner_notify_settings_*);

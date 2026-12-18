@@ -1,7 +1,7 @@
 // Replays the migration chain applied on mcy-staging (through 20261203141401, the AI files, 20261208172747, 20261208172917,
 // 20261209015848, 20261210014754 and 20261210014845, applied on staging by 10/12), unchanged, then the LOCAL DRAFT
 // 20261210105118_lc2_teacher_proposals.sql LAST, with fictional platform scaffolding and fictional people (example.test).
-// Plan: plans/active/2026-12-11-lc2-proposals-backend.md (R3 backend; Owner answers Q1-Q7 on 5/12 in the LC2 parent plan).
+// Plan: plans/done/2026-12-11-lc2-proposals-backend.md (R3 backend; Owner answers Q1-Q7 on 5/12 in the LC2 parent plan).
 // LIMIT: ONE PGlite connection. It proves the role matrix (Owner, teacher, other teacher, learner, ended or inactive teacher,
 // unconfirmed, banned, unknown, null), the switches, the course rule, the limits, idempotent repeats, the note privacy, that opening
 // goes through the LC0 cohort rules in one transaction, the history guards, the privileges (TRUNCATE and PUBLIC included) and the

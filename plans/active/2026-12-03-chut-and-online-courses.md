@@ -89,8 +89,8 @@ Xét: iOS 15 (INC-001, INC-005) áp cho mọi thay đổi client; không đổi 
 - [x] sửa test CI `account-sync.spec.ts` (lỗi fixture, không phải lỗi sản phẩm); gộp `main` cục bộ 3/12
 - [x] 1g coordinator: `check:quick`, `test:unit`, `check:ios15` PASS trên `main` cục bộ 3/12; chưa push
 - [x] Owner duyệt mock Chút + LC0 và trả lời mục 12 kế hoạch F0+LC0 (3/12; quyết định ghi ở mục 12 của kế hoạch đó). Chút: "Duyệt mock" = làm theo các đề xuất đang vẽ trên mock; câu hỏi 1–9 của NOTES.md không trả lời riêng
-- [x] Đợt 2a (Opus 5.5, high, local, không push/áp/deploy), 3/12, đã gộp vào `main` sau QC độc lập: Chút lớp 1 nâng cấp ([kế hoạch](2026-12-04-chut-l1-upgrade.md)); LC0 backend ([kế hoạch](2026-12-04-lc0-backend.md))
-- [x] Owner trả lời mục 12 LC0 (3/12, ghi trong [kế hoạch LC0 backend](2026-12-04-lc0-backend.md)); LC0 backend đã áp staging (`20261203141401`), Edge đã deploy, env đã đặt (3/12)
+- [x] Đợt 2a (Opus 5.5, high, local, không push/áp/deploy), 3/12, đã gộp vào `main` sau QC độc lập: Chút lớp 1 nâng cấp ([kế hoạch](2026-12-04-chut-l1-upgrade.md)); LC0 backend ([kế hoạch](../done/2026-12-04-lc0-backend.md))
+- [x] Owner trả lời mục 12 LC0 (3/12, ghi trong [kế hoạch LC0 backend](../done/2026-12-04-lc0-backend.md)); LC0 backend đã áp staging (`20261203141401`), Edge đã deploy, env đã đặt (3/12)
 - [ ] Đợt 2b: LC0 giao diện (vẫn cần Owner trả lời mục 14 Chút); hợp đồng AI v2 (tắt)
 - [ ] Owner đồng ý lập kế hoạch + mock LC1 (nhắc lịch và mốc cho giảng viên và học viên: thư/thông báo trong app, `.ics`): chưa làm
 - [ ] Phạm vi mới Owner nêu 3/12, mỗi việc cần kế hoạch + mock (cổng thiết kế): (a) giảng viên/Owner tạo lớp online và PT, Owner gắn giảng viên, giảng viên tạo thì mặc định là chính họ; (b) Owner chọn khóa/bài vào danh mục đề xuất ("editor's choice"); (c) giảng viên xóa tài khoản: gửi yêu cầu, Owner duyệt trong workspace, duyệt rồi hệ thống xóa

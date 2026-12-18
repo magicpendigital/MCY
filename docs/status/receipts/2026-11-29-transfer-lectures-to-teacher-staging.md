@@ -1,6 +1,6 @@
 # Biên nhận: chuyển bài giảng MCY sang giảng viên GV1 trên mcy-staging (29/11)
 
-Owner yêu cầu 29/11: chuyển tất cả bài giảng hệ thống đã tạo ở giai đoạn trước sang tài khoản giảng viên GV1 (email không ghi vào repo công khai); từ nay GV1 phụ trách và biên soạn, Owner duyệt và tạo bài mới. Owner chọn: chuyển trước, Owner tự duyệt sau; phạm vi 38 bài video + 3 khóa (14 bài đọc ở lại MCY). Kế hoạch: [plans/active/2026-11-29-transfer-lectures-to-teacher.md](../../../plans/active/2026-11-29-transfer-lectures-to-teacher.md). Skill `mcy-supabase-rollout`.
+Owner yêu cầu 29/11: chuyển tất cả bài giảng hệ thống đã tạo ở giai đoạn trước sang tài khoản giảng viên GV1 (email không ghi vào repo công khai); từ nay GV1 phụ trách và biên soạn, Owner duyệt và tạo bài mới. Owner chọn: chuyển trước, Owner tự duyệt sau; phạm vi 38 bài video + 3 khóa (14 bài đọc ở lại MCY). Kế hoạch: [plans/done/2026-11-29-transfer-lectures-to-teacher.md](../../../plans/done/2026-11-29-transfer-lectures-to-teacher.md). Skill `mcy-supabase-rollout`.
 
 ## Điều kiện trước khi áp (chỉ đọc)
 

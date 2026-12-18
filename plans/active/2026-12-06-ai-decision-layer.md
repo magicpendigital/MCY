@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Tầng quyết định bằng AI (hiểu ý định → chọn hành động tiếp theo), thay hướng "từ khóa là chính"
 
-Trạng thái: phân tích + đề xuất (2026-12-06), chưa sửa mã. Lập **trước khi sửa** theo yêu cầu của Owner ngày 6/12 ("xây dựng lại phương pháp xác định hành vi người dùng và chọn hành động tiếp theo"). Gốc: `main` `ccfb643`. Liên quan: [ai-companion-direction](2026-12-06-ai-companion-direction.md) (giai đoạn 1–3), [ai-s9-layer3b](2026-12-05-ai-s9-layer3b.md), [ai-provider-gateway](2026-12-05-ai-provider-gateway.md).
+Trạng thái: phân tích + đề xuất (2026-12-06), chưa sửa mã. Lập **trước khi sửa** theo yêu cầu của Owner ngày 6/12 ("xây dựng lại phương pháp xác định hành vi người dùng và chọn hành động tiếp theo"). Gốc: `main` `ccfb643`. Liên quan: [ai-companion-direction](2026-12-06-ai-companion-direction.md) (giai đoạn 1–3), [ai-s9-layer3b](../done/2026-12-05-ai-s9-layer3b.md), [ai-provider-gateway](2026-12-05-ai-provider-gateway.md).
 
 ## 1. Mục tiêu
 Owner chỉ ra: dò ý định bằng từ khóa không bao quát được hết ý và hành vi của người dùng, và sẽ vỡ khi app thêm ngôn ngữ. Hướng mới: **một mô hình AI đóng vai "bộ quyết định"** (chọn trong một tập lựa chọn đóng, có xác suất), còn **mã của MCY quyết định hành động** (chính sách, đồng ý, ngân sách, an toàn). Về dài hạn bộ quyết định này là lớp nền của "cố vấn luôn bên cạnh" của gói trả phí (giai đoạn 2–3 của kế hoạch bạn đồng hành). Kế hoạch này chốt cách tiếp cận, kiến trúc, lộ trình D0–D3 và các điều kiện; **chưa dựng gì cho tới khi Owner duyệt**.

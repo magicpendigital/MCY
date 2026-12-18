@@ -776,7 +776,7 @@ test("Model list (6/12): a non-Owner gets 403 before any list reason or gate dia
     assert.deepEqual(h.providerRequests, []);
   }
 });
-// W (plans/active/2026-12-07-ai-anthropic-workspace.md): optional ANTHROPIC_WORKSPACE_ID for an organization-scoped key.
+// W (plans/done/2026-12-07-ai-anthropic-workspace.md): optional ANTHROPIC_WORKSPACE_ID for an organization-scoped key.
 const WORKSPACE = "wrkspc_01FixtureWorkspace0007";
 
 test("W: read_ai_budget says whether the Anthropic workspace is set (boolean only); the fingerprint and acknowledgement stay the same", async () => {

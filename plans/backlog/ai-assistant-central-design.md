@@ -1,6 +1,6 @@
 # Thiết kế bổ sung — Trợ lý AI là điểm nhấn trung tâm (đề xuất, chờ Owner duyệt)
 
-Ngày 2026-11-15. Nguồn: yêu cầu của Owner "muốn trợ lý AI là một trong những điểm nhấn trung tâm của ứng dụng; nếu chưa có thì cần thiết kế bổ sung", sau khi Owner đồng ý hướng "xem bài trước, hỏi sau" ([kế hoạch lát 0](../active/2026-11-15-three-tap-guest-path.md)). Ngày 16/11 Owner đã quyết 4 trong 5 mục ở mục 6; ngày 17/11 Owner chọn tên **Chút** và đồng ý giọng điệu đề xuất (mục 7); thiết kế UI ở mục 9. Đây vẫn là **thiết kế, chưa phải lệnh làm**: mỗi lớp cần kế hoạch riêng được duyệt trước khi sửa code. Mọi cổng an toàn hiện có giữ nguyên.
+Ngày 2026-11-15. Nguồn: yêu cầu của Owner "muốn trợ lý AI là một trong những điểm nhấn trung tâm của ứng dụng; nếu chưa có thì cần thiết kế bổ sung", sau khi Owner đồng ý hướng "xem bài trước, hỏi sau" ([kế hoạch lát 0](../done/2026-11-15-three-tap-guest-path.md)). Ngày 16/11 Owner đã quyết 4 trong 5 mục ở mục 6; ngày 17/11 Owner chọn tên **Chút** và đồng ý giọng điệu đề xuất (mục 7); thiết kế UI ở mục 9. Đây vẫn là **thiết kế, chưa phải lệnh làm**: mỗi lớp cần kế hoạch riêng được duyệt trước khi sửa code. Mọi cổng an toàn hiện có giữ nguyên.
 
 ## 1. Kết quả rà soát: có gì, thiếu gì
 

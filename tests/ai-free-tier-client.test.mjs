@@ -1,4 +1,4 @@
-// AI6 Bản A client rules (plans/active/2026-12-05-ai-free-tier-consent.md): who is asked, when the privacy card shows,
+// AI6 Bản A client rules (plans/done/2026-12-05-ai-free-tier-consent.md): who is asked, when the privacy card shows,
 // status lines, local update after a choice, and the trial-ended note. Pure functions, fictional data, no network.
 import assert from "node:assert/strict";
 import test from "node:test";

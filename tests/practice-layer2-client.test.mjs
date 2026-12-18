@@ -1,4 +1,4 @@
-// U4 (plans/active/2026-12-06-ai-u4-client-layer2.md): the learner client of practice contract v2. Pure functions, fictional data,
+// U4 (plans/done/2026-12-06-ai-u4-client-layer2.md): the learner client of practice contract v2. Pure functions, fictional data,
 // no network. Every answer that is not exactly the contract must be dropped so the screen keeps the rule suggestion.
 import assert from "node:assert/strict";
 import test from "node:test";

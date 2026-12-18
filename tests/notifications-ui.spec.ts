@@ -4,7 +4,7 @@ import {
   at, HOUR, installLearner, installOwnerNotify, installTeacherNotify, item, makeNotify, notifyCalls, openProfile, type FakeNotify,
 } from './support/notificationsFake';
 
-// LC1a in-app notifications UI against the isolated .invalid backend with fictional data (plans/active/2026-12-12-lc1a-ui.md).
+// LC1a in-app notifications UI against the isolated .invalid backend with fictional data (plans/done/2026-12-12-lc1a-ui.md).
 // The real Edge readers run inside the fake; the SQL behind them is mirrored, not run. UI evidence only: nothing here proves RLS,
 // the SQL consent check, the deployed Edge, real roles, Android/iOS or a real iPhone on iOS 15.
 // Dev runs under React.StrictMode, so each mount effect (and its read) may run twice; the checks below look at which actions were

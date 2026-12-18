@@ -13,7 +13,7 @@ import {
 import "./owner-ai.css";
 import "./owner-ai-catalog.css";
 
-// Board AI10 "Cho AI chọn" (Owner-approved; plan plans/active/2026-12-06-ai-ui-build.md slice U1). The Owner switches reviewed
+// Board AI10 "Cho AI chọn" (Owner-approved; plan plans/done/2026-12-06-ai-ui-build.md slice U1). The Owner switches reviewed
 // lessons and the four Chút sequences on or off for layer 2, one version at a time, with fixed labels only. One action at a time,
 // never resent automatically; after any failure the list is read again so the switches show the server's state.
 

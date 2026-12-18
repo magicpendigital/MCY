@@ -1,7 +1,7 @@
 // Replays the migration chain applied on mcy-staging (ledger through 20261203141401), then 20261205110955 (the first file of the AI
 // chain; 20261003031137 and 20261005004000 remain deliberately unapplied on staging and are NOT replayed), with staging's consent ACL,
 // and then the LOCAL DRAFT 20261205111434_ai_free_tier_test_consent.sql LAST, with fictional people (example.test). Plan:
-// plans/active/2026-12-05-ai-free-tier-consent.md (R3); Owner 5/12 (AI6 Bản A): a new optional purpose 'ai_free_tier_test' with text
+// plans/done/2026-12-05-ai-free-tier-consent.md (R3); Owner 5/12 (AI6 Bản A): a new optional purpose 'ai_free_tier_test' with text
 // 'ai-free-tier-test-review-1.0', enforced at the authenticated write boundary (public.record_my_consent). Proves: unauthenticated,
 // anonymous and stale-version calls write nothing; grant / decline / withdraw semantics; every other purpose keeps its old rules;
 // the two reads return the new key; owner, ACL, security definer and search_path are kept; a drifted function or a second run is

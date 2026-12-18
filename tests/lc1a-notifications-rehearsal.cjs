@@ -1,7 +1,7 @@
 // Replays the migration chain applied on mcy-staging (through 20261203141401 LC0, the AI files, early access, feedback, contact copy
 // audit, leaver contact and the copy-log viewer), unchanged, then the applied 20261210105531_lc1a_notifications.sql LAST,
 // with fictional platform scaffolding and fictional people (example.test).
-// Plan: plans/active/2026-12-11-lc1a-notifications-backend.md (R3 backend, slice LC1a of plans/active/2026-12-05-lc1-reminders.md).
+// Plan: plans/done/2026-12-11-lc1a-notifications-backend.md (R3 backend, slice LC1a of plans/active/2026-12-05-lc1-reminders.md).
 // LIMIT: ONE PGlite connection. It proves the actor matrix, the producers (what is created, cancelled, never announced), the
 // consent and preference rules, the daily limit and folding, idempotent repeat reads, mark-read on own items only, PT409 on stale
 // revisions, the kill switch, retention, account-delete cascade, that payloads and answers hold no email, link, reason or

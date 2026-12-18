@@ -1,4 +1,4 @@
-// Chút layer 3b server pieces (plans/active/2026-12-05-ai-s9-layer3b.md): the Edge mirror of the text module, the enum-only
+// Chút layer 3b server pieces (plans/done/2026-12-05-ai-s9-layer3b.md): the Edge mirror of the text module, the enum-only
 // output contract, the ai_free_text consent row, and the chut-intent-1 handler paths the safety suite does not cover
 // (failover, budget, free tier, provider errors, router, capability). Offline only: fake RPCs shaped like the draft
 // migrations (NOT applied) and fake provider fetches; no network, no real key. Live staging and real providers stay CHƯA CHẠY.

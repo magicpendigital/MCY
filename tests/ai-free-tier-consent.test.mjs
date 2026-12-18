@@ -1,4 +1,4 @@
-// Learner consent for the Gemini free-tier test (Owner 5/12, board AI6 Bản A; plans/active/2026-12-05-ai-free-tier-consent.md).
+// Learner consent for the Gemini free-tier test (Owner 5/12, board AI6 Bản A; plans/done/2026-12-05-ai-free-tier-consent.md).
 // Offline only: fake RPCs shaped like the draft migration 20261205111355 (NOT applied) and fake provider fetches; no network,
 // no real key. Live staging and real Gemini stay CHƯA CHẠY.
 import assert from "node:assert/strict";

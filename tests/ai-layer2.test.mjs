@@ -1,4 +1,4 @@
-// S7 (plan plans/active/2026-12-05-ai-s7-layer2.md): practice contract v2 — layer 2 chooses only from the catalog the Owner
+// S7 (plan plans/done/2026-12-05-ai-s7-layer2.md): practice contract v2 — layer 2 chooses only from the catalog the Owner
 // switched on, or answers no_match. Offline only: every RPC and provider is a fixture, nothing real is called.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

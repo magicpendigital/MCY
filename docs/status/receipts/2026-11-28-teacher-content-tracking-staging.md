@@ -1,6 +1,6 @@
 # Biên nhận: W1 / T1 "Theo dõi" lên mcy-staging (28/11)
 
-Owner yêu cầu 28/11: "Áp, deploy và push". Kế hoạch: [W1](../../../plans/active/2026-11-28-teacher-workspace-w1.md). Skill `mcy-supabase-rollout`.
+Owner yêu cầu 28/11: "Áp, deploy và push". Kế hoạch: [W1](../../../plans/done/2026-11-28-teacher-workspace-w1.md). Skill `mcy-supabase-rollout`.
 
 ## Điều kiện trước khi áp (chỉ đọc)
 

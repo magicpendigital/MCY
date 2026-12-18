@@ -1,4 +1,4 @@
-// LC2 part 2 staff screens (plan plans/active/2026-12-12-lc2-ui.md, board LC2-Tao-lop approved 5/12): pure helpers of the teacher
+// LC2 part 2 staff screens (plan plans/done/2026-12-12-lc2-ui.md, board LC2-Tao-lop approved 5/12): pure helpers of the teacher
 // section "Đề xuất lớp" and the Owner's proposal section in "Lớp trực tuyến". No React, no network: readers of the owner-control-plane
 // live_proposal* answers (checked with the same contract the Edge uses), the teacher form check (same text cleaning and limits as the
 // server), request bodies, labels and the error-code → calm Vietnamese map. Tested by tests/live-proposals-ui.test.mjs.

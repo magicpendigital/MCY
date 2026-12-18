@@ -1,4 +1,4 @@
-// LC0 learner client of the live classes actions on the Edge function `teacher-collaboration` (plans/active/2026-12-11-lc0-ui-learner.md).
+// LC0 learner client of the live classes actions on the Edge function `teacher-collaboration` (plans/done/2026-12-11-lc0-ui-learner.md).
 // No UI and no network of its own: the caller passes `invoke` (see supabaseLiveInvoke, which uses the signed-in session's JWT).
 // Every answer is checked against the contract of supabase/functions/_shared/liveClasses.ts and the RPC mcy_my_entitlements;
 // anything else counts as "unavailable", never guessed. The meeting link is only asked for on an explicit tap (every read, refused

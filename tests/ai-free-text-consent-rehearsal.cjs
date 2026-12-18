@@ -1,7 +1,7 @@
 // Replays the migration chain applied on mcy-staging (ledger through 20261203141401), then 20261205110955 (the first file of the AI
 // chain; 20261003031137 and 20261005004000 remain deliberately unapplied on staging and are NOT replayed) with staging's consent
 // ACL, then the LOCAL DRAFT 20261205111434 (free-tier test consent, which this one builds on) and then the LOCAL DRAFT
-// 20261205111626_ai_free_text_consent.sql, with fictional people (example.test). Plan: plans/active/2026-12-05-ai-s9-layer3b.md (R3).
+// 20261205111626_ai_free_text_consent.sql, with fictional people (example.test). Plan: plans/done/2026-12-05-ai-s9-layer3b.md (R3).
 // Proves: unauthenticated, anonymous and stale-version calls write nothing; grant / decline once / withdraw; every other purpose
 // (ai_processing and ai_free_tier_test included) keeps its rules; the reads return the new key; the service-only read answers only
 // service_role, re-checks the actor and reports granted/stale/withdrawn/declined/none; owner, ACL, security definer and search_path

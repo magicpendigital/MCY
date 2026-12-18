@@ -1,4 +1,4 @@
-// U4 (plans/active/2026-12-06-ai-u4-client-layer2.md): the learner client side of practice contract v2 ("reviewed-practice-2",
+// U4 (plans/done/2026-12-06-ai-u4-client-layer2.md): the learner client side of practice contract v2 ("reviewed-practice-2",
 // supabase/functions/_shared/layer2Catalog.ts). Pure functions, no network, no storage; the Node test loads this file directly.
 // Every server answer is untrusted input: an answer that does not match exactly is dropped, and the screen keeps the rule-based
 // suggestion silently (board AI11). The client never builds a URL or shows text from an id; it only looks the id up in the

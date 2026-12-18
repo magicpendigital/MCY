@@ -1,6 +1,6 @@
 # Biên nhận: áp E2 (giảng viên sửa bài đọc của mình) lên staging — 2026-11-30
 
-Dự án: `mcy-staging` (`mhumbczqrzutdnraafhs`). Owner yêu cầu áp staging cho từng lát (30/11). Kế hoạch: `plans/active/2026-11-29-teacher-editing-reading-units-guidance.md`.
+Dự án: `mcy-staging` (`mhumbczqrzutdnraafhs`). Owner yêu cầu áp staging cho từng lát (30/11). Kế hoạch: `plans/done/2026-11-29-teacher-editing-reading-units-guidance.md`.
 
 | Việc | Kết quả |
 |---|---|
