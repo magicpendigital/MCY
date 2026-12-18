@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xác minh 2 bước cho nhân sự · Bảng thiết kế (chờ Owner duyệt)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Roboto:wght@400;500;700&display=swap">
+<style>
+/* Bảng thiết kế CHỜ OWNER DUYỆT (19/12/2026). Chữ trong khung điện thoại và khung máy tính là chữ NHÁP.
+   Không có dữ liệu thật: tên, email, khóa và mã QR đều là ví dụ. Mã QR là hình mẫu, không quét được. */
+:root{
+  --canvas:#FFFCF7; --surface:#FFFDF9; --raised:#FFFFFF; --ink:#283D31; --forest:#425D48; --forest-dark:#25372D;
+  --sage:#A9C79D; --sage-soft:#E8EEE4; --terra:#9A563E; --cta:#8E4B35; --terra-soft:#F5E8DD; --muted:#56665A;
+  --border:#E2E4DB; --border-strong:#BDC8BB; --success:#4F7355; --warning:#916335; --danger:#A94F40; --info:#536B7A;
+  --serif:"Source Serif 4",Georgia,"Times New Roman",serif; --sans:Roboto,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --page:#F1ECE0;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:400 14px/1.55 var(--sans);padding:28px 16px 64px}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:var(--serif);font-weight:600;margin:0;color:var(--forest-dark);text-wrap:balance}
+h1{font-size:30px;line-height:1.2}
+h2{font-size:22px;margin:40px 0 6px}
+h3{font-size:16px;margin:0 0 6px}
+p{margin:0 0 8px}
+.kicker{font:500 11px/1.3 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--terra);margin:0 0 6px}
+.sub{color:var(--muted);max-width:76ch}
+.v{display:inline-flex;font:500 11px/1.2 var(--sans);padding:3px 8px;border-radius:999px;border:1px solid var(--border-strong);white-space:nowrap}
+.v.ok{background:var(--sage-soft);color:var(--forest-dark)}
+.v.do{background:#fff;border:1.5px dashed var(--info);color:#3d5260}
+.v.r3{background:#F7E4DF;border-color:#E3BDB3;color:#7A3328}
+.v.q{background:#fff;border:1.5px dashed var(--terra);color:#6E3A29}
+.box,.rec,.warn{border-radius:14px;padding:11px 14px;font-size:13px}
+.box{border:1px solid var(--border-strong);background:var(--raised)}
+.rec{border:1.5px solid var(--forest);background:var(--sage-soft)}
+.warn{border:1px dashed var(--terra);background:var(--terra-soft);color:#4D2A1D}
+.box ul,.box ol,.rec ul,.rec ol,.warn ul{margin:4px 0 0;padding-left:18px}
+li{margin:2px 0}
+table{border-collapse:collapse;width:100%}
+.tbl td,.tbl th{font-size:12.5px;padding:7px 10px 7px 0;vertical-align:top;text-align:left;border-bottom:1px solid var(--border)}
+.tbl th{font-weight:500;color:var(--muted)}
+.tbl td:first-child{font-weight:500;width:170px}
+.grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));align-items:start}
+.cap{font:500 12px/1.4 var(--sans);color:var(--forest-dark);margin:0 0 8px}
+.cap small{display:block;font-weight:400;color:var(--muted)}
+
+/* khung điện thoại (390) và khung máy tính */
+.phone{width:390px;max-width:100%;border:1px solid var(--border-strong);border-radius:28px;background:var(--canvas);padding:22px 20px 20px;box-shadow:0 1px 0 var(--border)}
+.desk{width:100%;max-width:760px;border:1px solid var(--border-strong);border-radius:14px;background:var(--canvas);overflow:hidden}
+.desk-bar{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border);font-size:12px;color:var(--muted)}
+.desk-bar b{color:var(--forest-dark);font-family:var(--serif);font-size:15px}
+.desk-body{padding:28px 32px;display:flex;justify-content:center}
+.desk-body .scr{width:100%;max-width:440px}
+.scr{display:flex;flex-direction:column;gap:12px}
+.scr .tag{align-self:flex-start;font:500 11px/1.2 var(--sans);padding:3px 9px;border-radius:999px;background:var(--terra-soft);color:#6E3A29;border:1px solid #E5C9B6}
+.scr h4{font:600 22px/1.25 var(--serif);margin:0;color:var(--forest-dark)}
+.scr p{margin:0;color:var(--ink)}
+.scr .hint{font-size:12.5px;color:var(--muted)}
+.steps{display:flex;gap:6px;align-items:center;font:500 12px var(--sans);color:var(--muted)}
+.steps i{display:inline-flex;width:24px;height:24px;border-radius:50%;align-items:center;justify-content:center;font-style:normal;border:1.5px solid var(--border-strong);background:#fff}
+.steps i.on{background:var(--forest);border-color:var(--forest);color:#fff}
+.steps i.done{background:var(--sage-soft);border-color:var(--forest);color:var(--forest-dark)}
+.steps span{margin-right:6px}
+button,.btn{font:500 15px/1 var(--sans);min-height:48px;padding:0 18px;border-radius:12px;border:1.5px solid var(--border-strong);background:#fff;color:var(--forest-dark);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+button.cta{background:var(--cta);border-color:var(--cta);color:#FFFCF7}
+button.danger{background:#fff;border-color:var(--danger);color:#7A3328}
+button.ghost{border-color:transparent;background:transparent;text-decoration:underline;text-underline-offset:3px;min-height:44px}
+button[disabled],button[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--cta);outline-offset:2px}
+.btns{display:flex;flex-direction:column;gap:8px}
+.btns.row{flex-direction:row;flex-wrap:wrap}
+.btns.row>*{flex:1 1 140px}
+label{display:flex;flex-direction:column;gap:6px;font:500 13px var(--sans);color:var(--forest-dark)}
+input,select{font:400 20px/1.2 var(--sans);min-height:52px;padding:0 14px;border-radius:12px;border:1.5px solid var(--border-strong);background:#fff;color:var(--ink)}
+input.code{letter-spacing:.35em;text-align:center;font-variant-numeric:tabular-nums}
+select{font-size:15px}
+.note{border-radius:12px;padding:10px 12px;font-size:13px;border:1px solid var(--border-strong);background:var(--surface);display:flex;gap:8px;align-items:flex-start}
+.note strong{font-weight:700}
+.note.err{border-color:var(--danger);background:#FBEDE9;color:#5C241B}
+.note.warnn{border-color:var(--warning);background:#F8EEDC;color:#4C3411}
+.note.okk{border-color:var(--success);background:var(--sage-soft);color:var(--forest-dark)}
+.note svg{flex:none;margin-top:2px}
+.qr{align-self:center;width:176px;height:176px;border:1px solid var(--border-strong);border-radius:12px;background:#fff;padding:8px}
+.key{font:500 17px/1.4 "Roboto Mono",ui-monospace,Consolas,monospace;letter-spacing:.04em;background:#fff;border:1.5px dashed var(--border-strong);border-radius:12px;padding:10px 12px;word-spacing:.6em;text-align:center}
+.dev{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:#fff}
+.dev small{display:block;color:var(--muted)}
+.audit{font-size:12.5px;border-top:1px solid var(--border);padding-top:8px;color:var(--muted)}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.flow .n{flex:1 1 150px;border:1px solid var(--border-strong);border-radius:12px;background:#fff;padding:9px 11px;font-size:12.5px}
+.flow .n b{display:block;color:var(--forest-dark)}
+.flow .n.srv{background:var(--sage-soft);border-color:var(--forest)}
+.flow .ar{align-self:center;color:var(--muted)}
+.copy td:nth-child(2){font-family:var(--sans)}
+code{font:12px "Roboto Mono",ui-monospace,Consolas,monospace;background:#fff;border:1px solid var(--border);border-radius:6px;padding:1px 5px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="kicker">Cổng thiết kế (mcy-design-gate) · P1-3 · CHỜ OWNER DUYỆT · bản nháp 19/12/2026</p>
+  <h1>Xác minh 2 bước cho nhân sự (Owner, Owner dự phòng, giáo viên)</h1>
+  <p class="sub">Bảng này thay cho một board trên canvas thiết kế vì người soạn không được đăng hay sửa Artifact. Khi Owner đồng ý nội dung, người điều phối sẽ dựng lại thành board trong canvas theo kiểu của các board LC3 (khung điện thoại 390, <code>chut.css</code>, <code>map.css</code>). Chữ trong các khung là <b>chữ nháp</b>; chữ đã chốt không bị đổi. Không có email, khóa hay mã thật ở đây: mọi giá trị là ví dụ.</p>
+  <div class="warn" style="margin-top:10px"><b>Chưa duyệt, chưa có mã.</b> Chưa có dòng "Owner duyệt" nào cho bản vẽ này. Không có thay đổi trong <code>src/</code> hay <code>supabase/</code>. Mọi thao tác ra ngoài (áp migration, deploy Edge, bật cờ, bật email thông báo) vẫn cần yêu cầu riêng của Owner.</div>
+</header>
+
+<h2>1 · Ai cần, ai không</h2>
+<table class="tbl">
+  <tr><th>Vai</th><th>Cần xác minh 2 bước?</th><th>Ghi chú</th></tr>
+  <tr><td>Owner</td><td>Có (bắt buộc khi Owner bật cờ của vai Owner)</td><td>Một tài khoản duy nhất có quyền Owner hôm nay; tự thiết lập trước khi bật cờ.</td></tr>
+  <tr><td>Owner dự phòng</td><td>Có, giống Owner</td><td>Người Owner đã nêu ngày 30/11/2026; địa chỉ không ghi trong kho mã. Là người đặt lại xác minh cho Owner khi Owner mất thiết bị.</td></tr>
+  <tr><td>Giáo viên (đã được mời, đang hoạt động)</td><td>Có, bắt buộc từ lần đăng nhập workspace đầu tiên khi cờ vai giáo viên bật</td><td>Không có thời gian ân hạn cho giáo viên mới (họ chưa có thói quen nào để phá).</td></tr>
+  <tr><td>Học viên và khách</td><td><b>Không bao giờ</b></td><td>App học viên không đổi, không thêm bước, không thêm lời gọi mạng. Người vừa là học viên vừa là giáo viên chỉ bị hỏi khi vào workspace nhân sự, không phải khi học.</td></tr>
+</table>
+
+<h2>2 · Luồng tổng thể và nơi kiểm bắt buộc</h2>
+<div class="flow" role="list" aria-label="Luồng xác minh 2 bước">
+  <div class="n" role="listitem"><b>1. Đăng nhập bằng liên kết email</b>Giữ nguyên (<code>signInWithOtp</code>). Kết quả: phiên mức <code>aal1</code>.</div>
+  <span class="ar" aria-hidden="true">→</span>
+  <div class="n" role="listitem"><b>2. Hỏi máy chủ: có bắt buộc không?</b>Action <code>staff_mfa_status</code> (cho phép ở aal1): vai, cờ vai đó, đã có thiết bị chưa.</div>
+  <span class="ar" aria-hidden="true">→</span>
+  <div class="n" role="listitem"><b>3a. Chưa có thiết bị</b>Màn thiết lập: QR + khóa thủ công, nhập mã 6 số (<code>mfa.enroll</code>, <code>challenge</code>, <code>verify</code>).</div>
+  <div class="n" role="listitem"><b>3b. Đã có thiết bị</b>Màn nhập mã (<code>getAuthenticatorAssuranceLevel</code> báo aal1 → aal2, rồi <code>challenge</code> + <code>verify</code>).</div>
+  <span class="ar" aria-hidden="true">→</span>
+  <div class="n" role="listitem"><b>4. Phiên aal2</b>Workspace mở. Token mới mang <code>aal: "aal2"</code>.</div>
+  <span class="ar" aria-hidden="true">→</span>
+  <div class="n srv" role="listitem"><b>5. Máy chủ kiểm lại MỖI lần gọi</b>Edge nhân sự từ chối <code>403 mfa_required</code> nếu token chưa aal2. Giao diện chỉ là lớp tiện lợi.</div>
+</div>
+<div class="rec" style="margin-top:12px">
+  <b>Vì sao kiểm ở Edge, không ở RLS.</b> Các RPC của nhân sự chạy bằng khóa máy chủ (<code>service_role</code>) và nhận <code>p_actor_id</code> từ Edge; trong DB không còn token của người dùng nên không dùng được <code>auth.jwt()->>'aal'</code>. Điểm kiểm duy nhất, ngay sau <code>auth.getUser(token)</code> ở đầu ba hàm: <code>owner-control-plane</code> (kể cả các hàm con nó điều phối: nội dung, hồ sơ giáo viên, lớp trực tuyến, đo lường Owner, duyệt xóa…), <code>teacher-control-plane</code>, <code>teacher-collaboration</code>. Không đổi: <code>learner-practice</code>, <code>mcy-measure</code>, <code>mcy-feedback</code>, <code>mcy-early-access</code> (phía học viên), <code>invite-open</code>, <code>mcy-ai-assistant</code>.
+</div>
+
+<h2>3 · Màn hình và trạng thái (chữ nháp)</h2>
+<p class="sub">Mỗi màn có khung điện thoại 390 px. Các màn dùng nhiều (thiết lập quét mã, nhập mã, Owner đặt lại) có thêm khung máy tính, vì Owner và giáo viên chủ yếu dùng máy tính hoặc máy tính bảng. Mọi trường nhập là <code>&lt;input&gt;</code> thật, nút là <code>&lt;button&gt;</code> thật, chạm ≥ 44 px, thông báo lỗi có chữ và biểu tượng (không chỉ màu).</p>
+
+<!-- ============ Thiết lập ============ -->
+<h3 style="margin-top:22px">A · Thiết lập lần đầu (3 bước)</h3>
+<div class="grid">
+
+<div>
+  <p class="cap">A1 · Giới thiệu <small>Bắt buộc: không có "Để sau". Tuỳ chọn (trước khi bật cờ): có "Để sau".</small></p>
+  <div class="phone"><div class="scr" data-both="A1">
+    <span class="tag">Bắt buộc với tài khoản làm việc</span>
+    <h4>Bảo vệ tài khoản bằng mã xác minh</h4>
+    <p>Ngoài liên kết gửi qua email, bạn sẽ nhập thêm mã 6 số từ một ứng dụng xác thực trên điện thoại hoặc máy tính bảng. Chỉ mất khoảng hai phút, làm một lần cho mỗi thiết bị.</p>
+    <p class="hint">Việc này chỉ áp dụng cho tài khoản làm việc (Owner, giáo viên). Học viên không cần xác minh 2 bước.</p>
+    <div class="btns"><button class="cta" type="button">Bắt đầu thiết lập</button><button class="ghost" type="button">Đăng xuất</button></div>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">A2 · Quét mã <small>Mã QR do Supabase Auth trả về (SVG); khóa thủ công cho người không quét được.</small></p>
+  <div class="phone"><div class="scr" data-both="A2">
+    <div class="steps" aria-label="Bước 2 trên 3"><i class="done">1</i><span>Giới thiệu</span><i class="on">2</i><span>Quét mã</span><i>3</i><span>Nhập mã</span></div>
+    <h4>Thêm tài khoản vào ứng dụng xác thực</h4>
+    <p>Mở ứng dụng xác thực bạn đang dùng (ví dụ Google Authenticator, Microsoft Authenticator hoặc trình quản lý mật khẩu có hỗ trợ), chọn thêm tài khoản rồi quét mã này.</p>
+    <svg class="qr" data-qr viewBox="0 0 29 29" role="img" aria-label="Hình mẫu mã QR. Bản thật dùng để thêm tài khoản vào ứng dụng xác thực." shape-rendering="crispEdges"></svg>
+    <p class="hint" style="text-align:center">Hình mẫu, không quét được.</p>
+    <details>
+      <summary style="min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:500">Không quét được? Nhập khóa thủ công</summary>
+      <div class="key" aria-label="Khóa thủ công, đọc từng nhóm bốn ký tự">ABCD EFGH IJKL MNOP</div>
+      <div class="btns row" style="margin-top:8px"><button type="button">Sao chép khóa</button><a class="btn" href="#" aria-label="Mở ứng dụng xác thực trên thiết bị này">Mở ứng dụng xác thực</a></div>
+      <p class="hint" style="margin-top:6px">Đang dùng chính điện thoại này để đăng nhập? Hãy chọn "Mở ứng dụng xác thực" hoặc sao chép khóa.</p>
+    </details>
+    <div class="note warnn"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.6"/></svg><span><strong>Khóa này chỉ hiện ở màn này.</strong> Đừng chụp màn hình, đừng gửi cho ai, kể cả người tự nhận là Owner hay hỗ trợ.</span></div>
+    <div class="btns"><button class="cta" type="button">Tôi đã thêm, nhập mã</button></div>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">A3 · Nhập mã để bật <small>Đúng mã mới tạo thiết bị "đã xác minh". Bỏ giữa chừng: thiết bị dở dang bị dọn.</small></p>
+  <div class="phone"><div class="scr" data-both="A3">
+    <div class="steps" aria-label="Bước 3 trên 3"><i class="done">1</i><span>Giới thiệu</span><i class="done">2</i><span>Quét mã</span><i class="on">3</i><span>Nhập mã</span></div>
+    <h4>Nhập mã 6 số</h4>
+    <label>Mã trong ứng dụng xác thực
+      <input class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="••••••" aria-describedby="a3h">
+    </label>
+    <p class="hint" id="a3h">Mã đổi sau mỗi 30 giây. Nhập mã đang hiện.</p>
+    <div class="btns"><button class="cta" type="button">Xác nhận và bật</button><button type="button">Quay lại xem mã QR</button></div>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">A4 · Đã bật <small>Khuyến khích thiết bị thứ hai: đây là đường khôi phục rẻ nhất.</small></p>
+  <div class="phone"><div class="scr">
+    <div class="note okk" role="status"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m5 8.2 2 2L11 6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span><strong>Đã bật xác minh 2 bước.</strong> Từ lần đăng nhập sau, bạn sẽ nhập mã sau khi mở liên kết email.</span></div>
+    <h4>Nên thêm một thiết bị thứ hai</h4>
+    <p>Nếu bạn làm mất điện thoại, thiết bị thứ hai (máy tính bảng, hoặc ứng dụng xác thực thứ hai) giúp bạn vẫn vào được mà không phải chờ ai đặt lại.</p>
+    <div class="btns"><button type="button">Thêm thiết bị thứ hai</button><button class="cta" type="button">Vào workspace</button></div>
+  </div></div>
+</div>
+
+</div>
+
+<!-- ============ Đăng nhập ============ -->
+<h3 style="margin-top:34px">B · Mỗi lần đăng nhập và khi lỗi</h3>
+<div class="grid">
+
+<div>
+  <p class="cap">B1 · Nhập mã sau khi mở liên kết email <small>Mặc định của mọi lần đăng nhập khi đã có thiết bị.</small></p>
+  <div class="phone"><div class="scr" data-both="B1">
+    <h4>Xác minh bước 2</h4>
+    <p>Nhập mã 6 số từ ứng dụng xác thực của bạn để vào workspace.</p>
+    <p class="hint">Đang đăng nhập: giaovien.vidu@example.test</p>
+    <label>Mã 6 số
+      <input class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="••••••">
+    </label>
+    <div class="btns"><button class="cta" type="button">Xác minh</button><button class="ghost" type="button">Mất thiết bị hoặc không có mã?</button><button class="ghost" type="button">Đăng xuất</button></div>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">B2 · Mã sai <small>Không nói "đúng/sai chữ số nào"; giữ nguyên ô, chọn lại toàn bộ.</small></p>
+  <div class="phone"><div class="scr">
+    <h4>Xác minh bước 2</h4>
+    <label>Mã 6 số
+      <input class="code" inputmode="numeric" value="123456" aria-invalid="true" aria-describedby="b2e" style="border-color:var(--danger)">
+    </label>
+    <div class="note err" role="alert" id="b2e"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.5v4.2M8 10.6v.9" stroke="currentColor" stroke-width="1.6"/></svg><span><strong>Mã chưa đúng.</strong> Hãy nhập mã mới nhất đang hiện trong ứng dụng xác thực.</span></div>
+    <div class="btns"><button class="cta" type="button">Thử lại</button></div>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">B3 · Mã hết hạn hoặc đồng hồ lệch <small>Gặp khi giờ trên thiết bị không tự cập nhật.</small></p>
+  <div class="phone"><div class="scr">
+    <h4>Xác minh bước 2</h4>
+    <div class="note warnn" role="alert"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.5V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span><strong>Mã đã hết hạn.</strong> Đợi mã mới hiện ra rồi nhập lại. Nếu vẫn báo sai, hãy bật "tự động cập nhật giờ" trên thiết bị có ứng dụng xác thực.</span></div>
+    <label>Mã 6 số
+      <input class="code" inputmode="numeric" placeholder="••••••">
+    </label>
+    <div class="btns"><button class="cta" type="button">Xác minh</button></div>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">B4 · Nhập sai nhiều lần <small>Tạm dừng, không khóa vĩnh viễn: khóa vĩnh viễn cho kẻ xấu cách làm Owner mất quyền.</small></p>
+  <div class="phone"><div class="scr">
+    <h4>Xác minh bước 2</h4>
+    <div class="note err" role="alert"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span><strong>Bạn đã nhập sai nhiều lần.</strong> Hãy đợi 15 phút rồi thử lại. Thời gian chờ này bảo vệ tài khoản của bạn.</span></div>
+    <p class="hint">Có thể thử lại sau khoảng 15 phút kể từ lần sai gần nhất.</p>
+    <div class="btns"><button class="cta" type="button" aria-disabled="true" disabled>Xác minh</button><button class="ghost" type="button">Mất thiết bị hoặc không có mã?</button></div>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">B5 · Không kết nối <small>Mã chưa bị dùng; nói rõ để người dùng khỏi vội đổi mã.</small></p>
+  <div class="phone"><div class="scr">
+    <h4>Xác minh bước 2</h4>
+    <div class="note warnn" role="alert"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.5a9 9 0 0 1 12 0M4.5 9a5.5 5.5 0 0 1 7 0M8 12.2v.1" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span><strong>Chưa kết nối được.</strong> Kiểm tra mạng rồi bấm thử lại. Mã của bạn chưa bị dùng.</span></div>
+    <div class="btns"><button class="cta" type="button">Thử lại</button></div>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">B6 · Máy chủ từ chối vì phiên chưa xác minh <small>Mở lại tab cũ, hoặc khi vừa bật cờ. Bản nháp chưa lưu vẫn giữ trên máy (đã có <code>localDraft</code>).</small></p>
+  <div class="phone"><div class="scr">
+    <h4>Phiên này chưa xác minh bước 2</h4>
+    <p>Để tiếp tục, hãy nhập mã từ ứng dụng xác thực. Nội dung bạn đang soạn và chưa lưu vẫn được giữ trên máy này.</p>
+    <div class="btns"><button class="cta" type="button">Nhập mã</button></div>
+  </div></div>
+</div>
+
+</div>
+
+<!-- ============ Khôi phục ============ -->
+<h3 style="margin-top:34px">C · Mất thiết bị và Owner đặt lại</h3>
+<div class="grid">
+
+<div>
+  <p class="cap">C1 · Giáo viên mất thiết bị <small>Không có đường tự phục hồi bằng mã trong M1; nói thẳng, không để người dùng đoán.</small></p>
+  <div class="phone"><div class="scr">
+    <h4>Mất thiết bị xác thực?</h4>
+    <p>Hệ thống không có mã dự phòng tự động. Owner sẽ đặt lại xác minh cho bạn sau khi xác nhận đúng người ngoài ứng dụng (gọi điện hoặc nhắn qua kênh hai bên vẫn dùng).</p>
+    <ol style="margin:0;padding-left:18px"><li>Liên hệ Owner và nói bạn cần đặt lại xác minh 2 bước.</li><li>Khi Owner báo xong, đăng nhập lại bằng liên kết email.</li><li>Thiết lập thiết bị mới (3 bước như lần đầu).</li></ol>
+    <div class="btns"><button type="button">Sao chép lời nhắn gửi Owner</button><button class="ghost" type="button">Quay lại</button></div>
+    <p class="hint">Lời nhắn mẫu chỉ có câu: "Tôi mất thiết bị xác minh 2 bước, nhờ Owner đặt lại." Không chứa mã hay khóa.</p>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">C2 · Owner mất thiết bị <small>Đường: Owner dự phòng đặt lại. Đường cuối: chủ dự án Supabase xóa thiết bị trong bảng điều khiển (không cần mã).</small></p>
+  <div class="phone"><div class="scr">
+    <h4>Mất thiết bị xác thực?</h4>
+    <p>Hãy nhờ Owner dự phòng đặt lại xác minh cho bạn. Họ sẽ xác nhận đúng người ngoài ứng dụng trước khi làm.</p>
+    <p class="hint">Nếu cả hai tài khoản Owner đều không vào được, chủ dự án Supabase có thể gỡ thiết bị trong bảng điều khiển. Hướng dẫn nằm trong tài liệu vận hành, không nằm trong app.</p>
+    <div class="btns"><button type="button">Sao chép lời nhắn gửi Owner dự phòng</button><button class="ghost" type="button">Quay lại</button></div>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">C3 · Owner đặt lại cho giáo viên (hộp thoại) <small>Nằm trong tab Giảng viên của Owner, không thêm tab. Gõ chữ xác nhận như hộp thoại LC3.</small></p>
+  <div class="phone"><div class="scr" data-both="C3">
+    <div class="dev"><div><b>Giáo viên Ví dụ A</b><small>Xác minh 2 bước: đã bật · 1 thiết bị</small></div><button type="button" style="min-height:44px">Đặt lại xác minh</button></div>
+    <h4>Đặt lại xác minh 2 bước cho Giáo viên Ví dụ A?</h4>
+    <p>Giáo viên này sẽ bị đăng xuất khỏi mọi thiết bị và phải thiết lập lại thiết bị xác thực ở lần đăng nhập sau. Chỉ làm khi bạn đã xác nhận đúng người ngoài ứng dụng. Việc này được ghi vào nhật ký.</p>
+    <label>Lý do
+      <select><option>Mất thiết bị</option><option>Đổi thiết bị</option><option>Nghi ngờ bị lộ</option></select>
+    </label>
+    <label>Gõ ĐẶT LẠI để xác nhận
+      <input type="text" placeholder="ĐẶT LẠI" autocomplete="off">
+    </label>
+    <div class="btns row"><button class="danger" type="button">Đặt lại</button><button type="button">Hủy</button></div>
+    <div class="audit"><b>Nhật ký xác minh (gần nhất)</b><br>19/12/2026 14:05 · Owner đặt lại cho Giáo viên Ví dụ A · lý do: mất thiết bị</div>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">C4 · Sau khi đặt lại (giáo viên) <small>Đăng nhập lại, rồi vào thẳng màn thiết lập.</small></p>
+  <div class="phone"><div class="scr">
+    <div class="note okk" role="status"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m5 8.2 2 2L11 6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span><strong>Owner đã đặt lại xác minh 2 bước cho bạn.</strong></span></div>
+    <h4>Thiết lập thiết bị mới</h4>
+    <p>Để tiếp tục vào workspace, hãy thêm thiết bị xác thực mới. Thiết bị cũ không còn dùng được.</p>
+    <div class="btns"><button class="cta" type="button">Thiết lập thiết bị mới</button></div>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">C5 · Owner không tự đặt lại cho chính mình <small>Chặn ở máy chủ; giao diện chỉ nói rõ lý do.</small></p>
+  <div class="phone"><div class="scr">
+    <h4>Đặt lại xác minh</h4>
+    <div class="note warnn" role="alert"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.6"/></svg><span><strong>Không thể tự đặt lại cho tài khoản của chính bạn.</strong> Hãy nhờ Owner dự phòng thực hiện. Quy tắc này bảo đảm luôn có hai người cùng tham gia.</span></div>
+    <div class="btns"><button type="button">Đã hiểu</button></div>
+  </div></div>
+</div>
+
+<div>
+  <p class="cap">C6 · Quản lý thiết bị trong "Tài khoản" <small>Thêm thiết bị thứ hai; gỡ thiết bị phải nhập mã (phiên aal2).</small></p>
+  <div class="phone"><div class="scr">
+    <h4>Xác minh 2 bước</h4>
+    <div class="dev"><div><b>Ứng dụng xác thực 1</b><small>Thêm ngày 19/12/2026</small></div><button type="button" style="min-height:44px">Gỡ</button></div>
+    <div class="dev"><div><b>Ứng dụng xác thực 2</b><small>Thêm ngày 19/12/2026</small></div><button type="button" style="min-height:44px">Gỡ</button></div>
+    <div class="btns"><button type="button">Thêm thiết bị</button></div>
+    <p class="hint">Khi xác minh đang bắt buộc, bạn không thể gỡ thiết bị cuối cùng. Nên giữ ít nhất hai thiết bị.</p>
+  </div></div>
+</div>
+
+</div>
+
+<!-- ============ Khung máy tính ============ -->
+<h3 style="margin-top:34px">D · Khung máy tính (≥ 900 px) cho các màn chính</h3>
+<p class="sub">Cùng nội dung, một cột giữa trang, rộng tối đa 440 px, tiêu đề workspace ở trên. Không dùng <code>:has()</code>, <code>@container</code>, <code>dvh</code> hay <code>inert</code> (xem iOS 15 ở mục 5).</p>
+<div class="grid" id="desktops" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr))"></div>
+
+<!-- ============ Chữ ============ -->
+<h2>4 · Bảng chữ nháp theo trạng thái</h2>
+<table class="tbl copy">
+  <tr><th>Trạng thái</th><th>Chữ nháp (tiếng Việt)</th><th>Khi nào</th></tr>
+  <tr><td>Thiết lập, giới thiệu</td><td>"Bảo vệ tài khoản bằng mã xác minh" · "Bắt đầu thiết lập"</td><td>Chưa có thiết bị, cờ vai bật hoặc người dùng tự vào</td></tr>
+  <tr><td>Quét mã</td><td>"Thêm tài khoản vào ứng dụng xác thực" · "Không quét được? Nhập khóa thủ công" · "Khóa này chỉ hiện ở màn này."</td><td>Sau <code>mfa.enroll</code></td></tr>
+  <tr><td>Nhập mã (thiết lập)</td><td>"Nhập mã 6 số" · "Mã đổi sau mỗi 30 giây." · "Xác nhận và bật"</td><td><code>challenge</code> + <code>verify</code></td></tr>
+  <tr><td>Mã sai</td><td>"Mã chưa đúng. Hãy nhập mã mới nhất đang hiện trong ứng dụng xác thực."</td><td>Lỗi xác minh</td></tr>
+  <tr><td>Mã hết hạn / lệch giờ</td><td>"Mã đã hết hạn. Đợi mã mới hiện ra rồi nhập lại. Nếu vẫn báo sai, hãy bật tự động cập nhật giờ."</td><td>Lỗi xác minh sau lần sai thứ hai liên tiếp</td></tr>
+  <tr><td>Sai nhiều lần</td><td>"Bạn đã nhập sai nhiều lần. Hãy đợi 15 phút rồi thử lại."</td><td>Giới hạn của Supabase hoặc của móc kiểm soát (mục 6)</td></tr>
+  <tr><td>Không có mạng</td><td>"Chưa kết nối được. Kiểm tra mạng rồi bấm thử lại. Mã của bạn chưa bị dùng."</td><td>Lỗi mạng</td></tr>
+  <tr><td>Mất thiết bị (giáo viên)</td><td>"Hệ thống không có mã dự phòng tự động. Owner sẽ đặt lại xác minh cho bạn sau khi xác nhận đúng người ngoài ứng dụng."</td><td>Từ màn nhập mã</td></tr>
+  <tr><td>Mất thiết bị (Owner)</td><td>"Hãy nhờ Owner dự phòng đặt lại xác minh cho bạn."</td><td>Từ màn nhập mã của Owner</td></tr>
+  <tr><td>Owner đặt lại</td><td>"Đặt lại xác minh 2 bước cho {tên}?" · "Giáo viên này sẽ bị đăng xuất khỏi mọi thiết bị…" · "Gõ ĐẶT LẠI để xác nhận" · "Đã đặt lại. Đã ghi nhật ký lúc {giờ}."</td><td>Hộp thoại tab Giảng viên</td></tr>
+  <tr><td>Phiên cũ bị từ chối</td><td>"Phiên này chưa xác minh bước 2. Hãy nhập mã để tiếp tục."</td><td>Máy chủ trả <code>mfa_required</code></td></tr>
+  <tr><td>Không gỡ thiết bị cuối</td><td>"Khi xác minh đang bắt buộc, bạn không thể gỡ thiết bị cuối cùng."</td><td>Tab Tài khoản</td></tr>
+</table>
+<p class="sub" style="margin-top:6px">Bảng này là chữ nháp, chưa là "đã chốt". Hai chữ dễ nhầm đã chọn nhất quán: "xác minh 2 bước" (tên tính năng) và "ứng dụng xác thực" (ứng dụng sinh mã). Không có chữ pháp lý, không có câu y tế.</p>
+
+<!-- ============ Đánh giá ============ -->
+<h2>5 · Đánh giá thiết kế (bước 3 của cổng): người dùng, hiệu năng, bảo mật, iOS 15</h2>
+<p class="sub">Tự rà soát của người thiết kế, chưa phải duyệt của Owner. <span class="v ok">đạt</span> = đạt theo thiết kế; <span class="v do">cần đo</span> = phải đo trên bản dựng; <span class="v r3">R3</span> = mức rủi ro theo review matrix; <span class="v q">cần Owner chọn</span>.</p>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
+<div>
+<h3>Người dùng mục tiêu</h3>
+<table class="tbl">
+  <tr><td>Owner</td><td>Thiết lập một lần, nhập mã mỗi lần đăng nhập mới. Một nút chính mỗi màn. Có người thứ hai (Owner dự phòng) khi mất thiết bị. Rủi ro: bấm nhầm đặt lại; giảm bằng gõ chữ xác nhận, lý do, nhật ký.</td><td><span class="v ok">đạt</span></td></tr>
+  <tr><td>Giáo viên (máy tính bảng, ít kỹ thuật)</td><td>Hướng dẫn 3 bước, chữ đời thường, QR hoặc khóa thủ công, mở thẳng ứng dụng xác thực khi đang dùng điện thoại. Cần thử với một giáo viên thử (không phải GV1) xem họ có hiểu "ứng dụng xác thực".</td><td><span class="v do">cần đo</span></td></tr>
+  <tr><td>Người đang dùng một thiết bị duy nhất</td><td>Quét QR bằng chính thiết bị đang mở trang là bất khả thi; có khóa thủ công và liên kết <code>otpauth</code> (Android; iOS tùy ứng dụng, cần thử).</td><td><span class="v do">cần đo</span></td></tr>
+  <tr><td>Trợ năng</td><td>Ô mã <code>autocomplete="one-time-code"</code>, <code>inputmode="numeric"</code>; lỗi qua <code>role="alert"</code>; QR có nhãn chữ; khóa đọc theo nhóm; chạm ≥ 44 px; trạng thái không chỉ bằng màu (có biểu tượng và chữ); focus rõ; không chuyển động.</td><td><span class="v ok">đạt</span> <span class="v do">cần đo trình đọc màn hình</span></td></tr>
+  <tr><td>Học viên</td><td>Không thấy gì, không thêm lời gọi. Không có xác minh trong app học viên.</td><td><span class="v ok">đạt</span></td></tr>
+</table>
+
+<h3 style="margin-top:16px">Hiệu năng</h3>
+<table class="tbl">
+  <tr><td>Mạng</td><td>Chỉ ở workspace nhân sự: một lần <code>staff_mfa_status</code> khi mở, 2 lời gọi Auth khi đăng nhập (<code>challenge</code>, <code>verify</code>). Máy chủ: thêm một RPC nhẹ mỗi lần gọi Edge nhân sự khi có cờ bật; khi cờ tắt, không thêm gì.</td><td><span class="v do">cần đo trên staging</span></td></tr>
+  <tr><td>Gói mã</td><td>Màn xác minh nằm trong một chunk tải lười của workspace nhân sự; không thêm thư viện (TOTP, QR do Supabase Auth trả về).</td><td><span class="v ok">đạt</span></td></tr>
+  <tr><td>Máy Android yếu</td><td>Không dựng QR bằng mã; chỉ hiện ảnh SVG nhận được.</td><td><span class="v ok">đạt</span></td></tr>
+</table>
+</div>
+
+<div>
+<h3>Bảo mật và dữ liệu</h3>
+<table class="tbl">
+  <tr><td>Mức rủi ro</td><td>Danh tính, vai trò, quyền nhân sự, đường khôi phục.</td><td><span class="v r3">R3</span></td></tr>
+  <tr><td>Kiểm ở máy chủ</td><td>Cổng ở đầu Edge nhân sự: token chưa <code>aal2</code> bị từ chối, bất kể giao diện. Token được Auth xác thực (<code>getUser</code>) trước khi đọc claim; không tin client.</td><td><span class="v r3">R3 · cần QC độc lập</span></td></tr>
+  <tr><td>Bí mật</td><td>Khóa TOTP và URI <code>otpauth</code> chỉ nằm trong bộ nhớ trang trong lúc thiết lập; không ghi log, không gửi phân tích, không lưu <code>localStorage</code>, không đưa vào nhật ký lỗi, không chụp trên canvas.</td><td><span class="v ok">đạt (thiết kế)</span></td></tr>
+  <tr><td>Cửa sổ thiết lập lần đầu</td><td>Người nắm được phiên aal1 của tài khoản chưa có thiết bị có thể tự đăng ký thiết bị của họ trước. Giảm bằng: Owner thiết lập trước khi bật cờ; giáo viên thiết lập ngay khi nhận lời mời; bật email báo "đã thêm thiết bị" (câu hỏi 4).</td><td><span class="v q">cần Owner chọn</span></td></tr>
+  <tr><td>Đặt lại</td><td>Chỉ Owner (aal2), không tự đặt cho mình, chỉ cho tài khoản có vai nhân sự; ghi nhật ký (người làm, đối tượng, lý do, giờ; không bí mật); thu hồi token cũ của đối tượng (mốc <code>revoke_before</code>).</td><td><span class="v r3">R3</span></td></tr>
+  <tr><td>Quyền dữ liệu</td><td>Bảng nhật ký và mốc thu hồi nằm trong schema <code>private</code>: RLS bật, thu hồi mọi quyền client và service, truy cập chỉ qua RPC <code>security definer</code> có <code>search_path</code> rỗng, EXECUTE chỉ <code>service_role</code>, kiểm lại danh tính bên trong, xung đột dùng <code>PT409</code>.</td><td><span class="v r3">R3</span></td></tr>
+  <tr><td>Vai trò</td><td>Giáo viên không đặt lại được ai. Đặt lại không cấp quyền mới. Mời giáo viên vẫn chỉ qua lời mời (xác minh email vẫn không tự cấp quyền).</td><td><span class="v ok">đạt (thiết kế)</span></td></tr>
+  <tr><td>Công tắc và hoàn tác</td><td>Hai cờ độc lập theo vai, mặc định tắt (mục 6). Tắt = máy chủ không đòi aal2 và giao diện không hiện bước; thiết bị đã đăng ký vẫn còn, không mất dữ liệu.</td><td><span class="v ok">đạt (đề xuất)</span></td></tr>
+</table>
+
+<h3 style="margin-top:16px">iOS 15 (INC-001) và native</h3>
+<table class="tbl">
+  <tr><td>CSS/JS</td><td>Không <code>:has()</code>, <code>@container</code>, <code>color-mix</code>, lồng CSS, <code>inert</code>; mọi <code>dvh/svh</code> có khai báo đơn vị thường trước; dùng <code>src/compat</code> cho <code>randomUUID</code>, <code>structuredClone</code>, <code>.at()</code>. Sao chép khóa dùng <code>navigator.clipboard</code> kèm phương án <code>document.execCommand("copy")</code>.</td><td><span class="v ok">đạt (thiết kế)</span> <span class="v do">CHƯA CHẠY iPhone thật</span></td></tr>
+  <tr><td>Phạm vi</td><td>Workspace nhân sự là web (<code>/?workspace=owner</code>, <code>/?workspace=teacher</code>); không có trong app Capacitor của học viên. Vẫn phải qua <code>npm run check:ios15</code> vì chung gói.</td><td><span class="v do">cần đo</span></td></tr>
+  <tr><td>Runtime bảo vệ</td><td>Không đụng <code>src/App.tsx</code>, <code>main.tsx</code>, <code>styles.css</code>, <code>mobile/</code>.</td><td><span class="v ok">đạt</span></td></tr>
+</table>
+</div>
+</div>
+
+<h2>6 · Khôi phục, giới hạn thử, công tắc</h2>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
+<div>
+<h3>Phương án khôi phục (đã tra tài liệu Supabase, xem chú thích)</h3>
+<table class="tbl">
+  <tr><th>Phương án</th><th>Đề xuất</th></tr>
+  <tr><td>Thiết bị thứ hai (nhiều yếu tố TOTP trên một tài khoản; mặc định cho phép tới 10)</td><td><span class="v ok">Dùng, khuyến khích mạnh</span> sau thiết lập</td></tr>
+  <tr><td>Owner đặt lại cho giáo viên (xóa yếu tố bằng <code>auth.admin.mfa.deleteFactor</code> ở Edge, ghi nhật ký)</td><td><span class="v ok">Dùng</span></td></tr>
+  <tr><td>Owner dự phòng đặt lại cho Owner (cùng đường trên, cùng nhật ký)</td><td><span class="v ok">Dùng</span></td></tr>
+  <tr><td>Chủ dự án Supabase xóa yếu tố trong bảng điều khiển (đường cuối, không cần mã); hoặc tắt cờ Edge</td><td><span class="v ok">Ghi vào tài liệu vận hành</span></td></tr>
+  <tr><td>Mã dự phòng tự làm (backup codes)</td><td><span class="v q">Không làm trong M1</span>: Supabase Auth không có tính năng này (tra cứu 19/12); tự làm = thêm bề mặt mật mã R3 và không tạo được phiên aal2, rốt cuộc vẫn là "xóa yếu tố rồi thiết lập lại".</td></tr>
+</table>
+<p class="hint" style="margin-top:8px;color:var(--muted)">Nguồn tra: tài liệu Supabase Auth (MFA TOTP, cấu hình <code>auth.mfa.*</code>, móc <code>mfa_verification_attempt</code>) qua Context7 ngày 19/12/2026. Chưa kiểm trên dự án staging thật (mục 8).</p>
+</div>
+
+<div>
+<h3>Giới hạn thử sai và khóa</h3>
+<table class="tbl">
+  <tr><td>Lớp 1 (có sẵn)</td><td>Giới hạn tốc độ của Supabase Auth cho xác minh MFA. Giá trị chính xác chưa xác nhận trên dự án này.</td></tr>
+  <tr><td>Lớp 2 (đề xuất)</td><td>Móc kiểm soát <code>mfa_verification_attempt</code>: sai quá 5 lần trong 10 phút thì từ chối thử tiếp trong 15 phút (<b>tạm dừng, không khóa vĩnh viễn</b>). Cần xác nhận gói Supabase có cho dùng móc này; nếu không, bỏ lớp này và ghi vào rủi ro còn lại.</td></tr>
+  <tr><td>Lớp 3 (giao diện)</td><td>Giãn cách phía giao diện sau lần sai thứ 3 (5 giây, 15 giây, 60 giây). Chỉ để dễ dùng, không phải bảo mật.</td></tr>
+  <tr><td>Máy chủ nhân sự</td><td>Từ chối <code>mfa_required</code> rất rẻ (không chạm DB khi token hỏng); không tính vào hạn mức khác.</td></tr>
+</table>
+<h3 style="margin-top:16px">Công tắc theo vai (mặc định TẮT)</h3>
+<div class="box"><ul>
+  <li><code>MCY_STAFF_MFA_OWNER_REQUIRED</code> và <code>MCY_STAFF_MFA_TEACHER_REQUIRED</code>: biến môi trường Edge, giống kiểu <code>MCY_LIVE_*</code>. Chưa đặt hoặc khác "true" = tắt.</li>
+  <li>Cả hai tắt: cổng không chạy, hành vi hôm nay giữ nguyên, <b>không thêm RPC</b>.</li>
+  <li>Giao diện lấy "có bắt buộc không" từ máy chủ (<code>staff_mfa_status</code>), nên bật hoặc tắt không cần dựng lại web.</li>
+  <li>Hoàn tác khẩn cấp: Owner đặt cờ thành tắt trong cấu hình Edge của Supabase (không cần mã xác minh). Thiết bị đã đăng ký vẫn còn.</li>
+</ul></div>
+</div>
+</div>
+
+<h2>7 · Kế hoạch kiểm thử (tóm tắt; chi tiết ở tệp kế hoạch)</h2>
+<div class="box"><ul>
+  <li><b>Bảng phủ định theo vai × hành động × mức phiên:</b> ẩn danh, học viên thường, giáo viên aal1, giáo viên aal2, Owner aal1, Owner aal2, người có vai giáo viên bị thu hồi; chạy qua <b>mọi action</b> của ba hàm, không chọn mẫu.</li>
+  <li>Token aal1 bị từ chối <code>403 mfa_required</code> khi cờ vai đó bật; vẫn chạy như cũ khi cờ tắt (kiểm hồi quy).</li>
+  <li>Cờ vai giáo viên bật nhưng cờ Owner tắt: chỉ giáo viên bị đòi. Ngược lại tương tự.</li>
+  <li>Token giả mang claim <code>aal2</code> nhưng sai chữ ký: bị <code>getUser</code> từ chối (401), không chạm cổng.</li>
+  <li>Token aal2 cấp trước <code>revoke_before</code> của người vừa bị đặt lại: bị từ chối.</li>
+  <li>Đặt lại: giáo viên gọi bị 403; Owner aal1 bị 403; Owner tự đặt cho mình bị từ chối; đối tượng không có vai nhân sự bị từ chối; thành công thì có đúng một dòng nhật ký, không chứa bí mật; <code>deleteFactor</code> được gọi đúng một lần.</li>
+  <li>Ca giao diện (Playwright, dữ liệu mẫu, không chứng minh được xác thực thật): các trạng thái B1–B6, C1, C4; trình đọc màn hình; thu nhỏ 390 px.</li>
+  <li><b>CHƯA CHẠY</b> cho tới khi Owner yêu cầu: thử thật trên staging với tài khoản thử, đọc lại quyền hiệu lực sau migration, iPhone iOS 15 thật, TalkBack.</li>
+</ul></div>
+
+<h2>8 · Chưa kiểm chứng (nói thẳng)</h2>
+<div class="warn"><ul>
+  <li><code>supabase/config.toml</code> của kho chưa có mục <code>[auth.mfa.totp]</code>. Cấu hình local mặc định là tắt đăng ký và xác minh TOTP; dự án staging đã bật hay chưa chưa được đọc. Phải xác nhận trước khi viết mã (đọc cấu hình, không ghi).</li>
+  <li>Chưa xác nhận trên staging: thêm yếu tố thứ hai khi đã có yếu tố đã xác minh có đòi phiên aal2 hay không (ảnh hưởng thứ tự trong màn A4 và C6).</li>
+  <li>Chưa xác nhận: móc <code>mfa_verification_attempt</code> có dùng được ở gói hiện tại không; giá trị giới hạn tốc độ có sẵn; cách đọc claim <code>aal</code> và <code>amr</code> an toàn trong Edge (giải mã sau <code>getUser</code>, hay <code>getClaims</code>) và độ trễ thu hồi sau khi xóa yếu tố.</li>
+  <li>Mẫu email "đã thêm / đã gỡ phương thức xác minh" có trong kho nhưng công tắc thông báo đang TẮT theo quy tắc AGENTS (chỉ <code>password_changed</code> bật); cần Owner quyết (câu hỏi 4).</li>
+  <li>Chữ trong bảng là chữ nháp; không phải ý kiến pháp lý; chưa dựng trong canvas.</li>
+</ul></div>
+
+<h2>9 · Câu hỏi cho Owner (6 câu, mỗi câu có mặc định đề xuất)</h2>
+<div class="rec"><ol>
+  <li><b>Bật cho ai, khi nào?</b> Đề xuất: Owner và Owner dự phòng thiết lập trước, thử đăng nhập lại, rồi mới bật cờ vai Owner; cờ vai giáo viên bật cùng lúc GV1 được kích hoạt (tháng 1/2027), bắt buộc ngay lần đăng nhập đầu, không ân hạn.</li>
+  <li><b>Khôi phục không có mã dự phòng trong M1?</b> Đề xuất: đồng ý. Dùng thiết bị thứ hai (khuyến khích mạnh), Owner đặt lại cho giáo viên, Owner dự phòng đặt lại cho Owner, chủ dự án Supabase là đường cuối. Không tự làm mã dự phòng.</li>
+  <li><b>Owner dự phòng có được đặt lại xác minh của Owner ngay lập tức không?</b> Đề xuất: có, ngay, có nhật ký và (nếu câu 4 đồng ý) email báo cho Owner; không thêm thời gian chờ 24 giờ ở M1 vì Owner chỉ có một người làm việc hằng ngày và chờ sẽ khóa Owner lâu.</li>
+  <li><b>Bật hai email thông báo của Supabase</b> (đã thêm và đã gỡ phương thức xác minh) cho tài khoản nhân sự? Đề xuất: bật; đây là ngoại lệ so với quy tắc "chỉ <code>password_changed</code> bật" trong AGENTS, nên cần Owner nói rõ và ghi vào tài liệu quyết định; chỉ đổi đúng hai công tắc này.</li>
+  <li><b>Giới hạn thử sai:</b> chấp nhận tạm dừng 15 phút sau 5 lần sai trong 10 phút (nếu gói cho phép), không khóa vĩnh viễn? Đề xuất: đồng ý. Nếu gói không cho móc kiểm soát: dùng giới hạn có sẵn của Supabase cộng giãn cách ở giao diện, và ghi rõ vào rủi ro còn lại.</li>
+  <li><b>Chữ hướng dẫn:</b> giữ "ứng dụng xác thực" và gợi ý tên ví dụ (Google Authenticator, Microsoft Authenticator, trình quản lý mật khẩu) hay chỉ nói chung? Đề xuất: giữ chữ chung và nêu hai tên ví dụ kèm "hoặc ứng dụng tương tự"; Owner xem lại sau khi một giáo viên thử.</li>
+</ol></div>
+
+<p class="sub" style="margin-top:24px">Bản này không ghi, không sửa, không đăng gì ở canvas hay Supabase. Tệp kế hoạch đi kèm: <code>plans/active/2026-12-19-staff-mfa.md</code>.</p>
+</div>
+
+<script>
+/* Hình mẫu QR: lưới giả, KHÔNG quét được, chỉ để thấy vị trí và kích thước. */
+(function(){
+  function qr(svg){
+    var n=29,s=7,out='';
+    function finder(x,y){ out+='<rect x="'+x+'" y="'+y+'" width="7" height="7" fill="#283D31"/><rect x="'+(x+1)+'" y="'+(y+1)+'" width="5" height="5" fill="#fff"/><rect x="'+(x+2)+'" y="'+(y+2)+'" width="3" height="3" fill="#283D31"/>'; }
+    var seed=7;
+    function rnd(){ seed=(seed*1103515245+12345)&0x7fffffff; return seed/0x7fffffff; }
+    for(var y=0;y<n;y++)for(var x=0;x<n;x++){
+      var inF=(x<s+1&&y<s+1)||(x>n-s-2&&y<s+1)||(x<s+1&&y>n-s-2);
+      if(inF)continue;
+      if(rnd()>0.52) out+='<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="#283D31"/>';
+    }
+    finder(0,0);finder(n-7,0);finder(0,n-7);
+    svg.innerHTML='<rect width="29" height="29" fill="#fff"/>'+out;
+  }
+  document.querySelectorAll('[data-qr]').forEach(qr);
+  var host=document.getElementById('desktops');
+  ['A2','A3','B1','C3'].forEach(function(k){
+    var src=document.querySelector('.phone [data-both="'+k+'"]'); if(!src||!host)return;
+    var d=document.createElement('div');
+    d.innerHTML='<p class="cap">Máy tính · '+k+'</p><div class="desk"><div class="desk-bar"><b>Một chút yoga</b><span>Workspace nhân sự · xác minh 2 bước</span></div><div class="desk-body"></div></div>';
+    var body=d.querySelector('.desk-body'); var c=src.cloneNode(true); c.removeAttribute('data-both'); body.appendChild(c);
+    host.appendChild(d);
+    c.querySelectorAll('[data-qr]').forEach(qr);
+  });
+})();
+</script>
+</body>
+</html>
