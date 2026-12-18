@@ -9,6 +9,23 @@ export function newId(): string {
   const bytes = new Uint8Array(16);
   if (source && typeof source.getRandomValues === "function") source.getRandomValues(bytes);
   else for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(Math.random() * 256);
+  return formatV4(bytes);
+}
+
+/**
+ * Like newId, but only from a cryptographic source: crypto.randomUUID, else crypto.getRandomValues; null when neither exists
+ * (never Math.random). For ids that must not be guessable, such as the anonymous measurement id. iOS 15.0 has getRandomValues.
+ */
+export function newSecureId(): string | null {
+  const source = globalThis.crypto;
+  if (source && typeof source.randomUUID === "function") return source.randomUUID();
+  if (!source || typeof source.getRandomValues !== "function") return null;
+  const bytes = new Uint8Array(16);
+  source.getRandomValues(bytes);
+  return formatV4(bytes);
+}
+
+function formatV4(bytes: Uint8Array): string {
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0"));
