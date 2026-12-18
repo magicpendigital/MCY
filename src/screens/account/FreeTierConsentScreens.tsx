@@ -12,6 +12,7 @@ import {
   showEndedNote, showFreeTierCard, type FreeTierNotice,
 } from "./aiFreeTier";
 import { useFreeTierConsent } from "./useFreeTierConsent";
+import { AI_CLIENT_ENABLED } from "../../app/aiClientGate";
 import "./styles/ai-free-tier.css";
 
 /**
@@ -73,7 +74,8 @@ export function FreeTierPrivacyCard() {
   const { pending, save } = useFreeTierConsent();
   const freeTier = state.aiFreeTier;
   const inputs = { signedIn: state.signedIn, freeTier, mainAiConsentCurrent: hasCurrentAiConsent(state) };
-  if (!freeTier || !showFreeTierCard(inputs)) return null;
+  // B12 (Owner 19/12): no free-tier card while the AI client is off (no test state is ever fetched then either).
+  if (!AI_CLIENT_ENABLED || !freeTier || !showFreeTierCard(inputs)) return null;
   const granted = freeTier.consent.state === "granted";
   const body = cardBodyText(freeTier);
   const openInvite = () => { update({ aiFreeTierNotice: null }); flow.push(routes.aiFreeTierInvite); };

@@ -4,6 +4,7 @@ import { InfoButton } from "../../app/ui/InfoSheet";
 import { formatMessage, msg } from "../../i18n";
 import { ChutTextConsentSheet, ChutTextInfoCard } from "./ChutTextBox";
 import { currentChutTextConsent, useChutTextConsent } from "./useChutTextConsent";
+import { AI_CLIENT_ENABLED } from "../../app/aiClientGate";
 
 const shortDate = (iso: string | null) => {
   if (!iso) return "";
@@ -24,7 +25,8 @@ export function ChutTextPrivacyRow() {
   const { pending, save } = useChutTextConsent();
   const [sheet, setSheet] = useState(false);
   const consent = currentChutTextConsent(state);
-  const offered = Boolean(state.chutText?.available);
+  // B12 (Owner 19/12): with the AI client off nothing is offered; an existing grant stays withdrawable (no info card, no sheet).
+  const offered = AI_CLIENT_ENABLED && Boolean(state.chutText?.available);
   const justWithdrawn = state.chutTextNotice === "withdrawn" || state.chutTextNotice === "error";
   if (!state.signedIn || (!consent && !justWithdrawn)) return null;
   const on = consent?.state === "granted";
@@ -39,7 +41,7 @@ export function ChutTextPrivacyRow() {
         <span><strong>{msg(locale, "chut.privacy.title")}</strong><small>{detail}</small></span>
         <button disabled={pending || !canToggle} aria-pressed={on} className={on ? "on" : ""} onClick={() => { if (on) void save(false); else if (offered) setSheet(true); else if (consent?.state === "stale") void save(false); }}><i>{on ? "✓" : ""}</i><span>{on ? "Bật" : "Tắt"}</span></button>
       </div>
-      <InfoButton label={msg(locale, "chut.privacy.info")} title={msg(locale, "chut.consent.info")} locale={locale} testId="chut-text-privacy-about"><ChutTextInfoCard locale={locale} /></InfoButton>
+      {AI_CLIENT_ENABLED && <InfoButton label={msg(locale, "chut.privacy.info")} title={msg(locale, "chut.consent.info")} locale={locale} testId="chut-text-privacy-about"><ChutTextInfoCard locale={locale} /></InfoButton>}
     </div>
     <p className="mcy-chut-text-privacy-note" role="status" data-testid="chut-text-privacy-result">{notice}</p>
     {offered && <ChutTextConsentSheet open={sheet} stale={consent?.state === "stale"} onOpenChange={setSheet} onAnswered={() => undefined} />}

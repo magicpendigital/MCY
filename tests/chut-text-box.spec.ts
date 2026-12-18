@@ -3,6 +3,10 @@
 // only (https://mcy-playwright.invalid stands in for the Edge function chut-intent-1); no staging, no real provider.
 // A fixture pass is UI evidence, not RLS, auth, provider or device evidence.
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { AI_CLIENT_ENABLED } from "../src/app/aiClientGate";
+// B12 (Owner 19/12): Release 1.0 ships with AI_CLIENT_ENABLED = false, so the AI-only paths below cannot be reached in the
+// build under test. Each such test is skipped (not deleted, not loosened) and runs again unchanged when the switch flips at M3.
+const AI_OFF_SKIP = "AI client off for Release 1.0 (Owner 19/12, B12); runs again when AI_CLIENT_ENABLED flips at M3";
 
 const actor = "11111111-1111-4111-8111-111111111111";
 const VERSION = "ai-free-text-review-1.0";
@@ -103,8 +107,40 @@ test.describe("Chút text box", () => {
   test("absent when the server reports AI off", async ({ page }) => {
     const calls = await learner(page, AI_OFF);
     await openToday(page);
-    await expect.poll(() => calls.capability).toBeGreaterThan(0);
+    // B12: with the AI client off the capability is not even asked (stronger than "asked and told no").
+    if (AI_CLIENT_ENABLED) await expect.poll(() => calls.capability).toBeGreaterThan(0);
+    else { await page.waitForTimeout(500); expect(calls.capability).toBe(0); }
     await expect(page.getByTestId("chut-text")).toHaveCount(0);
+  });
+
+  test("AI client off (Release 1.0): every server gate open, yet no request reaches mcy-ai-assistant and no AI surface shows", async ({ page }) => {
+    test.skip(AI_CLIENT_ENABLED, "checks the Release 1.0 state only");
+    const assistant: string[] = [];
+    page.on("request", request => { if (request.url().includes("/functions/v1/mcy-ai-assistant")) assistant.push(request.url()); });
+    // The server would offer everything: chut-intent box granted, practice capability ready, AI and free-text consent current.
+    await learner(page, cap("granted"), { ledgerFreeText: true });
+    await openToday(page);
+    await expect(current(page).getByTestId("chut-card")).toContainText("Chào bạn. Hôm nay bạn muốn tập gì?");
+    await expect(page.getByTestId("chut-text")).toHaveCount(0);
+    await expect(page.getByTestId("chut-text-declined")).toHaveCount(0);
+    // The medical stop screen stays reachable without AI.
+    await current(page).getByRole("button", { name: /Tôi đang đau hoặc khó chịu/ }).first().click();
+    await expect(current(page).getByTestId("chut-pain")).toHaveAttribute("data-stop-kind", "medical");
+    await page.getByRole("button", { name: "Quay lại", exact: true }).click();
+    // Check-in offers no AI practice entry.
+    await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Tìm bài phù hợp" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Quay lại", exact: true }).click();
+    // Privacy: the existing free-text grant stays withdrawable, but no info card, consent sheet, free-tier card or placeholder.
+    await openPrivacy(page);
+    await expect(page.getByTestId("chut-text-privacy")).toBeVisible();
+    await expect(page.getByTestId("chut-text-privacy-about")).toHaveCount(0);
+    await expect(page.getByTestId("chut-text-consent")).toHaveCount(0);
+    await expect(page.getByTestId("ai-free-tier-card")).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText("TODO-Owner");
+    await page.waitForTimeout(500);
+    expect(assistant).toEqual([]);
   });
 
   test("absent without the main ai_processing consent (no capability call is even made)", async ({ page }) => {
@@ -116,6 +152,7 @@ test.describe("Chút text box", () => {
   });
 
   test("present with AI on; examples fill the box but never send; a sentence the device reads is never sent", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     const calls = await learner(page, cap("granted"));
     await openToday(page);
     await expect(box(page)).toBeVisible();
@@ -148,6 +185,7 @@ test.describe("Chút text box", () => {
   });
 
   test("1 000-character counter: hidden, then 'Còn N ký tự', then 'Vượt N ký tự' with send disabled and nothing cut", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     await learner(page, cap("granted"));
     await openToday(page);
     await input(page).fill("a".repeat(899));
@@ -169,6 +207,7 @@ test.describe("Chút text box", () => {
   });
 
   test("consent: asked only when a sentence would be sent; no age field; agreeing records ai_free_text 1.0 and sends", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     const calls = await learner(page, cap("none"), {
       interpret: (body, route) => route.fulfill({ json: { status: "answered", requestId: body.requestId, result: { kind: "intent", region: "hips-legs", minutes: 12, intent: "Thả lỏng" }, ranker: "ai" } }),
     });
@@ -214,6 +253,7 @@ test.describe("Chút text box", () => {
   });
 
   test("declining records a revoke, sends nothing, and leaves only the declined line", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     const calls = await learner(page, cap("none"));
     await openToday(page);
     await write(page, UNCLEAR);
@@ -226,6 +266,7 @@ test.describe("Chút text box", () => {
   });
 
   test("privacy: the free-text switch shows the grant and withdraws at once; ai-processing is untouched", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     const calls = await learner(page, cap("granted"));
     await page.goto("/?mode=web");
     await openPrivacy(page);
@@ -273,6 +314,7 @@ test.describe("Chút text box", () => {
   });
 
   test("stop routing on the device: medical and self-harm open the stop screen, nothing is sent", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     const calls = await learner(page, cap("granted"));
     await openToday(page);
     await write(page, "đau dữ dội ở lưng");
@@ -287,6 +329,7 @@ test.describe("Chút text box", () => {
   });
 
   test("stop routing from the server: safety_stop self_harm opens the self-harm stop screen", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     const calls = await learner(page, cap("granted"), {
       interpret: (_body, route) => route.fulfill({ json: { status: "safety_stop", stopKind: "self_harm", messageKey: "chut.stop.self_harm" } }),
     });
@@ -297,6 +340,7 @@ test.describe("Chút text box", () => {
   });
 
   test("a sentence with identifiers is kept with the message; a server error falls back to asking for the area", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     let answer = 0;
     await learner(page, cap("granted"), {
       interpret: (_body, route) => (answer++ === 0
@@ -322,6 +366,7 @@ test.describe("Chút text box", () => {
   });
 
   test("a 409 is not resent: one call, then the neutral fallback", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     const calls = await learner(page, cap("granted"), {
       interpret: (_body, route) => route.fulfill({ status: 409, json: { error: "ai_context_changed" } }),
     });
@@ -335,6 +380,7 @@ test.describe("Chút text box", () => {
   });
 
   test("over the limit, a stop phrase still opens the stop screen at once; nothing is sent", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     const calls = await learner(page, cap("granted"));
     await openToday(page);
     const tail = " tôi muốn tự tử";
@@ -347,6 +393,7 @@ test.describe("Chút text box", () => {
   });
 
   test("invisible characters alone count as empty: send stays disabled", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     const calls = await learner(page, cap("granted"));
     await openToday(page);
     await input(page).fill("​​﻿");
@@ -357,6 +404,7 @@ test.describe("Chút text box", () => {
   });
 
   test("waiting: 'Chút vẫn đang đọc…' after 10 s, Dừng keeps the sentence, and 125 s falls back to the neutral state", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     await page.clock.install();
     const pending: Route[] = [];
     await learner(page, cap("granted"), { interpret: (_body, route) => { pending.push(route); } });
@@ -387,6 +435,7 @@ test.describe("Chút text box", () => {
 test.describe("Chút text box, wide screen", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
   test("box, consent sheet and result at 1280 px without overflow", async ({ page }) => {
+    test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
     await learner(page, cap("none"));
     await openToday(page);
     await expect(box(page)).toBeVisible();
