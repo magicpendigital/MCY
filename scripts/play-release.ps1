@@ -25,10 +25,11 @@ param(
   [string]$Commit = "",
   [int]$VersionCode = 0,
   [string]$VersionName = "",
-  [string]$KeyDir = (Join-Path $env:USERPROFILE "mcy-signing"),
+  [string]$KeyDir = "",
   [string]$Alias = "mcy-upload"
 )
 $ErrorActionPreference = "Stop"
+if (-not $KeyDir) { $KeyDir = Join-Path ([Environment]::GetFolderPath("UserProfile")) "mcy-signing" }
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $store = Join-Path $KeyDir "mcy-upload.p12"
 $repo = Split-Path -Parent $PSScriptRoot
