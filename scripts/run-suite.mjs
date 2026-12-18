@@ -50,6 +50,7 @@ export const suites = {
     "test:invite-open",
     "test:feedback",
     "test:measure",
+    "test:measure-client",
     "test:learner-practice",
     "test:early-access",
     "test:owner-early-access-ui",

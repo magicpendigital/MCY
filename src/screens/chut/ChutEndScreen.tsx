@@ -24,6 +24,7 @@ import { InviteButton, makeInviteLink } from "../../share/InviteButton";
 import { recordProgrammeDay } from "../../chut/useProgramme";
 import { PROGRAMME_CLIPS_PER_DAY } from "../../chut/programme";
 import { ProgrammeEndBlock, type ProgrammeOutcome } from "../programme/ProgrammeParts";
+import { chutRunSource, trackMeasure } from "../../measure/measure";
 import { inviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, recordSession, updateChutMemory } from "../../chut/chutMemory";
 
 type EndChoice = Exclude<Outcome, null> | "skip";
@@ -73,6 +74,7 @@ export function ChutEndScreen() {
       const outcome: ProgrammeOutcome = { day: run.programmeDay, first: recordProgrammeDay(run.programmeDay) };
       programmeOutcomes.set(run.id, outcome);
       setProgrammeOutcome(outcome);
+      if (outcome.first) trackMeasure("programme_day_done", { day: run.programmeDay });
     }
     if (run && finished && finished.watched >= 1) {
       const areasAllowed = !state.signedIn || state.saveFeedbackConsent;
@@ -80,6 +82,7 @@ export function ChutEndScreen() {
       const entry: PracticeEntry = { id: newId(), day: localDay(), regionId: areasAllowed ? run.regionId : null, watched: finished.watched, total: Math.max(finished.total, finished.watched), seconds: Math.max(0, Math.round(finished.seconds)), ...(run.short ? { short: true as const } : {}) };
       const recordedAt = new Date().toISOString();
       recordPractice(entry);
+      trackMeasure("lesson_complete", { source: chutRunSource(run) });
       recordedRuns.set(run.id, { entry, recordedAt });
       // X3: signed in with the wellbeing-data consent, the session goes to the account now; the answer follows.
       if (practiceSyncEligible(state)) sendPracticeRows(state.userId, [chutAccountEntry(entry, null, recordedAt)]);

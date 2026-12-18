@@ -19,6 +19,7 @@ import { lessonThumbnailUrl } from "./lessonThumbnail";
 import type { PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
 import { TeacherAvatar, VerifiedBadge, certificateCountLabel, teacherMeta } from "./TeacherScreen";
 import { InfoButton } from "../app/ui/InfoSheet";
+import { trackMeasure, trackMeasureOnce } from "../measure/measure";
 
 type CourseDetailScreenProps = {
   locale: AppLocale;
@@ -31,6 +32,8 @@ type CourseDetailScreenProps = {
   onOpenTeacher?: (teacherRef: string) => void;
   /** Opens the full "Bài đã lưu" list (from the "Đã đủ 60 bài" sheet). */
   onOpenSaved?: () => void;
+  /** P1-1 anonymous measurement: where the learner came from (entry point only, never the lesson). */
+  measureSource?: "today" | "explore" | "chut" | "course";
 };
 
 // YouTube preview image for a lesson. Decorative: the lesson title next to it carries the meaning. Hidden if it cannot load.
@@ -54,6 +57,7 @@ export default function CourseDetailScreen({
   onRecordReflection,
   onOpenTeacher,
   onOpenSaved,
+  measureSource = "course",
 }: CourseDetailScreenProps) {
   const [limitFor, setLimitFor] = useState<LessonRef | null>(null);
   const [courses, setCourses] = useState<FreeCourse[] | null>(null);
@@ -108,7 +112,7 @@ export default function CourseDetailScreen({
     setTrackingState("waiting");
     const stop = trackPlayback(
       frame,
-      progress => { recordLessonProgress(ref, progress); setTrackingState(current => current === "unavailable" ? current : "active"); },
+      progress => { recordLessonProgress(ref, progress); if (progress.completed) trackMeasureOnce(`course-done:${ref.courseId}:${ref.lessonId}`, "lesson_complete", { source: measureSource }); setTrackingState(current => current === "unavailable" ? current : "active"); },
       () => setTrackingState("unavailable"),
     );
     return () => { stop(); setTrackingState("idle"); };
@@ -176,7 +180,7 @@ export default function CourseDetailScreen({
       <div className={`mcy-course-video mcy-course-video-${lesson.orientation}`} data-testid="course-video">
         {isLessonPlayerOpen && (lesson.visibility === "public" || lesson.visibility === "unlisted")
           ? <iframe key={`${lesson.id}-${playerReloadCount}`} data-load-attempt={playerReloadCount} title={lesson.title} src={`https://www.youtube-nocookie.com/embed/${lesson.youtubeId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`} loading="eager" allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" onLoad={() => { setPlayerStatus("frame-loaded"); setPlayerHelpOpen(false); }} allowFullScreen />
-          : <button className="mcy-course-play" type="button" onClick={() => { setPlayerHelpOpen(false); setPlayerReloadCount(0); setPlayerStatus("loading"); setPlayingLessonId(lesson.id); recordLessonOpened(lessonRef); }} aria-label={`${locale === "en-US" ? "Play lesson" : "Phát bài học"}: ${lesson.title}`}>
+          : <button className="mcy-course-play" type="button" onClick={() => { setPlayerHelpOpen(false); setPlayerReloadCount(0); setPlayerStatus("loading"); setPlayingLessonId(lesson.id); recordLessonOpened(lessonRef); trackMeasure("lesson_start", { source: measureSource }); }} aria-label={`${locale === "en-US" ? "Play lesson" : "Phát bài học"}: ${lesson.title}`}>
             <div className="mcy-course-video-poster" aria-hidden="true"><LessonThumb key={lesson.id} youtubeId={lesson.youtubeId} /><span>{course.title}</span><strong>{lesson.title}</strong><small>{lesson.duration}</small></div>
             <span><PlayIcon />{locale === "en-US" ? "Play in app" : "Học ngay trong ứng dụng"}</span>
           </button>}

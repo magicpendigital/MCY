@@ -31,6 +31,7 @@ import { PrivacyToggle } from "./PrivacyToggle";
 import { notificationsOnThisDevice } from "../../notifications/notifyDevice";
 import { FreeTierPrivacyCard } from "./FreeTierConsentScreens";
 import { ChutTextPrivacyRow } from "../chut/ChutTextPrivacyRow";
+import { MeasurePrivacyRow } from "../../measure/MeasurePrivacyRow";
 
 // LC1a: the class group of Nhắc tập loads only when this panel opens for a signed-in account; it renders nothing on Android/iOS
 // (notificationsOnThisDevice) or when the Owner switch is off.
@@ -200,6 +201,7 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       <PrivacyToggle title="Dùng check-in với trợ lý AI" detail={AI_OFF_PRIVACY_DETAIL} actionLabels={{ active: "Rút đồng ý", inactive: "Đồng ý" }} value={state.aiConsent} disabled={consentPending} onToggle={value => { void changeConsent("ai_processing", value, { aiConsent: value, usePreviousFeedback: false }); }} />
       <FreeTierPrivacyCard />
       <ChutTextPrivacyRow />
+      <MeasurePrivacyRow />
       <PrivacyToggle title="Lưu phản hồi để dùng về sau" detail="Cho phép lưu check-in mới, các buổi tập và câu trả lời sau buổi vào tài khoản để xem lại trên máy khác. Ghi chú sau buổi chỉ giữ trong phiên." value={state.saveFeedbackConsent} disabled={consentPending} onToggle={value => { void changeConsent("wellbeing_data", value, { saveFeedbackConsent: value, rememberPace: value ? state.rememberPace : false, usePreviousFeedback: false }); }} />
       {state.signedIn && <div className="mcy-account-panel" data-testid="practice-delete-panel"><button className="mcy-toggle danger" onClick={() => { keyboard.hide(); setPracticeNotice(null); setPracticeDeleteOpen(true); }}>Xóa dữ liệu đã lưu</button>{practiceNotice && <div className={practiceNotice.tone === "ok" ? "mcy-inline-note" : "mcy-form-error"} role={practiceNotice.tone === "ok" ? "status" : "alert"}>{practiceNotice.text}</div>}</div>}
       <BottomSheet open={practiceDeleteOpen} onOpenChange={open => { if (!practiceDeleting) setPracticeDeleteOpen(open); }} title="Xóa dữ liệu đã lưu" description="Xóa bài đã lưu và nhật ký buổi trong tài khoản? Bản trên máy này vẫn còn. Không hoàn tác được." snap={0.4}><div className="mcy-sheet-actions" data-testid="practice-delete-sheet"><button className="mcy-action danger" disabled={practiceDeleting} onClick={() => { void deletePractice(); }}>{practiceDeleting ? "Đang xóa…" : "Xóa"}</button><button className="mcy-quiet-link" disabled={practiceDeleting} onClick={() => setPracticeDeleteOpen(false)}>Thôi</button>{practiceNotice?.tone === "error" && <div className="mcy-form-error" role="alert">{practiceNotice.text}</div>}</div></BottomSheet>

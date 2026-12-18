@@ -120,6 +120,7 @@
     "test:feedback-rehearsal": "node --test tests/feedback-rehearsal.cjs",
     "test:feedback": "node --test tests/feedback-handler.test.mjs",
     "test:measure": "node --test tests/measure-handler.test.mjs",
+    "test:measure-client": "node --test tests/measure-client.test.mjs",
     "test:early-access-ui": "node --test tests/early-access-ui.test.mjs",
     "test:early-access-rehearsal": "node --test tests/early-access-rehearsal.cjs",
     "test:early-access": "node --test tests/early-access-handler.test.mjs tests/early-access-gate.test.mjs tests/early-access-client.test.mjs tests/early-access-sql-static.test.mjs",
