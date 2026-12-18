@@ -38,7 +38,7 @@ Nguyên tắc cố định:
 **3. Web.** `git push origin <nhánh>` (không `--force`). Chờ triển khai READY (Vercel connector: `list_deployments`/`get_deployment`; hoặc trạng thái commit trên GitHub). Kiểm không cookie: trang chủ, `/privacy.html`, `/terms.html`, `/delete-account.html` trả 200 và bundle chứa chuỗi mới. Production/DNS/bảo vệ không đổi trừ khi Owner yêu cầu riêng.
 
 **4. Android.** Ba lệnh, cùng một HEAD:
-  1. AAB ký cho Play: `powershell -File scripts/play-release.ps1 -Build -VersionCode <N> -VersionName <x.y.z>` (đặt `VITE_SUPABASE_URL`/`VITE_SUPABASE_PUBLISHABLE_KEY` công khai trong môi trường của tiến trình; mật khẩu khóa chỉ trong biến môi trường của tiến trình, không in, không ghi tệp).
+  1. AAB ký cho Play: `powershell -File scripts/play-release.ps1 -Build -Commit <sha> -VersionCode <N> -VersionName <x.y.z>` (chạy `-DryRun` cùng tham số trước; script dừng nếu cây không sạch, HEAD khác `<sha>` hoặc ngoài `main`, CI `quality.yml` chưa xanh trên commit đó, số hiệu không lớn hơn sổ hoặc khác `androidNextRelease` trong `release-profile.json`, hay `check:ios15` đỏ) (đặt `VITE_SUPABASE_URL`/`VITE_SUPABASE_PUBLISHABLE_KEY` công khai trong môi trường của tiến trình; mật khẩu khóa chỉ trong biến môi trường của tiến trình, không in, không ghi tệp).
   2. APK máy thử: từ export sạch của HEAD chạy `npm run android:parallel:build`, rồi `adb install -r` (một lần, không gỡ cài đặt, không xóa dữ liệu, không force-stop). Ghi SHA-256.
   3. Kiểm tra gói: khai báo của AAB (package, versionCode, targetSdk 36, `allowBackup=false`) và chữ ký khớp vân tay upload key đã ghi trong sổ.
 
