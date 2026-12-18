@@ -121,6 +121,8 @@
     "test:feedback-rehearsal": "node --test tests/feedback-rehearsal.cjs",
     "test:feedback": "node --test tests/feedback-handler.test.mjs",
     "test:measure": "node --test tests/measure-handler.test.mjs",
+    "test:play-release": "node --test tests/play-release-preconditions.test.mjs",
+    "test:release-evidence": "node --test scripts/release-evidence.test.mjs",
     "test:measure-client": "node --test tests/measure-client.test.mjs",
     "test:measure-owner": "node --test tests/measure-owner-handler.test.mjs",
     "test:measure-owner-ui": "node --test tests/measure-owner-ui.test.mjs",

@@ -34,11 +34,13 @@ Use the helper; it never writes a password to disk or the repository:
 
 ```powershell
 powershell -File scripts/play-release.ps1 -CreateKey
-powershell -File scripts/play-release.ps1 -Build -VersionCode 1 -VersionName 1.0.0
+powershell -File scripts/play-release.ps1 -DryRun -Commit <sha> -VersionCode <N> -VersionName <x.y.z>
+powershell -File scripts/play-release.ps1 -Build -Commit <sha> -VersionCode <N> -VersionName <x.y.z>
 ```
 
 - `-CreateKey` (once) runs `keytool` and stores `%USERPROFILE%\mcy-signing\mcy-upload.p12`. Save the file and password in a password manager and keep a second copy.
-- `-Build` asks for the password, exports the **committed HEAD** (uncommitted work never ships), builds, signs, verifies, and writes `mcy-<commit>-v<code>.aab` in the repository root (git-ignored) plus its SHA-256 and the upload-certificate fingerprint. Raise `-VersionCode` for every Play upload.
+- `-DryRun` runs only the fail-closed preconditions (clean tree, HEAD = `-Commit` inside `main`, green `quality.yml` run on that commit via `gh`, versionCode above the ledger, version equal to `androidNextRelease` in `release-profile.json`, `npm run check:ios15`) and prints PASS/FAIL per check; no key, password, build or file.
+- `-Build` runs the same preconditions first and stops on any FAIL, then asks for the password, exports the **verified commit** (uncommitted work never ships), builds, signs, verifies, and writes `mcy-<commit>-v<code>.aab` in the repository root (git-ignored) plus its SHA-256 and the upload-certificate fingerprint. Raise `-VersionCode` for every Play upload.
 
 Enroll in Play App Signing when creating the app so Google holds the app-signing key; this key is only the upload key and can be reset through Play support if lost.
 
