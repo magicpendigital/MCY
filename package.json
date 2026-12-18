@@ -40,6 +40,7 @@
     "test:chut-layer3": "node --test tests/chut-layer3-safety.test.mjs",
     "test:chut-intent": "node --test tests/chut-intent-parser.test.mjs tests/chut-intent-assistant.test.mjs",
     "test:chut-text": "node --test tests/chut-text-assist.test.mjs",
+    "test:ai-client-gate": "node --test tests/ai-client-gate.test.mjs",
     "test:ai-decision-eval": "node --test tests/ai-decision-eval.test.mjs",
     "test:practice-assistant":"node --test tests/practice-assistant.test.mjs tests/practice-safety-suite.test.mjs tests/ai-current-turn-contract.test.mjs tests/ai-budget-gateway.test.mjs tests/ai-free-tier-consent.test.mjs tests/ai-free-tier-client.test.mjs tests/practice-turn-guard.test.mjs",
     "check:practice-catalog": "node scripts/check-reviewed-practice-catalog.mjs",

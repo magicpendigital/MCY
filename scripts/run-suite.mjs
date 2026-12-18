@@ -27,6 +27,7 @@ export const suites = {
     "test:chut-layer3",
     "test:chut-intent",
     "test:chut-text",
+    "test:ai-client-gate",
     "test:ai-decision-eval",
     "test:practice-catalog",
     "test:content-review",
