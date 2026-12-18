@@ -360,3 +360,21 @@ test("Owner domain conflicts use PT409; real serialization failures never become
     assert.equal(h.modelsCalls.length, 0);
   }
 });
+
+test("P1-1 measurement actions dispatch to the Owner RPCs with the token actor; a database refusal stays 403 and nothing else leaks", async () => {
+  const h = harness({ rpcResults: { mcy_owner_measure_summary: { data: null, error: { code: "42501", message: "owner_required; private row data" } } } });
+  assert.deepEqual(await jsonResponse(await h.handler(request({ action: "owner_measure_summary", days: 7 }))), {
+    status: 403, body: { error: "owner_access_required" },
+  });
+  assert.deepEqual(h.calls, [{ name: "mcy_owner_measure_summary", args: { p_actor: OWNER_ID, p_days: 7 } }]);
+
+  const purge = harness();
+  assert.deepEqual(await jsonResponse(await purge.handler(request({ action: "owner_measure_purge_all", confirm: "yes" }))), {
+    status: 400, body: { error: "confirmation_required" },
+  });
+  assert.deepEqual(purge.calls, []);
+  assert.deepEqual(await jsonResponse(await purge.handler(request({ action: "owner_measure_config_get", actor: "someone-else" }))), {
+    status: 400, body: { error: "invalid_request" },
+  });
+  assert.deepEqual(purge.calls, []);
+});

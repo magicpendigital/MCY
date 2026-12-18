@@ -25,6 +25,8 @@ const LiveProposalsOwnerPanel = lazy(() => import("./LiveProposalsOwnerPanel"));
 const NotifySettingsPanel = lazy(() => import("./NotifySettingsPanel"));
 // LC3 (board LC3b-Owner-hang-doi-xoa, Owner 11/12): teacher deletion requests sit above the teacher list in "Giảng viên".
 const TeacherDeletionQueuePanel = lazy(() => import("./TeacherDeletionQueuePanel"));
+// P1-1 (board P1b-Do-luong-man-Owner, Owner 18/12): "Đo lường" comes last; own file.
+const MeasureOwnerPanel = lazy(() => import("./MeasureOwnerPanel"));
 const OWNER_BADGE = (n: number) => `${n} yêu cầu xóa đang mở`;
 
 // Board AI10 places "Cho AI chọn" beside the review lists; the existing review panel keeps its own pending/approved views.
@@ -35,11 +37,11 @@ const reviewViews: { id: ReviewView; label: string }[] = [{ id: "review", label:
 // E3 wave 2b (boards E0a, E0d, Owner 8/12): "Dùng thử sớm" and "Góp ý" come after "Cấu hình AI".
 // Board E0f (Owner 10/12): "Nhật ký email" comes after "Góp ý".
 // LC0 (boards LC0 Owner 3/12, LC2 5/12): "Lớp trực tuyến" comes last.
-type OwnerTab = "content" | "teachers" | "display" | "review" | "ai" | "early" | "feedback" | "log" | "live";
+type OwnerTab = "content" | "teachers" | "display" | "review" | "ai" | "early" | "feedback" | "log" | "live" | "measure";
 const ownerTabs: { id: OwnerTab; label: string }[] = [
   { id: "content", label: "Nội dung" }, { id: "teachers", label: "Giảng viên" }, { id: "display", label: "Hiển thị" },
   { id: "review", label: "Duyệt nội dung" }, { id: "ai", label: "Cấu hình AI" }, { id: "early", label: "Dùng thử sớm" }, { id: "feedback", label: "Góp ý" },
-  { id: "log", label: "Nhật ký email" }, { id: "live", label: "Lớp trực tuyến" },
+  { id: "log", label: "Nhật ký email" }, { id: "live", label: "Lớp trực tuyến" }, { id: "measure", label: "Đo lường" },
 ];
 
 // read_ai stays the Owner gate: the workspace opens only after the server confirms the Owner and returns the configuration.
@@ -243,6 +245,7 @@ export function OwnerWorkspace() {
         : tab === "early" ? <Suspense fallback={<p role="status">Đang mở dùng thử sớm…</p>}><EarlyAccessOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialProgramId={focus.program} /></Suspense>
         : tab === "feedback" ? <Suspense fallback={<p role="status">Đang mở hộp góp ý…</p>}><FeedbackOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialFeedbackId={focus.feedback} /></Suspense>
         : tab === "live" ? <><Suspense fallback={<p role="status">Đang mở lớp trực tuyến…</p>}><LiveClassesOwnerPanel key={sessionUserId} userId={sessionUserId!} refresh={liveRefresh} onSettingsSaved={() => setProposalRefresh(v => v + 1)} /></Suspense><Suspense fallback={<p role="status">Đang mở đề xuất lớp…{/* NHÁP */}</p>}><LiveProposalsOwnerPanel key={`p-${sessionUserId}`} userId={sessionUserId!} refresh={proposalRefresh} onLiveChanged={() => setLiveRefresh(v => v + 1)} /></Suspense><Suspense fallback={null}><NotifySettingsPanel key={`n-${sessionUserId}`} userId={sessionUserId!} /></Suspense></>
+        : tab === "measure" ? <Suspense fallback={<p role="status">Đang mở số đo…</p>}><MeasureOwnerPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "log" ? <Suspense fallback={<p role="status">Đang mở nhật ký email…</p>}><ContactCopyLogPanel key={sessionUserId} userId={sessionUserId!} onOpenProgram={openProgram} onOpenFeedback={openFeedback} /></Suspense>
         : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><TeacherDeletionQueuePanel key={`del:${sessionUserId}`} userId={sessionUserId!} onOpenLive={() => chooseTab("live")} onOpenCount={setDeletionOpen} /><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
         <Suspense fallback={<p role="status">Đang mở cổng và ngân sách AI…</p>}><AiOwnerPanel key={sessionUserId} userId={sessionUserId!} initialConfig={config} environment={environment} onConfigChange={setConfig} /></Suspense>

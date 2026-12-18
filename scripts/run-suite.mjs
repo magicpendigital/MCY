@@ -52,6 +52,8 @@ export const suites = {
     "test:feedback",
     "test:measure",
     "test:measure-client",
+    "test:measure-owner",
+    "test:measure-owner-ui",
     "test:learner-practice",
     "test:early-access",
     "test:owner-early-access-ui",
