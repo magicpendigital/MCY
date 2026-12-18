@@ -1,0 +1,41 @@
+/* P1-1 anonymous measurement (boards P1, P1c). iOS 15 safe: no :has, @container, dvh, color-mix, nesting or inert.
+   Text 14 px, sheet title from BottomSheet, targets at least 44 px, buttons and switch 52/56 px. */
+.mcy-measure-sheet { padding: 0 20px 20px; color: var(--mcy-ink); }
+.mcy-measure-sheet p { margin: 0 0 12px; font-size: 14px; line-height: 1.55; }
+.mcy-measure-sheet strong { font-weight: 800; }
+.mcy-measure-sheet-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.mcy-measure-sheet-actions .mcy-action { min-height: 52px; font-size: 15px; }
+
+.mcy-measure { margin: 16px 0; }
+.mcy-measure-label { margin: 0 0 6px; color: var(--mcy-muted); font-size: 12px; font-weight: 800; letter-spacing: .06em; }
+.mcy-measure-label.small { margin-top: 12px; }
+.mcy-measure-card { padding: 12px; border: 1px solid var(--mcy-border); border-radius: var(--radius-card); background: var(--mcy-paper); color: var(--mcy-ink); }
+.mcy-measure-switch { display: flex; width: 100%; min-height: 56px; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 4px; border: 0; background: transparent; color: var(--mcy-ink); text-align: left; }
+.mcy-measure-switch:disabled { opacity: .6; }
+.mcy-measure-switch-text { display: flex; flex-direction: column; gap: 2px; }
+.mcy-measure-switch-text strong { font-size: 14px; font-weight: 800; line-height: 1.35; }
+.mcy-measure-switch-text small { color: var(--mcy-muted); font-size: 13px; line-height: 1.4; }
+.mcy-measure-switch-state { display: flex; flex: none; align-items: center; gap: 8px; }
+.mcy-measure-switch-state em { color: var(--mcy-muted); font-size: 13px; font-style: normal; font-weight: 700; }
+.mcy-measure-track { position: relative; display: block; width: 46px; height: 28px; border-radius: 14px; background: var(--color-border-strong); transition: background-color 160ms ease; }
+.mcy-measure-track i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: transform 160ms ease; }
+.mcy-measure-switch.on .mcy-measure-track { background: var(--mcy-sage); }
+.mcy-measure-switch.on .mcy-measure-track i { transform: translateX(18px); }
+.mcy-measure-switch.paused .mcy-measure-track i { transform: translateX(9px); }
+.mcy-measure-text { margin: 8px 0; font-size: 14px; line-height: 1.55; }
+.mcy-measure-note { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--mcy-pale); font-size: 14px; line-height: 1.5; }
+.mcy-measure-note.done span { color: var(--color-forest-dark); font-weight: 800; }
+.mcy-measure-note.alert { border: 1px solid var(--color-danger); }
+.mcy-measure-list { margin: 0 0 8px; padding-left: 20px; font-size: 14px; line-height: 1.55; }
+.mcy-measure-list li { margin: 0 0 4px; }
+.mcy-measure-link { display: inline-flex; min-height: 44px; align-items: center; padding: 0; border: 0; background: transparent; color: var(--color-forest-dark); font-size: 14px; font-weight: 700; text-decoration: underline; }
+.mcy-measure-button { min-height: 52px; margin-top: 10px; font-size: 15px; }
+.mcy-measure-confirm { margin-top: 12px; padding: 14px; border: 1px solid var(--mcy-border); border-radius: var(--radius-card); background: #fff; }
+.mcy-measure-confirm h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.35; }
+.mcy-measure-confirm h3:focus { outline: 2px solid var(--color-forest-dark); outline-offset: 2px; }
+.mcy-measure-confirm p { margin: 0 0 8px; font-size: 14px; line-height: 1.55; }
+.mcy-measure-confirm p.small { color: var(--mcy-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mcy-measure-track, .mcy-measure-track i { transition: none; }
+}
