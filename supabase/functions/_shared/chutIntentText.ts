@@ -1,4 +1,4 @@
-// Chút layer 3a (plan plans/active/2026-12-05-ai-s8-intent-parser.md): text normalisation and the stop-phrase table for
+// Chút layer 3a (plan plans/done/2026-12-05-ai-s8-intent-parser.md): text normalisation and the stop-phrase table for
 // the short free-text intent parser. This file has NO imports and NO side effects on purpose: step S9 copies it
 // byte for byte into supabase/functions/_shared/ so the server repeats exactly the same scan (an identity test will
 // compare the two files). Change both together, never one.
@@ -19,7 +19,7 @@
 
 /**
  * The free-text limit, in characters counted after NFC, shared by the device parser (3a), the text box and the server
- * (3b) from this one file (plan plans/active/2026-12-06-ai-ui-build.md, slice U3: 120 raised to 1 000). The whole input
+ * (3b) from this one file (plan plans/done/2026-12-06-ai-ui-build.md, slice U3: 120 raised to 1 000). The whole input
  * is still scanned for stop phrases before this limit is applied.
  */
 export const CHUT_INTENT_MAX_CHARS = 1000;
