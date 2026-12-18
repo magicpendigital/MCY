@@ -5,7 +5,7 @@ import { createOwnerControlPlaneHandler } from '../supabase/functions/_shared/ow
 import { createTeacherCollaborationHandler } from '../supabase/functions/_shared/teacherCollaboration.ts';
 import { notifyFailure, notifyKinds, notifyLearnerActions, notifyStaffActions } from '../supabase/functions/_shared/notificationsContract.ts';
 
-// LC1a Edge contract (plan plans/active/2026-12-11-lc1a-notifications-backend.md) for migration
+// LC1a Edge contract (plan plans/done/2026-12-11-lc1a-notifications-backend.md) for migration
 // 20261210105531_lc1a_notifications.sql. Fake rpc only: fixtures, not role, RLS, JWT or staging evidence (the PGlite rehearsal
 // tests/lc1a-notifications-rehearsal.cjs covers the SQL).
 const STAGING = 'https://mhumbczqrzutdnraafhs.supabase.co';

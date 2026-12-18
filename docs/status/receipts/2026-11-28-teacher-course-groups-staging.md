@@ -1,6 +1,6 @@
 # Biên nhận: S1 khóa miễn phí của giảng viên lên mcy-staging (28/11)
 
-Owner yêu cầu 28/11: "Push và áp migration". Kế hoạch: [S1](../../../plans/active/2026-11-27-teacher-course-groups-s1.md). Skill `mcy-supabase-rollout`.
+Owner yêu cầu 28/11: "Push và áp migration". Kế hoạch: [S1](../../../plans/done/2026-11-27-teacher-course-groups-s1.md). Skill `mcy-supabase-rollout`.
 
 ## Điều kiện trước khi áp (chỉ đọc)
 

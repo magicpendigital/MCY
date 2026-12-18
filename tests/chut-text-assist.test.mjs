@@ -1,4 +1,4 @@
-// Slice U3 (plans/active/2026-12-06-ai-ui-build.md; boards AI7, AI8, AI9): the pure rules of the "Viết cho Chút" box.
+// Slice U3 (plans/done/2026-12-06-ai-ui-build.md; boards AI7, AI8, AI9): the pure rules of the "Viết cho Chút" box.
 // Fictional sentences only, no network.
 import assert from "node:assert/strict";
 import test from "node:test";

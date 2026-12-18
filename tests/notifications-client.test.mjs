@@ -8,7 +8,7 @@ import {
 import { bellLabel, foldedText, groupItems, learnerText, parseDailyLimit, staffText, weekdayDayVN, whenLabel } from "../src/notifications/notifyView.ts";
 import { notifyKinds } from "../supabase/functions/_shared/notificationsContract.ts";
 
-// LC1a client (plans/active/2026-12-12-lc1a-ui.md). Pure functions with an injected invoke; fictional data, no network.
+// LC1a client (plans/done/2026-12-12-lc1a-ui.md). Pure functions with an injected invoke; fictional data, no network.
 // Proves the client's parsing, texts and write guards only, not the real Edge function, RLS, the consent check in SQL or devices.
 const COHORT = "c0000000-0000-4000-8000-000000000001";
 const N1 = "a0000000-0000-4000-8000-000000000001";

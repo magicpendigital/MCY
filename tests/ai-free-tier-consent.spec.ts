@@ -1,4 +1,4 @@
-// AI6 Bản A (plans/active/2026-12-05-ai-free-tier-consent.md): learner invite, result lines, privacy card, withdrawal and
+// AI6 Bản A (plans/done/2026-12-05-ai-free-tier-consent.md): learner invite, result lines, privacy card, withdrawal and
 // trial-ended note for the Gemini free-tier test consent. Fixtures only (https://mcy-playwright.invalid); no staging, no
 // real provider. A fixture pass is UI evidence, not RLS, auth or device evidence.
 import { expect, test, type Page } from "@playwright/test";

@@ -1,4 +1,4 @@
-// Slice U3 (plans/active/2026-12-06-ai-ui-build.md; boards AI7, AI8, AI9): the "Viết cho Chút" box, its free-text consent,
+// Slice U3 (plans/done/2026-12-06-ai-ui-build.md; boards AI7, AI8, AI9): the "Viết cho Chút" box, its free-text consent,
 // the withdrawal in Quyền riêng tư, the 1 000-character counter, stop routing and the wait/Dừng/timeout states. Fixtures
 // only (https://mcy-playwright.invalid stands in for the Edge function chut-intent-1); no staging, no real provider.
 // A fixture pass is UI evidence, not RLS, auth, provider or device evidence.

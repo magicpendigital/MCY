@@ -1,4 +1,4 @@
-// Slice U1 (plans/active/2026-12-06-ai-ui-build.md): pure helpers of board AI10 "Cho AI chọn" and the AI10b failover chain.
+// Slice U1 (plans/done/2026-12-06-ai-ui-build.md): pure helpers of board AI10 "Cho AI chọn" and the AI10b failover chain.
 // Fake data only; no network.
 import test from "node:test";
 import assert from "node:assert/strict";

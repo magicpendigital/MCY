@@ -1,6 +1,6 @@
 # Biên nhận: mời giảng viên góp ý bài MCY và chuẩn hoá bài cũ lên mcy-staging (28/11)
 
-Owner yêu cầu 28/11: "Áp, deploy và push". Kế hoạch: [mời góp ý và chuẩn hoá](../../../plans/active/2026-11-28-mcy-content-share-and-standardise.md). Skill `mcy-supabase-rollout`.
+Owner yêu cầu 28/11: "Áp, deploy và push". Kế hoạch: [mời góp ý và chuẩn hoá](../../../plans/done/2026-11-28-mcy-content-share-and-standardise.md). Skill `mcy-supabase-rollout`.
 
 ## Điều kiện trước khi áp (chỉ đọc)
 

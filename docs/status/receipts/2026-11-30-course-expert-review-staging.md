@@ -1,6 +1,6 @@
 # Biên nhận: công tắc "chuyên gia đã thẩm định" trên staging (30/11/2026)
 
-Bằng chứng, không phải chỉ dẫn. Kế hoạch: [plans/active/2026-11-30-course-expert-reviewed-switch.md](../../../plans/active/2026-11-30-course-expert-reviewed-switch.md). Owner đồng ý áp migration và Edge lên staging cho lát này trong tác vụ này (30/11).
+Bằng chứng, không phải chỉ dẫn. Kế hoạch: [plans/done/2026-11-30-course-expert-reviewed-switch.md](../../../plans/done/2026-11-30-course-expert-reviewed-switch.md). Owner đồng ý áp migration và Edge lên staging cho lát này trong tác vụ này (30/11).
 
 ## Đã áp
 

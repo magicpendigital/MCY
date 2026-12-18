@@ -4,7 +4,7 @@
 Trạng thái: chờ duyệt (lập 03/12/2026, chưa sửa code). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-05-lc2-teacher-created-classes.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
-Owner yêu cầu ngày 03/12/2026 (trả lời câu 1 của [kế hoạch LC0](2026-12-04-lc0-backend.md)): *"Phần tạo lớp online và lớp PT có thể cho phép giảng viên tạo; nếu Owner tạo thì trong thông tin cũng gắn thêm mục gắn giảng viên sẽ giảng dạy trong khóa đó; nếu giảng viên tạo khóa thì mặc định thông tin giảng viên của khóa là giảng viên."*
+Owner yêu cầu ngày 03/12/2026 (trả lời câu 1 của [kế hoạch LC0](../done/2026-12-04-lc0-backend.md)): *"Phần tạo lớp online và lớp PT có thể cho phép giảng viên tạo; nếu Owner tạo thì trong thông tin cũng gắn thêm mục gắn giảng viên sẽ giảng dạy trong khóa đó; nếu giảng viên tạo khóa thì mặc định thông tin giảng viên của khóa là giảng viên."*
 
 Hiện nay (LC0, migration `20261203141401_entitlements_and_cohorts.sql` đã áp lên mcy-staging ngày 03/12, công tắc DB đang tắt) chỉ Owner tạo được đợt học (`public.mcy_owner_live_cohort_save`, có tham số `p_teacher_id` nhưng màn Owner chưa có ô chọn giảng viên). Kế hoạch này thêm hai việc:
 

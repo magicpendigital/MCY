@@ -1,7 +1,7 @@
 // Replays the migration chain applied on mcy-staging (ledger through 20261203141401), then 20261205110955 (the first file of the AI
 // chain; 20261003031137 and 20261005004000 remain deliberately unapplied on staging and are NOT replayed) with staging's consent
 // ACL, then the LOCAL DRAFT 20261205111538_ai_layer2_catalog.sql LAST (alone, and next to the two other unapplied AI drafts in either order), with
-// fictional people (example.test). Plan: plans/active/2026-12-05-ai-s7-layer2.md (R3). Proves: the draft only adds; it seeds nothing
+// fictional people (example.test). Plan: plans/done/2026-12-05-ai-s7-layer2.md (R3). Proves: the draft only adds; it seeds nothing
 // (the catalog the Edge reads is empty); only the Owner sets or lists it, identity re-checked; API roles reach neither the tables nor
 // the functions; a lesson can be switched on only for an Owner-approved version and reaches the Edge only while that version is
 // approved and shown; labels are enum-only; turning off keeps the labels for audit; 100 changes per 24 h; no review record is ever

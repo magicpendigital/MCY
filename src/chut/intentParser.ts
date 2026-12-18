@@ -1,6 +1,6 @@
 import { CHUT_INTENT_MAX_CHARS, canonicalChutText, chutTextTokens, foldChutToken, scanChutStop, type ChutStopKind, type ChutText } from "./chutIntentText.ts";
 
-// Chút layer 3a (plan plans/active/2026-12-05-ai-s8-intent-parser.md; design plans/backlog/ai-assistant-central-design.md
+// Chút layer 3a (plan plans/done/2026-12-05-ai-s8-intent-parser.md; design plans/backlog/ai-assistant-central-design.md
 // section 8): reads one short sentence ON THE DEVICE and answers with closed enum values only. No provider, no network,
 // no storage, no log, no timer; the answer never contains the learner's words. Reached from the "Viết cho Chút" box
 // (slice U3, src/screens/chut/ChutTextBox.tsx), which is shown only behind the AI gates and its own consent.

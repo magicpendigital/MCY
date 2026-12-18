@@ -8,7 +8,7 @@ import {
   clockVN, dayMonthVN, joinPhase, nextSession, opensAtIso, sessionCounts, sessionTimeInline, sessionTimeVN, visibleLiveEntitlements,
 } from "../src/classes/liveView.ts";
 
-// LC0 learner client (plans/active/2026-12-11-lc0-ui-learner.md). Pure functions with an injected invoke; fictional data, no network.
+// LC0 learner client (plans/done/2026-12-11-lc0-ui-learner.md). Pure functions with an injected invoke; fictional data, no network.
 // This proves the client's parsing and state mapping only, not the real Edge function, RLS or quota.
 const COHORT = "c0000000-0000-4000-8000-000000000001";
 const S1 = "50000000-0000-4000-8000-000000000001";

@@ -309,14 +309,14 @@ test("the AI practice path is not offered when the check-in reports tiredness or
   await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toBeVisible();
 });
 
-// U4 (plans/active/2026-12-06-ai-u4-client-layer2.md, board AI11): the client asks for layer 2 ("reviewed-practice-2") and
+// U4 (plans/done/2026-12-06-ai-u4-client-layer2.md, board AI11): the client asks for layer 2 ("reviewed-practice-2") and
 // shows the server's pick (an id + version) only when it resolves in the loaded catalogue; anything else stays silent.
 const V2 = "reviewed-practice-2";
 const CHUT_BACK = { id: "chut-back", version: "175c123ea1f8dfe03a4fd74c1fdbbda87e704037f1d8ade4d26e78c45ee71001" };
 const LESSON_VERSION = "a".repeat(64);
 const pick = (body: any, choice: { kind: string; id: string; version: string }, ranker: "ai" | "rule" = "ai") => ({ status: "selected", requestId: body.requestId, contextRevision: body.context.revision, choice, ranker });
 const flowCurrent = (page: Page) => page.locator("[data-testid=flow-current][data-flow-current=true]");
-// U5 (plans/active/2026-12-07-ai-u5-three-parts.md, board AI11 stop 1): with a ready v2 capability the result screen asks layer 2
+// U5 (plans/done/2026-12-07-ai-u5-three-parts.md, board AI11 stop 1): with a ready v2 capability the result screen asks layer 2
 // on its own, once; no tap and no floor toggle before it (the floor toggle is a context change of its own, tested below).
 async function enterLayer2(page: Page) {
   await page.goto("/?mode=web");

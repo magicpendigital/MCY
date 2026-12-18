@@ -1,6 +1,6 @@
 # Biên nhận: danh sách giảng viên cho trang Owner (W2) lên mcy-staging (29/11)
 
-Owner yêu cầu 29/11: "Áp, deploy và push". Kế hoạch: [W2 trang Owner](../../../plans/active/2026-11-28-owner-workspace-w2.md). Skill `mcy-supabase-rollout`.
+Owner yêu cầu 29/11: "Áp, deploy và push". Kế hoạch: [W2 trang Owner](../../../plans/done/2026-11-28-owner-workspace-w2.md). Skill `mcy-supabase-rollout`.
 
 ## Điều kiện trước khi áp (chỉ đọc)
 

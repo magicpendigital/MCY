@@ -1,4 +1,4 @@
-// LC0 staff screens (plan plans/active/2026-12-11-lc0-ui-staff.md): pure helpers of the Owner tab "Lớp trực tuyến" and the teacher
+// LC0 staff screens (plan plans/done/2026-12-11-lc0-ui-staff.md): pure helpers of the Owner tab "Lớp trực tuyến" and the teacher
 // section "Đợt học của tôi". No React, no network: readers of the owner-control-plane live_* answers (only the fields the contract
 // returns), the meeting-link check mirrored from private.mcy_live_meeting_url_ok, the 24-hour notice rule, form checks, Vietnamese
 // labels and the error-code → calm Vietnamese map. Tested by tests/owner-live-classes-ui.test.mjs.

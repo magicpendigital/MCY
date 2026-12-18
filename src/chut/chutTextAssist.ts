@@ -2,7 +2,7 @@ import { AI_FREE_TEXT_CONSENT_VERSION, type FreeTextConsent, type FreeTextConsen
 import { CHUT_INTENT_MAX_CHARS, scanChutStop, stripChutInvisible, type ChutStopKind } from "./chutIntentText.ts";
 import type { ChutIntentFeel, ChutIntentRegion, ChutIntentResult } from "./intentParser.ts";
 
-// Slice U3 (plans/active/2026-12-06-ai-ui-build.md; boards AI7, AI8, AI9): pure helpers for the "Viết cho Chút" box.
+// Slice U3 (plans/done/2026-12-06-ai-ui-build.md; boards AI7, AI8, AI9): pure helpers for the "Viết cho Chút" box.
 // No network, no storage, no log, no timer: the screen does the I/O, these decide what it shows. Node-tested
 // (tests/chut-text-assist.test.mjs). iOS 15 (INC-001): plain string and array methods only.
 

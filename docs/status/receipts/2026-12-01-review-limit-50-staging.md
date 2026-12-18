@@ -1,6 +1,6 @@
 # Biên nhận: giới hạn duyệt 20 → 50 lượt/24 giờ lên mcy-staging (1/12)
 
-Owner yêu cầu 1/12 ("Áp staging"). Kế hoạch: [plans/active/2026-12-01-review-limit-50-owner-list.md](../../../plans/active/2026-12-01-review-limit-50-owner-list.md). Project `mcy-staging` (`mhumbczqrzutdnraafhs`).
+Owner yêu cầu 1/12 ("Áp staging"). Kế hoạch: [plans/done/2026-12-01-review-limit-50-owner-list.md](../../../plans/done/2026-12-01-review-limit-50-owner-list.md). Project `mcy-staging` (`mhumbczqrzutdnraafhs`).
 
 ## Điều kiện trước (chỉ đọc)
 - `list_migrations`: chuỗi từ xa khớp các tệp ở máy tới `20261130173337_account_sync`; không có bản nào chỉ có ở xa.

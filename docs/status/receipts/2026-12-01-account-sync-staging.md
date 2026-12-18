@@ -1,6 +1,6 @@
 # Biên nhận: R3 "Lưu vào tài khoản" lên mcy-staging (1/12)
 
-Owner yêu cầu 1/12 ("Áp lên staging"). Kế hoạch: [plans/active/2026-11-30-dong-bo-du-lieu.md](../../../plans/active/2026-11-30-dong-bo-du-lieu.md). Project `mcy-staging` (`mhumbczqrzutdnraafhs`), ACTIVE_HEALTHY, Postgres 17.6.
+Owner yêu cầu 1/12 ("Áp lên staging"). Kế hoạch: [plans/done/2026-11-30-dong-bo-du-lieu.md](../../../plans/done/2026-11-30-dong-bo-du-lieu.md). Project `mcy-staging` (`mhumbczqrzutdnraafhs`), ACTIVE_HEALTHY, Postgres 17.6.
 
 ## Điều kiện trước (chỉ đọc)
 - `list_migrations`: chuỗi từ xa khớp các tệp ở máy tới `20261130161223_teacher_portraits`; không có bản nào chỉ có ở xa.

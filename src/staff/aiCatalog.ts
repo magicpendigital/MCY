@@ -1,4 +1,4 @@
-// Board AI10 "Cho AI chọn" (layer 2, plan plans/active/2026-12-06-ai-ui-build.md slice U1): pure helpers, no React, so Node can
+// Board AI10 "Cho AI chọn" (layer 2, plan plans/done/2026-12-06-ai-ui-build.md slice U1): pure helpers, no React, so Node can
 // test them directly. The server (read_ai_catalog / set_ai_catalog on owner-control-plane) checks everything again; nothing here
 // decides anything for the Owner or enables AI.
 import { CHUT_SEQUENCES, isLayer2Meta, type Layer2Meta } from "../../supabase/functions/_shared/layer2Catalog.ts";

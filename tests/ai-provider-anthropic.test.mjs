@@ -326,7 +326,7 @@ test("the registry builds the Anthropic adapter with its descriptor", async () =
   assert.ok(!JSON.stringify(anthropic.descriptor).includes(KEY));
 });
 
-// W (plans/active/2026-12-07-ai-anthropic-workspace.md): an organization-scoped key must name its workspace in
+// W (plans/done/2026-12-07-ai-anthropic-workspace.md): an organization-scoped key must name its workspace in
 // `anthropic-workspace-id` on every request (Anthropic docs, API keys > "Select a workspace"). Optional secret
 // ANTHROPIC_WORKSPACE_ID; an invalid value is treated as absent; the id never appears in an error or a response.
 const WORKSPACE = "wrkspc_01FixtureWorkspace0007";

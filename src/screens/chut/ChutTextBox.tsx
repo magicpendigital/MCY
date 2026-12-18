@@ -20,7 +20,7 @@ import { startTurnGuard } from "../../practice/turnGuard";
 import { formatMessage, msg, type AppLocale } from "../../i18n";
 import { useChutTextConsent } from "./useChutTextConsent";
 
-// Slice U3 (plans/active/2026-12-06-ai-ui-build.md; boards AI7, AI8, AI9). The "Viết cho Chút" box on the Hôm nay card.
+// Slice U3 (plans/done/2026-12-06-ai-ui-build.md; boards AI7, AI8, AI9). The "Viết cho Chút" box on the Hôm nay card.
 // Order for one sentence (board AI8 "Thứ tự xử lý"): the device parser first (stop → stop screen; understood → chips,
 // nothing sent); only a sentence the device cannot read is sent to chut-intent-1, and only with the box ready (AI on,
 // ai_processing and ai_free_text consent current), online. Every failure, a timeout or a 429 falls back silently to the

@@ -8,7 +8,7 @@ import {
 } from "../src/chut/chutIntentText.ts";
 import { CHUT_INTENT_MAX_CHARS, CHUT_MINOR_AGE_BELOW, parseChutIntent } from "../src/chut/intentParser.ts";
 
-// Step S8 (plans/active/2026-12-05-ai-s8-intent-parser.md): the shared normaliser and the defaults the agent chose for the
+// Step S8 (plans/done/2026-12-05-ai-s8-intent-parser.md): the shared normaliser and the defaults the agent chose for the
 // on-device parser. The safety cases themselves live in tests/chut-layer3-safety.test.mjs; this file covers what that
 // suite does not pin: the text helpers S9 will mirror into the Edge, and the PROPOSED defaults waiting for the Owner.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -181,7 +181,7 @@ test("review nits: whole-input stop scan, age bypasses, child words, NFC length"
   assert.deepEqual(parseChutIntent("a".repeat(1001)), { kind: "reject", reason: "too_long" });
 });
 
-// Slice U3 (plans/active/2026-12-06-ai-ui-build.md): the limit is 1 000 characters counted after NFC, shared with the server.
+// Slice U3 (plans/done/2026-12-06-ai-ui-build.md): the limit is 1 000 characters counted after NFC, shared with the server.
 test("U3 limit: exactly 1 000 NFC characters is read, 1 001 is too long, decomposed typing is counted composed", () => {
   const head = "mỏi vai 10 phút ";
   const atLimit = head + "x".repeat(1000 - head.length);
