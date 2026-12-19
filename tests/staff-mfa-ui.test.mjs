@@ -6,7 +6,7 @@ import test from 'node:test';
 import {
   announceStaffMfa, classifyVerifyError, factorDay, gateStep, groupSecret, isStaffMfaCode, lostDeviceMessage, nextFactorName,
   normalizeCode, readResetLog, readStaffMfaStatus, resetConfirmed, resetErrorMessage, resetLogLine, resetReasons, STAFF_MFA_EVENT,
-  stepForCode, uiBackoffSeconds, verifyMessages, vnStamp,
+  stepForCode, uiBackoffSeconds, verifiedTotpChoices, verifyMessages, vnStamp, WRONG_DEVICE_HINT,
 } from '../src/staff/staffMfa.ts';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -69,7 +69,9 @@ test('verify errors: wrong, then the clock hint from the second miss, a pause (n
   assert.equal(classifyVerifyError(new TypeError('Failed to fetch'), 1), 'network');
   assert.equal(classifyVerifyError({ status: 422, code: 'mfa_totp_verify_not_enabled' }, 1), 'wrong', 'a disabled verifier answers 422 as well; the message stays honest');
   assert.equal(classifyVerifyError({ status: 500 }, 1), 'unavailable');
-  assert.match(verifyMessages.locked, /15 phút/);
+  // B11 finding 5: nothing MCY builds enforces a 15-minute pause (it depends on Supabase's own limits, unverified), so no fixed time.
+  assert.match(verifyMessages.locked, /thử lại sau ít phút/);
+  assert.doesNotMatch(verifyMessages.locked, /15 phút/);
   assert.doesNotMatch(verifyMessages.locked, /vĩnh viễn|khóa tài khoản/);
   assert.match(verifyMessages.network, /chưa bị dùng/);
   assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(uiBackoffSeconds), [0, 0, 0, 5, 15, 60, 60]);
@@ -101,9 +103,30 @@ test('log lines use roster names and Vietnam time; unknown ids stay anonymous', 
   const name = id => (id && names[id]) || 'một tài khoản nhân sự';
   assert.equal(resetLogLine(items[0], name), '19/12/2026 14:05 · Owner đặt lại cho Giáo viên Ví dụ A · lý do: mất thiết bị');
   assert.equal(resetLogLine(items[1], name), '19/12/2026 15:00 · Owner đặt lại cho một tài khoản nhân sự · lý do: nghi ngờ bị lộ · chưa xong');
+  const line = status => resetLogLine({ ...items[0], status }, name);
+  assert.match(line('partial'), / · chưa xong, đã gỡ một phần thiết bị$/);
+  assert.match(line('unknown'), / · chưa rõ kết quả, hãy kiểm tra lại thiết bị của người này$/);
+  assert.match(line('started'), / · đang xử lý$/);
   assert.equal(readResetLog({}), null);
   assert.equal(nextFactorName([]), 'Ứng dụng xác thực 1');
   assert.equal(nextFactorName(['Ứng dụng xác thực 1', null]), 'Ứng dụng xác thực 2');
+});
+
+test('sign-in with several devices: every verified authenticator is offered, oldest first, with a readable name', () => {
+  const totp = [
+    { id: 'f-b', friendly_name: 'Ứng dụng xác thực 2', status: 'verified', factor_type: 'totp', created_at: '2026-12-19T09:00:00Z' },
+    { id: 'f-x', friendly_name: 'Dở dang', status: 'unverified', factor_type: 'totp', created_at: '2026-12-19T10:00:00Z' },
+    { id: 'f-a', friendly_name: 'Ứng dụng xác thực 1', status: 'verified', factor_type: 'totp', created_at: '2026-12-19T01:00:00Z' },
+    { id: 'f-c', friendly_name: '', status: 'verified', factor_type: 'totp', created_at: '2026-12-20T01:00:00Z' },
+    { id: 'f-p', friendly_name: 'Điện thoại', status: 'verified', factor_type: 'phone', created_at: '2026-12-20T02:00:00Z' },
+  ];
+  assert.deepEqual(verifiedTotpChoices(totp), [
+    { id: 'f-a', label: 'Ứng dụng xác thực 1', day: '19/12/2026' },
+    { id: 'f-b', label: 'Ứng dụng xác thực 2', day: '19/12/2026' },
+    { id: 'f-c', label: 'Ứng dụng xác thực 3', day: '20/12/2026' },
+  ]);
+  assert.deepEqual(verifiedTotpChoices(null), []);
+  assert.match(WRONG_DEVICE_HINT, /đúng thiết bị/);
 });
 
 test('the secret stays in page memory: no log, storage, analytics or error report in the MFA screens', async () => {
@@ -118,6 +141,9 @@ test('the secret stays in page memory: no log, storage, analytics or error repor
   assert.match(gate, /inputMode="numeric"/);
   assert.match(gate, /role="alert"/);
   assert.match(gate, /hoặc ứng dụng tương tự/);
+  assert.doesNotMatch(gate, /15 phút/);
+  assert.match(gate, /<fieldset className="smfa-reasons smfa-choose-device">/, 'several devices: a radio group, not the first one silently');
+  assert.doesNotMatch(gate, /totp\?\.\[0\]/);
   assert.doesNotMatch(gate, /backup code|mã dự phòng tự làm/i);
 });
 
