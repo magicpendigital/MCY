@@ -10,17 +10,17 @@
 /* Buttons */
 .tw-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; border: 1px solid #425d48; border-radius: 10px; background: #fff; color: #2f4535; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .tw-button:hover { background: #eef2ea; }
-.tw-button:disabled { opacity: .5; cursor: not-allowed; }
-.tw-quiet { border-color: #d0d8cb; font-weight: 500; }
-.tw-ghost { border-color: transparent; background: transparent; }
+.tw-button:disabled { cursor: not-allowed; }
+.tw-quiet { border-color: var(--color-border-control); font-weight: 500; }
+.tw-ghost { border-color: transparent; background: transparent; color: var(--color-terracotta-action); text-decoration: underline; text-underline-offset: 3px; }
 .tw-primary { min-height: 48px; padding: 10px 20px; font-size: 16px; }
 
 /* Wizard frame */
 .tw-wizard { display: flex; flex-direction: column; gap: 16px; }
 .tw-stepper { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .tw-stepper li { flex: 1 1 140px; }
-.tw-stepper button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #d7ded1; border-radius: 10px; background: #fff; color: #3d4a3f; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.tw-stepper button:disabled { color: #9aa39a; cursor: default; }
+.tw-stepper button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--color-border-control); border-radius: 10px; background: #fff; color: #3d4a3f; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.tw-stepper button:disabled { cursor: default; }
 .tw-stepper i { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; background: #eef2ea; font-style: normal; font-weight: 700; }
 .tw-stepper li[aria-current="step"] button { border-color: #425d48; background: #e9eee5; color: #2f4535; font-weight: 700; }
 .tw-stepper li[aria-current="step"] i { background: #425d48; color: #fff; }
@@ -36,8 +36,11 @@
 .tw-field .tw-input-short { max-width: 160px; }
 .tw-hint { color: var(--color-text-muted, #5f6b60); font-size: 13px; }
 .tw-help-inline { display: inline-flex; flex-direction: column; vertical-align: middle; }
-.tw-help-button { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 44px; height: 44px; margin: -8px 0; padding: 0; border: 0; border-radius: 50%; background: radial-gradient(circle, #eef2ea 0, #eef2ea 13px, transparent 14px); color: #425d48; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
-.tw-help-button[aria-expanded="true"] { background: radial-gradient(circle, #425d48 0, #425d48 13px, transparent 14px); color: #fff; }
+.tw-help-button { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 44px; height: 44px; margin: -8px 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #425d48; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; z-index: 0; }
+/* The visible disc is drawn by ::before (26px, outlined) inside the 44px tap area; a fill alone was 1.1:1 on the page (Owner 2026-12-19). */
+.tw-help-button::before { content: ""; position: absolute; z-index: -1; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 1px solid var(--color-border-control); border-radius: 50%; background: #eef2ea; }
+.tw-help-button[aria-expanded="true"] { color: #fff; }
+.tw-help-button[aria-expanded="true"]::before { border-color: #425d48; background: #425d48; }
 .tw-help-panel { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding: 10px 12px; border: 1px solid #d7ded1; border-radius: 10px; background: #fbfaf6; color: #3d4a3f; font-size: 14px; font-weight: 400; text-transform: none; letter-spacing: 0; }
 .tw-help-good b { color: #2f6b3d; }
 .tw-help-avoid b { color: #9a4b2f; }
@@ -98,7 +101,7 @@
 .tw-pick-tools { display: flex; flex-direction: column; gap: 10px; }
 .tw-search { display: block; }
 .tw-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.tw-chips > button { min-height: 44px; padding: 8px 14px; border: 1px solid #d0d8cb; border-radius: 999px; background: #fff; color: #3d4a3f; font: inherit; font-size: 14px; cursor: pointer; }
+.tw-chips > button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--color-border-control); border-radius: 999px; background: #fff; color: #3d4a3f; font: inherit; font-size: 14px; cursor: pointer; }
 .tw-chips > button[aria-pressed="true"] { border-color: #425d48; background: #425d48; color: #fff; }
 .tw-select-all { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tw-pick-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -122,12 +125,12 @@
 .tw-home { display: flex; flex-direction: column; gap: 20px; }
 .tw-home-head h2 { margin: 0; font-family: var(--font-editorial); font-weight: 400; font-size: 26px; }
 .tw-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.tw-tile { display: flex; flex-direction: column; gap: 6px; min-height: 104px; padding: 16px; border: 1px solid #d7ded1; border-radius: 14px; background: #fff; color: #2f4535; font: inherit; text-align: left; cursor: pointer; }
+.tw-tile { display: flex; flex-direction: column; gap: 6px; min-height: 104px; padding: 16px; border: 1px solid var(--color-border-control); border-radius: 14px; background: #fff; color: #2f4535; font: inherit; text-align: left; cursor: pointer; }
 .tw-tile b { font-size: 18px; }
 .tw-tile span { color: #5f6b60; font-size: 14px; }
 .tw-tile.is-main { border-color: #b8562f; background: #b8562f; color: #fff; }
 .tw-tile.is-main span { color: #fbe9e0; }
-.tw-tile:disabled { opacity: .55; cursor: not-allowed; }
+.tw-tile:disabled { cursor: not-allowed; }
 .tw-start, .tw-todo { padding: 16px; border: 1px solid #d7ded1; border-radius: 14px; background: #fff; }
 .tw-todo h3, .tw-section-head h3 { margin: 0 0 10px; font-size: 17px; }
 .tw-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
@@ -152,7 +155,7 @@
 .tw-guide-list { display: flex; flex-direction: column; gap: 10px; }
 .tw-guide-list ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .tw-guide-list li > button, .tw-guide-soon { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #d7ded1; border-radius: 10px; background: #fff; color: #2f4535; font: inherit; text-align: left; box-sizing: border-box; }
-.tw-guide-list li > button { cursor: pointer; }
+.tw-guide-list li > button { border-color: var(--color-border-control); cursor: pointer; }
 .tw-guide-list li > button[aria-current="true"] { border-color: #425d48; background: #e9eee5; }
 .tw-guide-list li span { color: #5f6b60; font-size: 13px; }
 .tw-guide-soon { border-style: dashed; background: #f6f4ee; color: #8a948a; }

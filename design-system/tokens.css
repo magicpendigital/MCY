@@ -16,6 +16,9 @@
   --color-text-muted: #56665a;
   --color-border: #e2e4db;
   --color-border-strong: #bdc8bb;
+  /* Outline of a button or other control (the staff line #6b766d of owner-ai.css): >= 4:1 on canvas, paper, white and sage-soft (WCAG 1.4.11). Cards and dividers keep --color-border. */
+  --color-border-control: #6b766d;
+  --color-surface-disabled: #efeee8;
   --color-success: #4f7355;
   --color-warning: #916335;
   --color-danger: #a94f40;
