@@ -6,6 +6,7 @@ import type { LiveEntitlement, LiveOverviewRead } from "../backend/liveClassesCl
 import { liveClassesOnThisDevice, readLiveClasses } from "./liveApi";
 import { visibleLiveEntitlements } from "./liveView";
 import { LiveClassCard, LiveClassDetail, useLiveText, useNow } from "./LiveClasses";
+import { StaffMfaNotice } from "./StaffMfaNotice";
 import "./my-classes.css";
 
 const kindLabel = { session: "SAU MỘT BUỔI TẬP", course: "KẾT THÚC KHÓA" } as const;
@@ -90,6 +91,7 @@ export default function MyClassesScreen({ userId }: { userId: string; active?: b
         <span className="mcy-section-label">{t("lc.section.live")}</span>
         <div className="mcy-mc-list">{liveItems.map(item => <LiveClassCard key={item.id} entitlement={item} window={liveWindow} now={now} onOpen={() => openLive(item)} />)}</div>
       </>}
+      {list?.status === "mfa_required" && <StaffMfaNotice />}
       {loaded && !hasLive && list?.status === "denied" && <p className="mcy-inline-note" role="status">Tài khoản này chưa có lớp nào được kết nối.</p>}
       {hasLive && hasFeedback && <span className="mcy-section-label">{t("lc.section.feedback")}</span>}
       {list?.status === "allowed" && <div className="mcy-mc-list">{list.enrollments.map((enrollment, index) => <button key={enrollment.id} className="mcy-account-row mcy-mc-row" onClick={() => open({ enrollment, index })}>

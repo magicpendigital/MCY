@@ -7,6 +7,7 @@ import { msg } from "../../i18n";
 import { useRoutes } from "../../app/navigation";
 import { DemoNote, Eyebrow } from "../../app/ui/controls";
 import { AccountRow } from "../../app/ui/AccountRow";
+import { StaffMfaNotice } from "../../classes/StaffMfaNotice";
 import { EarlyAccessProfileRow } from "../../earlyAccess/EarlyAccessEntry";
 import { FeedbackProfileRow } from "../../feedback/FeedbackEntry";
 
@@ -35,12 +36,16 @@ export function ProfileScreen() {
   }, [previewUserId]);
   // A learner enrolled in a teacher's class gets "Lớp của tôi" when the server confirms it; everyone else sees nothing new.
   const [classCount, setClassCount] = useState(0);
+  const [classMfa, setClassMfa] = useState(false);
   useEffect(() => {
     setClassCount(0);
+    setClassMfa(false);
     if (!backendConfigured || !previewUserId) return;
     let current = true;
     void import("../../classes/classApi").then(({ readClassList }) => readClassList(previewUserId)).then(result => {
-      if (current) setClassCount(result.status === "allowed" ? result.enrollments.length : 0);
+      if (!current) return;
+      setClassCount(result.status === "allowed" ? result.enrollments.length : 0);
+      setClassMfa(result.status === "mfa_required");
     }).catch(() => undefined);
     return () => { current = false; };
   }, [previewUserId]);
@@ -91,6 +96,7 @@ export function ProfileScreen() {
     {classCount + liveCount > 0 && <div className="mcy-account-group"><span className="mcy-section-label">LỚP VÀ NHẬN XÉT</span>
       <AccountRow title="Lớp của tôi" detail={liveCount > 0 ? msg(state.locale, "lc.profile.detail").replace("{count}", String(classCount + liveCount)) : `${classCount} lớp · nhận xét giảng viên đã gửi cho bạn`} onClick={() => flow.push(routes.myClasses)} />
     </div>}
+    {classMfa && <div className="mcy-account-group"><span className="mcy-section-label">LỚP VÀ NHẬN XÉT</span><StaffMfaNotice /></div>}
     {previewUnits > 0 && <div className="mcy-account-group"><span className="mcy-section-label">DÀNH CHO BIÊN TẬP</span>
       <AccountRow title="Xem trước nội dung" detail={`${previewUnits} bài đọc có hình · chỉ Owner hoặc người được giao thấy`} onClick={() => flow.push(routes.readingPreview)} />
       <AccountRow title="Hiển thị cho học viên" detail="Bật hoặc tắt từng bài đã duyệt · mặc định tắt" onClick={() => flow.push(routes.readingPublish)} />

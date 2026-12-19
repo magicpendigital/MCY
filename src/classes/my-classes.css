@@ -44,3 +44,6 @@
 .mcy-lc-sessions li > span { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
 .mcy-lc-when { color: var(--mcy-ink); font-size: 15px; line-height: 1.35; }
 .mcy-lc-sessions li[data-status="cancelled"] .mcy-lc-when { color: var(--mcy-muted); text-decoration: line-through; }
+.mcy-mc-mfa { margin: 16px 0; padding: 16px; border: 1px solid var(--mcy-border); border-radius: 18px; background: #fffdf9; }
+.mcy-mc-mfa p { margin: 0 0 12px; color: var(--mcy-ink); font-size: 15px; line-height: 1.6; }
+.mcy-mc-mfa a.mcy-action { text-decoration: none; box-sizing: border-box; }

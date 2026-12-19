@@ -139,3 +139,22 @@ test("a guest never calls the class function", async ({ page }) => {
   await page.waitForTimeout(1500);
   expect(calls.filter(url => url.includes("teacher-collaboration"))).toEqual([]);
 });
+
+// B10 follow-up: a staff account whose session is not verified (aal1) gets the gate's 403 and must be told so, not "no classes".
+test("a staff session that needs two-step verification sees an honest notice with one button to staff.html, not 'no classes'", async ({ page }) => {
+  for (const code of ["mfa_required", "mfa_enrollment_required"]) {
+    const fixture = await backend(page, (body, route) => reply(route, 403, { error: code }));
+    await openProfile(page);
+    const notice = page.getByTestId("class-mfa-notice");
+    await expect(notice).toContainText("xác minh hai bước");
+    await expect(notice.getByRole("link", { name: "Mở trang xác minh" })).toHaveAttribute("href", "/staff.html");
+    await expect(notice.getByRole("link")).toHaveCount(1);
+    await expect(page.getByText("chưa có lớp nào được kết nối")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Lớp của tôi/ })).toHaveCount(0);
+    await notice.getByRole("button", { name: "Để sau" }).click();
+    await expect(notice).toHaveCount(0);
+    expect(fixture.unexpected).toEqual([]);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.goto("about:blank");
+  }
+});

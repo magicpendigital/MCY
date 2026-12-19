@@ -1,4 +1,5 @@
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
+import { classifyRefusal } from "./classRefusal";
 
 // Learner side of the private teacher collaboration function: the classes an admin enrolled the learner in, and the
 // feedback a teacher has actually sent. It only reads. Enrolment, invitations and sharing a reflection with a teacher
@@ -6,13 +7,13 @@ import { getAccountBoundSupabaseClient } from "../backend/supabase";
 export type ClassEnrollment = { id: string; sessions: number; completed: boolean };
 export type FeedbackProvenance = "human" | "ai_assisted_teacher_confirmed";
 export type ClassFeedback = { id: string; kind: "session" | "course"; revision: number; body: string; provenance: FeedbackProvenance; sentAt: string };
-export type ClassList = { status: "allowed"; enrollments: ClassEnrollment[] } | { status: "denied" } | { status: "unavailable" };
-export type FeedbackRead = { status: "ok"; feedback: ClassFeedback[] } | { status: "denied" } | { status: "unavailable" };
+export type ClassList = { status: "allowed"; enrollments: ClassEnrollment[] } | { status: "denied" } | { status: "mfa_required" } | { status: "unavailable" };
+export type FeedbackRead = { status: "ok"; feedback: ClassFeedback[] } | { status: "denied" } | { status: "mfa_required" } | { status: "unavailable" };
 
 const plain = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-async function invoke(userId: string, action: string, payload: Record<string, unknown> = {}): Promise<{ data: unknown } | { denied: boolean }> {
+async function invoke(userId: string, action: string, payload: Record<string, unknown> = {}): Promise<{ data: unknown } | { refusal: "mfa_required" | "denied" | "unavailable" }> {
   const client = await getAccountBoundSupabaseClient(userId);
   const { data, error } = await client.functions.invoke("teacher-collaboration", { body: { action, payload } });
   if (!error) return { data: plain(data) ? data.result : undefined };
@@ -20,13 +21,12 @@ async function invoke(userId: string, action: string, payload: Record<string, un
   if (response instanceof Response) {
     let code = "";
     try { code = String((await response.clone().json())?.error ?? ""); } catch { /* non-JSON body */ }
-    // A function that is switched off or not deployed, or an account outside the class cohort, simply has no classes.
-    if ([401, 403, 404].includes(response.status) || ["collaboration_unavailable", "collaboration_access_denied", "invalid_collaboration_request", "authentication_required"].includes(code) && response.status !== 503) return { denied: true };
+    return { refusal: classifyRefusal(response.status, code) };
   }
-  return { denied: false };
+  return { refusal: "unavailable" };
 }
 
-// One probe per account per app session; transient failures are not cached so a later visit can retry.
+// One probe per account per app session; transient failures and "needs two-step verification" are not cached so a later visit can retry.
 const probes = new Map<string, Promise<ClassList>>();
 export function readClassList(userId: string, refresh = false): Promise<ClassList> {
   const cached = probes.get(userId);
@@ -34,7 +34,7 @@ export function readClassList(userId: string, refresh = false): Promise<ClassLis
   const request = (async (): Promise<ClassList> => {
     try {
       const result = await invoke(userId, "workspace");
-      if ("denied" in result) return result.denied ? { status: "denied" } : { status: "unavailable" };
+      if ("refusal" in result) return { status: result.refusal };
       const data = result.data;
       if (!plain(data) || !Array.isArray(data.enrollments)) return { status: "unavailable" };
       if (data.role !== "learner") return { status: "denied" };
@@ -48,14 +48,14 @@ export function readClassList(userId: string, refresh = false): Promise<ClassLis
     }
   })();
   probes.set(userId, request);
-  void request.then(result => { if (result.status === "unavailable" && probes.get(userId) === request) probes.delete(userId); });
+  void request.then(result => { if ((result.status === "unavailable" || result.status === "mfa_required") && probes.get(userId) === request) probes.delete(userId); });
   return request;
 }
 
 export async function readClassFeedback(userId: string, enrollmentId: string): Promise<FeedbackRead> {
   try {
     const result = await invoke(userId, "read_feedback", { enrollment_id: enrollmentId });
-    if ("denied" in result) return result.denied ? { status: "denied" } : { status: "unavailable" };
+    if ("refusal" in result) return { status: result.refusal };
     if (!Array.isArray(result.data)) return { status: "unavailable" };
     // Keep only sent, well-formed feedback, and only the newest sent revision of each piece.
     const latest = new Map<string, ClassFeedback>();
