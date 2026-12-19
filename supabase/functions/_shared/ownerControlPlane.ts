@@ -18,12 +18,13 @@ import { handleFeedbackOwner } from "./feedbackOwner.ts";
 import { handleEarlyAccessOwner } from "./earlyAccessOwner.ts";
 import { handleOwnerContactCopyLog } from "./ownerContactCopyLog.ts";
 import { handleMeasureOwner } from "./measureOwner.ts";
+import { handleStaffMfaBeforeGate, handleStaffMfaOwner, requireStaffAal2, type StaffMfaAdmin, type StaffMfaFactor } from "./staffMfaGuard.ts";
 
 export type OwnerControlPlaneClients = {
   user: {
     auth: {
       getUser(token: string): Promise<{
-        data: { user: { id?: string | null; email_confirmed_at?: string | null } | null };
+        data: { user: { id?: string | null; email_confirmed_at?: string | null; factors?: StaffMfaFactor[] | null } | null };
         error: unknown | null;
       }>;
     };
@@ -33,6 +34,8 @@ export type OwnerControlPlaneClients = {
       data: unknown;
       error: { code?: string; message?: string } | null;
     }>;
+    // B10 staff MFA: the service-role Auth admin MFA API, used only by the Owner's audited `staff_mfa_reset`.
+    auth?: { admin?: { mfa?: StaffMfaAdmin } };
     // Storage access for the reading units: signed Preview URLs, and copy/upload/download/remove for the public
     // snapshot of units a reviewer switched on. Optional so older adapters keep working.
     storage?: {
@@ -106,6 +109,16 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
         return json(400, { error: "invalid_request" });
       }
       const payload = parsedPayload as Record<string, unknown>;
+
+      // B10 staff MFA: the single aal2 choke point, before any action is dispatched (staffMfaGuard.ts). Only `staff_mfa_status`
+      // answers before it, so an aal1 screen can learn what to ask; with both role switches off the gate makes no call at all.
+      const mfaContext = { token, identity: { id: identity.user.id, factors: identity.user.factors ?? null }, env: dependencies.env, server };
+      const mfaStatus = await handleStaffMfaBeforeGate(payload.action, mfaContext);
+      if (mfaStatus) return json(mfaStatus.status, mfaStatus.body);
+      const mfaGate = await requireStaffAal2(mfaContext);
+      if (mfaGate) return json(mfaGate.status, mfaGate.body);
+      const mfaOwner = await handleStaffMfaOwner(payload.action, payload, mfaContext);
+      if (mfaOwner) return json(mfaOwner.status, mfaOwner.body);
 
       // Versioned content store: actors are verified inside the RPCs (Owner or an active teacher), so this runs before the review queue read.
       const workspace = await handleContentWorkspace(payload, identity.user.id, server);
