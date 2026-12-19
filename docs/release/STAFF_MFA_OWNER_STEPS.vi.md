@@ -34,6 +34,8 @@ Vẫn với cờ tắt, trên staging:
 1. Đăng xuất, đăng nhập lại: workspace mở bình thường (cờ tắt nên chưa hỏi mã).
 2. Đặt `MCY_STAFF_MFA_OWNER_REQUIRED` = `true`. Đăng xuất, đăng nhập lại: phải gặp màn **Xác minh bước 2**; nhập sai một lần thấy "Mã chưa đúng"; nhập đúng thì vào workspace.
 3. Diễn tập đặt lại: Owner dự phòng (đã nhập mã) mở **Xác minh 2 bước** → mục **Đặt lại cho Owner còn lại**, dán mã tài khoản Owner chính gửi (màn "Mất thiết bị" của Owner chính hiện mã này), chọn lý do, gõ `ĐẶT LẠI`. Owner chính bị đăng xuất khỏi phiên cũ, đăng nhập lại thì phải thiết lập thiết bị mới. Nhật ký hiện một dòng, không có mã hay email.
+   - **Kiểm thêm (B11, bắt buộc trước khi bật cờ):** trước khi đặt lại, mở workspace của Owner chính trên **một máy thứ hai** (phiên thứ hai). Sau khi đặt lại: máy thứ hai phải bị đăng xuất hoặc bị từ chối ở lần làm mới phiên kế tiếp, không xin được phiên mới. Ghi lại: phiên bản GoTrue (Authentication → Settings hoặc log), máy thứ hai bị từ chối sau bao lâu. Nếu máy thứ hai vẫn dùng được sau khi token cũ hết hạn (khoảng 1 giờ): **dừng, không bật cờ**, báo lại.
+   - Hỏi kỹ thuật đọc lại (chỉ đọc) chủ migration có quyền xoá `auth.sessions` không; nếu không, đặt lại sẽ báo lỗi ngay ở bước đầu (không gỡ thiết bị nào).
 4. Diễn tập đường khẩn cấp (mất cả hai thiết bị, không liên hệ được Owner dự phòng): đặt cờ về `false` trong Secrets **hoặc** xoá yếu tố của người đó ở Authentication → Users → (người dùng) → MFA. Cả hai cần quyền chủ dự án Supabase, không cần mã.
 5. Ghi kết quả PASS/FAIL vào `docs/status/receipts/` (không chụp mã QR, không ghi mã).
 
@@ -45,4 +47,6 @@ Nếu bất kỳ bước nào sai: đặt cờ về `false` (hoàn tác ngay, kh
 - Production: lặp lại các bước 0–6 riêng, chỉ khi Owner ra lệnh.
 
 ## Chưa kiểm (CHƯA CHẠY tới khi làm các bước trên)
-Cấu hình Auth thật của staging; claim `aal` của token thật; thêm thiết bị thứ hai có cần phiên aal2 không; giới hạn tốc độ và móc `mfa_verification_attempt` (tạm dừng 15 phút) có dùng được ở gói hiện tại không; độ trễ thu hồi phiên sau khi đặt lại; iPhone iOS 15 và trình đọc màn hình thật.
+Cấu hình Auth thật của staging; claim `aal` của token thật; thêm thiết bị thứ hai có cần phiên aal2 không; độ trễ thu hồi phiên sau khi đặt lại; phiên bản GoTrue và việc `getUser` có từ chối access token còn hạn khi phiên của nó đã bị xoá không (đặt lại nay xoá mọi phiên của người bị đặt lại); quyền xoá `auth.sessions` của chủ migration; iPhone iOS 15 và trình đọc màn hình thật.
+
+**Việc mở: tạm dừng 15 phút sau nhiều lần sai.** Owner đã duyệt mặc định "tạm dừng 15 phút sau 5 lần sai trong 10 phút" (mục 12 câu 5), nhưng MCY **chưa làm** phần này: thời gian chờ hiện chỉ là giới hạn có sẵn của Supabase Auth (giá trị chưa xác nhận trên dự án) cộng giãn cách vài giây ở giao diện. Vì vậy màn hình chỉ nói "thử lại sau ít phút", không hứa 15 phút. Muốn đúng 15 phút cần móc `mfa_verification_attempt` (tuỳ gói Supabase) — cần Owner quyết khi bật cờ.
