@@ -1,5 +1,5 @@
 // Pure mapping of a refused teacher-collaboration call (kept apart from classApi so it needs no Supabase client to test).
-// The staff MFA gate (supabase/functions/_shared/staffMfaGuard.ts) answers a staff session that is not verified yet with
+// The server-side staff two-step gate answers a staff session that is not verified yet with
 // 403 `mfa_required` or `mfa_enrollment_required`. That is NOT "no classes": the account has staff access and must finish
 // two-step verification first. Everything else keeps the earlier meaning.
 export type Refusal = "mfa_required" | "denied" | "unavailable";

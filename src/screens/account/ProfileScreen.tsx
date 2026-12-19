@@ -7,7 +7,7 @@ import { msg } from "../../i18n";
 import { useRoutes } from "../../app/navigation";
 import { DemoNote, Eyebrow } from "../../app/ui/controls";
 import { AccountRow } from "../../app/ui/AccountRow";
-import { StaffMfaNotice } from "../../classes/StaffMfaNotice";
+import { ClassTwoStepNotice } from "../../classes/ClassTwoStepNotice";
 import { EarlyAccessProfileRow } from "../../earlyAccess/EarlyAccessEntry";
 import { FeedbackProfileRow } from "../../feedback/FeedbackEntry";
 
@@ -96,7 +96,7 @@ export function ProfileScreen() {
     {classCount + liveCount > 0 && <div className="mcy-account-group"><span className="mcy-section-label">LỚP VÀ NHẬN XÉT</span>
       <AccountRow title="Lớp của tôi" detail={liveCount > 0 ? msg(state.locale, "lc.profile.detail").replace("{count}", String(classCount + liveCount)) : `${classCount} lớp · nhận xét giảng viên đã gửi cho bạn`} onClick={() => flow.push(routes.myClasses)} />
     </div>}
-    {classMfa && <div className="mcy-account-group"><span className="mcy-section-label">LỚP VÀ NHẬN XÉT</span><StaffMfaNotice /></div>}
+    {classMfa && <div className="mcy-account-group"><span className="mcy-section-label">LỚP VÀ NHẬN XÉT</span><ClassTwoStepNotice /></div>}
     {previewUnits > 0 && <div className="mcy-account-group"><span className="mcy-section-label">DÀNH CHO BIÊN TẬP</span>
       <AccountRow title="Xem trước nội dung" detail={`${previewUnits} bài đọc có hình · chỉ Owner hoặc người được giao thấy`} onClick={() => flow.push(routes.readingPreview)} />
       <AccountRow title="Hiển thị cho học viên" detail="Bật hoặc tắt từng bài đã duyệt · mặc định tắt" onClick={() => flow.push(routes.readingPublish)} />

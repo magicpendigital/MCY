@@ -3,13 +3,13 @@ import "./my-classes.css";
 
 // NHÁP (draft copy, awaiting Owner sign-off; Owner decision 19/12: the server gate stays, only this client message is new).
 // Shown instead of "no classes" when the server says this staff account must finish two-step verification first.
-export const STAFF_MFA_NOTICE_TEXT = "Tài khoản này có quyền giảng viên hoặc Owner, nên cần xác minh hai bước trước khi xem dữ liệu lớp. Hãy mở trang quản lý để xác minh, rồi quay lại đây.";
+export const CLASS_TWO_STEP_TEXT = "Tài khoản này có quyền giảng viên hoặc Owner, nên cần xác minh hai bước trước khi xem dữ liệu lớp. Hãy mở trang quản lý để xác minh, rồi quay lại đây.";
 
-export function StaffMfaNotice() {
+export function ClassTwoStepNotice() {
   const [dismissed, setDismissed] = useState(false);
   if (dismissed) return null;
   return <div className="mcy-mc-mfa" role="status" data-testid="class-mfa-notice">
-    <p>{STAFF_MFA_NOTICE_TEXT}</p>
+    <p>{CLASS_TWO_STEP_TEXT}</p>
     <a className="mcy-action" href="/staff.html">Mở trang xác minh</a>
     <button type="button" className="mcy-quiet-link" onClick={() => setDismissed(true)}>Để sau</button>
   </div>;
