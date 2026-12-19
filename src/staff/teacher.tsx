@@ -8,6 +8,7 @@ import markUrl from "../../brand/assets/mark-forest.svg";
 import "./teacher.css";
 import { TeacherCollaborationPanel } from "./TeacherCollaborationPanel";
 import { clearLocalForUser } from "./localDraft";
+import { announceStaffMfa, isStaffMfaCode } from "./staffMfa";
 const ContentReviewPanel = lazy(() => import("./ContentReviewPanel"));
 const TeacherContentPanel = lazy(() => import("./TeacherContentPanel"));
 const TeacherGuide = lazy(() => import("./TeacherGuide").then(m => ({ default: m.TeacherGuide })));
@@ -23,6 +24,10 @@ const StaffNotificationsPanel = lazy(() => import("./StaffNotificationsPanel"));
 const StaffNotifyCount = lazy(() => import("./StaffNotificationsPanel").then(m => ({ default: m.StaffNotifyCount })));
 // LC3 (board LC3b-Giang-vien-xoa-tai-khoan, Q1): "Tài khoản" at the end of the sidebar; loaded only when opened.
 const TeacherAccountPanel = lazy(() => import("./TeacherAccountPanel"));
+// B10 staff MFA (board 2026-12-19-staff-mfa-design.html, Owner 19/12): the gate, set-up and code screens, and the devices list under
+// "Tài khoản"; one lazy chunk. The server refuses every staff action of an unverified session when the teacher switch is on.
+const StaffMfaGate = lazy(() => import("./StaffMfaGate"));
+const StaffMfaDevices = lazy(() => import("./StaffMfaGate").then(m => ({ default: m.StaffMfaDevices })));
 
 type DraftSummary = {
   session_id: string;
@@ -115,13 +120,18 @@ async function invokeTeacher<T>(body: Record<string, unknown>): Promise<T> {
   const client = await getSupabaseClient();
   if (!client) throw new TeacherWorkspaceError("teacher_workspace_unavailable");
   const { data, error } = await client.functions.invoke("teacher-control-plane", { body });
-  if (error) throw new TeacherWorkspaceError(await readFailureCode(error));
+  if (error) {
+    const code = await readFailureCode(error);
+    announceStaffMfa(code);
+    throw new TeacherWorkspaceError(code);
+  }
   if (!data || typeof data !== "object") throw new TeacherWorkspaceError("teacher_service_unavailable");
   return data as T;
 }
 
 function messageFor(error: unknown): string {
   const code = error instanceof TeacherWorkspaceError ? error.code : "teacher_service_unavailable";
+  if (isStaffMfaCode(code)) return "Phiên này chưa xác minh bước 2. Hãy nhập mã để tiếp tục.";
   if (code === "workspace_access_required") return "Tài khoản này chưa có lời mời giáo viên đang hiệu lực. Đăng nhập không tự cấp quyền soạn bài.";
   if (code === "account_profile_required") return "Hãy hoàn thiện tên hiển thị trong hồ sơ tài khoản rồi thử mở workspace lại.";
   if (code === "workspace_conflict") return "Bản nháp đã được cập nhật ở nơi khác. Nội dung bạn đang sửa vẫn được giữ trên màn hình; hãy tải phiên bản đã lưu trước khi tiếp tục.";
@@ -252,6 +262,16 @@ export function TeacherWorkspace() {
   const [error, setError] = useState("");
   const [conflictDraftId, setConflictDraftId] = useState<string | null>(null);
   const sessionUserId = session?.user.id ?? null;
+  // B10: the workspace reads nothing until the MFA gate let this account through (switch off, already verified, or status unknown).
+  const [mfaClearedFor, setMfaClearedFor] = useState<string | null>(null);
+  const mfaCleared = sessionUserId !== null && mfaClearedFor === sessionUserId;
+  const [workspaceLoad, setWorkspaceLoad] = useState(0);
+  const accessStateRef = useRef(accessState); accessStateRef.current = accessState;
+  const onMfaReady = useCallback(() => {
+    setMfaClearedFor(sessionUserId);
+    // A refusal while opening (an invitation accepted just now, then the switch asked for set-up): open the workspace again.
+    if (accessStateRef.current !== "active") setWorkspaceLoad(v => v + 1);
+  }, [sessionUserId]);
   const currentSessionUserId = useRef(sessionUserId);
   const draftReadGeneration = useRef(0);
   const draftSaveGeneration = useRef(0);
@@ -338,6 +358,7 @@ export function TeacherWorkspace() {
       setConflictDraftId(null);
       return;
     }
+    if (!mfaCleared) { setAccessState("unknown"); return; }
     let active = true;
     setLoadingWorkspace(true);
     setSaving(false);
@@ -375,7 +396,7 @@ export function TeacherWorkspace() {
       }
     })();
     return () => { active = false; };
-  }, [sessionUserId]);
+  }, [sessionUserId, mfaCleared, workspaceLoad]);
 
   const signIn = async (event: FormEvent) => {
     event.preventDefault();
@@ -534,12 +555,13 @@ export function TeacherWorkspace() {
         {error && <p className="teacher-error" role="alert">{error}</p>}</form>
     </main>}
 
-    {backendConfigured && session && <main className="teacher-main">
+    {backendConfigured && session && <Suspense fallback={mfaCleared ? null : <main className="teacher-main"><section className="teacher-state-card" role="status"><h2>Đang kiểm tra xác minh 2 bước…</h2></section></main>}><StaffMfaGate key={session.user.id} userId={session.user.id} email={session.user.email ?? null} fn="teacher-control-plane" onReady={onMfaReady} onSignOut={() => { void signOut(); }} /></Suspense>}
+    {backendConfigured && session && mfaCleared && <main className="teacher-main">
       <section className="teacher-intro teacher-workspace-intro teacher-intro-compact"><span className="teacher-kicker">KHÔNG GIAN SOẠN BÀI</span><h1>Bài học của bạn.</h1><div className="teacher-staging-badge"><i />MÔI TRƯỜNG STAGING · KHÔNG PHẢI PRODUCTION</div></section>
       <div className="teacher-layout"><div className="teacher-nav-wrap"><button type="button" className="teacher-menu-button" aria-expanded={menuOpen} aria-controls="teacher-sidebar" onClick={() => setMenuOpen(open => !open)}>Menu</button>
         <nav id="teacher-sidebar" className={menuOpen ? "teacher-sidebar is-open" : "teacher-sidebar"} aria-label="Chức năng giáo viên">{navItem("home", "Việc của tôi")}{navItem("lessons", "Bài video của tôi")}{navItem("courses", "Khóa học của tôi")}{navItem("readings", "Bài đọc của tôi")}{navItem("tracking", "Theo dõi")}{navItem("profile", "Hồ sơ của tôi")}<span className="teacher-sidebar-group" aria-hidden="true">Lớp trực tuyến</span>{navItem("live", "Đợt học của tôi")}{navItem("proposals", "Đề xuất lớp")}{accessState !== "denied" && navItem("notifications", <>Thông báo<Suspense fallback={null}><StaffNotifyCount key={session.user.id} userId={session.user.id} /></Suspense></>)}<span className="teacher-sidebar-group" aria-hidden="true">Trợ giúp</span>{navItem("guide", "Hướng dẫn")}<span className="teacher-sidebar-group" aria-hidden="true">Khác</span>{navItem("scripts", "Kịch bản nháp")}{navItem("review", "Duyệt nội dung được giao")}<span className="teacher-sidebar-group" aria-hidden="true">Tài khoản</span>{navItem("account", "Tài khoản")}</nav></div><div className="teacher-layout-main">
       <div hidden={!panelView}>{loadingWorkspace || accessState === "unknown" ? <section className="teacher-state-card" role="status"><h2>Đang xác minh quyền giảng viên…</h2></section> : accessState === "denied" ? <section className="teacher-state-card"><span className="teacher-kicker">QUYỀN TRUY CẬP</span><h2>Chưa có lời mời giáo viên.</h2><p>{error}</p><p>Email đã xác minh không tự cấp quyền giáo viên. Nếu bạn nghĩ đây là nhầm lẫn, hãy liên hệ Owner qua kênh hỗ trợ đã được xác nhận.</p></section> : <Suspense fallback={<p role="status">Đang mở bài video của tôi…</p>}><TeacherContentPanel key={session.user.id} userId={session.user.id} view={panelView ?? "lessons"} onView={go} /></Suspense>}</div>
-      {section === "account" && <Suspense fallback={<p role="status">Đang mở tài khoản…</p>}><TeacherAccountPanel key={session.user.id} userId={session.user.id} wasPending={deletionPending.current} onSignOut={() => { void signOut(); }} onOpenLive={() => go("live")} onDeleted={onAccountDeleted} onPending={onDeletionPending} /></Suspense>}
+      {section === "account" && <Suspense fallback={<p role="status">Đang mở tài khoản…</p>}><StaffMfaDevices key={`mfa-${session.user.id}`} userId={session.user.id} fn="teacher-control-plane" /><TeacherAccountPanel key={session.user.id} userId={session.user.id} wasPending={deletionPending.current} onSignOut={() => { void signOut(); }} onOpenLive={() => go("live")} onDeleted={onAccountDeleted} onPending={onDeletionPending} /></Suspense>}
       {section === "guide" && <Suspense fallback={<p role="status">Đang mở hướng dẫn…</p>}><TeacherGuide /></Suspense>}
       {section === "live" && <Suspense fallback={<p role="status">Đang mở đợt học…</p>}><LiveClassesTeacherPanel key={session.user.id} userId={session.user.id} /></Suspense>}
       {section === "proposals" && <Suspense fallback={<p role="status">Đang mở đề xuất lớp…{/* NHÁP */}</p>}><LiveProposalsTeacherPanel key={session.user.id} userId={session.user.id} onOpenCohorts={() => go("live")} /></Suspense>}

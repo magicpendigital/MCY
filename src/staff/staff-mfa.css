@@ -1,0 +1,72 @@
+/* B10 staff MFA screens (board 2026-12-19-staff-mfa-design.html). One centred column, at most 440px, works from 320px; targets of
+   44px or more; every state has words and a symbol, never colour alone. iOS 15 (INC-001): no :has(), @container, dvh, nesting,
+   color-mix or inert. Text fields are 16px or more (INC-005). Brand tokens only, so it reads the same in the Owner and teacher shells. */
+.smfa-page { width: 100%; max-width: 440px; margin: 32px auto; padding: 0 16px; box-sizing: border-box; }
+.smfa-overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 24px 16px; background: rgba(36, 44, 38, .46); box-sizing: border-box; }
+.smfa-dialog { width: 100%; max-width: 440px; margin: auto 0; }
+.smfa-card { box-sizing: border-box; width: 100%; padding: 24px 20px; border: 1px solid var(--color-border); border-radius: 18px; background: var(--color-surface); box-shadow: 0 12px 38px rgba(52, 71, 56, .06); color: var(--color-ink); }
+.smfa-card *, .smfa-inline *, .smfa-devices * { box-sizing: border-box; }
+.smfa-card h2 { margin: 6px 0 10px; color: var(--color-ink); font: 25px/1.18 var(--font-editorial); }
+.smfa-card p, .smfa-inline p, .smfa-devices p { margin: 0 0 12px; color: var(--color-text-muted); font-size: 14px; line-height: 1.55; }
+.smfa-checking { max-width: 440px; margin: 32px auto; }
+.smfa-kicker { display: block; color: var(--color-terracotta-action); font-size: 11px; font-weight: 850; letter-spacing: .12em; text-transform: uppercase; }
+.smfa-note { font-size: 13px; }
+.smfa-card p.smfa-note, .smfa-inline p.smfa-note, .smfa-devices p.smfa-note, p.smfa-note { font-size: 13px; }
+.smfa-steps { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 14px; padding: 0; list-style: none; color: var(--color-text-muted); font-size: 12px; }
+.smfa-steps li { display: flex; align-items: center; gap: 6px; }
+.smfa-steps span { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border: 1px solid var(--color-border-strong); border-radius: 50%; font-weight: 800; }
+.smfa-steps li[aria-current="step"] { color: var(--color-ink); font-weight: 800; }
+.smfa-steps li[aria-current="step"] span { border-color: var(--color-forest); background: var(--color-forest); color: #fffdfa; }
+.smfa-qr { display: block; width: 184px; height: 184px; margin: 8px auto 14px; padding: 8px; border: 1px solid var(--color-border); border-radius: 12px; background: #fff; -webkit-user-drag: none; }
+.smfa-manual { margin: 0 0 12px; }
+.smfa-manual summary { min-height: 44px; padding: 12px 0; color: var(--color-forest); font-size: 14px; font-weight: 750; cursor: pointer; }
+.smfa-secret { margin: 4px 0 10px; padding: 12px; border-radius: 10px; background: #f3f1ea; color: var(--color-ink); font: 600 17px/1.4 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; letter-spacing: .06em; text-align: center; word-break: break-all; -webkit-user-select: all; user-select: all; }
+.smfa-card p.smfa-secret { color: var(--color-ink); font-size: 17px; }
+.smfa-id { font: 600 13px/1.4 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; word-break: break-all; -webkit-user-select: all; user-select: all; }
+.smfa-field { display: block; margin: 4px 0 12px; color: var(--color-ink); font-size: 14px; font-weight: 700; }
+.smfa-field input { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--color-border-strong); border-radius: 10px; background: #fff; color: var(--color-ink); font-size: 16px; }
+.smfa-field input.smfa-code { font-size: 24px; font-weight: 700; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; }
+.smfa-field input:focus-visible, .smfa-actions button:focus-visible, .smfa-link-button:focus-visible, .smfa-manual summary:focus-visible, .smfa-reasons input:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.smfa-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.smfa-actions button, .smfa-link-button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: 0 16px; border: 1px solid var(--color-border-strong); border-radius: 11px; background: #fff; color: var(--color-ink); font-size: 14px; font-weight: 750; text-decoration: none; cursor: pointer; }
+.smfa-actions button:disabled { cursor: not-allowed; opacity: .52; }
+.smfa-actions .smfa-primary { border-color: var(--color-terracotta-action); background: var(--color-terracotta-action); color: #fffdfa; }
+.smfa-actions .smfa-danger { border-color: #9c3f2a; background: #9c3f2a; color: #fffdfa; }
+.smfa-actions .smfa-quiet { border-color: transparent; background: transparent; color: var(--color-terracotta-action); padding: 0 8px; }
+.smfa-alert, .smfa-success, .smfa-info, .smfa-warning { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; padding: 11px 13px; border-radius: 10px; font-size: 14px; line-height: 1.5; }
+.smfa-alert > span, .smfa-success > span, .smfa-info > span, .smfa-warning > span { display: inline-flex; flex: 0 0 22px; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 50%; font-weight: 900; font-size: 13px; }
+.smfa-alert { background: #fff0e9; color: #8a4429; }
+.smfa-alert > span { background: #8a4429; color: #fff; }
+.smfa-alert p, .smfa-card .smfa-alert p { margin: 0 0 4px; color: #8a4429; }
+.smfa-success, .smfa-card p.smfa-success, .smfa-inline p.smfa-success { background: #edf4ec; color: #335c3d; }
+.smfa-success > span { background: #335c3d; color: #fff; }
+.smfa-info, .smfa-card p.smfa-info { background: #eef2f1; color: #2f4a44; }
+.smfa-info > span { background: #2f4a44; color: #fff; }
+.smfa-warning, .smfa-card p.smfa-warning { background: #fbf3e2; color: #6b4b14; }
+.smfa-warning > span { background: #6b4b14; color: #fff; }
+.smfa-list { margin: 0 0 12px; padding-left: 20px; color: var(--color-ink); font-size: 14px; line-height: 1.55; }
+.smfa-inline { margin: 12px 0 4px; padding: 16px; border: 1px solid var(--color-border-strong); border-radius: 14px; background: var(--color-surface); }
+.smfa-inline h3 { margin: 0 0 8px; color: var(--color-ink); font-size: 17px; line-height: 1.3; }
+.smfa-reasons { margin: 0 0 12px; padding: 0; border: 0; }
+.smfa-reasons legend { margin-bottom: 6px; color: var(--color-ink); font-size: 14px; font-weight: 700; }
+.smfa-reasons label { display: flex; min-height: 44px; align-items: center; gap: 10px; color: var(--color-ink); font-size: 14px; cursor: pointer; }
+.smfa-reasons input { width: 20px; height: 20px; margin: 0; }
+.smfa-devices { margin-bottom: 18px; }
+.smfa-devices h2 { margin: 0 0 12px; color: var(--color-ink); font: 24px/1.2 var(--font-editorial); }
+.smfa-device-list { margin: 0 0 12px; padding: 0; list-style: none; }
+.smfa-device-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; border-bottom: 1px solid var(--color-border); }
+.smfa-device-list li span { display: flex; flex-direction: column; gap: 2px; color: var(--color-ink); font-size: 14px; }
+.smfa-device-list li small { color: var(--color-text-muted); font-size: 12px; }
+.smfa-device-list button { min-height: 44px; min-width: 64px; padding: 0 14px; border: 1px solid var(--color-border-strong); border-radius: 10px; background: #fff; color: #8a4429; font-size: 14px; font-weight: 750; cursor: pointer; }
+.smfa-device-list button:disabled { cursor: not-allowed; opacity: .5; }
+.smfa-log { margin-top: 14px; }
+.smfa-log h3 { margin: 0 0 6px; color: var(--color-ink); font-size: 15px; }
+.smfa-log ul { margin: 0; padding-left: 18px; color: var(--color-text-muted); font-size: 13px; line-height: 1.55; }
+.smfa-owner { width: 100%; max-width: 760px; margin: 0 auto 24px; }
+.smfa-owner .owner-panel { margin-bottom: 16px; }
+.smfa-offscreen { position: fixed; top: 0; left: -9999px; width: 1px; height: 1px; opacity: 0; font-size: 16px; }
+@media (max-width: 380px) {
+  .smfa-card { padding: 20px 16px; }
+  .smfa-actions button, .smfa-link-button { flex: 1 1 100%; }
+  .smfa-actions .smfa-quiet { flex: 0 1 auto; }
+}
