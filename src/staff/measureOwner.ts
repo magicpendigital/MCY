@@ -1,7 +1,9 @@
 // P1-1 anonymous measurement, the Owner screen "Đo lường" (board P1b-Do-luong-man-Owner, Owner approved 18/12/2026). Pure helpers so
 // Node tests load them without React. The server (owner-control-plane, supabase/functions/_shared/measureOwner.ts) already drops every
 // rate below MEASURE_MIN_SAMPLE; this file checks again and never computes a rate itself, so a small sample cannot be turned into a
-// percentage on this screen. iOS 15: no lookbehind, no .at(), no structuredClone, no toSorted.
+// percentage on this screen. Small counts: the database hides every figure built on 1 to 9 devices (and the parts that would give one
+// away by subtraction); such a figure arrives as null with its reason in `hidden` and is shown as "ít hơn 10" or "ẩn", never as 0.
+// iOS 15: no lookbehind, no .at(), no structuredClone, no toSorted.
 
 /** The same floor as the server; a server answer can raise it, never lower it. */
 export const MEASURE_MIN_SAMPLE = 10;
@@ -31,20 +33,25 @@ export type MeasureConfig = { enabled: boolean; acceptedVersions: string[]; revi
 export type MeasureCounts = { installs: number; events: number; eventsToday: number; newInstallsToday: number };
 export type MeasureLimits = { eventsPerDay: number; newInstallsPerDay: number; eventsPerInstallPerDay: number; retentionDays: number };
 export type MeasureState = { config: MeasureConfig; counts: MeasureCounts; limits: MeasureLimits };
-export type Cohort = { cohort: number; count: number; rate: number | null };
-export type LessonRow = { source: string; started: number; completed: number; startedInstalls: number; rate: number | null };
+/** A figure: a count, or null when the server hid it (its reason is in `hidden` under the same path). */
+export type Figure = number | null;
+/** "small": built on 1 to 9 devices. "complement": hidden so that a small figure cannot be found by subtraction (it may be 10 or more). */
+export type HiddenReason = "small" | "complement";
+export type Cohort = { cohort: Figure; count: Figure; rate: number | null };
+export type LessonRow = { source: string; started: Figure; completed: Figure; startedInstalls: Figure; rate: number | null };
 export type MeasureSummary = {
   minSample: number;
   range: { from: string; to: string; days: number };
-  active: { installs: number; perDay: number };
-  events: Record<string, number>;
+  active: { installs: Figure; perDay: number | null };
+  events: Record<string, Figure>;
   retention: { d1: Cohort; d7: Cohort; activation: Cohort };
   lessons: LessonRow[];
-  programme: { day: number; installs: number; events: number }[];
-  checkin: { opens: number; saves: number; openInstalls: number; saveInstalls: number; rate: number | null };
-  share: { card: number; invite: number };
-  platforms: Record<string, number>;
-  totals: { installs: number; events: number; oldestDay: string | null; newestDay: string | null };
+  programme: { day: number; installs: Figure; events: Figure }[];
+  checkin: { opens: Figure; saves: Figure; openInstalls: Figure; saveInstalls: Figure; rate: number | null };
+  share: { card: Figure; invite: Figure };
+  platforms: Record<string, Figure>;
+  totals: { installs: Figure; events: Figure; oldestDay: string | null; newestDay: string | null };
+  hidden: Record<string, HiddenReason>;
 };
 
 type Rec = Record<string, unknown>;
@@ -67,13 +74,26 @@ export function purgeBody(typed: string) {
 }
 
 /** The only way this screen shows a percentage: the server's rate, and only when its own denominator reaches the floor. */
-export function shownRate(rate: number | null | undefined, denominator: number, serverMin?: number): number | null {
+export function shownRate(rate: number | null | undefined, denominator: Figure, serverMin?: number): number | null {
   const floor = Math.max(MEASURE_MIN_SAMPLE, typeof serverMin === "number" ? serverMin : 0);
-  if (typeof rate !== "number" || !isFinite(rate) || rate < 0 || rate > 1 || !(denominator >= floor)) return null;
+  if (typeof rate !== "number" || !isFinite(rate) || rate < 0 || rate > 1 || typeof denominator !== "number" || !(denominator >= floor)) return null;
   return rate;
 }
 export const percentText = (rate: number) => `${Math.round(rate * 100)} %`;
 export const numberText = (value: number) => value.toLocaleString("vi-VN");
+/** What the screen shows for a hidden figure. */
+export const SMALL_FIGURE_TEXT = "ít hơn 10";
+export const COMPLEMENT_FIGURE_TEXT = "ẩn";
+/** A figure as text: the number, "ít hơn 10" when it was built on fewer than 10 devices, "ẩn" when hidden as a complement. Never "0" for null. */
+export function figureText(value: Figure, reason?: HiddenReason): string {
+  if (typeof value === "number") return numberText(value);
+  return reason === "complement" ? COMPLEMENT_FIGURE_TEXT : SMALL_FIGURE_TEXT;
+}
+/** The reason a figure at this path is hidden, if it is. */
+export const hiddenReason = (summary: MeasureSummary, path: string): HiddenReason | undefined =>
+  Object.prototype.hasOwnProperty.call(summary.hidden, path) ? summary.hidden[path] : undefined;
+/** Whether any figure of this summary was hidden as a complement (the screen then explains "ẩn" once). */
+export const anyComplement = (summary: MeasureSummary) => Object.keys(summary.hidden).some(k => summary.hidden[k] === "complement");
 
 export function parseState(data: unknown): MeasureState | null {
   if (!isRec(data) || !isRec(data.config) || !isRec(data.counts) || !isRec(data.limits)) return null;
@@ -92,20 +112,25 @@ export function parseSetAnswer(data: unknown, previous: MeasureState): MeasureSt
   return parseState({ config: data.config, counts: previous.counts, limits: previous.limits });
 }
 
-const cohort = (v: unknown): v is Cohort => isRec(v) && n(v.cohort) && n(v.count) && rateOrNull(v.rate);
-
 export function parseSummary(data: unknown): MeasureSummary | null {
-  if (!isRec(data) || !n(data.minSample) || !isRec(data.range) || !isRec(data.active) || !isRec(data.events) || !isRec(data.retention)
-    || !Array.isArray(data.lessons) || !Array.isArray(data.programme) || !isRec(data.checkin) || !isRec(data.share) || !isRec(data.platforms) || !isRec(data.totals)) return null;
+  if (!isRec(data) || !n(data.minSample) || data.minSample < MEASURE_MIN_SAMPLE || !isRec(data.range) || !isRec(data.active) || !isRec(data.events)
+    || !isRec(data.retention) || !Array.isArray(data.lessons) || !Array.isArray(data.programme) || !isRec(data.checkin) || !isRec(data.share)
+    || !isRec(data.platforms) || !isRec(data.totals) || !isRec(data.hidden)) return null;
+  const hidden = data.hidden;
+  if (!Object.keys(hidden).every(k => hidden[k] === "small" || hidden[k] === "complement")) return null;
+  // A figure is a count, or null with a reason at its path: a null without a reason is refused, so it can never be read as 0.
+  const fig = (v: unknown, path?: string) => n(v) || (v === null && path !== undefined && Object.prototype.hasOwnProperty.call(hidden, path));
   const r = data.retention;
-  if (!cohort(r.d1) || !cohort(r.d7) || !cohort(r.activation)) return null;
-  if (!n(data.active.installs) || typeof data.active.perDay !== "number") return null;
-  if (!data.lessons.every(l => isRec(l) && typeof l.source === "string" && n(l.started) && n(l.completed) && n(l.startedInstalls) && rateOrNull(l.rate))) return null;
-  if (!data.programme.every(p => isRec(p) && n(p.day) && n(p.installs) && n(p.events))) return null;
+  const cohort = (v: unknown, key: string) => isRec(v) && fig(v.cohort, `retention.${key}.cohort`) && fig(v.count, `retention.${key}.count`) && rateOrNull(v.rate);
+  if (!cohort(r.d1, "d1") || !cohort(r.d7, "d7") || !cohort(r.activation, "activation")) return null;
+  if (!fig(data.active.installs, "active.installs") || !(data.active.perDay === null ? fig(null, "active.perDay") : typeof data.active.perDay === "number")) return null;
+  if (!data.lessons.every(l => isRec(l) && typeof l.source === "string" && fig(l.started, `lessons.${l.source}.started`)
+    && fig(l.startedInstalls, `lessons.${l.source}.started`) && fig(l.completed, `lessons.${l.source}.completed`) && rateOrNull(l.rate))) return null;
+  if (!data.programme.every(p => isRec(p) && n(p.day) && fig(p.installs, `programme.${p.day}`) && fig(p.events, `programme.${p.day}`))) return null;
   const c = data.checkin;
-  if (!n(c.opens) || !n(c.saves) || !n(c.openInstalls) || !n(c.saveInstalls) || !rateOrNull(c.rate)) return null;
-  if (!n(data.share.card) || !n(data.share.invite) || !n(data.totals.installs) || !n(data.totals.events)) return null;
-  if (!EVENT_ORDER.every(e => n((data.events as Rec)[e])) || !PLATFORM_ORDER.every(p => n((data.platforms as Rec)[p]))) return null;
+  if (!fig(c.opens, "checkin.opens") || !fig(c.saves, "checkin.saves") || !fig(c.openInstalls, "checkin.opens") || !fig(c.saveInstalls, "checkin.saves") || !rateOrNull(c.rate)) return null;
+  if (!fig(data.share.card, "share.card") || !fig(data.share.invite, "share.invite") || !fig(data.totals.installs, "totals.installs") || !fig(data.totals.events, "totals.events")) return null;
+  if (!EVENT_ORDER.every(e => fig((data.events as Rec)[e], `events.${e}`)) || !PLATFORM_ORDER.every(p => fig((data.platforms as Rec)[p], `platforms.${p}`))) return null;
   return data as unknown as MeasureSummary;
 }
 
@@ -117,8 +142,8 @@ export function lessonRows(summary: MeasureSummary): LessonRow[] {
   });
 }
 
-/** Nothing counted in the chosen range. */
-export const summaryEmpty = (s: MeasureSummary) => s.totals.events === 0 || EVENT_ORDER.every(e => (s.events[e] ?? 0) === 0);
+/** Nothing counted in the chosen range: only true zeros count as nothing; a hidden figure (null) means there is something. */
+export const summaryEmpty = (s: MeasureSummary) => s.totals.events === 0 || EVENT_ORDER.every(e => s.events[e] === 0);
 
 /** Today's server cap, when it was reached (the counters are kept two days, so only today can be shown). */
 export function capReached(state: MeasureState): "events" | "installs" | null {

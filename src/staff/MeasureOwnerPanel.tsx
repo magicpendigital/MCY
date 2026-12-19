@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AiDialog } from "./AiDialog";
 import { useControlPlane } from "./useControlPlane";
 import {
-  DEFAULT_RANGE, EVENT_LABEL, EVENT_ORDER, PLATFORM_LABEL, PLATFORM_ORDER, PURGE_PHRASE, RANGE_OPTIONS, SOURCE_LABEL, capReached, clockText, configGetBody,
-  configSetBody, lessonRows, measureMessage, numberText, parseSetAnswer, parseState, parseSummary, parseVersions, percentText, phraseMatches, purgeBody,
-  shownRate, summaryBody, summaryEmpty, type Cohort, type MeasureMessage, type MeasureRange, type MeasureState, type MeasureSummary,
+  DEFAULT_RANGE, EVENT_LABEL, EVENT_ORDER, PLATFORM_LABEL, PLATFORM_ORDER, PURGE_PHRASE, RANGE_OPTIONS, SOURCE_LABEL, anyComplement, capReached, clockText,
+  configGetBody, configSetBody, figureText, hiddenReason, lessonRows, measureMessage, numberText, parseSetAnswer, parseState, parseSummary, parseVersions,
+  percentText, phraseMatches, purgeBody, shownRate, summaryBody, summaryEmpty, type Cohort, type MeasureMessage, type MeasureRange, type MeasureState,
+  type MeasureSummary,
 } from "./measureOwner";
 import "./owner-ai.css";
 import "./owner-ai-catalog.css";
@@ -12,7 +13,8 @@ import "./owner-measure.css";
 
 // Board "P1b-Do-luong-man-Owner" (Owner approved 18/12/2026). Counts from devices that agreed; no name, email, check-in content, body
 // region or lesson. The switch and the accepted consent versions are the Owner's; a rate is shown only when the server sent one and its
-// own denominator reaches 10 ("chưa đủ để kết luận" otherwise). One action at a time; after any failure the state is read again.
+// own denominator reaches 10 ("chưa đủ để kết luận" otherwise). A figure the server hid (fewer than 10 devices behind it, or hidden so
+// that such a figure cannot be found by subtraction) arrives as null and reads "ít hơn 10" or "ẩn"; it is never shown or summed as 0. One action at a time; after any failure the state is read again.
 // Giảng viên không thấy tab này. No CSV export.
 
 type Load = { state: "loading" } | { state: "denied" } | { state: "error" } | { state: "ready"; data: MeasureState };
@@ -155,52 +157,57 @@ export default function MeasureOwnerPanel({ userId }: { userId: string }) {
   </section>;
 }
 
-function RateLine({ c, unit, min }: { c: Cohort; unit: string; min: number }) {
+function RateLine({ c, path, unit, min, data }: { c: Cohort; path: string; unit: string; min: number; data: MeasureSummary }) {
   const rate = shownRate(c.rate, c.cohort, min);
-  return <><p className="oms-kpi-main">{numberText(c.count)} trên {numberText(c.cohort)} {unit}</p>
-    <p className="oms-kpi-sub">{rate === null ? SMALL : percentText(rate)} · n = {numberText(c.cohort)}</p></>;
+  const cohort = figureText(c.cohort, hiddenReason(data, `${path}.cohort`));
+  // A hidden cohort says only that it is small; its count is then hidden too, and "x trên ít hơn 10" would read oddly.
+  if (c.cohort === null) return <><p className="oms-kpi-main">{cohort} {unit}</p><p className="oms-kpi-sub">{SMALL}</p></>;
+  return <><p className="oms-kpi-main">{figureText(c.count, hiddenReason(data, `${path}.count`))} trên {cohort} {unit}</p>
+    <p className="oms-kpi-sub">{rate === null ? SMALL : percentText(rate)} · n = {cohort}</p></>;
 }
 
 function Summary({ data }: { data: MeasureSummary }) {
   const min = data.minSample;
   const checkinRate = shownRate(data.checkin.rate, data.checkin.openInstalls, min);
+  const f = (value: number | null, path: string) => figureText(value, hiddenReason(data, path));
   return <div className="oms-summary">
     <ul className="oms-kpis" aria-label="Số chính">
-      <li><h3>Máy hoạt động</h3><p className="oms-kpi-main">{numberText(data.active.installs)} máy</p><p className="oms-kpi-sub">trung bình {data.active.perDay.toLocaleString("vi-VN")} máy mỗi ngày</p></li>
-      <li><h3>Quay lại ngày +1 (D1)</h3><RateLine c={data.retention.d1} unit="máy" min={min} /></li>
-      <li><h3>Quay lại ngày +7 (D7)</h3><RateLine c={data.retention.d7} unit="máy" min={min} /></li>
-      <li><h3>Bắt đầu bài ngay ngày đầu</h3><RateLine c={data.retention.activation} unit="máy" min={min} /></li>
+      <li><h3>Máy hoạt động</h3><p className="oms-kpi-main">{f(data.active.installs, "active.installs")} máy</p><p className="oms-kpi-sub">trung bình {data.active.perDay === null ? f(null, "active.perDay") : data.active.perDay.toLocaleString("vi-VN")} máy mỗi ngày</p></li>
+      <li><h3>Quay lại ngày +1 (D1)</h3><RateLine c={data.retention.d1} path="retention.d1" unit="máy" min={min} data={data} /></li>
+      <li><h3>Quay lại ngày +7 (D7)</h3><RateLine c={data.retention.d7} path="retention.d7" unit="máy" min={min} data={data} /></li>
+      <li><h3>Bắt đầu bài ngay ngày đầu</h3><RateLine c={data.retention.activation} path="retention.activation" unit="máy" min={min} data={data} /></li>
     </ul>
 
     <div className="oms-block"><h3>Bài học: bắt đầu và xem xong, theo lối vào</h3>
       <div className="aic-table-wrap"><table className="aic-table"><thead><tr><th>Lối vào</th><th>Bắt đầu</th><th>Xong</th><th>Tỉ lệ xong</th></tr></thead>
         <tbody>{lessonRows(data).map(row => { const rate = shownRate(row.rate, row.started, min); return <tr key={row.source}>
-          <td data-label="Lối vào">{SOURCE_LABEL[row.source] ?? row.source}</td><td data-label="Bắt đầu">{numberText(row.started)}</td>
-          <td data-label="Xong">{numberText(row.completed)}</td><td data-label="Tỉ lệ xong">{rate === null ? <span className="oms-small">{SMALL}</span> : percentText(rate)}</td></tr>; })}</tbody></table></div>
+          <td data-label="Lối vào">{SOURCE_LABEL[row.source] ?? row.source}</td><td data-label="Bắt đầu">{f(row.started, `lessons.${row.source}.started`)}</td>
+          <td data-label="Xong">{f(row.completed, `lessons.${row.source}.completed`)}</td><td data-label="Tỉ lệ xong">{rate === null ? <span className="oms-small">{SMALL}</span> : percentText(rate)}</td></tr>; })}</tbody></table></div>
       <p className="oms-note">Đếm theo lượt. Hàng có dưới 10 lượt bắt đầu chỉ hiện số đếm.</p></div>
 
     <div className="oms-block"><h3>Chương trình 7 ngày: số máy xong từng ngày</h3>
-      <ol className="oms-days">{data.programme.map(p => <li key={p.day}><b>Ngày {p.day}</b><span>{numberText(p.installs)} máy</span></li>)}</ol></div>
+      <ol className="oms-days">{data.programme.map(p => <li key={p.day}><b>Ngày {p.day}</b><span>{f(p.installs, `programme.${p.day}`)} máy</span></li>)}</ol></div>
 
     <div className="oms-two">
       <div className="oms-block"><h3>Check-in: mở và lưu</h3>
-        <p>Mở: {numberText(data.checkin.opens)} lượt từ {numberText(data.checkin.openInstalls)} máy. Lưu: {numberText(data.checkin.saves)} lượt từ {numberText(data.checkin.saveInstalls)} máy.</p>
-        <p className="oms-kpi-sub">Máy mở rồi lưu: {checkinRate === null ? SMALL : percentText(checkinRate)} · n = {numberText(data.checkin.openInstalls)}</p>
+        <p>Mở: {f(data.checkin.opens, "checkin.opens")} lượt từ {f(data.checkin.openInstalls, "checkin.opens")} máy. Lưu: {f(data.checkin.saves, "checkin.saves")} lượt từ {f(data.checkin.saveInstalls, "checkin.saves")} máy.</p>
+        <p className="oms-kpi-sub">Máy mở rồi lưu: {checkinRate === null ? SMALL : percentText(checkinRate)} · n = {f(data.checkin.openInstalls, "checkin.opens")}</p>
         <p className="oms-note">Chỉ số máy. Không có nội dung, vùng cơ thể hay cảm nhận.</p></div>
       <div className="oms-block"><h3>Chia sẻ</h3>
-        <p>Thẻ: {numberText(data.share.card)} · Lời mời: {numberText(data.share.invite)}</p>
+        <p>Thẻ: {f(data.share.card, "share.card")} · Lời mời: {f(data.share.invite, "share.invite")}</p>
         <p className="oms-note">Số lần bấm, không biết gửi cho ai.</p></div>
     </div>
 
     <div className="oms-two">
       <div className="oms-block"><h3>Máy theo nền tảng</h3>
-        <ul className="oms-plain">{PLATFORM_ORDER.map(p => <li key={p}>{PLATFORM_LABEL[p]}: {numberText(data.platforms[p] ?? 0)} máy</li>)}</ul>
+        <ul className="oms-plain">{PLATFORM_ORDER.map(p => <li key={p}>{PLATFORM_LABEL[p]}: {f(data.platforms[p], `platforms.${p}`)} máy</li>)}</ul>
         <p className="oms-note">iOS chưa có bản dựng; luôn 0 cho tới khi có.</p></div>
       <div className="oms-block"><h3>Sự kiện theo loại</h3>
-        <ul className="oms-plain">{EVENT_ORDER.map(e => <li key={e}>{EVENT_LABEL[e]}: {numberText(data.events[e] ?? 0)}</li>)}</ul></div>
+        <ul className="oms-plain">{EVENT_ORDER.map(e => <li key={e}>{EVENT_LABEL[e]}: {f(data.events[e], `events.${e}`)}</li>)}</ul></div>
     </div>
 
-    <p className="oms-note">Từ {data.range.from} đến {data.range.to} (giờ Việt Nam). D1: trong các máy mở app lần đầu ở khoảng này và đã qua ít nhất 2 ngày, bao nhiêu máy mở lại đúng ngày hôm sau. D7: như vậy với ngày thứ 7, chỉ tính máy đã qua ít nhất 8 ngày. Dưới 10 máy (hoặc 10 lượt) chỉ hiện số đếm, không hiện phần trăm.</p>
+    <p className="oms-note">Từ {data.range.from} đến {data.range.to} (giờ Việt Nam). D1: trong các máy mở app lần đầu ở khoảng này và đã qua ít nhất 2 ngày, bao nhiêu máy mở lại đúng ngày hôm sau. D7: như vậy với ngày thứ 7, chỉ tính máy đã qua ít nhất 8 ngày. Dưới 10 máy (hoặc 10 lượt) chỉ hiện số đếm, không hiện phần trăm. Số nào chỉ có 1 đến 9 máy đứng sau thì hiện "ít hơn 10".</p>
+    {anyComplement(data) && <p className="oms-note">"ẩn": số này được giấu thêm để không ai lấy tổng trừ đi các số còn lại mà ra một số "ít hơn 10".</p>}
   </div>;
 }
 
