@@ -26,6 +26,19 @@ const bootstrap = `create role anon; create role authenticated; create role serv
  create function storage.foldername(text) returns text[] language sql immutable as $$select string_to_array($1,'/')$$;
  grant usage on schema auth,storage,public to anon,authenticated,service_role;
  grant select,insert,update,delete on storage.objects to authenticated;`;
+// Opt-in (not in the bootstrap, so the other rehearsals keep their exact baseline): the GoTrue session tables a migration may touch,
+// with the columns, types and foreign keys of Supabase Auth's own schema that matter to "end every session of a user": a session row
+// per sign-in (cascade from auth.users), its refresh tokens and its MFA method claims both cascade from auth.sessions. Columns no
+// rehearsal reads are left out. GoTrue's own behaviour (whether /user refuses an access token whose session row is gone) is NOT
+// modelled here and stays a live check.
+const authSessionsStub = `create type auth.aal_level as enum ('aal1','aal2','aal3');
+ create table auth.sessions(id uuid primary key,user_id uuid not null references auth.users(id) on delete cascade,created_at timestamptz default now(),
+  updated_at timestamptz default now(),factor_id uuid,aal auth.aal_level,not_after timestamptz,refreshed_at timestamp,user_agent text,ip inet,tag text);
+ create index sessions_user_id_idx on auth.sessions(user_id);
+ create table auth.refresh_tokens(instance_id uuid,id bigserial primary key,token varchar(255) unique,user_id varchar(255),revoked boolean,
+  created_at timestamptz default now(),updated_at timestamptz default now(),parent varchar(255),session_id uuid references auth.sessions(id) on delete cascade);
+ create table auth.mfa_amr_claims(id uuid primary key default gen_random_uuid(),session_id uuid not null references auth.sessions(id) on delete cascade,
+  created_at timestamptz not null default now(),updated_at timestamptz not null default now(),authentication_method text not null,unique(session_id,authentication_method));`;
 const read = file => fs.readFileSync(path.join(dir, file), 'utf8');
 const one = async (db, sql, args = []) => (await db.query(sql, args)).rows[0];
 const newDb = async () => { const db = new PGlite({ extensions: { pgcrypto } }); await db.exec(bootstrap); for (const file of chain) await db.exec(read(file)); return db; };
@@ -48,4 +61,4 @@ const stagingConsent = {
 };
 const stagingConsentAcl = db => db.exec(`grant execute on function ${stagingConsent.fns.join(', ')} to service_role;`);
 module.exports = { assert, fs, path, PGlite, pgcrypto, dir, read, one, newDb, identity, consent, saveCheckin, denied, hex, chain,
-  aiChainFirst, stagingConsent, stagingConsentAcl };
+  aiChainFirst, stagingConsent, stagingConsentAcl, authSessionsStub };
