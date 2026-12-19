@@ -293,3 +293,68 @@ test('staff_mfa_reset maps SQL refusals and records a failed Auth call as failed
   const log = await answer(await backend({ accepted }).owner(post(owner, { action: 'staff_mfa_reset_log' })));
   assert.deepEqual(log, { status: 200, body: { items: [] } });
 });
+
+test('teacher-collaboration: the staff notification feed and meeting links are gated for staff; learners and the learner feed are not', async () => {
+  const aal1 = { [OWNER]: token(OWNER, 'aal1'), [TEACHER]: token(TEACHER, 'aal1'), [LEARNER]: token(LEARNER, 'aal1') };
+  const aal2 = { [OWNER]: token(OWNER, 'aal2'), [TEACHER]: token(TEACHER, 'aal2') };
+  const accepted = [...Object.entries(aal1), ...Object.entries(aal2)].map(([sub, value]) => ({ token: value, sub }));
+  const b = backend({ flags: { [STAFF_MFA_OWNER_FLAG]: 'true', [STAFF_MFA_TEACHER_FLAG]: 'true', MCY_LIVE_CLASSES_ENABLED: 'true' }, accepted,
+    factors: { [OWNER]: VERIFIED, [TEACHER]: VERIFIED } });
+  const session = '55555555-5555-4555-8555-555555555555';
+  const MFA_CODES = ['mfa_required', 'mfa_enrollment_required'];
+  const staffOnly = [
+    ['notify_list', { scope: 'staff' }], ['notify_unread', { scope: 'staff' }], ['notify_mark_read', { scope: 'staff', all: true }],
+    ['live_meeting_link', { session_id: session }],
+  ];
+  const send = async (bearer, action, payload) => {
+    const before = b.calls.length;
+    const result = await answer(await b.collaboration(post(bearer, { action, payload })));
+    return { ...result, rpcs: b.calls.slice(before).map(call => call.name) };
+  };
+  for (const [action, payload] of staffOnly) {
+    for (const actor of [OWNER, TEACHER]) {
+      const refused = await send(aal1[actor], action, payload);
+      assert.deepEqual([refused.status, refused.body.error, refused.rpcs], [403, 'mfa_required', ['mcy_staff_mfa_policy']], `${action} aal1 ${ROLES[actor]}`);
+      // Past the gate the action's own RPC runs (the fake's answer shape is not the contract's, so the status is not asserted).
+      const passed = await send(aal2[actor], action, payload);
+      assert.equal(MFA_CODES.includes(passed.body.error), false, `${action} aal2 ${ROLES[actor]}`);
+      assert.deepEqual(passed.rpcs.slice(0, 1), ['mcy_staff_mfa_policy']);
+      assert.equal(passed.rpcs.length, 2, `${action} aal2: dispatched after the gate`);
+    }
+    // A learner (no staff role) passes the gate; the action's own RPC decides as before.
+    const learner = await send(aal1[LEARNER], action, payload);
+    assert.equal(MFA_CODES.includes(learner.body.error), false, `${action} learner`);
+    assert.equal(learner.rpcs.length, 2);
+  }
+  // The learner feed (scope absent or "learner") stays exempt for everyone: no policy read, no refusal.
+  for (const payload of [{}, { scope: 'learner' }]) {
+    for (const actor of [OWNER, TEACHER, LEARNER]) {
+      const result = await send(aal1[actor], 'notify_unread', payload);
+      assert.equal(MFA_CODES.includes(result.body.error), false, `notify_unread ${JSON.stringify(payload)} ${ROLES[actor]}`);
+      assert.deepEqual(result.rpcs, ['mcy_notify_my_unread']);
+      assert.equal(result.rpcs.includes('mcy_staff_mfa_policy'), false);
+    }
+  }
+  // A malformed scope is gated (fail closed) before the contract rejects it.
+  assert.equal((await send(aal1[TEACHER], 'notify_unread', { scope: 'STAFF' })).status, 403);
+  const own = await send(aal1[TEACHER], 'live_my_entitlements', {});
+  assert.equal(MFA_CODES.includes(own.body.error), false, 'the caller\'s own entitlements stay a learner call');
+  assert.equal(own.rpcs.includes('mcy_staff_mfa_policy'), false);
+});
+
+test('staff_mfa_reset retries a failed finish once; a finish that never lands is reported as unrecorded', async () => {
+  const owner = token(OWNER, 'aal2');
+  const accepted = [{ token: owner, sub: OWNER }];
+  const body = { action: 'staff_mfa_reset', target_id: TEACHER, reason: 'lost_device' };
+  let attempts = 0;
+  const flaky = backend({ accepted, rpc: { mcy_staff_mfa_reset_finish: async args => (++attempts === 1
+    ? { data: null, error: { code: '08006', message: 'connection lost' } }
+    : { data: { status: args.p_ok ? 'completed' : 'failed', finished_at: '2026-12-19T10:00:01Z' }, error: null }) } });
+  const done = await answer(await flaky.owner(post(owner, body)));
+  assert.deepEqual(done, { status: 200, body: { reset: { status: 'completed', finished_at: '2026-12-19T10:00:01Z', factors_removed: 1 } } });
+  assert.deepEqual(flaky.calls.filter(call => call.name === 'mcy_staff_mfa_reset_finish').map(call => call.args.p_ok), [true, true]);
+  const down = backend({ accepted, rpc: { mcy_staff_mfa_reset_finish: async () => ({ data: null, error: { code: '08006' } }) } });
+  assert.deepEqual(await answer(await down.owner(post(owner, body))), { status: 503, body: { error: 'staff_mfa_reset_unrecorded' } });
+  assert.equal(down.calls.filter(call => call.name === 'mcy_staff_mfa_reset_finish').length, 2);
+  assert.equal(down.adminCalls.filter(call => call.op === 'delete').length, 1, 'the devices are not deleted twice');
+});

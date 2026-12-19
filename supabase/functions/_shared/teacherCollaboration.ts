@@ -29,9 +29,17 @@ const proposals = new Set(liveProposalTeacherActions);
 const deletion = new Set(teacherDeletionTeacherActions);
 // LC1a (migration 20261210105531, applied on staging): the caller's own notifications and preferences, behind the same LC0 gate.
 const notify = new Set(notifyLearnerActionNames); for (const name of notify) actions.add(name);
-// B10 staff MFA: the caller's own learner actions (their live-class entitlements and links, their notification feed) are learner-app
-// calls, which never ask for a second step, so they skip the staff aal2 gate. Every other action, admin_enrollment included, is gated.
-export const staffMfaLearnerExempt: ReadonlySet<string> = new Set(['live_my_entitlements','live_meeting_link',...notifyLearnerActionNames]);
+// B10 staff MFA: the caller's own learner actions (their live-class entitlements, their learner notification feed and preferences) are
+// learner-app calls, which never ask for a second step, so they skip the staff aal2 gate. Every other action, admin_enrollment included,
+// is gated. B11: `live_meeting_link` is gated (it also hands a teacher the links of the classes they teach), and a notification action
+// that asks for any scope other than the learner feed (scope "staff", or anything malformed) is gated. The gate itself lets a caller
+// with no staff role through, so learners are not asked.
+export const staffMfaLearnerExempt: ReadonlySet<string> = new Set(['live_my_entitlements',...notifyLearnerActionNames]);
+/** Whether this request skips the staff aal2 gate: a learner-own action, and for the feed actions only the learner scope. */
+export function staffMfaExempt(action: string, payload: Record<string, unknown>): boolean {
+ if(!staffMfaLearnerExempt.has(action))return false;
+ return !Object.prototype.hasOwnProperty.call(payload,'scope') || payload.scope===undefined || payload.scope===null || payload.scope==='learner';
+}
 /** Read-only view of the accepted action names, for the gate test that walks every action. */
 export const collaborationActionNames: ReadonlySet<string> = actions;
 const headers = { 'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',
@@ -61,7 +69,7 @@ export function createTeacherCollaborationHandler(deps: CollaborationDependencie
     || Object.keys(body.payload).some(key=>['actor_id','user_id','role','expert_verified','publish','publication_enabled'].includes(key)))
     return response(400,{error:'invalid_collaboration_request'});
    // B10 staff MFA: the single aal2 choke point before any dispatch (staffMfaGuard.ts).
-   if(!staffMfaLearnerExempt.has(body.action)){
+   if(!staffMfaExempt(body.action,body.payload)){
     const gate=await requireStaffAal2({token:authorization.slice(7),identity:{id:actor.id,factors:actor.factors??null},env:deps.env,server:clients.server});
     if(gate)return response(gate.status,gate.body);
    }
