@@ -21,12 +21,24 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  /* ROOT CAUSE of the "button the colour of the page" report (Owner 2026-12-19): the shared staff panels (owner.css and its
+     siblings) read --owner-*, but those were only defined on .owner-shell. Inside this shell `background: var(--owner-clay)`
+     and `border: 1px solid var(--owner-border)` were invalid, so primary buttons drew no fill and many outlines vanished.
+     The same names, mapped to the same design tokens, are defined here. */
+  --owner-ink: var(--color-ink);
+  --owner-leaf: var(--color-forest);
+  --owner-green: var(--color-forest);
+  --owner-muted: var(--color-text-muted);
+  --owner-border: var(--color-border);
+  --owner-clay: var(--color-terracotta-action);
+  --owner-paper: var(--color-surface);
+  --owner-canvas: var(--color-canvas);
 }
 
 .teacher-shell *, .teacher-shell *::before, .teacher-shell *::after { box-sizing: border-box; }
 .teacher-shell button, .teacher-shell input, .teacher-shell textarea { font: inherit; }
 .teacher-shell button, .teacher-shell a, .teacher-shell input, .teacher-shell textarea { -webkit-tap-highlight-color: transparent; }
-.teacher-shell button:focus-visible, .teacher-shell a:focus-visible, .teacher-shell input:focus-visible, .teacher-shell textarea:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+.teacher-shell button:focus-visible, .teacher-shell summary:focus-visible, .teacher-shell a:focus-visible, .teacher-shell input:focus-visible, .teacher-shell textarea:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
 
 .teacher-topbar {
   position: sticky;
@@ -74,9 +86,9 @@
 .teacher-primary, .teacher-secondary { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: 0 16px; border-radius: var(--radius-control); font-size: 13px; font-weight: 750; cursor: pointer; }
 .teacher-primary { border: 1px solid var(--color-terracotta-action); background: var(--color-terracotta-action); color: var(--color-on-dark); }
 .teacher-primary:hover:not(:disabled) { background: #7c402e; }
-.teacher-secondary { border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-forest-dark); }
+.teacher-secondary { border: 1px solid var(--color-border-control); background: var(--color-surface-raised); color: var(--color-forest-dark); }
 .teacher-secondary:hover:not(:disabled) { background: var(--color-sage-soft); }
-.teacher-primary:disabled, .teacher-secondary:disabled { cursor: not-allowed; opacity: .55; }
+.teacher-primary:disabled, .teacher-secondary:disabled { cursor: not-allowed; }
 .teacher-auth-card .teacher-primary { width: 100%; margin-top: 13px; }
 
 .teacher-success, .teacher-error { margin: 14px 0 0; padding: 12px 14px; border-radius: 11px; font-size: 13px; line-height: 1.5; }
@@ -91,9 +103,9 @@
 .teacher-list-heading { align-items: center; padding-bottom: 16px; border-bottom: 1px solid var(--color-border); }
 .teacher-list-heading h2, .teacher-editor-heading h2 { margin: 6px 0 0; font: 25px/1.17 var(--font-editorial); }
 .teacher-draft-items { display: grid; gap: 7px; margin-top: 12px; }
-.teacher-draft-item { display: grid; width: 100%; gap: 5px; padding: 13px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; }
-.teacher-draft-item:hover { background: #f7f7f0; }
-.teacher-draft-item.is-selected { border-color: #c5d2c0; background: var(--color-sage-soft); }
+.teacher-draft-item { display: grid; width: 100%; gap: 5px; padding: 13px; border: 1px solid var(--color-border-control); border-radius: 12px; background: var(--color-surface-raised); color: var(--color-ink); text-align: left; cursor: pointer; }
+.teacher-draft-item:hover { background: var(--color-sage-soft); }
+.teacher-draft-item.is-selected { border-color: var(--color-forest); background: var(--color-sage-soft); box-shadow: 0 0 0 1px var(--color-forest); }
 .teacher-draft-item strong { font-size: 13px; line-height: 1.4; }
 .teacher-draft-item span, .teacher-draft-item time { color: var(--color-text-muted); font-size: 11px; }
 .teacher-empty { padding: 20px 0 3px; }
@@ -178,8 +190,8 @@
 .teacher-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; align-items: start; }
 .teacher-layout-main { min-width: 0; }
 .teacher-sidebar { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 4px; }
-.teacher-sidebar button { min-height: 44px; padding: 10px 12px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--color-ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.teacher-sidebar button:hover { background: rgba(66, 93, 72, .06); }
+.teacher-sidebar button { min-height: 44px; padding: 10px 12px; border: 1px solid var(--color-border-control); border-radius: 10px; background: var(--color-surface-raised); color: var(--color-ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.teacher-sidebar button:hover { background: var(--color-sage-soft); }
 .teacher-sidebar button[aria-current="page"] { border-color: #425d48; background: #e9eee5; color: #2f4535; font-weight: 600; }
 .teacher-sidebar-group { margin: 14px 12px 2px; color: var(--color-text-muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 .teacher-nav-wrap { position: sticky; top: 16px; }
@@ -189,7 +201,42 @@
 @media (max-width: 1024px) {
   .teacher-layout { display: block; }
   .teacher-nav-wrap { position: static; margin-bottom: 16px; }
-  .teacher-menu-button { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; border: 1px solid #c9d2c4; border-radius: 10px; background: #fff; color: #2f4535; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .teacher-menu-button { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; border: 1px solid var(--color-border-control); border-radius: 10px; background: var(--color-surface-raised); color: #2f4535; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
   .teacher-sidebar { display: none; margin-top: 8px; padding: 8px; border: 1px solid #d7ded1; border-radius: 12px; background: #fff; }
   .teacher-sidebar.is-open { display: flex; }
+}
+
+/* Button visibility (Owner 2026-12-19, receipt docs/status/receipts/2026-12-19-teacher-buttons-audit.md).
+   One rule for the whole teacher shell, enforced by tests/staff-button-contrast.spec.ts:
+   - every button shows a fill or an outline of >= 3:1 against what is behind it (--color-border-control, the staff line of owner-ai.css),
+     a borderless control is only a text link: accent colour or underlined, label >= 4.5:1;
+   - a selected control is forest outline + sage-soft fill, never a fill alone;
+   - disabled = dashed line on a grey fill with muted text, no opacity, so it stays readable but clearly off (same as owner-ai.css);
+   - keyboard focus is the 3px outline of the first rules of this file. */
+.teacher-shell .owner-workspace-tabs button:not([aria-pressed="true"]),
+.teacher-shell .owner-content-review button:not(.owner-primary):not([aria-pressed="true"]),
+.teacher-shell .owner-detail-tabs button:not([aria-pressed="true"]),
+.teacher-shell .owner-subnav button:not([aria-pressed="true"]),
+.teacher-shell .owner-hub-select-bar button:not([aria-pressed="true"]),
+.teacher-shell .owner-bulk-review-list button,
+.teacher-shell .owner-vis-modes button:not([aria-pressed="true"]),
+.teacher-shell .owner-limit-notice button,
+.teacher-shell .owner-attention-group li button { border-color: var(--color-border-control); }
+.teacher-shell .owner-workspace-tabs button[aria-pressed="true"],
+.teacher-shell .owner-detail-tabs button[aria-pressed="true"],
+.teacher-shell .owner-hub-select-bar button[aria-pressed="true"] { border-color: var(--color-forest); background: var(--color-sage-soft); box-shadow: 0 0 0 1px var(--color-forest); }
+/* Rows of a list that open an item: each row is an outlined button; the open one is forest outline on sage-soft. */
+/* Buttons of the shared lesson/course/reading detail that carry no class (Sửa, Tạo khóa, Đóng) drew the browser's grey default; they get the secondary look. */
+.teacher-shell .owner-hub-detail-head > button:not([class]), .teacher-shell .owner-hub-note > button:not([class]), .teacher-shell .owner-hub-actions > button:not([class]) {
+  display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: 0 16px; border: 1px solid var(--color-border-control); border-radius: var(--radius-control);
+  background: var(--color-surface-raised); color: var(--color-forest-dark); font: inherit; font-size: 13px; font-weight: 750; cursor: pointer;
+}
+.teacher-shell .owner-hub-detail-head > button:not([class]):hover:not(:disabled), .teacher-shell .owner-hub-note > button:not([class]):hover:not(:disabled), .teacher-shell .owner-hub-actions > button:not([class]):hover:not(:disabled) { background: var(--color-sage-soft); }
+.teacher-shell .owner-hub-list { border-top: 0; }
+.teacher-shell .owner-hub-list li { margin-bottom: 8px; border-bottom: 0; }
+.teacher-shell .owner-hub-list button { padding: 12px 14px; border: 1px solid var(--color-border-control); border-radius: 10px; background: var(--color-surface-raised); }
+.teacher-shell .owner-hub-list button:hover:not(:disabled) { background: var(--color-sage-soft); }
+.teacher-shell .owner-hub-list button[aria-pressed="true"] { border-color: var(--color-forest); background: var(--color-sage-soft); box-shadow: 0 0 0 1px var(--color-forest); }
+.teacher-shell.teacher-shell button:disabled, .teacher-shell.teacher-shell button:disabled:hover, .teacher-shell.teacher-shell button[aria-disabled="true"] {
+  border: 1px dashed var(--color-border-control); background: var(--color-surface-disabled); color: var(--color-text-muted); font-weight: 500; opacity: 1; transform: none; box-shadow: none; cursor: not-allowed;
 }
