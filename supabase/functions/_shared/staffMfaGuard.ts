@@ -122,16 +122,19 @@ export async function requireStaffAal2(context: StaffMfaContext): Promise<StaffM
   return sessionIsAal2(context, policy) ? null : refusal(context.identity);
 }
 
-/** `staff_mfa_status`: allowed at aal1. Role, whether MFA is required now, the verified factor count and the token's level; no secret. */
+/**
+ * `staff_mfa_status`: allowed at aal1. Role, whether MFA is required now, the verified factor count, the token's level and whether an
+ * Owner reset ever happened for this account (`reset`, so the screen can say "Owner đã đặt lại…"); no secret, no factor id.
+ */
 export async function staffMfaStatus(context: StaffMfaContext): Promise<StaffMfaAnswer> {
   const claims = readVerifiedClaims(context.token, context.identity.id);
   const base = { enrolled: verifiedFactorCount(context.identity), aal: claims?.aal === "aal2" ? "aal2" : "aal1" };
   // Both switches off: answer without the policy RPC, so the screen works before the migration is applied.
-  if (!staffMfaAnyRequired(context.env)) return { status: 200, body: { mfa: { ...base, role: null, required: false, verified: base.aal === "aal2" } } };
+  if (!staffMfaAnyRequired(context.env)) return { status: 200, body: { mfa: { ...base, role: null, required: false, verified: base.aal === "aal2", reset: false } } };
   const policy = await readPolicy(context.server, context.identity.id);
   if (!policy) return unavailable;
   const required = policy.role !== null && staffMfaRequired(context.env, policy.role);
-  return { status: 200, body: { mfa: { ...base, role: policy.role, required, verified: sessionIsAal2(context, policy) } } };
+  return { status: 200, body: { mfa: { ...base, role: policy.role, required, verified: sessionIsAal2(context, policy), reset: policy.revokeBefore !== null } } };
 }
 
 function resetFailure(error: { code?: string; message?: string }): StaffMfaAnswer {

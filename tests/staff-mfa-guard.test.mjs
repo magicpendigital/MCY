@@ -231,13 +231,18 @@ test('staff_mfa_status answers at aal1 with role, required, count and level only
   for (const fn of [on.owner, on.teacher]) {
     const result = await answer(await fn(post(t, { action: 'staff_mfa_status' })));
     assert.equal(result.status, 200);
-    assert.deepEqual(result.body, { mfa: { enrolled: 1, aal: 'aal1', role: 'teacher', required: true, verified: false } });
+    assert.deepEqual(result.body, { mfa: { enrolled: 1, aal: 'aal1', role: 'teacher', required: true, verified: false, reset: false } });
   }
   const off = backend({ accepted: [{ token: t, sub: TEACHER }] });
   const result = await answer(await off.teacher(post(t, { action: 'staff_mfa_status' })));
-  assert.deepEqual(result.body, { mfa: { enrolled: 0, aal: 'aal1', role: null, required: false, verified: false } });
+  assert.deepEqual(result.body, { mfa: { enrolled: 0, aal: 'aal1', role: null, required: false, verified: false, reset: false } });
   assert.equal(off.calls.length, 0);
   assert.equal(JSON.stringify(result.body).includes('f-1'), false, 'no factor id leaves the server');
+  // After an Owner reset (revoke_before set) the teacher's status says so, and an aal2 token issued before it is not "verified".
+  const old = token(TEACHER, 'aal2', NOW - 600);
+  const reset = backend({ flags: { [STAFF_MFA_TEACHER_FLAG]: 'true' }, accepted: [{ token: old, sub: TEACHER }], revokeBefore: { [TEACHER]: new Date((NOW - 60) * 1000).toISOString() } });
+  const after = await answer(await reset.teacher(post(old, { action: 'staff_mfa_status' })));
+  assert.deepEqual(after.body, { mfa: { enrolled: 0, aal: 'aal2', role: 'teacher', required: true, verified: false, reset: true } });
 });
 
 test('staff_mfa_reset: Owner at aal2 only, never oneself, one audited begin/finish pair and exactly one deleteFactor', async () => {
