@@ -1,4 +1,5 @@
 import { projectGateOpen } from "./projectGate.ts";
+import { handleStaffMfaBeforeGate, requireStaffAal2, type StaffMfaFactor } from "./staffMfaGuard.ts";
 import {
   createResendSender,
   TEACHER_INVITE_EMAIL_SUBJECT,
@@ -13,6 +14,7 @@ export type TeacherIdentity = {
   id?: string | null;
   email?: string | null;
   email_confirmed_at?: string | null;
+  factors?: StaffMfaFactor[] | null;
 };
 
 type RpcResult = { data: unknown; error: { code?: string; message?: string } | null };
@@ -266,6 +268,14 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
         return json(400, { error: "invalid_request" });
       }
       if (!isRecord(body) || typeof body.action !== "string") return json(400, { error: "invalid_request" });
+
+      // B10 staff MFA: the single aal2 choke point before any action (staffMfaGuard.ts); only `staff_mfa_status` answers before it.
+      // An invited user who has not accepted yet holds no staff role, so `accept_invite` passes; the next call is gated.
+      const mfaContext = { token, identity: { id: actorId, factors: authData.user.factors ?? null }, env: dependencies.env, server };
+      const mfaStatus = await handleStaffMfaBeforeGate(body.action, mfaContext);
+      if (mfaStatus) return json(mfaStatus.status, mfaStatus.body);
+      const mfaGate = await requireStaffAal2(mfaContext);
+      if (mfaGate) return json(mfaGate.status, mfaGate.body);
 
       if (body.action === "list_drafts") {
         const { data, error } = await server.rpc("mcy_teacher_list_own_drafts", { p_actor_id: actorId });

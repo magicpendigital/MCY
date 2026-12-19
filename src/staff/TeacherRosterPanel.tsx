@@ -7,6 +7,9 @@ type Teacher = { user_id: string; label: string | null; email_masked: string | n
 type Invite = { created_at: string; expires_at: string; expired: boolean; delivery_state: string };
 type State = { kind: "loading" } | { kind: "missing" } | { kind: "error" } | { kind: "ready"; teachers: Teacher[]; invites: Invite[] };
 const TeacherProfileReview = lazy(() => import("./TeacherProfileReview"));
+// B10 staff MFA (board C3/C5, Owner 19/12): "Đặt lại xác minh" per teacher and the recent reset log, loaded only when needed.
+const StaffMfaResetDialog = lazy(() => import("./StaffMfaGate").then(m => ({ default: m.StaffMfaResetDialog })));
+const StaffMfaResetLog = lazy(() => import("./StaffMfaGate").then(m => ({ default: m.StaffMfaResetLog })));
 
 const day = (iso: string | null) => {
   if (!iso) return "—";
@@ -26,6 +29,8 @@ export default function TeacherRosterPanel({ userId }: { userId: string }) {
   // Wave B, slice B1: which teachers have a profile version waiting. An older server without profiles answers an error; then no badge.
   const [profileWaiting, setProfileWaiting] = useState<Record<string, number>>({});
   const [openTeacher, setOpenTeacher] = useState<string | null>(null);
+  const [resetFor, setResetFor] = useState<string | null>(null);
+  const [resetLog, setResetLog] = useState(0);
   // Slice B2: how many certificates each teacher has waiting. Same fallback: an older server answers an error, then no badge.
   const [certWaiting, setCertWaiting] = useState<Record<string, number>>({});
   useEffect(() => {
@@ -113,10 +118,15 @@ export default function TeacherRosterPanel({ userId }: { userId: string }) {
           <span className="owner-hub-actions">{profileWaiting[t.user_id] ? <b className="owner-roster-badge">Hồ sơ bản {profileWaiting[t.user_id]} chờ duyệt</b> : null}
             {certWaiting[t.user_id] ? <b className="owner-roster-badge">{certWaiting[t.user_id]} chứng chỉ chờ xem</b> : null}
             {portraitWaiting[t.user_id] ? <b className="owner-roster-badge">{portraitWaiting[t.user_id] === "pending" ? "Ảnh chờ duyệt" : "Ảnh chưa lên trang"}</b> : null}
-            <button type="button" aria-expanded={openTeacher === t.user_id} onClick={() => setOpenTeacher(open => open === t.user_id ? null : t.user_id)}>{openTeacher === t.user_id ? "Đóng hồ sơ" : "Xem hồ sơ"}</button></span>
+            <button type="button" aria-expanded={openTeacher === t.user_id} onClick={() => setOpenTeacher(open => open === t.user_id ? null : t.user_id)}>{openTeacher === t.user_id ? "Đóng hồ sơ" : "Xem hồ sơ"}</button>
+            {t.role_active && <button type="button" aria-expanded={resetFor === t.user_id} onClick={() => setResetFor(open => open === t.user_id ? null : t.user_id)}>Đặt lại xác minh</button>}</span>
+          {resetFor === t.user_id && <Suspense fallback={<p role="status">Đang mở…</p>}><StaffMfaResetDialog userId={userId} targetId={t.user_id}
+            targetName={t.label ?? "giảng viên chưa đặt tên"} onClose={() => setResetFor(null)} onDone={() => setResetLog(v => v + 1)} /></Suspense>}
           {openTeacher === t.user_id && <Suspense fallback={<p role="status">Đang mở hồ sơ…</p>}><TeacherProfileReview userId={userId} teacherId={t.user_id}
             label={t.label ?? "Giảng viên chưa đặt tên"} onChanged={() => setReload(v => v + 1)} onClose={() => setOpenTeacher(null)} /></Suspense>}
         </li>)}</ul>}
+      {state.teachers.length > 0 && <Suspense fallback={null}><StaffMfaResetLog userId={userId} refresh={resetLog}
+        names={Object.fromEntries(state.teachers.map(t => [t.user_id, t.label ?? "giảng viên chưa đặt tên"]))} /></Suspense>}
       <h3>Lời mời đang chờ ({pending.length})</h3>
       {state.invites.length === 0 ? <p>Không có lời mời nào trong 30 ngày qua.</p>
         : <ul className="owner-roster-list" aria-label="Lời mời trong 30 ngày">{state.invites.map((i, n) => <li key={`${i.created_at}-${n}`}>

@@ -1,0 +1,165 @@
+// B10 staff MFA (plan plans/active/2026-12-19-staff-mfa.md, board 2026-12-19-staff-mfa-design.html, Owner approved 19/12/2026).
+// Pure helpers for the staff screens: what to show, which message, how to group the manual key. No network, no storage. The TOTP
+// secret and otpauth URI only ever pass through `groupSecret` / the screen's memory; nothing here logs or keeps them.
+// The server is the gate (supabase/functions/_shared/staffMfaGuard.ts); these helpers only decide what the screen asks for.
+
+export const STAFF_MFA_EVENT = "mcy-staff-mfa-required";
+export type StaffMfaCode = "mfa_required" | "mfa_enrollment_required";
+export type StaffMfaRole = "owner" | "teacher";
+export type StaffMfaStatus = { enrolled: number; aal: "aal1" | "aal2"; role: StaffMfaRole | null; required: boolean; verified: boolean; reset: boolean };
+export type GateStep = "clear" | "enroll" | "reset-enroll" | "challenge";
+export type VerifyProblem = "wrong" | "expired" | "locked" | "network" | "unavailable";
+export type ResetReason = "lost_device" | "changed_device" | "suspected_compromise";
+
+export function isStaffMfaCode(code: unknown): code is StaffMfaCode {
+  return code === "mfa_required" || code === "mfa_enrollment_required";
+}
+
+/** Tells the open staff screen that the server refused an action until the session is verified (board B6). */
+export function announceStaffMfa(code: unknown): void {
+  if (!isStaffMfaCode(code) || typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(STAFF_MFA_EVENT, { detail: { code } }));
+}
+
+/** The `staff_mfa_status` answer, or null when its shape is not the expected one (then the screen lets the server decide). */
+export function readStaffMfaStatus(data: unknown): StaffMfaStatus | null {
+  if (!data || typeof data !== "object") return null;
+  const mfa = (data as { mfa?: unknown }).mfa;
+  if (!mfa || typeof mfa !== "object" || Array.isArray(mfa)) return null;
+  const m = mfa as Record<string, unknown>;
+  if (!Number.isInteger(m.enrolled) || (m.enrolled as number) < 0) return null;
+  if (m.aal !== "aal1" && m.aal !== "aal2") return null;
+  if (m.role !== null && m.role !== "owner" && m.role !== "teacher") return null;
+  if (typeof m.required !== "boolean" || typeof m.verified !== "boolean") return null;
+  return { enrolled: m.enrolled as number, aal: m.aal, role: m.role, required: m.required, verified: m.verified, reset: m.reset === true };
+}
+
+/**
+ * Which screen a staff session needs. An unknown status (call failed, old server) is "clear": the screen does not invent a step and
+ * the server keeps refusing what needs aal2, which then comes back through `announceStaffMfa`.
+ */
+export function gateStep(status: StaffMfaStatus | null): GateStep {
+  if (!status || !status.required || status.verified) return "clear";
+  if (status.enrolled > 0) return "challenge";
+  return status.reset ? "reset-enroll" : "enroll";
+}
+
+/** What a 403 from the server asks for, as a step. */
+export function stepForCode(code: StaffMfaCode): GateStep {
+  return code === "mfa_required" ? "challenge" : "enroll";
+}
+
+/** Digits only, at most 6: what the code box keeps from typing or pasting ("123 456", "123-456"). */
+export function normalizeCode(input: string): string {
+  return input.replace(/\D/g, "").slice(0, 6);
+}
+
+/** The manual key in groups of four for reading aloud or typing ("ABCD EFGH IJKL MNOP"). */
+export function groupSecret(secret: string): string {
+  const clean = secret.replace(/\s/g, "").toUpperCase();
+  const groups: string[] = [];
+  for (let index = 0; index < clean.length; index += 4) groups.push(clean.slice(index, index + 4));
+  return groups.join(" ");
+}
+
+/**
+ * The problem behind a failed challenge/verify. `failures` counts consecutive failed attempts INCLUDING this one: the board shows the
+ * "expired / clock" hint from the second wrong code in a row. A Supabase rate limit or a rejection by the verification hook is
+ * "locked" (pause, never a permanent lock).
+ */
+export function classifyVerifyError(error: unknown, failures: number): VerifyProblem {
+  const e = (error ?? {}) as { name?: unknown; status?: unknown; code?: unknown };
+  if (e.name === "AuthRetryableFetchError" || e.name === "TypeError" || e.status === 0) return "network";
+  if (e.status === 429 || e.code === "over_request_rate_limit" || e.code === "mfa_verification_rejected") return "locked";
+  if (e.code === "mfa_challenge_expired") return "expired";
+  if (e.code === "mfa_verification_failed" || e.status === 400 || e.status === 422) return failures >= 2 ? "expired" : "wrong";
+  if (e.code === "mfa_totp_enroll_not_enabled" || e.code === "mfa_totp_verify_not_enabled") return "unavailable";
+  if (typeof e.status === "number" && e.status >= 500) return "unavailable";
+  return error instanceof Error && !("status" in (error as object)) ? "network" : "unavailable";
+}
+
+export const verifyMessages: Record<VerifyProblem, string> = {
+  wrong: "Mã chưa đúng. Hãy nhập mã mới nhất đang hiện trong ứng dụng xác thực.",
+  expired: "Mã đã hết hạn. Đợi mã mới hiện ra rồi nhập lại. Nếu vẫn báo sai, hãy bật \"tự động cập nhật giờ\" trên thiết bị có ứng dụng xác thực.",
+  locked: "Bạn đã nhập sai nhiều lần. Hãy đợi 15 phút rồi thử lại. Thời gian chờ này bảo vệ tài khoản của bạn.",
+  network: "Chưa kết nối được. Kiểm tra mạng rồi bấm thử lại. Mã của bạn chưa bị dùng.",
+  unavailable: "Xác minh 2 bước chưa sẵn sàng trên máy chủ này. Hãy báo Owner và thử lại sau.",
+};
+
+/** Board §6 layer 3: a short pause on the screen after the third wrong code in a row (5 s, 15 s, then 60 s). Comfort, not security. */
+export function uiBackoffSeconds(failures: number): number {
+  if (failures < 3) return 0;
+  if (failures === 3) return 5;
+  if (failures === 4) return 15;
+  return 60;
+}
+
+/** The message a person copies to ask for a reset. It never carries a code or a key. */
+export function lostDeviceMessage(role: StaffMfaRole | null): string {
+  return role === "owner"
+    ? "Tôi mất thiết bị xác minh 2 bước, nhờ Owner dự phòng đặt lại."
+    : "Tôi mất thiết bị xác minh 2 bước, nhờ Owner đặt lại.";
+}
+
+export const resetReasons: { id: ResetReason; label: string }[] = [
+  { id: "lost_device", label: "Mất thiết bị" }, { id: "changed_device", label: "Đổi thiết bị" }, { id: "suspected_compromise", label: "Nghi ngờ bị lộ" },
+];
+export const RESET_CONFIRM_WORD = "ĐẶT LẠI";
+
+/** The typed confirmation: "ĐẶT LẠI" with any case and extra spaces, Vietnamese letters composed or not. */
+export function resetConfirmed(typed: string): boolean {
+  return typed.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleUpperCase("vi-VN") === RESET_CONFIRM_WORD;
+}
+
+export function resetErrorMessage(code: string): string {
+  if (code === "staff_mfa_self_reset") return "Không thể tự đặt lại cho tài khoản của chính bạn. Hãy nhờ Owner dự phòng thực hiện. Quy tắc này bảo đảm luôn có hai người cùng tham gia.";
+  if (code === "staff_mfa_target_not_staff") return "Tài khoản này không còn vai giáo viên hay Owner, nên không có xác minh để đặt lại.";
+  if (code === "staff_mfa_reset_in_progress") return "Đang có một lần đặt lại khác cho người này. Đợi khoảng hai phút rồi tải lại.";
+  if (code === "staff_mfa_reset_limit") return "Đã đạt giới hạn 10 lần đặt lại trong 24 giờ. Hãy thử lại sau.";
+  if (code === "mfa_required" || code === "mfa_enrollment_required") return "Phiên này chưa xác minh bước 2. Hãy nhập mã để tiếp tục.";
+  if (code === "owner_access_required") return "Chỉ Owner mới đặt lại được xác minh 2 bước.";
+  if (code === "staff_mfa_reset_failed") return "Chưa gỡ được thiết bị của người này. Đã ghi nhật ký là chưa xong; hãy thử lại.";
+  if (code === "staff_mfa_reset_unrecorded") return "Đã gỡ thiết bị nhưng chưa ghi xong nhật ký. Hãy tải lại nhật ký để đối chiếu.";
+  return "Chưa đặt lại được. Hãy thử lại sau.";
+}
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const pad2 = (n: number) => String(n).padStart(2, "0");
+/** "19/12/2026 14:05" in Vietnam time; "—" when unreadable. */
+export function vnStamp(iso: unknown): string {
+  if (typeof iso !== "string") return "—";
+  const time = Date.parse(iso);
+  if (!Number.isFinite(time)) return "—";
+  const d = new Date(time + VN_OFFSET_MS);
+  return `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+}
+
+export type ResetLogItem = { id: string; target_id: string | null; reason: string; status: string; created_at: string; finished_at: string | null };
+export function readResetLog(data: unknown): ResetLogItem[] | null {
+  const items = (data as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return null;
+  return items.filter((item): item is ResetLogItem => !!item && typeof item === "object" && typeof (item as ResetLogItem).id === "string"
+    && typeof (item as ResetLogItem).reason === "string" && typeof (item as ResetLogItem).status === "string" && typeof (item as ResetLogItem).created_at === "string");
+}
+
+/** One log line: "19/12/2026 14:05 · Owner đặt lại cho Giáo viên Ví dụ A · lý do: mất thiết bị". Names come from the roster only. */
+export function resetLogLine(item: ResetLogItem, nameFor: (id: string | null) => string): string {
+  const reason = resetReasons.find(r => r.id === item.reason)?.label.toLocaleLowerCase("vi-VN") ?? "không rõ";
+  const state = item.status === "completed" ? "" : item.status === "failed" ? " · chưa xong" : " · đang xử lý";
+  return `${vnStamp(item.created_at)} · Owner đặt lại cho ${nameFor(item.target_id)} · lý do: ${reason}${state}`;
+}
+
+/** A name for the next authenticator ("Ứng dụng xác thực 2"), unique among the account's factor names. */
+export function nextFactorName(existing: (string | null | undefined)[]): string {
+  const taken = new Set(existing.filter((name): name is string => typeof name === "string"));
+  for (let n = 1; n <= 20; n += 1) {
+    const name = `Ứng dụng xác thực ${n}`;
+    if (!taken.has(name)) return name;
+  }
+  return `Ứng dụng xác thực ${taken.size + 1}`;
+}
+
+/** Day a factor was added, "19/12/2026". */
+export function factorDay(iso: unknown): string {
+  return vnStamp(iso).split(" ")[0];
+}

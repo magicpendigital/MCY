@@ -1,0 +1,107 @@
+import { expect, test, type Page } from '@playwright/test';
+import { installFake, makeState, ownerId, type FakeState, type Json } from './support/aiOwnerFake';
+
+// B10 staff MFA (board 2026-12-19-staff-mfa-design.html, Owner 19/12) against a fictional control plane and a fictional Auth
+// answering in the auth-js 2.117 shape (/user factors, /factors/{id}/challenge, /factors/{id}/verify). UI evidence only: it proves
+// nothing about real Supabase MFA, the aal claim of a real token, the Edge gate (tests/staff-mfa-guard.test.mjs covers that offline)
+// or real devices. No real secret, code or key appears here.
+
+const auth = 'https://mcy-playwright.invalid/auth/v1';
+const factorId = '33333333-3333-4333-8333-333333333333';
+const GOOD = '246810';
+
+type Mfa = { status: Json | null; refuse?: Set<string>; verified?: boolean };
+function withMfa(mfa: Mfa): FakeState {
+  return makeState({ override: (body) => {
+    if (body.action === 'staff_mfa_status') return mfa.status ? { status: 200, body: { mfa: mfa.status } } : { status: 400, body: { error: 'invalid_request' } };
+    if (!mfa.verified && mfa.refuse?.has(body.action)) return { status: 403, body: { error: 'mfa_required' } };
+    return undefined;
+  } });
+}
+
+async function installAuth(page: Page, mfa: Mfa) {
+  const verifies: string[] = [];
+  await page.route(`${auth}/user`, route => route.fulfill({ json: { id: ownerId, aud: 'authenticated', role: 'authenticated', email: 'owner@example.test',
+    factors: [{ id: factorId, factor_type: 'totp', status: 'verified', friendly_name: 'Ứng dụng xác thực 1', created_at: '2026-12-19T01:00:00Z', updated_at: '2026-12-19T01:00:00Z' }] } }));
+  await page.route(`${auth}/factors/${factorId}/challenge`, route => route.fulfill({ json: { id: 'challenge-1', type: 'totp', expires_at: Math.floor(Date.now() / 1000) + 300 } }));
+  await page.route(`${auth}/factors/${factorId}/verify`, route => {
+    const code = String((route.request().postDataJSON() as Json).code);
+    verifies.push(code);
+    if (code !== GOOD) return route.fulfill({ status: 422, json: { code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' } });
+    mfa.verified = true;
+    return route.fulfill({ json: { access_token: `fictional-aal2-${ownerId}`, refresh_token: 'fictional-refresh-2', token_type: 'bearer', expires_in: 3600,
+      user: { id: ownerId, aud: 'authenticated', role: 'authenticated', email: 'owner@example.test' } } });
+  });
+  return verifies;
+}
+
+const required = { enrolled: 1, aal: 'aal1', role: 'owner', required: true, verified: false, reset: false };
+
+test('Owner switch on, device set up: the code screen comes first, a wrong code says so, the right one opens the workspace', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const mfa: Mfa = { status: required, refuse: new Set(['read_ai']) };
+  const state = withMfa(mfa);
+  await installFake(page, state);
+  const verifies = await installAuth(page, mfa);
+  await page.goto('/?workspace=owner');
+
+  await expect(page.getByRole('heading', { name: 'Xác minh bước 2' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cấu hình AI', exact: true })).toHaveCount(0);
+  expect(state.requests.some(r => r.action === 'read_ai'), 'no workspace read before the code').toBe(false);
+  const card = await page.locator('.smfa-card').boundingBox();
+  expect(card && card.x >= 0 && card.x + card.width <= 375).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+
+  const field = page.getByLabel('Mã 6 số');
+  await field.fill('12 34 56');
+  await expect(field).toHaveValue('123456');
+  await page.getByRole('button', { name: 'Xác minh' }).click();
+  await expect(page.getByRole('alert')).toContainText('Mã chưa đúng');
+  await expect(field).toHaveValue('');
+
+  await field.fill(GOOD);
+  await page.getByRole('button', { name: 'Thử lại' }).click();
+  await expect(page.getByRole('button', { name: 'Cấu hình AI', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Xác minh bước 2' })).toHaveCount(0);
+  expect(verifies).toEqual(['123456', GOOD]);
+  expect(state.requests.some(r => r.action === 'read_ai')).toBe(true);
+  const stored = await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage));
+  expect(stored).not.toContain(GOOD);
+});
+
+test('lost device: the Owner is sent to the backup Owner with a message that holds no code or key', async ({ page }) => {
+  const mfa: Mfa = { status: required };
+  await installFake(page, withMfa(mfa));
+  await installAuth(page, mfa);
+  await page.goto('/?workspace=owner');
+  await page.getByRole('button', { name: 'Mất thiết bị hoặc không có mã?' }).click();
+  await expect(page.getByRole('heading', { name: 'Mất thiết bị xác thực?' })).toBeVisible();
+  await expect(page.getByText(/Owner dự phòng/).first()).toBeVisible();
+});
+
+test('a refusal in the middle of work opens the code screen over the workspace, which stays mounted', async ({ page }) => {
+  const mfa: Mfa = { status: { ...required, required: false, enrolled: 0 }, refuse: new Set(['owner_measure_config_get']) };
+  const state = withMfa(mfa);
+  await installFake(page, state);
+  await installAuth(page, mfa);
+  await page.goto('/?workspace=owner');
+  await page.getByRole('button', { name: 'Đo lường', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Xác minh 2 bước' });
+  await expect(dialog.getByRole('heading', { name: 'Phiên này chưa xác minh bước 2' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cấu hình AI', exact: true })).toBeAttached();
+  await dialog.getByRole('button', { name: 'Nhập mã' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Xác minh bước 2' })).toBeVisible();
+  await dialog.getByLabel('Mã 6 số').fill(GOOD);
+  await dialog.getByRole('button', { name: 'Xác minh' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.requests.some(r => r.action === 'read_ai')).toBe(true);
+});
+
+test('status unreadable (server without B10): the workspace opens as before and the server stays the judge', async ({ page }) => {
+  const mfa: Mfa = { status: null };
+  const state = withMfa(mfa);
+  await installFake(page, state);
+  await page.goto('/?workspace=owner');
+  await expect(page.getByRole('button', { name: 'Cấu hình AI', exact: true })).toBeVisible();
+  expect(state.requests[0]?.action).toBe('staff_mfa_status');
+});

@@ -323,6 +323,7 @@ test("the Owner must write a note to the author when asking for changes, and it 
     if (body.action === "list_content") return reply(r, 200, { role: "owner", items: [teacherRow], published: false });
     if (body.action === "read_content") return reply(r, 200, { version: version(teacherRow), published: false });
     if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    if (body.action === "staff_mfa_status") return reply(r, 400, { error: "invalid_request" }); // B10 gate read (a server without MFA); not a write
     calls.push(body);
     return reply(r, 200, body.action === "review_content" ? { receipt: { revision: 1, decision: body.decision }, snapshotSynced: undefined } : { receipt: { item_id: body.itemId, seq: body.seq } });
   });

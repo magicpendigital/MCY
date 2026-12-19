@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { authRedirectUrl, backendConfigured, getSupabaseClient } from "../backend/supabase";
 import { emailLinkErrorMessage } from "../backend/authRouting";
 import { readEmailLocale, rememberEmailLocale } from "../backend/emailLocale";
 import { EmailLanguageSelect } from "../backend/EmailLanguageSelect";
 import type { AiConfig } from "./aiOwnerTypes";
+import { announceStaffMfa, isStaffMfaCode } from "./staffMfa";
 import "./owner.css";
 
 const ContentReviewPanel = lazy(() => import("./ContentReviewPanel"));
@@ -27,6 +28,10 @@ const NotifySettingsPanel = lazy(() => import("./NotifySettingsPanel"));
 const TeacherDeletionQueuePanel = lazy(() => import("./TeacherDeletionQueuePanel"));
 // P1-1 (board P1b-Do-luong-man-Owner, Owner 18/12): "Đo lường" comes last; own file.
 const MeasureOwnerPanel = lazy(() => import("./MeasureOwnerPanel"));
+// B10 staff MFA (board 2026-12-19-staff-mfa-design.html, Owner 19/12): the gate before any panel reads, and "Xác minh 2 bước" in the
+// top bar (own devices, the backup Owner's reset, the log). One lazy chunk; the Owner switch decides on the server.
+const StaffMfaGate = lazy(() => import("./StaffMfaGate"));
+const OwnerStaffMfaPanel = lazy(() => import("./StaffMfaGate").then(m => ({ default: m.OwnerStaffMfaPanel })));
 const OWNER_BADGE = (n: number) => `${n} yêu cầu xóa đang mở`;
 
 // Board AI10 places "Cho AI chọn" beside the review lists; the existing review panel keeps its own pending/approved views.
@@ -53,6 +58,8 @@ function displayError(error: unknown) {
   if (context instanceof Response) {
     return context.clone().json().then((body: { error?: unknown }) => {
       const code = typeof body.error === "string" ? body.error : "";
+      announceStaffMfa(code);
+      if (isStaffMfaCode(code)) return "Phiên này chưa xác minh bước 2. Hãy nhập mã để tiếp tục.";
       if (code === "owner_access_required") return "Tài khoản này chưa được cấp quyền Owner.";
       if (code === "gateway_key_required_before_enabling" || code === "ai_staging_gate_closed") return "Chưa mở gate AI staging. Cần cấu hình khóa dịch vụ và hoàn tất kiểm thử trước khi bật.";
       if (code === "unsupported_model") return "Model đã chọn không còn trong danh sách hỗ trợ. Hãy tải lại danh sách rồi chọn model khác.";
@@ -90,6 +97,11 @@ export function OwnerWorkspace() {
   const openProgram = (id: string) => { setFocus(f => ({ program: id, feedback: null, n: f.n + 1 })); setTab("early"); };
   const openFeedback = (id: string) => { setFocus(f => ({ program: null, feedback: id, n: f.n + 1 })); setTab("feedback"); };
   const sessionUserId = session?.user.id ?? null;
+  // B10: nothing is read until the MFA gate let this account through (switch off, already verified, or status unknown).
+  const [mfaClearedFor, setMfaClearedFor] = useState<string | null>(null);
+  const mfaCleared = sessionUserId !== null && mfaClearedFor === sessionUserId;
+  const [configLoad, setConfigLoad] = useState(0);
+  const [mfaPanel, setMfaPanel] = useState(false);
   const currentSessionUserId = useRef(sessionUserId);
   const requestGeneration = useRef(0);
   if (currentSessionUserId.current !== sessionUserId) {
@@ -97,6 +109,11 @@ export function OwnerWorkspace() {
     requestGeneration.current += 1;
   }
   const hasCurrentConfig = config !== null && configUserId === sessionUserId;
+  const hasConfigRef = useRef(hasCurrentConfig); hasConfigRef.current = hasCurrentConfig;
+  const onMfaReady = useCallback(() => {
+    setMfaClearedFor(sessionUserId);
+    if (!hasConfigRef.current) setConfigLoad(v => v + 1);
+  }, [sessionUserId]);
 
   useEffect(() => () => { requestGeneration.current += 1; }, []);
 
@@ -152,7 +169,7 @@ export function OwnerWorkspace() {
     setConfigUserId(null);
     setEnvironment(undefined);
     setError("");
-    if (!sessionUserId || !backendConfigured) {
+    if (!sessionUserId || !backendConfigured || !mfaCleared) {
       setLoadingConfig(false);
       return;
     }
@@ -181,7 +198,7 @@ export function OwnerWorkspace() {
       }
     })();
     return () => { active = false; };
-  }, [sessionUserId]); // the account, not the session object: a token refresh must not reset the workspace (Owner 28/11)
+  }, [sessionUserId, mfaCleared, configLoad]); // the account, not the session object: a token refresh must not reset the workspace (Owner 28/11)
 
   const signIn = async (event: FormEvent) => {
     event.preventDefault();
@@ -220,13 +237,15 @@ export function OwnerWorkspace() {
   return <div className="owner-shell">
     <header className="owner-topbar">
       <a className="owner-brand" href="/" aria-label="Một chút yoga, mở ứng dụng học viên"><span className="owner-mark" aria-hidden="true"><svg viewBox="0 0 100 100" focusable="false"><path d="M67 19C53 12 36 15 25 26C13 38 12 56 21 70C29 82 44 87 58 82" /><circle cx="74" cy="34" r="3.5" /></svg></span><span>Một chút yoga<small>WORKSPACE OWNER</small></span></a>
-      {session && <div className="owner-session"><span>{session.user.email}</span><button type="button" onClick={() => { void signOut(); }}>Đăng xuất</button></div>}
+      {session && <div className="owner-session"><span>{session.user.email}</span>{mfaCleared && <button type="button" aria-expanded={mfaPanel} onClick={() => setMfaPanel(open => !open)}>Xác minh 2 bước</button>}<button type="button" onClick={() => { void signOut(); }}>Đăng xuất</button></div>}
     </header>
 
     {!backendConfigured && <main className="owner-main"><section className="owner-state-card"><span className="owner-kicker">CẤU HÌNH CẦN THIẾT</span><h1>Workspace Owner chưa kết nối.</h1><p>Chưa có cấu hình Supabase cho môi trường này. Thông tin tài khoản và quyền Owner chưa được tải.</p></section></main>}
     {backendConfigured && loadingSession && <main className="owner-main"><section className="owner-state-card"><span className="owner-kicker">ĐANG KIỂM TRA PHIÊN</span><h1>Đang xác thực workspace…</h1></section></main>}
     {backendConfigured && !loadingSession && !session && <main className="owner-main owner-auth-main"><section className="owner-intro"><span className="owner-kicker">QUẢN TRỊ · CHỈ DÀNH CHO OWNER</span><h1>Tùy chỉnh trợ lý AI cho MCY.</h1><p>Workspace xác minh phiên đăng nhập và quyền Owner ở máy chủ cho từng thao tác. Vai trò không thể chọn hoặc tự cấp từ trình duyệt.</p></section><form className="owner-panel owner-auth-card" onSubmit={event => { void signIn(event); }}><h2>Đăng nhập Owner</h2><p>Dùng email đã được cấp quyền Owner. Liên kết xác minh sẽ không tự tạo tài khoản hay quyền mới.</p><label>Email Owner<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} /></label><EmailLanguageSelect value={emailLocale} disabled={sendingLink} onChange={locale => { setEmailLocale(locale); rememberEmailLocale(locale); }} /><button className="owner-primary" disabled={sendingLink}>{sendingLink ? "Đang gửi…" : "Gửi liên kết xác minh"}</button>{linkSent && <p className="owner-success" role="status">Hãy mở email mới nhất trong cùng trình duyệt này. Sau khi xác minh, bạn sẽ trở lại workspace Owner.</p>}{error && <p className="owner-error" role="alert">{error}</p>}</form></main>}
-    {backendConfigured && session && <main className="owner-main">
+    {backendConfigured && session && <Suspense fallback={mfaCleared ? null : <main className="owner-main"><section className="owner-state-card" role="status"><h2>Đang kiểm tra xác minh 2 bước…</h2></section></main>}><StaffMfaGate key={session.user.id} userId={session.user.id} email={session.user.email ?? null} fn="owner-control-plane" onReady={onMfaReady} onSignOut={() => { void signOut(); }} /></Suspense>}
+    {backendConfigured && session && mfaCleared && <main className="owner-main">
+      {mfaPanel && <Suspense fallback={<p role="status">Đang mở xác minh 2 bước…</p>}><OwnerStaffMfaPanel key={session.user.id} userId={session.user.id} onClose={() => setMfaPanel(false)} /></Suspense>}
       <section className="owner-intro"><span className="owner-kicker">QUẢN TRỊ · STAGING</span><h1>AI và trải nghiệm học tập.</h1><p>Cấu hình AI chỉ có hiệu lực ở staging. Mọi thay đổi được kiểm tra role ở server và ghi audit; khóa dịch vụ chỉ tồn tại trong secret của Edge Function.</p><div className="owner-env-badge"><i />MCY STAGING · KHÔNG PHẢI PRODUCTION</div></section>
       {loadingConfig && <section className="owner-state-card"><h2>Đang tải cấu hình Owner…</h2></section>}
       {!loadingConfig && error && !hasCurrentConfig && <section className="owner-state-card"><span className="owner-kicker">KHÔNG CÓ QUYỀN HOẶC DỊCH VỤ</span><h2>Không thể mở cấu hình.</h2><p>{error}</p><p>Không hiển thị vai trò, cấu hình hay dữ liệu nếu server chưa xác nhận quyền Owner.</p></section>}

@@ -101,7 +101,9 @@ test("teacher access remains invite-only and draft create/read/update are server
   await page.getByRole("button", { name: "Kịch bản nháp", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bài học của bạn." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Tạo bản nháp" }).first()).toBeVisible();
-  expect(invocations.slice(0, 3).map(item => item.action)).toEqual(["list_drafts", "accept_invite", "list_drafts"]);
+  // B10: the MFA gate reads its status before any workspace read (an unknown answer lets the server decide, as here).
+  expect(invocations[0]?.action).toBe("staff_mfa_status");
+  expect(invocations.filter(item => item.action !== "staff_mfa_status").slice(0, 3).map(item => item.action)).toEqual(["list_drafts", "accept_invite", "list_drafts"]);
 
   await page.getByRole("button", { name: "Tạo bản nháp" }).first().click();
   await page.getByLabel("Tiêu đề bài học").fill("Thả lỏng vai sau giờ làm");

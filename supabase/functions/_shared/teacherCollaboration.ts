@@ -3,9 +3,10 @@ import { handleLiveProposalsTeacher, liveProposalTeacherActions } from './livePr
 import { handleNotificationsLearner, notifyLearnerActionNames } from './notifications.ts';
 import { handleTeacherDeletionTeacher, teacherDeletionTeacherActions } from './teacherDeletion.ts';
 import { projectGateOpen } from './projectGate.ts';
+import { requireStaffAal2, type StaffMfaFactor } from './staffMfaGuard.ts';
 type RpcResult = { data: unknown; error: { code?: string; message?: string } | null };
 export type CollaborationClients = {
- user: { auth: { getUser(token: string): Promise<{ data: { user: { id: string; email_confirmed_at?: string | null } | null }; error: unknown }> } };
+ user: { auth: { getUser(token: string): Promise<{ data: { user: { id: string; email_confirmed_at?: string | null; factors?: StaffMfaFactor[] | null } | null }; error: unknown }> } };
  server: { rpc(name: string, args: Record<string, unknown>): PromiseLike<RpcResult> };
 };
 export type CollaborationDependencies = {
@@ -28,6 +29,11 @@ const proposals = new Set(liveProposalTeacherActions);
 const deletion = new Set(teacherDeletionTeacherActions);
 // LC1a (migration 20261210105531, applied on staging): the caller's own notifications and preferences, behind the same LC0 gate.
 const notify = new Set(notifyLearnerActionNames); for (const name of notify) actions.add(name);
+// B10 staff MFA: the caller's own learner actions (their live-class entitlements and links, their notification feed) are learner-app
+// calls, which never ask for a second step, so they skip the staff aal2 gate. Every other action, admin_enrollment included, is gated.
+export const staffMfaLearnerExempt: ReadonlySet<string> = new Set(['live_my_entitlements','live_meeting_link',...notifyLearnerActionNames]);
+/** Read-only view of the accepted action names, for the gate test that walks every action. */
+export const collaborationActionNames: ReadonlySet<string> = actions;
 const headers = { 'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',
  'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info',
  'Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin' };
@@ -54,6 +60,11 @@ export function createTeacherCollaborationHandler(deps: CollaborationDependencie
    if(!record(body) || Object.keys(body).some(key=>!['action','payload'].includes(key)) || typeof body.action!=='string' || !actions.has(body.action) || !record(body.payload)
     || Object.keys(body.payload).some(key=>['actor_id','user_id','role','expert_verified','publish','publication_enabled'].includes(key)))
     return response(400,{error:'invalid_collaboration_request'});
+   // B10 staff MFA: the single aal2 choke point before any dispatch (staffMfaGuard.ts).
+   if(!staffMfaLearnerExempt.has(body.action)){
+    const gate=await requireStaffAal2({token:authorization.slice(7),identity:{id:actor.id,factors:actor.factors??null},env:deps.env,server:clients.server});
+    if(gate)return response(gate.status,gate.body);
+   }
    if(deletion.has(body.action)){
     const answer=await handleTeacherDeletionTeacher(body.action,body.payload,actor.id,clients.server,deps.env);
     return answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body);
