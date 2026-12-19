@@ -1,0 +1,138 @@
+-- B10 staff MFA (plan plans/active/2026-12-19-staff-mfa.md, Owner approved 19/12/2026). LOCAL DRAFT, NOT APPLIED: rename to the
+-- remote version when the Owner asks for the staging apply (skill mcy-supabase-rollout).
+--
+-- The aal2 check itself runs in Edge (supabase/functions/_shared/staffMfaGuard.ts): the staff RPCs run as service_role with a
+-- p_actor_id, so no JWT reaches the database. This migration only adds what Edge needs and cannot keep itself:
+--   * private.mcy_staff_mfa_state: per user, "revoke_before". An aal2 token issued before it is refused by the Edge gate, so a reset
+--     also ends access tokens that are still within their lifetime.
+--   * private.mcy_staff_mfa_resets: the audit log of resets (who, for whom, a reason code, status, times). No factor id, secret,
+--     code, email or name is stored.
+--   * public.mcy_staff_mfa_policy: the caller's staff role (owner / teacher / none) and revoke_before, read by the Edge gate.
+--   * public.mcy_staff_mfa_reset_begin / _finish: the Owner's audited two-phase reset (Edge deletes the factors between the two).
+--   * public.mcy_staff_mfa_reset_log: the Owner's recent reset log.
+-- Everything is private: RLS on, no policies, every table privilege revoked (including service_role), functions are security definer
+-- with an empty search_path, EXECUTE for service_role only, the actor is re-checked inside, business conflicts raise PT409 (INC-002).
+
+create table private.mcy_staff_mfa_state (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  revoke_before timestamptz not null,
+  updated_at timestamptz not null default now()
+);
+
+create table private.mcy_staff_mfa_resets (
+  id uuid primary key default gen_random_uuid(),
+  actor_id uuid references auth.users(id) on delete set null,
+  target_id uuid references auth.users(id) on delete set null,
+  reason text not null check (reason in ('lost_device', 'changed_device', 'suspected_compromise')),
+  status text not null default 'started' check (status in ('started', 'completed', 'failed')),
+  factors_removed integer check (factors_removed is null or factors_removed between 0 and 20),
+  created_at timestamptz not null default now(),
+  finished_at timestamptz,
+  check ((status = 'started') = (finished_at is null))
+);
+create index mcy_staff_mfa_resets_target_idx on private.mcy_staff_mfa_resets (target_id, created_at desc);
+create index mcy_staff_mfa_resets_actor_idx on private.mcy_staff_mfa_resets (actor_id, created_at desc);
+
+alter table private.mcy_staff_mfa_state enable row level security;
+alter table private.mcy_staff_mfa_resets enable row level security;
+revoke all on table private.mcy_staff_mfa_state, private.mcy_staff_mfa_resets from public, anon, authenticated, service_role;
+
+-- The caller's staff role for the Edge gate. Never raises for a learner or an unknown id: it answers role null, and each action's
+-- own RPC keeps refusing as before. An unconfirmed email has no staff role here (Edge refuses it earlier anyway).
+create function public.mcy_staff_mfa_policy(p_actor_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_role text; v_revoke timestamptz;
+begin
+  if p_actor_id is null then raise exception using errcode = '22023', message = 'invalid_actor'; end if;
+  if exists (select 1 from auth.users u where u.id = p_actor_id and u.email_confirmed_at is not null) then
+    if exists (select 1 from private.role_assignments r where r.user_id = p_actor_id and r.role = 'owner' and r.scope_type = 'global'
+        and r.status = 'active' and r.starts_at <= clock_timestamp() and (r.ends_at is null or r.ends_at > clock_timestamp())) then
+      v_role := 'owner';
+    -- Any active teacher assignment, whatever its scope: the gate is wider than any single teacher RPC, never narrower.
+    elsif exists (select 1 from private.role_assignments r where r.user_id = p_actor_id and r.role = 'teacher'
+        and r.status = 'active' and r.starts_at <= clock_timestamp() and (r.ends_at is null or r.ends_at > clock_timestamp())) then
+      v_role := 'teacher';
+    end if;
+  end if;
+  select s.revoke_before into v_revoke from private.mcy_staff_mfa_state s where s.user_id = p_actor_id;
+  return jsonb_build_object('role', v_role, 'revoke_before', v_revoke);
+end $$;
+
+-- Phase 1 of a reset: Owner only (re-checked here), never on oneself, only for a user who holds a staff role, one at a time per target,
+-- at most 10 per Owner in 24 hours. Writes the audit row and moves revoke_before to now.
+create function public.mcy_staff_mfa_reset_begin(p_actor_id uuid, p_target_id uuid, p_reason text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid; v_now timestamptz := clock_timestamp();
+begin
+  if private.mcy_content_review_actor(p_actor_id) <> 'owner' then
+    raise exception using errcode = '42501', message = 'owner_access_required';
+  end if;
+  if p_target_id is null or p_reason is null or p_reason not in ('lost_device', 'changed_device', 'suspected_compromise') then
+    raise exception using errcode = '22023', message = 'invalid_staff_mfa_reset';
+  end if;
+  if p_target_id = p_actor_id then raise exception using errcode = 'PT409', message = 'staff_mfa_self_reset'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('mcy-staff-mfa-reset:' || p_target_id::text, 0));
+  perform pg_advisory_xact_lock(hashtextextended('mcy-staff-mfa-actor:' || p_actor_id::text, 0));
+  if not exists (select 1 from private.role_assignments r where r.user_id = p_target_id and r.role in ('owner', 'teacher')
+      and r.status = 'active' and r.starts_at <= v_now and (r.ends_at is null or r.ends_at > v_now)) then
+    raise exception using errcode = 'PT409', message = 'staff_mfa_target_not_staff';
+  end if;
+  -- A reset left "started" by a crashed Edge call is closed as failed after two minutes; a newer one blocks a second reset.
+  update private.mcy_staff_mfa_resets set status = 'failed', finished_at = v_now
+    where target_id = p_target_id and status = 'started' and created_at < v_now - interval '2 minutes';
+  if exists (select 1 from private.mcy_staff_mfa_resets where target_id = p_target_id and status = 'started') then
+    raise exception using errcode = 'PT409', message = 'staff_mfa_reset_in_progress';
+  end if;
+  if (select count(*) from private.mcy_staff_mfa_resets where actor_id = p_actor_id and created_at > v_now - interval '24 hours') >= 10 then
+    raise exception using errcode = 'PT409', message = 'staff_mfa_reset_limit';
+  end if;
+  insert into private.mcy_staff_mfa_resets (actor_id, target_id, reason) values (p_actor_id, p_target_id, p_reason) returning id into v_id;
+  insert into private.mcy_staff_mfa_state (user_id, revoke_before, updated_at) values (p_target_id, v_now, v_now)
+    on conflict (user_id) do update set revoke_before = excluded.revoke_before, updated_at = excluded.updated_at;
+  return jsonb_build_object('reset_id', v_id, 'created_at', v_now);
+end $$;
+
+-- Phase 2: the same Owner closes their own started reset with the Auth result. A completed reset moves revoke_before again, so a
+-- token issued while the factors were being deleted is refused too.
+create function public.mcy_staff_mfa_reset_finish(p_actor_id uuid, p_reset_id uuid, p_ok boolean, p_factors_removed integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_row private.mcy_staff_mfa_resets%rowtype; v_now timestamptz := clock_timestamp();
+begin
+  if private.mcy_content_review_actor(p_actor_id) <> 'owner' then
+    raise exception using errcode = '42501', message = 'owner_access_required';
+  end if;
+  if p_reset_id is null or p_ok is null or (p_factors_removed is not null and p_factors_removed not between 0 and 20) then
+    raise exception using errcode = '22023', message = 'invalid_staff_mfa_reset';
+  end if;
+  select * into v_row from private.mcy_staff_mfa_resets where id = p_reset_id for update;
+  if not found or v_row.actor_id is distinct from p_actor_id or v_row.status <> 'started' then
+    raise exception using errcode = 'PT409', message = 'staff_mfa_reset_not_open';
+  end if;
+  update private.mcy_staff_mfa_resets set status = case when p_ok then 'completed' else 'failed' end,
+    factors_removed = p_factors_removed, finished_at = v_now where id = p_reset_id;
+  if p_ok and v_row.target_id is not null then
+    insert into private.mcy_staff_mfa_state (user_id, revoke_before, updated_at) values (v_row.target_id, v_now, v_now)
+      on conflict (user_id) do update set revoke_before = excluded.revoke_before, updated_at = excluded.updated_at;
+  end if;
+  return jsonb_build_object('reset_id', p_reset_id, 'status', case when p_ok then 'completed' else 'failed' end, 'finished_at', v_now);
+end $$;
+
+-- The Owner's recent reset log: ids, reason code, status and times only (the screen maps target ids to the roster's labels).
+create function public.mcy_staff_mfa_reset_log(p_actor_id uuid, p_limit integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if private.mcy_content_review_actor(p_actor_id) <> 'owner' then
+    raise exception using errcode = '42501', message = 'owner_access_required';
+  end if;
+  if p_limit is null or p_limit not between 1 and 20 then raise exception using errcode = '22023', message = 'invalid_staff_mfa_reset'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'actor_id', x.actor_id, 'target_id', x.target_id, 'reason', x.reason,
+      'status', x.status, 'created_at', x.created_at, 'finished_at', x.finished_at) order by x.created_at desc)
+    from (select * from private.mcy_staff_mfa_resets order by created_at desc limit p_limit) x), '[]'::jsonb);
+end $$;
+
+revoke all on function public.mcy_staff_mfa_policy(uuid), public.mcy_staff_mfa_reset_begin(uuid, uuid, text),
+  public.mcy_staff_mfa_reset_finish(uuid, uuid, boolean, integer), public.mcy_staff_mfa_reset_log(uuid, integer)
+  from public, anon, authenticated;
+grant execute on function public.mcy_staff_mfa_policy(uuid), public.mcy_staff_mfa_reset_begin(uuid, uuid, text),
+  public.mcy_staff_mfa_reset_finish(uuid, uuid, boolean, integer), public.mcy_staff_mfa_reset_log(uuid, integer)
+  to service_role;
