@@ -31,7 +31,7 @@ const tables = ['private.mcy_measure_config', 'private.mcy_measure_installs', 'p
 const services = ['public.mcy_measure_ingest(uuid,text,text,text,jsonb)', 'public.mcy_measure_forget(uuid)', 'public.mcy_owner_measure_config_get(uuid)',
   'public.mcy_owner_measure_config_set(uuid,boolean,text[],integer)', 'public.mcy_owner_measure_summary(uuid,integer)', 'public.mcy_owner_measure_purge_all(uuid,text)'];
 const helpers = ['private.mcy_measure_key(uuid)', 'private.mcy_measure_event_valid(jsonb)', 'private.mcy_measure_purge_expired(integer)',
-  'private.mcy_measure_config_json(private.mcy_measure_config)'];
+  'private.mcy_measure_config_json(private.mcy_measure_config)', 'private.mcy_measure_suppress(jsonb,jsonb)', 'private.mcy_measure_cell(jsonb,jsonb,text,text)'];
 const roles = ['public', 'anon', 'authenticated', 'service_role'];
 
 const keyOf = install => createHash('sha256').update(`mcy-measure-install:${install}`).digest('hex');
@@ -397,54 +397,199 @@ test('retention: rows past 90 days are deleted lazily (200 per ingest, all on an
 });
 
 test('Owner summary: counts with denominators, day-1 and day-7 return, first-day activation, only cohorts old enough', async () => {
+  // Every fictional install is repeated ten times, so each figure is built on 10 installs or more and nothing is suppressed: this test
+  // checks the arithmetic, the small-count tests below check the suppression.
   await clear();
-  const i1 = randomUUID(), i2 = randomUUID(), i3 = randomUUID(), i4 = randomUUID();
+  const copies = 10;
   const day = n => `${today} - ${n}`;
   await admin(async () => {
-    const inst = (install, first, last) => db.query(`insert into private.mcy_measure_installs values ($1, ${day(first)}, ${day(last)}, $2)`, [keyOf(install), VERSION]);
-    await inst(i1, 10, 3); await inst(i2, 10, 9); await inst(i3, 7, 0); await inst(i4, 1, 1);
+    for (let k = 0; k < copies; k++) {
+      const i1 = randomUUID(), i2 = randomUUID(), i3 = randomUUID(), i4 = randomUUID();
+      const inst = (install, first, last) => db.query(`insert into private.mcy_measure_installs values ($1, ${day(first)}, ${day(last)}, $2)`, [keyOf(install), VERSION]);
+      await inst(i1, 10, 3); await inst(i2, 10, 9); await inst(i3, 7, 0); await inst(i4, 1, 1);
+      const add = (install, offset, name, platform, attr = {}) => db.query(`insert into private.mcy_measure_events
+        (install_key, event_id, occurred_on, name, platform, app_version, source, programme_day, share_kind)
+        values ($1, gen_random_uuid(), ${day(offset)}, $2, $3, '1.0.8', $4, $5, $6)`, [keyOf(install), name, platform, attr.source ?? null, attr.day ?? null, attr.kind ?? null]);
+      // i1 (android): returned on day 1 and day 7, started a lesson on its first day.
+      await add(i1, 10, 'app_open', 'android'); await add(i1, 9, 'app_open', 'android'); await add(i1, 3, 'app_open', 'android');
+      await add(i1, 10, 'lesson_start', 'android', { source: 'chut' }); await add(i1, 10, 'lesson_complete', 'android', { source: 'chut' });
+      await add(i1, 10, 'checkin_open', 'android'); await add(i1, 10, 'checkin_save', 'android');
+      // i2 (android): never returned, started its first lesson only on its second day.
+      await add(i2, 10, 'app_open', 'android'); await add(i2, 9, 'lesson_start', 'android', { source: 'today' });
+      // i3 (web): returned on day 1 and (today) on day 7 but its day 7 is today, still running, so it is in the D1 cohort only; started a programme lesson on its first day, did programme days 1 and 2, shared twice.
+      await add(i3, 7, 'app_open', 'web'); await add(i3, 6, 'app_open', 'web'); await add(i3, 0, 'app_open', 'web');
+      await add(i3, 7, 'lesson_start', 'web', { source: 'programme' });
+      await add(i3, 7, 'programme_day_done', 'web', { day: 1 }); await add(i3, 6, 'programme_day_done', 'web', { day: 2 });
+      await add(i3, 6, 'share_tap', 'web', { kind: 'card' }); await add(i3, 0, 'share_tap', 'web', { kind: 'invite' });
+      // i4 (web): first seen yesterday: its day 1 is today, still running, so it is in neither cohort yet.
+      await add(i4, 1, 'app_open', 'web');
+    }
+  });
+  const s = await summary(O, 30);
+  assert.equal(s.min_n, 10);
+  assert.deepEqual(s.suppressed, {}, 'every figure is built on 10 installs or more');
+  assert.deepEqual(s.retention, {
+    d1: { cohort: 30, returned: 20 },
+    d7: { cohort: 20, returned: 10 },
+    activation: { cohort: 40, started_lesson_on_first_day: 20 },
+  });
+  assert.deepEqual(s.lessons, [
+    { source: 'chut', started: 10, completed: 10, started_installs: 10 },
+    { source: 'programme', started: 10, completed: 0, started_installs: 10 },
+    { source: 'today', started: 10, completed: 0, started_installs: 10 },
+  ]);
+  assert.deepEqual(s.programme, [{ day: 1, installs: 10, events: 10 }, { day: 2, installs: 10, events: 10 }]);
+  assert.deepEqual(s.checkin, { opens: 10, saves: 10, open_installs: 10, save_installs: 10 });
+  assert.deepEqual(s.share, { card: 10, invite: 10 });
+  assert.deepEqual(s.platforms, [{ platform: 'android', installs: 20 }, { platform: 'web', installs: 20 }]);
+  assert.deepEqual(s.events, { app_open: 80, lesson_start: 30, lesson_complete: 10, programme_day_done: 20, checkin_open: 10, checkin_save: 10, share_tap: 20 });
+  assert.deepEqual(s.active, { installs: 40, install_days: 90 }, 'install-days: 20 + 20 + 10 + 10 + 10 + 10 + 10 (days 10, 9, 7, 6, 3, 1, 0)');
+  assert.equal(s.totals.installs, 40);
+  assert.equal(s.totals.events, 180);
+  assert.equal(s.daily.length, 7, 'one row per day that has events (10, 9, 7, 6, 3, 1 and 0 days ago)');
+  assert.equal(s.daily.reduce((n, d) => n + d.app_open, 0), 80);
+  const first = s.daily[0];
+  assert.deepEqual([first.active_installs, first.app_open, first.lesson_start, first.lesson_complete, first.checkin_open, first.checkin_save], [20, 20, 10, 10, 10, 10], 'oldest day');
+  // A shorter range counts the installs first seen inside it and the events inside it only (i4 alone, with i1 and i3 events as returns).
+  const short = await summary(O, 5);
+  assert.deepEqual(short.retention, { d1: { cohort: 0, returned: 0 }, d7: { cohort: 0, returned: 0 }, activation: { cohort: 10, started_lesson_on_first_day: 0 } });
+  assert.equal(short.daily.length, 3);
+  assert.deepEqual(short.suppressed, {});
+});
+
+// A group may never hold exactly one hidden part while its total is shown (the part would be the total minus the others).
+const groupsOf = s => {
+  const groups = [];
+  for (const name of Object.keys(s.events)) groups.push([`events.${name}`, s.events[name], s.daily.map(d => d[name])]);
+  groups.push(['active.install_days', s.active.install_days, s.daily.map(d => d.active_installs)]);
+  groups.push(['events.lesson_start', s.events.lesson_start, s.lessons.map(l => l.started)]);
+  groups.push(['events.lesson_complete', s.events.lesson_complete, s.lessons.map(l => l.completed)]);
+  groups.push(['events.programme_day_done', s.events.programme_day_done, s.programme.map(p => p.events)]);
+  groups.push(['events.share_tap', s.events.share_tap, [s.share.card, s.share.invite]]);
+  groups.push(['active.installs', s.active.installs, s.platforms.map(p => p.installs)]);
+  groups.push(['totals.events', s.totals.events, Object.values(s.events)]);
+  return groups;
+};
+const assertNoLoneHidden = s => {
+  for (const [name, total, parts] of groupsOf(s)) {
+    if (total === null) continue;
+    const hidden = parts.filter(v => v === null).length;
+    assert.ok(hidden !== 1, `${name}: exactly one hidden part under a shown total`);
+    // And the visible parts never pretend to add up to the total when something is hidden.
+    if (hidden === 0) assert.ok(parts.reduce((n, v) => n + v, 0) <= total, `${name}: parts above the total`);
+  }
+  // Every null is explained, every explanation points at a null.
+  for (const reason of Object.values(s.suppressed)) assert.ok(reason === 'small' || reason === 'complement', reason);
+};
+
+test('small counts: 3 installs behind a figure give null ("small"), 12 installs give the number; zero stays zero', async () => {
+  await clear();
+  const day = n => `${today} - ${n}`;
+  const android = Array.from({ length: 12 }, () => randomUUID()), ios = Array.from({ length: 11 }, () => randomUUID()), web = Array.from({ length: 3 }, () => randomUUID());
+  await admin(async () => {
     const add = (install, offset, name, platform, attr = {}) => db.query(`insert into private.mcy_measure_events
       (install_key, event_id, occurred_on, name, platform, app_version, source, programme_day, share_kind)
       values ($1, gen_random_uuid(), ${day(offset)}, $2, $3, '1.0.8', $4, $5, $6)`, [keyOf(install), name, platform, attr.source ?? null, attr.day ?? null, attr.kind ?? null]);
-    // i1 (android): returned on day 1 and day 7, started a lesson on its first day.
-    await add(i1, 10, 'app_open', 'android'); await add(i1, 9, 'app_open', 'android'); await add(i1, 3, 'app_open', 'android');
-    await add(i1, 10, 'lesson_start', 'android', { source: 'chut' }); await add(i1, 10, 'lesson_complete', 'android', { source: 'chut' });
-    await add(i1, 10, 'checkin_open', 'android'); await add(i1, 10, 'checkin_save', 'android');
-    // i2 (android): never returned, started its first lesson only on its second day.
-    await add(i2, 10, 'app_open', 'android'); await add(i2, 9, 'lesson_start', 'android', { source: 'today' });
-    // i3 (web): returned on day 1 and (today) on day 7 but its day 7 is today, still running, so it is in the D1 cohort only; started a programme lesson on its first day, did programme days 1 and 2, shared twice.
-    await add(i3, 7, 'app_open', 'web'); await add(i3, 6, 'app_open', 'web'); await add(i3, 0, 'app_open', 'web');
-    await add(i3, 7, 'lesson_start', 'web', { source: 'programme' });
-    await add(i3, 7, 'programme_day_done', 'web', { day: 1 }); await add(i3, 6, 'programme_day_done', 'web', { day: 2 });
-    await add(i3, 6, 'share_tap', 'web', { kind: 'card' }); await add(i3, 0, 'share_tap', 'web', { kind: 'invite' });
-    // i4 (web): first seen yesterday: its day 1 is today, still running, so it is in neither cohort yet.
-    await add(i4, 1, 'app_open', 'web');
+    for (const [list, platform, source] of [[android, 'android', 'today'], [ios, 'ios', 'explore'], [web, 'web', 'chut']]) {
+      for (const install of list) {
+        await db.query(`insert into private.mcy_measure_installs values ($1, ${day(10)}, ${day(3)}, $2)`, [keyOf(install), VERSION]);
+        await add(install, 10, 'app_open', platform);
+        await add(install, 10, 'lesson_start', platform, { source });
+      }
+    }
+    // D1: android and ios come back the next day (23 of 26), web does not (3 did not return).
+    for (const install of [...android, ...ios]) await add(install, 9, 'app_open', ios.includes(install) ? 'ios' : 'android');
+    // D7: only the three web installs come back.
+    for (const install of web) await add(install, 3, 'app_open', 'web');
+    // Programme day 1 by 12 installs, day 2 by 3 installs.
+    for (const install of android) await add(install, 10, 'programme_day_done', 'android', { day: 1 });
+    for (const install of web) await add(install, 10, 'programme_day_done', 'web', { day: 2 });
   });
   const s = await summary(O, 30);
-  assert.deepEqual(s.retention, {
-    d1: { cohort: 3, returned: 2 },
-    d7: { cohort: 2, returned: 1 },
-    activation: { cohort: 4, started_lesson_on_first_day: 2 },
-  });
-  assert.deepEqual(s.lessons, [
-    { source: 'chut', started: 1, completed: 1, started_installs: 1 },
-    { source: 'programme', started: 1, completed: 0, started_installs: 1 },
-    { source: 'today', started: 1, completed: 0, started_installs: 1 },
-  ]);
-  assert.deepEqual(s.programme, [{ day: 1, installs: 1, events: 1 }, { day: 2, installs: 1, events: 1 }]);
-  assert.deepEqual(s.checkin, { opens: 1, saves: 1, open_installs: 1, save_installs: 1 });
-  assert.deepEqual(s.share, { card: 1, invite: 1 });
-  assert.deepEqual(s.platforms, [{ platform: 'android', installs: 2 }, { platform: 'web', installs: 2 }]);
-  assert.equal(s.totals.installs, 4);
-  assert.equal(s.totals.events, 18);
-  assert.equal(s.daily.length, 7, 'one row per day that has events (10, 9, 7, 6, 3, 1 and 0 days ago)');
-  assert.equal(s.daily.reduce((n, d) => n + d.app_open, 0), 8);
-  const first = s.daily[0];
-  assert.deepEqual([first.active_installs, first.app_open, first.lesson_start, first.lesson_complete, first.checkin_open, first.checkin_save], [2, 2, 1, 1, 1, 1], 'oldest day');
-  // A shorter range counts the installs first seen inside it and the events inside it only (i4 alone, with i1 and i3 events as returns).
-  const short = await summary(O, 5);
-  assert.deepEqual(short.retention, { d1: { cohort: 0, returned: 0 }, d7: { cohort: 0, returned: 0 }, activation: { cohort: 1, started_lesson_on_first_day: 0 } });
-  assert.equal(short.daily.length, 3);
+  const d10 = s.daily.find(d => d.day === s.daily[0].day), d3 = s.daily[2];
+  assert.equal(s.daily.length, 3);
+  // Per cell: 12 and 11 installs are shown, 3 installs are not.
+  assert.deepEqual(s.platforms, [{ platform: 'android', installs: 12 }, { platform: 'ios', installs: null }, { platform: 'web', installs: null }]);
+  assert.equal(s.suppressed['platforms.web'], 'small');
+  assert.equal(s.suppressed['platforms.ios'], 'complement', 'the smallest other platform hides too, or web = 26 - 12 - 11');
+  assert.equal(s.active.installs, 26, 'the total is built on 26 installs: shown');
+  assert.deepEqual([d3.active_installs, d3.app_open], [null, null], '3 active installs on that day');
+  assert.deepEqual([s.suppressed[`daily.${d3.day}.active_installs`], s.suppressed[`daily.${d3.day}.app_open`]], ['small', 'small']);
+  assert.equal(d10.app_open, 26);
+  assert.equal(d10.lesson_start, 26);
+  assert.equal(d10.checkin_open, 0, 'nobody opened a check-in: a true zero, not hidden');
+  assert.equal(s.events.checkin_open, 0);
+  assert.equal(s.checkin.opens, 0);
+  // Lessons by entry point: today (12) shown, chut (3) small, explore (11) hidden as its complement.
+  assert.deepEqual(s.lessons.map(l => [l.source, l.started, l.started_installs]), [['chut', null, null], ['explore', null, null], ['today', 12, 12]]);
+  assert.deepEqual([s.suppressed['lessons.chut.started'], s.suppressed['lessons.explore.started']], ['small', 'complement']);
+  assert.equal(s.events.lesson_start, 26);
+  // Programme: day 2 (3 installs) is small; day 1 (12) would then be the total minus day 2's secret, so day 1 hides as its complement
+  // and the total (15 events) stays: two hidden parts under it, neither derivable.
+  assert.deepEqual(s.programme, [{ day: 1, installs: null, events: null }, { day: 2, installs: null, events: null }]);
+  assert.equal(s.suppressed['programme.2'], 'small');
+  assert.equal(s.suppressed['programme.1'], 'complement');
+  assert.equal(s.events.programme_day_done, 15);
+  // Retention: D1 23 of 26 returned; the 3 who did not are a small cell, so "returned" is hidden as its complement (23 = 26 - 3).
+  assert.deepEqual(s.retention.d1, { cohort: 26, returned: null });
+  assert.equal(s.suppressed['retention.d1.returned'], 'complement');
+  // D7: 3 of 26 returned: small.
+  assert.deepEqual(s.retention.d7, { cohort: 26, returned: null });
+  assert.equal(s.suppressed['retention.d7.returned'], 'small');
+  assert.deepEqual(s.retention.activation, { cohort: 26, started_lesson_on_first_day: 26 });
+  assert.equal(Object.keys(s.suppressed).some(k => k.endsWith('.not')), false, 'the implicit parts are never reported');
+  assertNoLoneHidden(s);
+  // Nothing hidden is ever reported as a zero.
+  for (const [path, reason] of Object.entries(s.suppressed)) assert.ok(reason, path);
+});
+
+test('small counts: with 3 installs in all every figure, every total and the stored day range are hidden', async () => {
+  await clear();
+  const few = Array.from({ length: 3 }, () => randomUUID());
+  for (const install of few) await ingest(install, [ev('app_open'), ev('lesson_start', { source: 'today' }), ev('share_tap', { kind: 'card' })], { platform: 'web' });
+  const s = await summary(O, 7);
+  assert.equal(s.daily.length, 1);
+  assert.deepEqual(s.daily[0], { day: s.daily[0].day, active_installs: null, app_open: null, lesson_start: null, lesson_complete: 0, programme_day_done: 0,
+    checkin_open: 0, checkin_save: 0, share_tap: null });
+  assert.deepEqual(s.events, { app_open: null, lesson_start: null, lesson_complete: 0, programme_day_done: 0, checkin_open: 0, checkin_save: 0, share_tap: null });
+  assert.deepEqual(s.active, { installs: null, install_days: null });
+  assert.deepEqual(s.lessons, [{ source: 'today', started: null, completed: 0, started_installs: null }]);
+  assert.deepEqual(s.share, { card: null, invite: 0 });
+  assert.deepEqual(s.platforms, [{ platform: 'web', installs: null }]);
+  assert.deepEqual(s.retention.activation, { cohort: null, started_lesson_on_first_day: null });
+  assert.deepEqual(s.totals, { installs: null, events: null, oldest_day: null, newest_day: null });
+  assert.equal(JSON.stringify(s).includes(':3') || JSON.stringify(s).includes(':9'), false, 'no 3 (installs) or 9 (events) anywhere in the answer');
+  assert.ok(Object.values(s.suppressed).every(r => r === 'small'));
+  assertNoLoneHidden(s);
+  // Ten more installs lift the shared figures over the floor; what only the first three did stays hidden.
+  for (let i = 0; i < 10; i++) await ingest(randomUUID(), [ev('app_open')], { platform: 'web' });
+  const more = await summary(O, 7);
+  assert.deepEqual([more.active.installs, more.events.app_open, more.platforms[0].installs, more.totals.installs], [13, 13, 13, 13]);
+  assert.deepEqual([more.events.lesson_start, more.events.share_tap, more.share.card], [null, null, null]);
+  assert.equal(more.totals.events, 19);
+  assert.equal(more.suppressed['totals.events'], undefined);
+  // totals.events = 19 is shown, so of its parts app_open (13) is visible and lesson_start and share_tap (3 each) are both hidden: two, never one.
+  assertNoLoneHidden(more);
+});
+
+test('small counts: the suppression helper, rule by rule (primary, complement, total when no part is left, repeat across groups)', async () => {
+  const run = (cells, groups) => admin(() => q(db, 'select private.mcy_measure_suppress($1::jsonb, $2::jsonb) as v', [JSON.stringify(cells), JSON.stringify(groups)]));
+  const c = (v, n = v) => ({ v, n });
+  // Primary: 1 to 9 installs; 0 and 10 are shown.
+  assert.deepEqual(await run({ a: c(0), b: c(1), c: c(9), d: c(10), e: c(40, 9) }, []), { b: 'small', c: 'small', e: 'small' });
+  // Complement: the smallest visible non-zero part goes with the lone hidden one.
+  assert.deepEqual(await run({ t: c(40), a: c(3), b: c(12), z: c(0), d: c(25) }, [{ total: 't', parts: ['a', 'b', 'z', 'd'] }]), { a: 'small', b: 'complement' });
+  // Two hidden parts already: nothing more.
+  assert.deepEqual(await run({ t: c(40), a: c(3), b: c(4), d: c(33) }, [{ total: 't', parts: ['a', 'b', 'd'] }]), { a: 'small', b: 'small' });
+  // No other visible non-zero part: the total is hidden instead.
+  assert.deepEqual(await run({ t: c(12), a: c(3), z: c(0) }, [{ total: 't', parts: ['a', 'z'] }]), { a: 'small', t: 'complement' });
+  // A hidden total needs no complement.
+  assert.deepEqual(await run({ t: c(5), a: c(3), b: c(2) }, [{ total: 't', parts: ['a', 'b'] }]), { t: 'small', a: 'small', b: 'small' });
+  // Repeat: hiding b in group 1 leaves b alone in group 2, so group 2 hides its smallest other part too.
+  assert.deepEqual(await run({ t1: c(40), t2: c(50), a: c(3), b: c(12), d: c(25), e: c(20), f: c(18) },
+    [{ total: 't1', parts: ['a', 'b', 'd'] }, { total: 't2', parts: ['b', 'e', 'f'] }]), { a: 'small', b: 'complement', f: 'complement' });
+  // Not callable by any API role.
+  await refused(() => q(db, "select private.mcy_measure_suppress('{}'::jsonb, '[]'::jsonb) as v"), '42501');
 });
 
 test('Owner summary range: 1 to 90 days only; empty data gives zeros and empty lists, not errors', async () => {

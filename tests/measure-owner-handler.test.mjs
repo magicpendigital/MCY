@@ -18,22 +18,43 @@ const OWNER_RPCS = ['mcy_owner_measure_config_get', 'mcy_owner_measure_config_se
 const config = { enabled: true, accepted_consent_versions: ['measure-2026-12'], revision: 3, updated_at: '2026-12-19T02:00:00+00:00' };
 const configGet = { ...config, installs: 41, events: 812, events_today: 120, new_installs_today: 4,
   limits: { events_per_day: 10000, new_installs_per_day: 500, events_per_install_per_day: 40, retention_days: 90 } };
-const dailyRow = (d, active, n) => ({ day: d, active_installs: active, app_open: n, lesson_start: n, lesson_complete: n - 1, programme_day_done: 1,
-  checkin_open: 2, checkin_save: 1, share_tap: 0 });
+// The database answer after its small-count rule ran: a figure built on 1 to 9 installs is null and named in `suppressed` ("small"),
+// and so is a part hidden so that it cannot be found by subtraction ("complement"); every shown figure is 0 or at least 10.
+const dailyRow = (d, f) => ({ day: d, active_installs: 0, app_open: 0, lesson_start: 0, lesson_complete: 0, programme_day_done: 0,
+  checkin_open: 0, checkin_save: 0, share_tap: 0, ...f });
 const summary = {
-  from: '2026-11-20', to: '2026-12-19', days: 30,
-  daily: [dailyRow('2026-12-18', 12, 20), dailyRow('2026-12-19', 9, 10)],
+  from: '2026-11-20', to: '2026-12-19', days: 30, min_n: 10,
+  daily: [
+    dailyRow('2026-12-18', { active_installs: 12, app_open: 20, lesson_start: 20, lesson_complete: 19, programme_day_done: 11, checkin_open: 30, checkin_save: 12 }),
+    dailyRow('2026-12-19', { active_installs: null, app_open: null, lesson_start: null, lesson_complete: null, programme_day_done: null, share_tap: null }),
+  ],
+  events: { app_open: 30, lesson_start: 31, lesson_complete: 24, programme_day_done: 15, checkin_open: 30, checkin_save: 12, share_tap: null },
+  active: { installs: 30, install_days: 21 },
   lessons: [
     { source: 'today', started: 24, completed: 18, started_installs: 15 },
-    { source: 'chut', started: 7, completed: 6, started_installs: 5 },
-    { source: 'explore', started: 12, completed: 14, started_installs: 9 },
+    { source: 'chut', started: null, completed: null, started_installs: null },
+    { source: 'explore', started: 12, completed: 14, started_installs: 10 },
   ],
-  programme: [{ day: 1, installs: 11, events: 11 }, { day: 3, installs: 4, events: 4 }],
-  checkin: { opens: 30, saves: 12, open_installs: 9, save_installs: 6 },
-  share: { card: 3, invite: 1 },
-  retention: { d1: { cohort: 24, returned: 9 }, d7: { cohort: 6, returned: 2 }, activation: { cohort: 30, started_lesson_on_first_day: 21 } },
-  platforms: [{ platform: 'android', installs: 18 }, { platform: 'web', installs: 12 }],
+  programme: [{ day: 1, installs: 11, events: 11 }, { day: 3, installs: null, events: null }],
+  checkin: { opens: 30, saves: 12, open_installs: 20, save_installs: 12 },
+  share: { card: null, invite: null },
+  retention: { d1: { cohort: 32, returned: 12 }, d7: { cohort: null, returned: null }, activation: { cohort: 30, started_lesson_on_first_day: 21 } },
+  platforms: [{ platform: 'android', installs: 18 }, { platform: 'ios', installs: null }, { platform: 'web', installs: null }],
   totals: { installs: 41, events: 812, oldest_day: '2026-11-21', newest_day: '2026-12-19' },
+  suppressed: {
+    'daily.2026-12-19.active_installs': 'small', 'daily.2026-12-19.app_open': 'small', 'daily.2026-12-19.lesson_start': 'small',
+    'daily.2026-12-19.lesson_complete': 'small', 'daily.2026-12-19.programme_day_done': 'small', 'daily.2026-12-19.share_tap': 'small',
+    'events.share_tap': 'small', 'lessons.chut.started': 'small', 'lessons.chut.completed': 'small', 'programme.3': 'small',
+    'share.card': 'complement', 'share.invite': 'small', 'retention.d7.cohort': 'small', 'retention.d7.returned': 'small',
+    'platforms.ios': 'small', 'platforms.web': 'complement',
+  },
+};
+const zeroSummary = {
+  from: '2026-12-13', to: '2026-12-19', days: 7, min_n: 10, daily: [], lessons: [], programme: [], platforms: [],
+  events: { app_open: 0, lesson_start: 0, lesson_complete: 0, programme_day_done: 0, checkin_open: 0, checkin_save: 0, share_tap: 0 },
+  active: { installs: 0, install_days: 0 }, checkin: { opens: 0, saves: 0, open_installs: 0, save_installs: 0 }, share: { card: 0, invite: 0 },
+  retention: { d1: { cohort: 0, returned: 0 }, d7: { cohort: 0, returned: 0 }, activation: { cohort: 0, started_lesson_on_first_day: 0 } },
+  totals: { installs: 0, events: 0, oldest_day: null, newest_day: null }, suppressed: {},
 };
 
 function fake(rpc) {
@@ -64,7 +85,7 @@ test('config get and set call the Owner RPCs with the token actor and return a n
   assert.equal(await handleMeasureOwner({ action: 'read_ai' }, OWNER, server), null, 'other actions pass through');
 });
 
-test('summary: rates exist only from 10 people or starts; counts always stay; the shape is fixed', async () => {
+test('summary: rates exist only from 10 people or starts; counts always stay; hidden figures stay null with their reason; the shape is fixed', async () => {
   const { calls, server } = fake(ok(summary));
   const { status, body } = await handleMeasureOwner({ action: 'owner_measure_summary', days: 30 }, OWNER, server);
   assert.equal(status, 200);
@@ -72,37 +93,73 @@ test('summary: rates exist only from 10 people or starts; counts always stay; th
   assert.equal(body.minSample, MEASURE_MIN_SAMPLE);
   assert.deepEqual(body.range, { from: '2026-11-20', to: '2026-12-19', days: 30 });
   assert.deepEqual(body.active, { installs: 30, perDay: 0.7 });
-  assert.deepEqual(body.events, { app_open: 30, lesson_start: 30, lesson_complete: 28, programme_day_done: 2, checkin_open: 4, checkin_save: 2, share_tap: 0 });
-  assert.deepEqual(body.retention.d1, { cohort: 24, count: 9, rate: 0.375 });
-  assert.deepEqual(body.retention.d7, { cohort: 6, count: 2, rate: null }, 'n = 6: no rate');
+  assert.deepEqual(body.events, { app_open: 30, lesson_start: 31, lesson_complete: 24, programme_day_done: 15, checkin_open: 30, checkin_save: 12, share_tap: null },
+    'the database totals, never re-summed from the days (a hidden day would be read as 0)');
+  assert.deepEqual(body.retention.d1, { cohort: 32, count: 12, rate: 0.375 });
+  assert.deepEqual(body.retention.d7, { cohort: null, count: null, rate: null }, 'hidden cohort: no figure, no rate');
   assert.deepEqual(body.retention.activation, { cohort: 30, count: 21, rate: 0.7 });
-  assert.deepEqual(body.lessons.map(l => [l.source, l.started, l.completed, l.rate]), [['today', 24, 18, 0.75], ['chut', 7, 6, null], ['explore', 12, 14, null]],
-    'below 10 starts or more completions than starts: no rate');
-  assert.deepEqual(body.programme.map(p => p.installs), [11, 0, 4, 0, 0, 0, 0]);
-  assert.deepEqual(body.checkin, { opens: 30, saves: 12, openInstalls: 9, saveInstalls: 6, rate: null });
-  assert.deepEqual(body.platforms, { web: 12, android: 18, ios: 0 });
+  assert.deepEqual(body.lessons.map(l => [l.source, l.started, l.completed, l.startedInstalls, l.rate]),
+    [['today', 24, 18, 15, 0.75], ['chut', null, null, null, null], ['explore', 12, 14, 10, null]], 'hidden or more completions than starts: no rate');
+  assert.deepEqual(body.programme.map(p => p.installs), [11, 0, null, 0, 0, 0, 0], 'a day nobody did is 0, a hidden day is null');
+  assert.deepEqual(body.checkin, { opens: 30, saves: 12, openInstalls: 20, saveInstalls: 12, rate: 0.6 });
+  assert.deepEqual(body.share, { card: null, invite: null });
+  assert.deepEqual(body.platforms, { web: null, android: 18, ios: null });
   assert.deepEqual(body.totals, { installs: 41, events: 812, oldestDay: '2026-11-21', newestDay: '2026-12-19' });
+  assert.deepEqual(body.hidden, {
+    'events.share_tap': 'small', 'lessons.chut.started': 'small', 'lessons.chut.completed': 'small', 'programme.3': 'small',
+    'share.card': 'complement', 'share.invite': 'small', 'retention.d7.cohort': 'small', 'retention.d7.count': 'small',
+    'platforms.ios': 'small', 'platforms.web': 'complement',
+  });
   assert.equal(JSON.stringify(body).includes('install_key'), false);
 
-  for (const [part, whole, rate] of [[0, 0, null], [9, 9, null], [3, 10, 0.3], [11, 10, null], [-1, 20, null]]) assert.equal(measureRate(part, whole), rate);
-  const empty = readMeasureSummary({ ...summary, daily: [], lessons: [], programme: [], platforms: [],
-    retention: { d1: { cohort: 0, returned: 0 }, d7: { cohort: 0, returned: 0 }, activation: { cohort: 0, started_lesson_on_first_day: 0 } },
-    totals: { installs: 0, events: 0, oldest_day: null, newest_day: null } });
+  for (const [part, whole, rate] of [[0, 0, null], [9, 9, null], [3, 10, 0.3], [11, 10, null], [-1, 20, null], [null, 20, null], [5, null, null]]) assert.equal(measureRate(part, whole), rate);
+  const empty = readMeasureSummary(zeroSummary);
   assert.equal(empty.active.installs, 0);
+  assert.equal(empty.active.perDay, 0);
   assert.equal(empty.retention.d1.rate, null);
+  assert.deepEqual(empty.hidden, {});
+  // Everything hidden (3 installs in all): nulls throughout, no day range, and a null per-day average rather than 0.
+  const few = readMeasureSummary({ ...zeroSummary, active: { installs: null, install_days: null }, events: { ...zeroSummary.events, app_open: null },
+    totals: { installs: null, events: null, oldest_day: null, newest_day: null },
+    suppressed: { 'active.installs': 'small', 'active.install_days': 'small', 'events.app_open': 'small', 'totals.installs': 'small', 'totals.events': 'small' } });
+  assert.deepEqual(few.active, { installs: null, perDay: null });
+  assert.deepEqual(few.hidden, { 'active.installs': 'small', 'active.perDay': 'small', 'events.app_open': 'small', 'totals.installs': 'small', 'totals.events': 'small' });
 });
 
 test('summary: an unexpected database answer is a 503, never passed through', async () => {
+  const without = key => { const copy = { ...summary.suppressed }; delete copy[key]; return copy; };
   const odd = [
-    { ...summary, lessons: [{ source: 'elsewhere', started: 1, completed: 0, started_installs: 1 }] },
-    { ...summary, programme: [{ day: 8, installs: 1, events: 1 }] },
-    { ...summary, platforms: [{ platform: 'desktop', installs: 1 }] },
-    { ...summary, daily: [{ ...dailyRow('2026-12-19', 1, 1), app_open: -1 }] },
-    { ...summary, retention: { ...summary.retention, d1: { cohort: '24', returned: 9 } } },
+    { ...summary, lessons: [{ source: 'elsewhere', started: 10, completed: 0, started_installs: 10 }] },
+    { ...summary, programme: [{ day: 8, installs: 10, events: 10 }] },
+    { ...summary, platforms: [{ platform: 'desktop', installs: 10 }] },
+    { ...summary, daily: [dailyRow('2026-12-19', { app_open: -1 })] },
+    { ...summary, retention: { ...summary.retention, d1: { cohort: '24', returned: 12 } } },
     { ...summary, from: '19/12/2026' },
-    { ...summary, checkin: { opens: 1, saves: 1, open_installs: 1 } },
+    { ...summary, checkin: { opens: 30, saves: 12, open_installs: 20 } },
+    // Small-count rule: a shown figure from 1 to 9 means the database rule did not run.
+    { ...summary, platforms: [{ platform: 'android', installs: 7 }, ...summary.platforms.slice(1)] },
+    { ...summary, retention: { ...summary.retention, d1: { cohort: 32, returned: 9 } } },
+    { ...summary, daily: [{ ...summary.daily[0], active_installs: 3 }, summary.daily[1]] },
+    { ...summary, checkin: { ...summary.checkin, open_installs: 9 } },
+    // A null without its reason (it would otherwise read as 0), a reason without its null, an unknown reason, a lower floor.
+    { ...summary, events: { ...summary.events, app_open: null } },
+    { ...summary, suppressed: without('platforms.web') },
+    { ...summary, suppressed: without('daily.2026-12-19.app_open') },
+    { ...summary, suppressed: { ...summary.suppressed, 'events.app_open': 'small' } },
+    { ...summary, suppressed: { ...summary.suppressed, 'events.nothing_here': 'small' } },
+    { ...summary, suppressed: { ...summary.suppressed, 'share.card': 'tiny' } },
+    { ...summary, suppressed: [] },
+    { ...summary, suppressed: undefined },
+    { ...summary, min_n: 5 },
+    { ...summary, min_n: undefined },
+    // Half-hidden pairs and a day range that would date a hidden total.
+    { ...summary, lessons: [{ source: 'chut', started: null, completed: null, started_installs: 10 }] },
+    { ...summary, programme: [{ day: 3, installs: null, events: 10 }] },
+    { ...summary, totals: { ...summary.totals, events: null }, suppressed: { ...summary.suppressed, 'totals.events': 'small' } },
     null, [],
   ];
+  // Each case breaks one thing only: the unchanged fixture passes.
+  assert.equal((await handleMeasureOwner({ action: 'owner_measure_summary', days: 7 }, OWNER, fake(ok(summary)).server)).status, 200);
   for (const data of odd) assert.deepEqual(await handleMeasureOwner({ action: 'owner_measure_summary', days: 7 }, OWNER, fake(ok(data)).server),
     { status: 503, body: { error: 'measure_unavailable' } }, JSON.stringify(data)?.slice(0, 80));
   const badGet = [{ ...configGet, limits: null }, { ...configGet, accepted_consent_versions: ['BAD VERSION'] }, { ...configGet, revision: 0 }, { ...configGet, events_today: 1.5 }];

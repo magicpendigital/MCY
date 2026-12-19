@@ -27,7 +27,7 @@
 -- (lazy purge, forget, key rotation, Owner delete-all) holds the purge lock first, so two deleters never lock the same rows in opposite
 -- order (events first vs install first through the cascade). Plain inserts and updates of ingest touch only their own install's rows,
 -- which the per-install lock already serialises. tests/measure-handler.test.mjs checks this order in the source.
--- Owner: mcy_owner_measure_config_get / _set (optimistic revision, audited), _summary (aggregates with denominators), _purge_all (typed
+-- Owner: mcy_owner_measure_config_get / _set (optimistic revision, audited), _summary (aggregates with denominators, small counts suppressed in the database), _purge_all (typed
 -- confirmation, audited). Owner only (private.mcy_live_require_owner from 20261203141401).
 -- Expand-only. RLS on, every table privilege revoked from public, anon, authenticated, service_role; RPCs security definer with an empty
 -- search_path, EXECUTE for service_role only; errors: 22023 invalid, 42501 forbidden, PT409 conflict, PT429 limit (never 40001/40P01).
@@ -345,22 +345,79 @@ begin
       then pg_catalog.jsonb_build_object('warning', 'enabled_without_accepted_versions') else '{}'::jsonb end;
 end $$;
 
--- Aggregates for the Owner screen. Every figure comes with its denominator; hiding a rate for a small sample is the screen's job.
+-- Aggregates for the Owner screen. Every figure comes with its denominator.
+-- SMALL COUNTS (Owner decision 19/12/2026): the database itself hides any figure that could single out a device, so no caller of this RPC
+-- (the Edge, a log, a future screen) ever receives one. Each reported figure is a "cell" {v: value, n: distinct installs behind it}:
+--  * Primary rule: a cell with 1 to 9 installs behind it is returned as null and listed in "suppressed" as 'small' (shown "ít hơn 10").
+--    A cell with 0 installs is a true 0 and stays 0 (it singles nobody out). This covers active installs per day and in the range, every
+--    event count (per day and per range), every lesson entry point, programme day, share kind, platform, check-in, the retention cohorts
+--    and their numerators, and the stored totals. A total is shown only when it is itself built on 10 installs or more.
+--  * Complementary rule: within every group whose parts add up to a total that is shown (each event's days; the daily active installs;
+--    lesson starts and completions per entry point; programme days; share kinds; platforms; the seven event totals; each retention
+--    cohort split into "returned" and the implicit "did not return"), a group may never have exactly one hidden part, or that part would
+--    be the total minus the others. When it has exactly one, the smallest other non-zero visible part is also hidden, as 'complement'
+--    (shown "ẩn", never "ít hơn 10", because it may be 10 or more); with no such part the total is hidden instead. The pass repeats until no
+--    group changes, so a cell hidden by one group is protected in every other group it belongs to.
+--  * Not covered (stated in the plan): differences between two answers (two ranges, or the same range on two days) can still narrow a
+--    figure down; the screen reads one range at a time and no export exists.
 -- Retention is classic day-N: an install first seen on day X "returned" on D1 when it has an app_open on X + 1 (D7: X + 7); only
 -- cohorts whose target day is already finished are counted (first seen 2 days ago for D1, 8 days ago for D7). Activation: a lesson_start on the first day seen.
+
+-- p_cells {"path": {"v": value, "n": installs}}, p_groups [{"total": "path", "parts": ["path", ...]}]; returns {"path": "small" | "complement"}.
+create function private.mcy_measure_suppress(p_cells jsonb, p_groups jsonb) returns jsonb language plpgsql immutable set search_path = '' as $$
+declare
+  v_min constant integer := 10;
+  v_hidden jsonb;
+  v_group jsonb;
+  v_changed boolean := true;
+  v_count integer;
+  v_pick text;
+begin
+  select coalesce(pg_catalog.jsonb_object_agg(c.key, 'small'::text), '{}'::jsonb) into v_hidden
+  from pg_catalog.jsonb_each(p_cells) as c(key, value)
+  where (c.value ->> 'n')::bigint between 1 and v_min - 1;
+  while v_changed loop
+    v_changed := false;
+    for v_group in select g.value from pg_catalog.jsonb_array_elements(p_groups) as g(value) loop
+      continue when v_hidden ? (v_group ->> 'total');
+      select pg_catalog.count(*)::integer into v_count
+      from pg_catalog.jsonb_array_elements_text(v_group -> 'parts') as p(key) where v_hidden ? p.key;
+      continue when v_count <> 1;
+      select p.key into v_pick
+      from pg_catalog.jsonb_array_elements_text(v_group -> 'parts') as p(key)
+      where not (v_hidden ? p.key) and coalesce((p_cells -> p.key ->> 'v')::bigint, 0) > 0
+      order by (p_cells -> p.key ->> 'v')::bigint, p.key collate "C" limit 1;
+      v_hidden := v_hidden || pg_catalog.jsonb_build_object(coalesce(v_pick, v_group ->> 'total'), 'complement'::text);
+      v_changed := true;
+    end loop;
+  end loop;
+  return v_hidden;
+end $$;
+
+-- One reported figure: null when hidden, else the value (or the install count, p_field 'n'); a path with no cell is a true 0.
+create function private.mcy_measure_cell(p_cells jsonb, p_hidden jsonb, p_key text, p_field text default 'v') returns bigint
+language sql immutable set search_path = '' as $$
+  select case when p_hidden ? p_key then null else coalesce((p_cells -> p_key ->> p_field)::bigint, 0) end
+$$;
+
 create function public.mcy_owner_measure_summary(p_actor uuid, p_days integer)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_today date := (pg_catalog.now() at time zone 'Asia/Ho_Chi_Minh')::date;
   v_from date;
+  v_cells jsonb;
+  v_groups jsonb;
+  v_hidden jsonb;
+  v_retention jsonb;
+  v_installs bigint;
+  v_all_events bigint;
+  v_all_installs bigint;
+  v_oldest date;
+  v_newest date;
   v_daily jsonb;
   v_lessons jsonb;
   v_programme jsonb;
-  v_checkin jsonb;
-  v_share jsonb;
-  v_retention jsonb;
   v_platforms jsonb;
-  v_totals jsonb;
 begin
   perform private.mcy_live_require_owner(p_actor);
   if p_days is null or p_days not between 1 and 90 then
@@ -369,71 +426,129 @@ begin
   perform private.mcy_measure_purge_expired(null);
   v_from := v_today - (p_days - 1);
 
-  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('day', d.day, 'active_installs', d.active_installs,
-      'app_open', d.app_open, 'lesson_start', d.lesson_start, 'lesson_complete', d.lesson_complete,
-      'programme_day_done', d.programme_day_done, 'checkin_open', d.checkin_open, 'checkin_save', d.checkin_save, 'share_tap', d.share_tap)
-    order by d.day), '[]'::jsonb) into v_daily
-  from (select e.occurred_on as day, pg_catalog.count(distinct e.install_key) as active_installs,
-      pg_catalog.count(*) filter (where e.name = 'app_open') as app_open,
-      pg_catalog.count(*) filter (where e.name = 'lesson_start') as lesson_start,
-      pg_catalog.count(*) filter (where e.name = 'lesson_complete') as lesson_complete,
-      pg_catalog.count(*) filter (where e.name = 'programme_day_done') as programme_day_done,
-      pg_catalog.count(*) filter (where e.name = 'checkin_open') as checkin_open,
-      pg_catalog.count(*) filter (where e.name = 'checkin_save') as checkin_save,
-      pg_catalog.count(*) filter (where e.name = 'share_tap') as share_tap
-    from private.mcy_measure_events e where e.occurred_on between v_from and v_today group by e.occurred_on) d;
+  -- 1. Every figure of the range in one pass: v = events (installs for the "active" and platform cells), n = distinct installs.
+  select coalesce(pg_catalog.jsonb_object_agg(g.key, pg_catalog.jsonb_build_object('v', g.v, 'n', g.n)), '{}'::jsonb) into v_cells
+  from (select case
+      when grouping(e.occurred_on) = 0 and grouping(e.name) = 0
+        then 'daily.' || pg_catalog.to_char(e.occurred_on, 'YYYY-MM-DD') || '.' || e.name
+      when grouping(e.occurred_on) = 0 then 'daily.' || pg_catalog.to_char(e.occurred_on, 'YYYY-MM-DD') || '.active_installs'
+      when grouping(e.source) = 0 then case when e.source is not null
+        then 'lessons.' || e.source || case when e.name = 'lesson_start' then '.started' else '.completed' end end
+      when grouping(e.programme_day) = 0 then case when e.programme_day is not null then 'programme.' || e.programme_day::text end
+      when grouping(e.share_kind) = 0 then case when e.share_kind is not null then 'share.' || e.share_kind end
+      when grouping(e.name) = 0 then 'events.' || e.name
+      when grouping(e.platform) = 0 then 'platforms.' || e.platform
+      else 'active.installs' end as key,
+      case when grouping(e.name) = 1 then pg_catalog.count(distinct e.install_key) else pg_catalog.count(*) end as v,
+      pg_catalog.count(distinct e.install_key) as n
+    from private.mcy_measure_events e where e.occurred_on between v_from and v_today
+    group by grouping sets ((e.occurred_on, e.name), (e.occurred_on), (e.name, e.source), (e.name, e.programme_day), (e.name, e.share_kind),
+      (e.name), (e.platform), ())) g
+  where g.key is not null;
+  v_cells := v_cells || pg_catalog.jsonb_build_object('active.install_days', pg_catalog.jsonb_build_object(
+    'v', (select coalesce(pg_catalog.sum((c.value ->> 'v')::bigint), 0) from pg_catalog.jsonb_each(v_cells) as c(key, value)
+      where c.key like 'daily.%.active_installs'),
+    'n', coalesce((v_cells -> 'active.installs' ->> 'n')::bigint, 0)));
 
-  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('source', s.source, 'started', s.started, 'completed', s.completed,
-      'started_installs', s.started_installs) order by s.source), '[]'::jsonb) into v_lessons
-  from (select e.source, pg_catalog.count(*) filter (where e.name = 'lesson_start') as started,
-      pg_catalog.count(*) filter (where e.name = 'lesson_complete') as completed,
-      pg_catalog.count(distinct e.install_key) filter (where e.name = 'lesson_start') as started_installs
-    from private.mcy_measure_events e
-    where e.name in ('lesson_start', 'lesson_complete') and e.occurred_on between v_from and v_today group by e.source) s;
-
-  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('day', g.day, 'installs', g.installs, 'events', g.events) order by g.day), '[]'::jsonb)
-  into v_programme
-  from (select e.programme_day as day, pg_catalog.count(distinct e.install_key) as installs, pg_catalog.count(*) as events
-    from private.mcy_measure_events e where e.name = 'programme_day_done' and e.occurred_on between v_from and v_today
-    group by e.programme_day) g;
-
+  -- 2. Retention cohorts (installs first seen in the range) with the implicit "did not return" part of each.
   select pg_catalog.jsonb_build_object(
-    'opens', pg_catalog.count(*) filter (where e.name = 'checkin_open'),
-    'saves', pg_catalog.count(*) filter (where e.name = 'checkin_save'),
-    'open_installs', pg_catalog.count(distinct e.install_key) filter (where e.name = 'checkin_open'),
-    'save_installs', pg_catalog.count(distinct e.install_key) filter (where e.name = 'checkin_save'))
-  into v_checkin from private.mcy_measure_events e where e.name in ('checkin_open', 'checkin_save') and e.occurred_on between v_from and v_today;
-
-  select pg_catalog.jsonb_build_object(
-    'card', pg_catalog.count(*) filter (where e.share_kind = 'card'), 'invite', pg_catalog.count(*) filter (where e.share_kind = 'invite'))
-  into v_share from private.mcy_measure_events e where e.name = 'share_tap' and e.occurred_on between v_from and v_today;
-
-  select pg_catalog.jsonb_build_object(
-    'd1', pg_catalog.jsonb_build_object(
-      'cohort', pg_catalog.count(*) filter (where i.first_on <= v_today - 2),
-      'returned', pg_catalog.count(*) filter (where i.first_on <= v_today - 2 and exists (
+    'd1', pg_catalog.jsonb_build_array(pg_catalog.count(*) filter (where i.first_on <= v_today - 2),
+      pg_catalog.count(*) filter (where i.first_on <= v_today - 2 and exists (
         select 1 from private.mcy_measure_events e where e.install_key = i.install_key and e.name = 'app_open' and e.occurred_on = i.first_on + 1))),
-    'd7', pg_catalog.jsonb_build_object(
-      'cohort', pg_catalog.count(*) filter (where i.first_on <= v_today - 8),
-      'returned', pg_catalog.count(*) filter (where i.first_on <= v_today - 8 and exists (
+    'd7', pg_catalog.jsonb_build_array(pg_catalog.count(*) filter (where i.first_on <= v_today - 8),
+      pg_catalog.count(*) filter (where i.first_on <= v_today - 8 and exists (
         select 1 from private.mcy_measure_events e where e.install_key = i.install_key and e.name = 'app_open' and e.occurred_on = i.first_on + 7))),
-    'activation', pg_catalog.jsonb_build_object(
-      'cohort', pg_catalog.count(*),
-      'started_lesson_on_first_day', pg_catalog.count(*) filter (where exists (
+    'activation', pg_catalog.jsonb_build_array(pg_catalog.count(*),
+      pg_catalog.count(*) filter (where exists (
         select 1 from private.mcy_measure_events e where e.install_key = i.install_key and e.name = 'lesson_start' and e.occurred_on = i.first_on))))
   into v_retention from private.mcy_measure_installs i where i.first_on between v_from and v_today;
+  select v_cells || coalesce(pg_catalog.jsonb_object_agg(x.key, pg_catalog.jsonb_build_object('v', x.v, 'n', x.v)), '{}'::jsonb) into v_cells
+  from (select 'retention.' || r.metric || '.' || p.part as key,
+      case p.part when 'cohort' then (v_retention -> r.metric ->> 0)::bigint when 'not' then (v_retention -> r.metric ->> 0)::bigint - (v_retention -> r.metric ->> 1)::bigint
+        else (v_retention -> r.metric ->> 1)::bigint end as v
+    from (values ('d1', 'returned'), ('d7', 'returned'), ('activation', 'started_lesson_on_first_day')) as r(metric, numerator)
+    cross join lateral (values ('cohort'), (r.numerator), ('not')) as p(part)) x;
 
-  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('platform', p.platform, 'installs', p.installs) order by p.platform), '[]'::jsonb)
-  into v_platforms
-  from (select e.platform, pg_catalog.count(distinct e.install_key) as installs
-    from private.mcy_measure_events e where e.occurred_on between v_from and v_today group by e.platform) p;
+  -- 3. What is stored in all (after the purge above): installs and events.
+  select pg_catalog.count(*) into v_installs from private.mcy_measure_installs;
+  select pg_catalog.count(*), pg_catalog.count(distinct e.install_key), pg_catalog.min(e.occurred_on), pg_catalog.max(e.occurred_on)
+  into v_all_events, v_all_installs, v_oldest, v_newest from private.mcy_measure_events e;
+  v_cells := v_cells || pg_catalog.jsonb_build_object(
+    'totals.installs', pg_catalog.jsonb_build_object('v', v_installs, 'n', v_installs),
+    'totals.events', pg_catalog.jsonb_build_object('v', v_all_events, 'n', v_all_installs));
 
-  select pg_catalog.jsonb_build_object('installs', (select pg_catalog.count(*) from private.mcy_measure_installs),
-    'events', pg_catalog.count(*), 'oldest_day', pg_catalog.min(e.occurred_on), 'newest_day', pg_catalog.max(e.occurred_on))
-  into v_totals from private.mcy_measure_events e;
+  -- 4. The groups whose parts add up to a shown total, then the two rules.
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('total', g.total, 'parts', g.parts)), '[]'::jsonb) into v_groups
+  from (select case when pg_catalog.split_part(c.key, '.', 3) = 'active_installs' then 'active.install_days'
+        else 'events.' || pg_catalog.split_part(c.key, '.', 3) end as total, pg_catalog.jsonb_agg(c.key) as parts
+      from pg_catalog.jsonb_object_keys(v_cells) as c(key) where c.key like 'daily.%' group by 1
+    union all
+    select case when c.key like 'lessons.%.started' then 'events.lesson_start' when c.key like 'lessons.%' then 'events.lesson_complete'
+        when c.key like 'programme.%' then 'events.programme_day_done' when c.key like 'share.%' then 'events.share_tap'
+        when c.key like 'platforms.%' then 'active.installs' else 'totals.events' end, pg_catalog.jsonb_agg(c.key)
+      from pg_catalog.jsonb_object_keys(v_cells) as c(key)
+      where c.key like 'lessons.%' or c.key like 'programme.%' or c.key like 'share.%' or c.key like 'platforms.%' or c.key like 'events.%' group by 1
+    union all
+    select 'retention.' || r.metric || '.cohort', pg_catalog.jsonb_build_array('retention.' || r.metric || '.' || r.numerator, 'retention.' || r.metric || '.not')
+      from (values ('d1', 'returned'), ('d7', 'returned'), ('activation', 'started_lesson_on_first_day')) as r(metric, numerator)) g;
+  v_hidden := private.mcy_measure_suppress(v_cells, v_groups);
 
-  return pg_catalog.jsonb_build_object('from', v_from, 'to', v_today, 'days', p_days, 'daily', v_daily, 'lessons', v_lessons,
-    'programme', v_programme, 'checkin', v_checkin, 'share', v_share, 'retention', v_retention, 'platforms', v_platforms, 'totals', v_totals);
+  -- 5. The answer, built only through private.mcy_measure_cell (null when hidden).
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('day', d.day,
+      'active_installs', private.mcy_measure_cell(v_cells, v_hidden, 'daily.' || d.day || '.active_installs'),
+      'app_open', private.mcy_measure_cell(v_cells, v_hidden, 'daily.' || d.day || '.app_open'),
+      'lesson_start', private.mcy_measure_cell(v_cells, v_hidden, 'daily.' || d.day || '.lesson_start'),
+      'lesson_complete', private.mcy_measure_cell(v_cells, v_hidden, 'daily.' || d.day || '.lesson_complete'),
+      'programme_day_done', private.mcy_measure_cell(v_cells, v_hidden, 'daily.' || d.day || '.programme_day_done'),
+      'checkin_open', private.mcy_measure_cell(v_cells, v_hidden, 'daily.' || d.day || '.checkin_open'),
+      'checkin_save', private.mcy_measure_cell(v_cells, v_hidden, 'daily.' || d.day || '.checkin_save'),
+      'share_tap', private.mcy_measure_cell(v_cells, v_hidden, 'daily.' || d.day || '.share_tap')) order by d.day), '[]'::jsonb) into v_daily
+  from (select distinct pg_catalog.split_part(c.key, '.', 2) as day from pg_catalog.jsonb_object_keys(v_cells) as c(key) where c.key like 'daily.%') d;
+
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('source', s.source,
+      'started', private.mcy_measure_cell(v_cells, v_hidden, 'lessons.' || s.source || '.started'),
+      'completed', private.mcy_measure_cell(v_cells, v_hidden, 'lessons.' || s.source || '.completed'),
+      'started_installs', private.mcy_measure_cell(v_cells, v_hidden, 'lessons.' || s.source || '.started', 'n')) order by s.source), '[]'::jsonb) into v_lessons
+  from (select distinct pg_catalog.split_part(c.key, '.', 2) as source from pg_catalog.jsonb_object_keys(v_cells) as c(key) where c.key like 'lessons.%') s;
+
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('day', p.day,
+      'installs', private.mcy_measure_cell(v_cells, v_hidden, 'programme.' || p.day::text, 'n'),
+      'events', private.mcy_measure_cell(v_cells, v_hidden, 'programme.' || p.day::text)) order by p.day), '[]'::jsonb) into v_programme
+  from (select pg_catalog.split_part(c.key, '.', 2)::integer as day from pg_catalog.jsonb_object_keys(v_cells) as c(key) where c.key like 'programme.%') p;
+
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('platform', p.platform,
+      'installs', private.mcy_measure_cell(v_cells, v_hidden, 'platforms.' || p.platform)) order by p.platform), '[]'::jsonb) into v_platforms
+  from (select pg_catalog.split_part(c.key, '.', 2) as platform from pg_catalog.jsonb_object_keys(v_cells) as c(key) where c.key like 'platforms.%') p;
+
+  return pg_catalog.jsonb_build_object('from', v_from, 'to', v_today, 'days', p_days, 'min_n', 10,
+    'daily', v_daily, 'lessons', v_lessons, 'programme', v_programme,
+    'events', (select pg_catalog.jsonb_object_agg(n.name, private.mcy_measure_cell(v_cells, v_hidden, 'events.' || n.name))
+      from pg_catalog.unnest(array['app_open', 'lesson_start', 'lesson_complete', 'programme_day_done', 'checkin_open', 'checkin_save', 'share_tap']) as n(name)),
+    'active', pg_catalog.jsonb_build_object('installs', private.mcy_measure_cell(v_cells, v_hidden, 'active.installs'),
+      'install_days', private.mcy_measure_cell(v_cells, v_hidden, 'active.install_days')),
+    'checkin', pg_catalog.jsonb_build_object(
+      'opens', private.mcy_measure_cell(v_cells, v_hidden, 'events.checkin_open'),
+      'saves', private.mcy_measure_cell(v_cells, v_hidden, 'events.checkin_save'),
+      'open_installs', private.mcy_measure_cell(v_cells, v_hidden, 'events.checkin_open', 'n'),
+      'save_installs', private.mcy_measure_cell(v_cells, v_hidden, 'events.checkin_save', 'n')),
+    'share', pg_catalog.jsonb_build_object('card', private.mcy_measure_cell(v_cells, v_hidden, 'share.card'),
+      'invite', private.mcy_measure_cell(v_cells, v_hidden, 'share.invite')),
+    'retention', pg_catalog.jsonb_build_object(
+      'd1', pg_catalog.jsonb_build_object('cohort', private.mcy_measure_cell(v_cells, v_hidden, 'retention.d1.cohort'),
+        'returned', private.mcy_measure_cell(v_cells, v_hidden, 'retention.d1.returned')),
+      'd7', pg_catalog.jsonb_build_object('cohort', private.mcy_measure_cell(v_cells, v_hidden, 'retention.d7.cohort'),
+        'returned', private.mcy_measure_cell(v_cells, v_hidden, 'retention.d7.returned')),
+      'activation', pg_catalog.jsonb_build_object('cohort', private.mcy_measure_cell(v_cells, v_hidden, 'retention.activation.cohort'),
+        'started_lesson_on_first_day', private.mcy_measure_cell(v_cells, v_hidden, 'retention.activation.started_lesson_on_first_day'))),
+    'platforms', v_platforms,
+    -- The first and last stored day would date a lone device: they go with the event total.
+    'totals', pg_catalog.jsonb_build_object('installs', private.mcy_measure_cell(v_cells, v_hidden, 'totals.installs'),
+      'events', private.mcy_measure_cell(v_cells, v_hidden, 'totals.events'),
+      'oldest_day', case when v_hidden ? 'totals.events' then null else v_oldest end,
+      'newest_day', case when v_hidden ? 'totals.events' then null else v_newest end),
+    -- Why each null is null; the implicit "did not return" parts are never reported, so neither are their reasons.
+    'suppressed', (select coalesce(pg_catalog.jsonb_object_agg(h.key, h.value), '{}'::jsonb) from pg_catalog.jsonb_each(v_hidden) as h(key, value)
+      where h.key not like 'retention.%.not'));
 end $$;
 
 create function public.mcy_owner_measure_purge_all(p_actor uuid, p_confirm text)
@@ -454,6 +569,7 @@ begin
   select pg_catalog.count(*)::integer into v_installs from private.mcy_measure_installs;
   delete from private.mcy_measure_installs where true;
   delete from private.mcy_measure_daily_caps where true;
+  -- The audit row stores the two deleted totals (how many events and installs went), no personal data: no install key, day or event.
   perform private.mcy_live_audit(p_actor, 'measure.purge_all', 'mcy_measure_events', null, 'Owner deleted all measurement data',
     pg_catalog.jsonb_build_object('events', v_events, 'installs', v_installs));
   return pg_catalog.jsonb_build_object('deleted_events', v_events, 'deleted_installs', v_installs);
@@ -461,7 +577,7 @@ end $$;
 
 -- 5. Privileges.
 revoke all on function private.mcy_measure_key(uuid), private.mcy_measure_event_valid(jsonb), private.mcy_measure_purge_expired(integer),
-  private.mcy_measure_config_json(private.mcy_measure_config)
+  private.mcy_measure_config_json(private.mcy_measure_config), private.mcy_measure_suppress(jsonb, jsonb), private.mcy_measure_cell(jsonb, jsonb, text, text)
   from public, anon, authenticated, service_role;
 revoke all on function public.mcy_measure_ingest(uuid, text, text, text, jsonb),
   public.mcy_measure_forget(uuid),
@@ -484,5 +600,5 @@ comment on function public.mcy_measure_forget(uuid)
 comment on function public.mcy_owner_measure_config_get(uuid) is 'Owner reads the measurement switch, accepted consent versions and row counts.';
 comment on function public.mcy_owner_measure_config_set(uuid, boolean, text[], integer)
   is 'Owner sets the measurement switch and accepted consent versions with an expected revision; audited.';
-comment on function public.mcy_owner_measure_summary(uuid, integer) is 'Owner aggregates (1-90 days) with denominators; deletes rows past retention first.';
-comment on function public.mcy_owner_measure_purge_all(uuid, text) is 'Owner deletes all measurement data (typed confirmation); audited without any figures of people.';
+comment on function public.mcy_owner_measure_summary(uuid, integer) is 'Owner aggregates (1-90 days) with denominators; any figure behind 1-9 installs is null (suppressed: small), plus complementary suppression (suppressed: complement); deletes rows past retention first.';
+comment on function public.mcy_owner_measure_purge_all(uuid, text) is 'Owner deletes all measurement data (typed confirmation); audited with the deleted totals only (events, installs), no personal data.';
