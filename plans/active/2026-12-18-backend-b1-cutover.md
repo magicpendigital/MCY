@@ -6,6 +6,8 @@ Trạng thái: **chờ duyệt (18/12/2026)**. Chỉ là tài liệu: chưa đ�
 ## 1. Mục tiêu
 Owner đã duyệt 17/12/2026: **B1** = giữ project Supabase hiện tại (`mcy-staging`, ref `mhumbczqrzutdnraafhs`) làm **production** sau khi dọn dữ liệu thử và diễn tập sao lưu/khôi phục; tạo **project mới** làm staging cho rehearsal. Ngày nộp Production của Play là T + 14 (T = ngày đủ 12 tester); **chuyển giao phải xong trước ngày nộp**. Tester Closed testing đang và sẽ dùng chính project này nên không được làm mất tài khoản/dữ liệu thật của họ.
 
+> **Owner 19/12/2026 (chat): hoãn nâng Pro và sao lưu; chỉ làm khi app đạt ≥ 1000 người dùng/ngày.** Hệ quả cho kế hoạch này: các bước phụ thuộc sao lưu (L7, L10 và mọi bước XÓA dữ liệu ở project hiện tại) **không được chạy** cho tới khi Owner chọn phương án thay (ví dụ chỉ chuyển giao không xóa, hoặc xuất dữ liệu bằng công cụ khác) hoặc chấp nhận rủi ro mất dữ liệu bằng lời riêng. Mọi bước ghi live vẫn cần lệnh riêng của Owner.
+
 Tóm tắt để Owner đọc nhanh:
 - Vì B1 giữ nguyên địa chỉ máy chủ, **app Android của tester không phải cài lại và không bị đăng xuất** (chứng minh bằng mã ở mục 13 phần F). Phần việc thật là: dọn tài khoản thử, chứng minh khôi phục được, dựng staging mới, đổi cách web Production đọc cấu hình, và đổi mọi chỗ trong mã/tài liệu đang coi project này là "staging".
 - Có **5 điều bất ngờ** trong mã (mục 5.2) cần xử lý, quan trọng nhất: các Edge function chỉ chạy khi địa chỉ máy chủ đúng bằng một chuỗi viết cứng của project hiện tại, nên **staging mới sẽ không mở được workspace Owner/giảng viên** nếu không sửa mã (sub-plan R3 riêng).

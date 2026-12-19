@@ -8,7 +8,7 @@ Lập 17/12/2026 theo [kế hoạch tổng thể](../../plans/active/2026-12-17-
 
 - Bản Android đầu tiên sau 1.0.7 (versionCode 9, commit 98e598a, 15/11), đưa lên **Closed testing** để người thử có bản đủ mới và để kiểm lần đầu các thành phần native mới.
 - Dựng từ **bản xuất sạch của đúng một commit HEAD đã xanh** (CI hai lần liên tục, `npm run check:ios15` PASS). Không dựng khi CI còn đỏ.
-- Số hiệu đề xuất: `versionCode` **10**, `versionName` **1.0.8** (cao hơn 9; Owner đổi được). Một dòng sổ phát hành mới trong [RELEASE_LEDGER](RELEASE_LEDGER.md) cho cùng commit đó.
+- Số hiệu đề xuất: `versionCode` **10**, `versionName` **1.0.8** (cao hơn 9; **Owner xác nhận 1.0.8 trong chat 19/12/2026**). Một dòng sổ phát hành mới trong [RELEASE_LEDGER](RELEASE_LEDGER.md) cho cùng commit đó.
 - **Không chờ đo lường ẩn danh** (P1-1). Đo lường vào RC2 (versionCode 11). Lý do: đồng hồ 14 ngày của Closed testing là đường găng; mỗi ngày trễ là ngày ra mắt trễ.
 
 ## 2. Có gì trong RC1 (từ 856 commit sau 1.0.7, người dùng thấy được)
