@@ -138,7 +138,8 @@ test("the Giảng viên tab lists teachers with masked emails and pending invita
   const invites = roster.getByRole("list", { name: "Lời mời trong 30 ngày" });
   await expect(invites).toContainText("Mời ngày 27/11/2026 · hạn đến 30/11/2026 · đã gửi thư");
   await expect(invites).toContainText("đã hết hạn · chưa rõ thư đã đi hay chưa");
-  expect(calls.every(c => c === "read_ai" || c === "list_content" || c === "teacher_roster" || c === "owner_profiles_pending" || c === "owner_certificates_pending" || c === "owner_portraits_pending" || c === "teacher_deletion_queue")).toBe(true);   // reads only; nothing is written
+  expect(calls.every(c => c === "read_ai" || c === "list_content" || c === "teacher_roster" || c === "owner_profiles_pending" || c === "owner_certificates_pending" || c === "owner_portraits_pending" || c === "teacher_deletion_queue"
+    || c === "staff_mfa_status" || c === "staff_mfa_reset_log")).toBe(true);   // reads only; nothing is written (B10 adds two MFA reads, never staff_mfa_reset)
 });
 
 test("an older server without teacher_roster shows a quiet note and keeps the invite box", async ({ page }) => {

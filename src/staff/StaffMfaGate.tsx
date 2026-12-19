@@ -72,7 +72,7 @@ function CodeField({ value, onChange, label, disabled }: { value: string; onChan
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
   return <label className="smfa-field">{label}
-    <input ref={ref} className="smfa-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={7}
+    <input ref={ref} className="smfa-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*"
       spellCheck={false} disabled={disabled} value={value} onFocus={event => event.currentTarget.select()}
       onChange={event => onChange(normalizeCode(event.target.value))} /></label>;
 }
