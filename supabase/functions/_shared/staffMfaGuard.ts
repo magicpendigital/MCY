@@ -191,9 +191,16 @@ export async function staffMfaReset(context: StaffMfaContext, payload: Record<st
   } catch {
     ok = false;
   }
-  const finished = await context.server.rpc("mcy_staff_mfa_reset_finish", {
-    p_actor_id: context.identity.id, p_reset_id: resetId, p_ok: ok, p_factors_removed: removed,
-  });
+  // The finish is retried once: a lost finish leaves the row open until it is closed as "unknown" (never "failed": its devices may be
+  // gone already). The factors are never deleted twice.
+  const finishArgs = { p_actor_id: context.identity.id, p_reset_id: resetId, p_ok: ok, p_factors_removed: removed };
+  let finished: RpcResult;
+  try { finished = await context.server.rpc("mcy_staff_mfa_reset_finish", finishArgs); }
+  catch { finished = { data: null, error: { code: "unreachable" } }; }
+  if (finished.error && finished.error.code !== "PT409" && finished.error.code !== "42501" && finished.error.code !== "22023") {
+    try { finished = await context.server.rpc("mcy_staff_mfa_reset_finish", finishArgs); }
+    catch { finished = { data: null, error: { code: "unreachable" } }; }
+  }
   if (!ok) return { status: 503, body: { error: "staff_mfa_reset_failed" } };
   if (finished.error) return { status: 503, body: { error: "staff_mfa_reset_unrecorded" } };
   const data = finished.data as Record<string, unknown> | null;

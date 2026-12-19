@@ -81,7 +81,9 @@ export function classifyVerifyError(error: unknown, failures: number): VerifyPro
 export const verifyMessages: Record<VerifyProblem, string> = {
   wrong: "Mã chưa đúng. Hãy nhập mã mới nhất đang hiện trong ứng dụng xác thực.",
   expired: "Mã đã hết hạn. Đợi mã mới hiện ra rồi nhập lại. Nếu vẫn báo sai, hãy bật \"tự động cập nhật giờ\" trên thiết bị có ứng dụng xác thực.",
-  locked: "Bạn đã nhập sai nhiều lần. Hãy đợi 15 phút rồi thử lại. Thời gian chờ này bảo vệ tài khoản của bạn.",
+  // B11: no fixed duration. The pause comes from Supabase Auth's own limits (value unverified on this project); the Owner's 15-minute
+  // design default is an open item in docs/release/STAFF_MFA_OWNER_STEPS.vi.md, not something MCY enforces.
+  locked: "Bạn đã nhập sai nhiều lần. Vui lòng thử lại sau ít phút. Thời gian chờ này bảo vệ tài khoản của bạn.",
   network: "Chưa kết nối được. Kiểm tra mạng rồi bấm thử lại. Mã của bạn chưa bị dùng.",
   unavailable: "Xác minh 2 bước chưa sẵn sàng trên máy chủ này. Hãy báo Owner và thử lại sau.",
 };
@@ -145,7 +147,9 @@ export function readResetLog(data: unknown): ResetLogItem[] | null {
 /** One log line: "19/12/2026 14:05 · Owner đặt lại cho Giáo viên Ví dụ A · lý do: mất thiết bị". Names come from the roster only. */
 export function resetLogLine(item: ResetLogItem, nameFor: (id: string | null) => string): string {
   const reason = resetReasons.find(r => r.id === item.reason)?.label.toLocaleLowerCase("vi-VN") ?? "không rõ";
-  const state = item.status === "completed" ? "" : item.status === "failed" ? " · chưa xong" : " · đang xử lý";
+  const state = item.status === "completed" ? "" : item.status === "failed" ? " · chưa xong"
+    : item.status === "partial" ? " · chưa xong, đã gỡ một phần thiết bị"
+    : item.status === "unknown" ? " · chưa rõ kết quả, hãy kiểm tra lại thiết bị của người này" : " · đang xử lý";
   return `${vnStamp(item.created_at)} · Owner đặt lại cho ${nameFor(item.target_id)} · lý do: ${reason}${state}`;
 }
 
@@ -163,3 +167,24 @@ export function nextFactorName(existing: (string | null | undefined)[]): string 
 export function factorDay(iso: unknown): string {
   return vnStamp(iso).split(" ")[0];
 }
+
+export type FactorChoice = { id: string; label: string; day: string };
+type ListedFactor = { id?: unknown; friendly_name?: unknown; status?: unknown; factor_type?: unknown; created_at?: unknown };
+/**
+ * The verified authenticators a person can take a sign-in code from, oldest first (the order of the board's C6 list), each with the
+ * name it was given or "Ứng dụng xác thực N". With more than one, the sign-in screen lets the person choose (B11 finding 3): a code
+ * from one authenticator never verifies against another.
+ */
+export function verifiedTotpChoices(factors: readonly ListedFactor[] | null | undefined): FactorChoice[] {
+  if (!Array.isArray(factors)) return [];
+  return factors
+    .filter(f => !!f && typeof f.id === "string" && f.status === "verified" && (f.factor_type === undefined || f.factor_type === "totp"))
+    .sort((a, b) => (Date.parse(String(a.created_at)) || 0) - (Date.parse(String(b.created_at)) || 0))
+    .map((f, index) => ({
+      id: f.id as string,
+      label: typeof f.friendly_name === "string" && f.friendly_name.trim() ? f.friendly_name.trim() : `Ứng dụng xác thực ${index + 1}`,
+      day: factorDay(f.created_at),
+    }));
+}
+
+export const WRONG_DEVICE_HINT = "Bạn có nhiều thiết bị: hãy kiểm tra đã chọn đúng thiết bị đang hiện mã.";

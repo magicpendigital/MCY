@@ -3,7 +3,7 @@ import { getAccountBoundSupabaseClient, getSupabaseClient } from "../backend/sup
 import {
   announceStaffMfa, classifyVerifyError, factorDay, gateStep, groupSecret, lostDeviceMessage, nextFactorName, normalizeCode,
   readResetLog, readStaffMfaStatus, resetConfirmed, resetErrorMessage, resetLogLine, resetReasons, RESET_CONFIRM_WORD, STAFF_MFA_EVENT,
-  stepForCode, uiBackoffSeconds, verifyMessages, vnStamp, type GateStep, type ResetLogItem, type ResetReason, type StaffMfaCode,
+  stepForCode, uiBackoffSeconds, verifiedTotpChoices, verifyMessages, vnStamp, WRONG_DEVICE_HINT, type FactorChoice, type GateStep, type ResetLogItem, type ResetReason, type StaffMfaCode,
   type StaffMfaRole, type StaffMfaStatus, type VerifyProblem,
 } from "./staffMfa";
 import "./staff-mfa.css";
@@ -64,7 +64,7 @@ function Steps({ at }: { at: 1 | 2 | 3 }) {
 function Problem({ problem, wait }: { problem: VerifyProblem | null; wait: number }) {
   if (!problem) return null;
   return <div className="smfa-alert" role="alert"><span aria-hidden="true">!</span><div><p>{verifyMessages[problem]}</p>
-    {problem === "locked" && <p className="smfa-note">Có thể thử lại sau khoảng 15 phút kể từ lần sai gần nhất.</p>}
+    {problem === "locked" && <p className="smfa-note">Đây chỉ là tạm dừng để bảo vệ tài khoản; tài khoản không bị khóa.</p>}
     {wait > 0 && problem !== "locked" && <p className="smfa-note">Có thể nhập lại sau {wait} giây.</p>}</div></div>;
 }
 
@@ -238,7 +238,22 @@ function Enroll({ userId, required, afterReset, startAt, onFinished, onCancel, o
 function Challenge({ userId, email, onVerified, onLost, onSignOut }: { userId: string; email: string | null; onVerified: () => void; onLost: () => void; onSignOut: () => void }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  // B11: with more than one verified authenticator the person chooses which one shows the code (a code from one never verifies
+  // against another); with one, nothing extra is shown. The list is read on open and again on submit.
+  const [choices, setChoices] = useState<FactorChoice[]>([]);
+  const [chosen, setChosen] = useState<string | null>(null);
   const attempts = useAttempts();
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const listed = await (await sharedAuth(userId)).auth.mfa.listFactors();
+        const found = verifiedTotpChoices(listed.data?.all);
+        if (alive && !listed.error) { setChoices(found); setChosen(current => current ?? found[0]?.id ?? null); }
+      } catch { /* the submit reads the list again */ }
+    })();
+    return () => { alive = false; };
+  }, [userId]);
   const verify = async (event: FormEvent) => {
     event.preventDefault();
     if (code.length !== 6 || busy || attempts.wait > 0) return;
@@ -246,8 +261,10 @@ function Challenge({ userId, email, onVerified, onLost, onSignOut }: { userId: s
     try {
       const client = await sharedAuth(userId);
       const listed = await client.auth.mfa.listFactors();
-      const factor = listed.data?.totp?.[0];
+      const found = verifiedTotpChoices(listed.data?.all);
+      const factor = found.find(choice => choice.id === chosen) ?? found[0];
       if (listed.error || !factor) throw listed.error ?? Object.assign(new Error("no_factor"), { status: 500 });
+      if (found.length !== choices.length) { setChoices(found); setChosen(factor.id); }
       const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
       if (error) throw error;
       setCode("");
@@ -259,12 +276,22 @@ function Challenge({ userId, email, onVerified, onLost, onSignOut }: { userId: s
     } finally { setBusy(false); }
   };
   const locked = attempts.problem === "locked";
+  const several = choices.length > 1;
   return <form className="smfa-card" aria-labelledby="smfa-challenge" onSubmit={event => { void verify(event); }}>
     <h2 id="smfa-challenge">Xác minh bước 2</h2>
     <p>Nhập mã 6 số từ ứng dụng xác thực của bạn để vào workspace.</p>
     {email && <p className="smfa-note">Đang đăng nhập: {email}</p>}
+    {several && <fieldset className="smfa-reasons smfa-choose-device">
+      <legend>Bạn lấy mã từ thiết bị nào?</legend>
+      {choices.map(choice => <label key={choice.id}>
+        <input type="radio" name="smfa-device" value={choice.id} checked={chosen === choice.id} disabled={busy || locked}
+          onChange={() => { setChosen(choice.id); attempts.setProblem(null); }} />
+        <span>{choice.label} · Thêm ngày {choice.day}</span>
+      </label>)}
+    </fieldset>}
     <CodeField label="Mã 6 số" value={code} onChange={setCode} disabled={busy || locked} />
     <Problem problem={attempts.problem} wait={attempts.wait} />
+    {several && (attempts.problem === "wrong" || attempts.problem === "expired") && <p className="smfa-note">{WRONG_DEVICE_HINT}</p>}
     <div className="smfa-actions">
       <button className="smfa-primary" disabled={busy || code.length !== 6 || attempts.wait > 0 || locked}>{busy ? "Đang kiểm tra…" : attempts.problem === "wrong" || attempts.problem === "network" ? "Thử lại" : "Xác minh"}</button>
       <button type="button" className="smfa-quiet" onClick={onLost}>Mất thiết bị hoặc không có mã?</button>

@@ -1,11 +1,13 @@
 // Replays the base staging chain (tests/support/pglite-chain.cjs) and then the B10 staff MFA draft migration
 // 20261219100000_staff_mfa.sql LAST, with fictional users. Checks: it adds two private tables and four service-only definer functions
 // and changes no existing ACL, RLS or policy; the policy read per role; the Owner's audited two-phase reset (self, non-staff target,
-// teacher caller, concurrent reset, limit, finish by another Owner); revoke_before; the log carries no secret, code or email.
+// teacher caller, concurrent reset, limit, finish by another Owner); revoke_before; the reset ends every session of the target (B11
+// finding 1: a stolen refresh token must not survive a reset); a partial or unrecorded reset never reads as "failed" or "in progress"
+// forever (B11 finding 4); the log carries no secret, code or email. The GoTrue session tables come from the opt-in authSessionsStub.
 // Supplements, and is not, live Supabase evidence (no real Auth factor or token exists here). Needs @electric-sql/pglite
 // (MCY_PGLITE_MODULE_PATH).
 const { test } = require('node:test');
-const { assert, read, one, newDb } = require('./support/pglite-chain.cjs');
+const { assert, read, one, newDb, authSessionsStub } = require('./support/pglite-chain.cjs');
 
 const candidate = '20261219100000_staff_mfa.sql'; // local draft, not applied
 const id = n => `5f000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -30,6 +32,7 @@ const aclSnapshot = db => q(db, `select jsonb_object_agg(k, v) as v from (
 
 async function fixture() {
   const db = await newDb();
+  await db.exec(authSessionsStub);
   // Supabase grants new public functions to the API roles by default; the candidate must revoke them itself.
   await db.exec('alter default privileges in schema public grant all on functions to anon, authenticated, service_role;');
   const before = await aclSnapshot(db);
@@ -142,18 +145,77 @@ test('the backup Owner resets the Owner at once; finish is the starting Owner on
   } finally { await db.close(); }
 });
 
-test('a stale started reset is closed as failed after two minutes, and an Owner is limited to 10 resets in 24 hours', async () => {
+test('a stale started reset is closed as "unknown" (never "failed") after two minutes, and an Owner is limited to 10 resets in 24 hours', async () => {
   const { db } = await fixture();
   try {
     const stale = await begin(db, O, T);
     await asAdmin(db, () => db.query(`update private.mcy_staff_mfa_resets set created_at = now() - interval '3 minutes' where id = $1`, [stale.reset_id]));
     const next = await begin(db, O, T);
     assert.notEqual(next.reset_id, stale.reset_id);
-    assert.equal(await asAdmin(db, () => q(db, 'select status as v from private.mcy_staff_mfa_resets where id = $1', [stale.reset_id])), 'failed');
+    // Its devices may well have been deleted before the finish call was lost: the row says "result unknown", not "failed".
+    assert.equal(await asAdmin(db, () => q(db, 'select status as v from private.mcy_staff_mfa_resets where id = $1', [stale.reset_id])), 'unknown');
     await finish(db, O, next.reset_id);
     for (let n = 0; n < 8; n += 1) await finish(db, O, (await begin(db, O, n % 2 ? T : C)).reset_id);
     await refused(() => begin(db, O, B), 'PT409', 'staff_mfa_reset_limit');
     const other = await begin(db, B, T);
     assert.ok(other.reset_id, 'the limit is per Owner');
+  } finally { await db.close(); }
+});
+
+const session = (n) => `5e000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+async function addSession(db, user, n, aal = 'aal1') {
+  await asAdmin(db, async () => {
+    await db.query(`insert into auth.sessions(id,user_id,aal) values($1,$2,$3)`, [session(n), user, aal]);
+    await db.query(`insert into auth.refresh_tokens(token,user_id,revoked,session_id) values($1,$2,false,$3)`, [`fictional-refresh-${n}`, user, session(n)]);
+    await db.query(`insert into auth.mfa_amr_claims(session_id,authentication_method) values($1,'otp')`, [session(n)]);
+  });
+}
+const counts = (db, user) => asAdmin(db, () => one(db, `select (select count(*) from auth.sessions where user_id = $1)::int as sessions,
+  (select count(*) from auth.refresh_tokens where user_id = $1::text)::int as refresh, (select count(*) from auth.mfa_amr_claims c
+  where not exists (select 1 from auth.sessions s where s.id = c.session_id))::int as orphan_claims`, [user]));
+
+test('a reset ends every session of the target at begin and again at finish (refresh tokens and MFA claims go with them); nobody else is signed out', async () => {
+  const { db } = await fixture();
+  try {
+    // The target holds an aal2 session and a stolen aal1 one (the attacker's refresh token); the Owner and a bystander are signed in too.
+    await addSession(db, T, 1, 'aal2');
+    await addSession(db, T, 2, 'aal1');
+    await addSession(db, O, 3, 'aal2');
+    await addSession(db, C, 4, 'aal1');
+    const started = await begin(db, O, T);
+    assert.equal(started.sessions_ended, 2);
+    assert.deepEqual(await counts(db, T), { sessions: 0, refresh: 0, orphan_claims: 0 }, 'begin: no refresh token of the target survives');
+    // A sign-in that lands while the factors are being deleted is ended by finish.
+    await addSession(db, T, 5, 'aal1');
+    const done = await finish(db, O, started.reset_id, true, 1);
+    assert.equal(done.sessions_ended, 1);
+    assert.deepEqual(await counts(db, T), { sessions: 0, refresh: 0, orphan_claims: 0 }, 'finish: the session made during the reset is gone');
+    assert.deepEqual(await counts(db, O), { sessions: 1, refresh: 1, orphan_claims: 0 }, 'the Owner keeps their own session');
+    assert.deepEqual(await counts(db, C), { sessions: 1, refresh: 1, orphan_claims: 0 }, 'another staff member is not signed out');
+    // Refusals end nothing.
+    await addSession(db, T, 6, 'aal1');
+    await refused(() => begin(db, C, T), '42501');
+    await refused(() => begin(db, O, L), 'PT409', 'staff_mfa_target_not_staff');
+    assert.equal((await counts(db, T)).sessions, 1);
+  } finally { await db.close(); }
+});
+
+test('partial or unrecorded resets: some devices removed reads "partial", and the log reader closes stale rows as "unknown"', async () => {
+  const { db } = await fixture();
+  try {
+    const partial = await begin(db, O, T);
+    assert.equal((await finish(db, O, partial.reset_id, false, 1)).status, 'partial', 'a device was deleted: never "failed"');
+    const failed = await begin(db, O, T);
+    assert.equal((await finish(db, O, failed.reset_id, false, 0)).status, 'failed');
+    const lost = await begin(db, O, C); // its finish never arrives
+    const fresh = (await log(db, O)).find(r => r.id === lost.reset_id);
+    assert.equal(fresh.status, 'started', 'inside two minutes it is honestly in progress');
+    await asAdmin(db, () => db.query(`update private.mcy_staff_mfa_resets set created_at = now() - interval '3 minutes' where id = $1`, [lost.reset_id]));
+    const rows = await log(db, O);
+    const closed = rows.find(r => r.id === lost.reset_id);
+    assert.equal(closed.status, 'unknown', 'the log never shows "in progress" forever');
+    assert.ok(closed.finished_at);
+    assert.deepEqual(rows.map(r => r.status).sort(), ['failed', 'partial', 'unknown']);
+    await refused(() => finish(db, O, lost.reset_id), 'PT409', 'staff_mfa_reset_not_open');
   } finally { await db.close(); }
 });

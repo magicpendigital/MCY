@@ -19,19 +19,31 @@ function withMfa(mfa: Mfa): FakeState {
   } });
 }
 
-async function installAuth(page: Page, mfa: Mfa) {
+const secondFactorId = '44444444-4444-4444-8444-444444444444';
+const factorRow = (id: string, name: string, created: string) =>
+  ({ id, factor_type: 'totp', status: 'verified', friendly_name: name, created_at: created, updated_at: created });
+
+/** `devices: 2` adds a second verified authenticator (B11 finding 3); `onFactor` records which factor each verify went to. */
+async function installAuth(page: Page, mfa: Mfa, devices: 1 | 2 = 1, onFactor: string[] = []) {
   const verifies: string[] = [];
+  const factors = [factorRow(factorId, 'Ứng dụng xác thực 1', '2026-12-19T01:00:00Z')];
+  if (devices === 2) factors.push(factorRow(secondFactorId, 'Ứng dụng xác thực 2', '2026-12-20T01:00:00Z'));
   await page.route(`${auth}/user`, route => route.fulfill({ json: { id: ownerId, aud: 'authenticated', role: 'authenticated', email: 'owner@example.test',
-    factors: [{ id: factorId, factor_type: 'totp', status: 'verified', friendly_name: 'Ứng dụng xác thực 1', created_at: '2026-12-19T01:00:00Z', updated_at: '2026-12-19T01:00:00Z' }] } }));
-  await page.route(`${auth}/factors/${factorId}/challenge`, route => route.fulfill({ json: { id: 'challenge-1', type: 'totp', expires_at: Math.floor(Date.now() / 1000) + 300 } }));
-  await page.route(`${auth}/factors/${factorId}/verify`, route => {
-    const code = String((route.request().postDataJSON() as Json).code);
-    verifies.push(code);
-    if (code !== GOOD) return route.fulfill({ status: 422, json: { code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' } });
-    mfa.verified = true;
-    return route.fulfill({ json: { access_token: `fictional-aal2-${ownerId}`, refresh_token: 'fictional-refresh-2', token_type: 'bearer', expires_in: 3600,
-      user: { id: ownerId, aud: 'authenticated', role: 'authenticated', email: 'owner@example.test' } } });
-  });
+    factors } }));
+  for (const { id } of factors) {
+    await page.route(`${auth}/factors/${id}/challenge`, route => route.fulfill({ json: { id: `challenge-${id}`, type: 'totp', expires_at: Math.floor(Date.now() / 1000) + 300 } }));
+    await page.route(`${auth}/factors/${id}/verify`, route => {
+      const code = String((route.request().postDataJSON() as Json).code);
+      verifies.push(code);
+      onFactor.push(id);
+      // In the two-device case only the second authenticator holds GOOD, as when the person's code comes from their newer phone.
+      const holder = devices === 2 ? secondFactorId : factorId;
+      if (code !== GOOD || id !== holder) return route.fulfill({ status: 422, json: { code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' } });
+      mfa.verified = true;
+      return route.fulfill({ json: { access_token: `fictional-aal2-${ownerId}`, refresh_token: 'fictional-refresh-2', token_type: 'bearer', expires_in: 3600,
+        user: { id: ownerId, aud: 'authenticated', role: 'authenticated', email: 'owner@example.test' } } });
+    });
+  }
   return verifies;
 }
 
@@ -67,6 +79,44 @@ test('Owner switch on, device set up: the code screen comes first, a wrong code 
   expect(state.requests.some(r => r.action === 'read_ai')).toBe(true);
   const stored = await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage));
   expect(stored).not.toContain(GOOD);
+});
+
+test('two devices: the code screen lets the person choose the authenticator (44 px rows) and verifies against the one chosen', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const mfa: Mfa = { status: { ...required, enrolled: 2 }, refuse: new Set(['read_ai']) };
+  await installFake(page, withMfa(mfa));
+  const factorsUsed: string[] = [];
+  await installAuth(page, mfa, 2, factorsUsed);
+  await page.goto('/?workspace=owner');
+
+  const group = page.getByRole('group', { name: 'Bạn lấy mã từ thiết bị nào?' });
+  await expect(group).toBeVisible();
+  const first = group.getByRole('radio', { name: 'Ứng dụng xác thực 1 · Thêm ngày 19/12/2026' });
+  const second = group.getByRole('radio', { name: 'Ứng dụng xác thực 2 · Thêm ngày 20/12/2026' });
+  await expect(first).toBeChecked();
+  for (const row of await group.locator('label').all()) expect((await row.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+
+  const field = page.getByLabel('Mã 6 số');
+  await field.fill(GOOD);
+  await page.getByRole('button', { name: 'Xác minh' }).click();
+  await expect(page.getByRole('alert')).toContainText('Mã chưa đúng');
+  await expect(page.getByText('Bạn có nhiều thiết bị: hãy kiểm tra đã chọn đúng thiết bị đang hiện mã.')).toBeVisible();
+
+  await second.check();
+  await field.fill(GOOD);
+  await page.getByRole('button', { name: 'Xác minh' }).click();
+  await expect(page.getByRole('button', { name: 'Cấu hình AI', exact: true })).toBeVisible();
+  expect(factorsUsed).toEqual([factorId, secondFactorId]);
+});
+
+test('one device: no device list is shown', async ({ page }) => {
+  const mfa: Mfa = { status: required };
+  await installFake(page, withMfa(mfa));
+  await installAuth(page, mfa);
+  await page.goto('/?workspace=owner');
+  await expect(page.getByRole('heading', { name: 'Xác minh bước 2' })).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
 });
 
 test('lost device: the Owner is sent to the backup Owner with a message that holds no code or key', async ({ page }) => {
