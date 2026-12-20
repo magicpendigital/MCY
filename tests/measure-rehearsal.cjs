@@ -26,7 +26,7 @@ const candidate = '20261218090000_anonymous_measurement.sql';
 const id = n => `a1000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // Owner, teacher, learner, unknown.
 const O = id(1), T = id(2), A = id(4), Z = id(99);
-const VERSION = 'measurement-review-0.1';
+const VERSION = 'measurement-review-0.2';
 const tables = ['private.mcy_measure_config', 'private.mcy_measure_installs', 'private.mcy_measure_events', 'private.mcy_measure_daily_caps'];
 const services = ['public.mcy_measure_ingest(uuid,text,text,text,jsonb)', 'public.mcy_measure_forget(uuid)', 'public.mcy_owner_measure_config_get(uuid)',
   'public.mcy_owner_measure_config_set(uuid,boolean,text[],integer)', 'public.mcy_owner_measure_summary(uuid,integer)', 'public.mcy_owner_measure_purge_all(uuid,text)'];
@@ -193,7 +193,7 @@ test('Owner config: only the Owner, optimistic revision, closed version names, a
   const empty = await cfgSet(O, true, [], set.revision);
   assert.deepEqual([empty.enabled, empty.accepted_consent_versions, empty.warning], [true, [], 'enabled_without_accepted_versions']);
   assert.equal((await cfgSet(O, false, [], empty.revision)).warning, undefined, 'off with no versions is the default state: no warning');
-  await setConfig(true, [VERSION, 'measurement-review-0.2']);
+  await setConfig(true, [VERSION, 'measurement-review-0.3']);
 });
 
 test('ingest: stores the closed shape under a hashed key, the raw id appears nowhere, the day is the server\'s, no audit row per call', async () => {
@@ -291,13 +291,13 @@ test('consent: a version the Owner has not accepted is refused with PT409 and no
   const install = randomUUID();
   await refused(() => ingest(install, [ev('app_open')], { version: 'measurement-review-0.9' }), 'PT409', 'consent_version_not_accepted');
   assert.equal(await count('mcy_measure_installs'), 0);
-  assert.equal((await ingest(install, [ev('app_open')], { version: 'measurement-review-0.2' })).accepted, 1);
-  assert.equal(await admin(() => q(db, 'select consent_version as v from private.mcy_measure_installs')), 'measurement-review-0.2');
+  assert.equal((await ingest(install, [ev('app_open')], { version: 'measurement-review-0.3' })).accepted, 1);
+  assert.equal(await admin(() => q(db, 'select consent_version as v from private.mcy_measure_installs')), 'measurement-review-0.3');
   // The Owner withdraws the old copy: ingest with it is refused; rows already stored stay (removed by withdrawal or by the Owner).
-  await setConfig(true, ['measurement-review-0.2']);
+  await setConfig(true, ['measurement-review-0.3']);
   await refused(() => ingest(install, [ev('checkin_open')], { version: VERSION }), 'PT409', 'consent_version_not_accepted');
   assert.equal(await count('mcy_measure_events'), 1);
-  await setConfig(true, [VERSION, 'measurement-review-0.2']);
+  await setConfig(true, [VERSION, 'measurement-review-0.3']);
 });
 
 test('limits: 40 events per install per day, 500 new installs and 10,000 events per day in total, each PT429 with nothing kept', async () => {

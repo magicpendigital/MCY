@@ -1,23 +1,39 @@
 // P1-1 anonymous measurement texts (boards P1 and P1c, approved by the Owner 18/12 as design). REVIEW TEXT — the consent words
-// (measure.sheet.*) are the DRAFT "measurement-review-0.1" with the two P1c decision-4 edits; they are NOT legally approved and must
-// change together with MEASURE_CONSENT_VERSION_CURRENT in src/measure/measureClient.ts. The en texts are an internal draft
-// (production is Vietnamese-only). Data only: msg(), overrides and the key type stay in src/i18n.ts.
+// (measure.sheet.*) are "measurement-review-0.2": Phương án A of docs/release/drafts/measurement-consent-copy-review.md §3, which
+// the Owner chose on 20/12 (chat). They are NOT legally approved and must change together with MEASURE_COPY_VERSION. The en texts
+// are an internal draft (production is Vietnamese-only). Data only: msg(), overrides and the key type stay in src/i18n.ts.
 
 /**
- * REVIEW TEXT — DRAFT, NOT legally approved. The version of the measurement copy below; it is the consent_version every events
- * request sends (src/measure/measureClient.ts). Change it in the same change as any consent word, never alone.
+ * REVIEW TEXT — NOT legally approved. The version of the measurement copy below; it is the consent_version every events request
+ * sends (src/measure/measureClient.ts). Change it in the same change as any consent word, never alone. The server accepts only the
+ * versions the Owner lists in the measurement switch (private.mcy_measure_config.accepted_consent_versions); a device that agreed
+ * to an older version is paused until it agrees again, and can always turn off and delete ("forget" carries no version).
  */
-export const MEASURE_COPY_VERSION = "measurement-review-0.1";
+export const MEASURE_COPY_VERSION = "measurement-review-0.2";
+
+/** The five bullet keys of the consent sheet, in order (Phương án A). */
+export const MEASURE_SHEET_ITEMS = [
+  "measure.sheet.item.open", "measure.sheet.item.lesson", "measure.sheet.item.programme", "measure.sheet.item.checkin", "measure.sheet.item.share",
+] as const;
 
 export const viMeasure = {
-  "measure.sheet.title": "Giúp chúng tôi biết app có ích không",
-  "measure.sheet.what": "Nếu bạn đồng ý, app gửi vài con số đếm ẩn danh: có mở app không, có bắt đầu hay xem xong một bài không, có hoàn thành một ngày của chương trình 7 ngày không, có mở và lưu check-in không, có bấm chia sẻ không.",
-  "measure.sheet.notLead": "Chúng tôi",
-  "measure.sheet.not": "không",
-  "measure.sheet.notRest": "gửi tên, email, nội dung check-in, vùng cơ thể, cảm nhận hay bài cụ thể bạn xem. Các số này gắn với một mã ngẫu nhiên trên máy này, không gắn với tài khoản của bạn, và chỉ dùng để cải thiện app.",
-  "measure.sheet.off": "Bạn tắt bất cứ lúc nào trong Cá nhân → Riêng tư và dữ liệu; khi tắt, chúng tôi xóa các số đã gửi từ máy này, rồi hủy mã trên máy. Không đồng ý thì app vẫn dùng bình thường.",
+  "measure.sheet.title": "Giúp chúng tôi biết ứng dụng có ích không",
+  "measure.sheet.intro": "Nếu bạn đồng ý, ứng dụng gửi các con số đếm, không gửi gì khác:",
+  "measure.sheet.item.open": "có mở ứng dụng trong ngày không",
+  "measure.sheet.item.lesson": "có bắt đầu hoặc xem xong một bài không",
+  "measure.sheet.item.programme": "đã xong ngày thứ mấy của chương trình 7 ngày",
+  "measure.sheet.item.checkin": "có mở và lưu check-in không (không gửi nội dung)",
+  "measure.sheet.item.share": "có bấm chia sẻ không",
+  "measure.sheet.notLead": "Không gửi:",
+  "measure.sheet.notRest": "tên, email, nội dung check-in, vùng cơ thể, cảm nhận, tên bài bạn xem.",
+  "measure.sheet.code": "Các số đi kèm một mã ngẫu nhiên của máy này, không nối với tài khoản của bạn. Chỉ chúng tôi xem số tổng hợp để cải thiện ứng dụng. Số được giữ tối đa 90 ngày.",
+  "measure.sheet.offLead": "Bạn tắt lúc nào cũng được trong",
+  "measure.sheet.offPath": "Cá nhân → Quyền riêng tư",
+  "measure.sheet.offRest": ": mã trên máy bị xóa và các số đã gửi từ máy này cũng bị xóa. Không đồng ý, ứng dụng vẫn dùng như bình thường.",
   "measure.sheet.agree": "Đồng ý",
-  "measure.sheet.decline": "Không, cảm ơn",
+  "measure.sheet.decline": "Để sau",
+  "measure.sheet.moreLead": "Xem thêm:",
+  "measure.sheet.moreLink": "Chính sách quyền riêng tư",
   "measure.section": "ĐO LƯỜNG ẨN DANH",
   "measure.switch.title": "Gửi số đếm ẩn danh",
   "measure.switch.detailOff": "Giúp biết app có ích không. Không gắn với tài khoản.",
@@ -69,13 +85,22 @@ export const viMeasure = {
 
 export const enMeasure: Record<keyof typeof viMeasure, string> = {
   "measure.sheet.title": "Help us learn whether the app is useful",
-  "measure.sheet.what": "If you agree, the app sends a few anonymous counts: whether you open the app, start or finish a lesson, finish a day of the 7-day programme, open and save a check-in, and tap share.",
-  "measure.sheet.notLead": "We do",
-  "measure.sheet.not": "not",
-  "measure.sheet.notRest": "send your name, email, check-in content, body areas, how you felt or which lesson you watched. These counts are tied to a random code on this device, not to your account, and are only used to improve the app.",
-  "measure.sheet.off": "You can turn this off any time in Profile → Privacy and data; when you do, we delete the counts sent from this device, then destroy the code on the device. If you say no, the app works as usual.",
+  "measure.sheet.intro": "If you agree, the app sends counts and nothing else:",
+  "measure.sheet.item.open": "whether you open the app that day",
+  "measure.sheet.item.lesson": "whether you start or finish a lesson",
+  "measure.sheet.item.programme": "which day of the 7-day programme you finished",
+  "measure.sheet.item.checkin": "whether you open and save a check-in (not its content)",
+  "measure.sheet.item.share": "whether you tap share",
+  "measure.sheet.notLead": "Not sent:",
+  "measure.sheet.notRest": "name, email, check-in content, body areas, how you felt, which lesson you watched.",
+  "measure.sheet.code": "The counts come with a random code for this device, not linked to your account. Only we see the totals, to improve the app. Counts are kept for at most 90 days.",
+  "measure.sheet.offLead": "You can turn this off any time in",
+  "measure.sheet.offPath": "Profile → Privacy",
+  "measure.sheet.offRest": ": the code on the device is deleted and the counts sent from this device are deleted too. If you say no, the app works as usual.",
   "measure.sheet.agree": "Agree",
-  "measure.sheet.decline": "No, thanks",
+  "measure.sheet.decline": "Later",
+  "measure.sheet.moreLead": "Read more:",
+  "measure.sheet.moreLink": "Privacy policy",
   "measure.section": "ANONYMOUS MEASUREMENT",
   "measure.switch.title": "Send anonymous counts",
   "measure.switch.detailOff": "Helps us learn whether the app is useful. Not tied to your account.",
