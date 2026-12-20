@@ -18,7 +18,7 @@ export type AgreementResult<T> = { ok: true; value: T } | { ok: false; failure: 
 
 async function call(body: Record<string, unknown>, accountId?: string, timeoutMs?: number): Promise<AgreementResult<Record<string, unknown>>> {
   if (!backendConfigured) return { ok: false, failure: { code: "teacher_workspace_unavailable", network: false } };
-  // Reads carry a deadline so a page never waits for ever (iOS 15: the compat helper, never AbortSignal.timeout). Writes carry none: a write that
+  // Reads carry a deadline so a page never waits for ever (iOS 15: the compat helper from src/compat, never the native timeout shortcut). Writes carry none: a write that
   // was sent may already be recorded, and the same request id is what makes sending it again safe.
   const deadline = timeoutMs ? timeoutSignal(timeoutMs) : null;
   try {
