@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Thỏa thuận hình ảnh giảng viên khi kích hoạt lời mời
 
-Trạng thái: chữ 0.1 và phần B không bắt buộc đã được Owner duyệt (chat 21/12/2026); chờ vẽ và duyệt màn hình trên bảng thiết kế, và quyết định về giảng viên đang hoạt động; chưa sửa code. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-20-teacher-media-agreement.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: chữ 0.1, phần B không bắt buộc và thiết kế màn hình (bảng TM1–TM7 trên bảng thiết kế) đã được Owner duyệt trong chat 21/12/2026, cùng trả lời 9 câu của TM7 (mục 13); cổng thiết kế đã qua, được bắt đầu viết mã cục bộ (không áp migration, không triển khai Edge, cờ tắt); chưa sửa code. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-20-teacher-media-agreement.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Khi giảng viên bấm lời mời qua email, đăng nhập và qua hai bước, hiện nay tài khoản được kích hoạt im lặng và không có bản ghi đồng ý cho Một chút yoga dùng hình ảnh (kiểm ngày 20/12/2026, từ mã nguồn). Thêm một màn đồng ý có phiên bản, ghi lại phía máy chủ, gồm phần A (hiện bài học và tên/ảnh/hình/giọng trong app cho học viên, bắt buộc để kích hoạt) và phần B (giới thiệu, truyền thông; không bắt buộc, rút riêng được). Nguồn: yêu cầu của Owner trong chat 20/12/2026 ("Cần có nội dung giảng viên đồng ý cho phép Một chút yoga sử dụng hình ảnh cho mục đích truyền thông và hiển thị khóa học tới học viên trên MCY"). Chữ đề xuất: [bản nháp](../../docs/release/drafts/teacher-media-agreement-0.1-draft.vi.md).
@@ -72,14 +72,29 @@ Xét: giao diện/trợ năng (màn đọc được, nút ≥44px, iOS 15), dữ
 ## 12. Cần duyệt
 - Chữ của bản nháp 0.1 và việc phần B không bắt buộc.
 - Giảng viên đang hoạt động đồng ý một lần; có tạm dừng xuất bản mới trước khi đồng ý hay không.
-- Duyệt thiết kế màn hình trên bảng thiết kế (cổng thiết kế).
+- Duyệt thiết kế màn hình trên bảng thiết kế (cổng thiết kế): đã duyệt 21/12 (mục 13).
 - Sửa `privacy.html` mục 9 và `terms.html` mục 4: cần lệnh riêng của Owner.
 - Áp migration, triển khai Edge, bật cờ: mỗi việc cần lệnh riêng của Owner.
 
 ## Progress
-- [ ] 1 Owner duyệt chữ (xong 21/12) và màn hình (chưa)
+- [x] 1 Owner duyệt chữ (xong 21/12) và màn hình (xong 21/12, mục 13)
 - [ ] 2 Migration và diễn tập
 - [ ] 3 Edge và hằng số
 - [ ] 4 Màn đồng ý
 - [ ] 5 Email và panel
 - [ ] 6 Kiểm và đánh giá
+
+## 13. Quyết định của Owner về thiết kế (chat 21/12/2026)
+Owner viết: "Duyệt thiết kế", rồi trả lời 9 câu cuối bảng TM7. Dưới đây ghi lại đúng lời Owner và điều đề xuất của TM7 mà Owner chấp nhận; không thêm điều Owner chưa nói.
+| Câu | Chủ đề | Owner trả lời | Đề xuất của TM7 được áp dụng |
+|---|---|---|---|
+| 1 | Tên mục "Cá nhân" | Theo đề xuất | Thêm mục "Cá nhân" vào thanh bên giảng viên như TM4; giữ nguyên chữ đã duyệt |
+| 2 | Lời mời mới bấm "Để sau" | Theo đề xuất | Không kích hoạt thiếu phần A, lời mời hết hạn sau 72 giờ; Owner mời lại khi cần, chưa làm gia hạn tự động |
+| 3 | Giảng viên đang hoạt động bấm "Để sau" | Theo đề xuất | Hiện lại màn đầy đủ ở mỗi lần đăng nhập (sau hai bước) cho tới khi họ chọn |
+| 4 | Rút phần A có rút luôn B, bài đã xuất bản tự gỡ | Theo đề xuất | Rút A là rút cả B, bài ẩn khỏi học viên; Owner quyết gỡ tự động hay Owner duyệt từng việc gỡ: **còn mở, cần chốt trước khi viết mã bước gỡ bài** |
+| 5 | Đồng ý phần B sau | Theo đề xuất | Có nút "Đồng ý phần B" |
+| 6 | Huy hiệu của Owner | Theo đề xuất | Giữ cả năm huy hiệu |
+| 7 | Email hỗ trợ | Theo đề xuất | Một địa chỉ chung của vận hành, Owner đặt khi làm mã; trong repo công khai chỉ để chỗ trống "[email hỗ trợ]" |
+| 8 | Người đọc pháp lý | "Tôi đã duyệt nội dung phần rút lại và quyền tác giả" | Owner tự duyệt chữ phần rút lại và quyền tác giả; đây không phải ý kiến pháp lý của người có chuyên môn |
+| 9 | Dòng thêm trong email mời | "Được" | Dòng "Trước bước 3, trang giảng viên sẽ hỏi bạn có đồng ý cho Một chút yoga dùng hình ảnh của bạn hay không. Bạn đọc và chọn trên trang đó; thư này không hỏi và không cần bạn trả lời." |
+Chưa được phép (mỗi việc cần lệnh riêng của Owner): áp migration, triển khai Edge, bật cờ, sửa `privacy.html`/`terms.html`/`delete-account.html`, đẩy lên `origin/main`.
