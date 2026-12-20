@@ -872,7 +872,7 @@ test("Owner can save an AI-off configuration with an empty model while a model l
   page.on("request", request => {
     const requestUrl = new URL(request.url());
     // W2: the Nội dung tab may read the content list before the AI tab is opened; only the AI calls are counted here.
-    if (requestUrl.hostname === "mcy-playwright.invalid" && !["list_content", "read_tracking"].includes((request.postDataJSON() as { action?: string } | null)?.action ?? "")) supabaseRequests.push(`${request.method()} ${requestUrl.pathname} ${(request.postDataJSON() as { action?: string } | null)?.action ?? ""}`);
+    if (requestUrl.hostname === "mcy-playwright.invalid" && !["list_content", "read_tracking", "staff_mfa_status"].includes((request.postDataJSON() as { action?: string } | null)?.action ?? "")) supabaseRequests.push(`${request.method()} ${requestUrl.pathname} ${(request.postDataJSON() as { action?: string } | null)?.action ?? ""}`);
   });
   await page.route("https://mcy-playwright.invalid/functions/v1/owner-control-plane", async route => {
     const body = route.request().postDataJSON() as { action?: string; provider?: string; config?: Record<string, unknown> };

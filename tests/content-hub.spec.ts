@@ -20,7 +20,7 @@ const rows = [teacherRow, draftRow, mcyRow];
 async function setup(page: Page, handler: (route: Route, body: Record<string, any>) => Promise<unknown> | unknown) {
   await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), auth);
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
-  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "read_ai") return reply(route, 200, ownerPayload); if (body.action === "read_tracking" || body.action === "teacher_roster") return reply(route, 400, { error: "invalid_request" }); if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [] }); if (body.action === "read_author_notes") return reply(route, 200, { notes: [] }); return handler(route, body); });
+  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "read_ai") return reply(route, 200, ownerPayload); if (body.action === "read_tracking" || body.action === "teacher_roster" || body.action === "staff_mfa_status") return reply(route, 400, { error: "invalid_request" }); if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [] }); if (body.action === "read_author_notes") return reply(route, 200, { notes: [] }); return handler(route, body); });
   await page.goto("/?workspace=owner");
   await page.getByRole("button", { name: "Nội dung", exact: true }).click();
 }
@@ -197,6 +197,7 @@ async function openWithTracking(page: Page, tracking: unknown[] | null, calls: s
     calls.push(body.action);
     if (body.action === "read_ai") return reply(route, 200, ownerPayload);
     if (body.action === "list_content") return reply(route, 200, { role: "owner", items: [...rows, approvedLesson, shownLesson], published: false });
+    if (body.action === "staff_mfa_status") return reply(route, 400, { error: "invalid_request" });
     if (body.action === "read_tracking") return tracking ? reply(route, 200, { items: tracking }) : reply(route, 400, { error: "invalid_request" });
     if (body.action === "read_display") return reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [] });
     if (body.action === "read_author_notes") return reply(route, 200, { notes: [] });

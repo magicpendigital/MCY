@@ -10,7 +10,7 @@ const reply=(route:Route,status:number,body:unknown)=>route.fulfill({status,cont
 async function setup(page:Page,review:(route:Route)=>Promise<unknown>) {
   await page.addInitScript(s=>localStorage.setItem('sb-mcy-playwright-auth-token',JSON.stringify(s)),auth());
   await page.route('https://*.supabase.co/**',route=>route.abort('blockedbyclient'));
-  await page.route(endpoint,route=>route.request().postDataJSON().action==='read_ai'?reply(route,200,ownerPayload):['list_content','read_tracking'].includes(route.request().postDataJSON().action)?reply(route,400,{error:'invalid_request'}):review(route));   // W2: the page opens on Nội dung
+  await page.route(endpoint,route=>route.request().postDataJSON().action==='read_ai'?reply(route,200,ownerPayload):['list_content','read_tracking','staff_mfa_status'].includes(route.request().postDataJSON().action)?reply(route,400,{error:'invalid_request'}):review(route));   // W2: the page opens on Nội dung
   await page.goto('/?workspace=owner');await page.getByRole('button',{name:'Duyệt nội dung',exact:true}).click();
 }
 async function fill(page:Page) {
