@@ -4,7 +4,10 @@
 // "any action other than the one I read" as a save. Specs about MFA itself live in tests/staff-mfa.spec.ts and use their own fake.
 import type { Route } from "@playwright/test";
 
-export const STAFF_MFA_READ_ACTIONS = ["staff_mfa_status", "staff_mfa_reset_log"] as const;
+// `get_agreement_status` (teacher media agreement, 21/12) is the same kind of read: the teacher workspace asks it after the second step,
+// and a server with the agreement switch OFF answers `required: false`, so the workspace opens exactly as before.
+// `list_agreement_status` is the Owner roster's read of the same switch (board TM5).
+export const STAFF_MFA_READ_ACTIONS = ["staff_mfa_status", "staff_mfa_reset_log", "get_agreement_status", "list_agreement_status"] as const;
 
 /** True for the two read-only MFA actions a staff workspace sends on its own (never a write). */
 export function isStaffMfaRead(action: unknown): boolean {
@@ -16,10 +19,21 @@ export function staffMfaOffStatus(role: "owner" | "teacher" = "owner") {
   return { mfa: { enrolled: 0, aal: "aal1", role, required: false, verified: false, reset: false } };
 }
 
+/** The agreement state of a server whose `teacher_media_agreement_required` switch is OFF: nothing required, nothing agreed. */
+export function agreementOffState() {
+  return { status: "none", part_a: false, part_b: false, agreed_version: null, current_version: "teacher-media-0.1",
+    current_text_hash: "b6b1331f07432234cc115fbfeb38d93149b55288f6f0ad5ee4600d4111cc02d7", required: false, last_event_at: null };
+}
+
 /** Body (status 200) for an MFA read, as a server with the switch off would answer it; null when the action is not an MFA read. */
 export function staffMfaOffBody(action: unknown, role: "owner" | "teacher" = "owner"): Record<string, unknown> | null {
   if (action === "staff_mfa_status") return staffMfaOffStatus(role);
   if (action === "staff_mfa_reset_log") return { items: [] };
+  if (action === "get_agreement_status") return { agreement: agreementOffState() };
+  if (action === "list_agreement_status") {
+    const { current_version, current_text_hash } = agreementOffState();
+    return { agreements: { current_version, current_text_hash, required: false, teachers: [] } };
+  }
   return null;
 }
 

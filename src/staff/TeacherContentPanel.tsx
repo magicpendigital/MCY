@@ -13,6 +13,7 @@ import { ReadingEditor, type ReadingChoice } from "./ReadingEditor";
 import { ReadingUnitPreview } from "./ReadingUnitPreview";
 import type { ReadingUnitContent } from "../../supabase/functions/_shared/readingUnitCandidates";
 import { readLocal, removeLocal } from "./localDraft";
+import { READ_ONLY_REASON } from "./TeacherAgreementNotices";
 import "./owner.css";
 import "./teacher-wave-a.css";
 
@@ -50,7 +51,9 @@ const decisionText: Record<string, string> = { approved: "đã duyệt", changes
 export type TeacherView = "home" | "lessons" | "courses" | "readings" | "tracking";
 const statusLabel = (r: { status: Row["status"]; review: { decision: string } }) => r.status === "draft" ? "Nháp, chưa gửi" : r.review.decision === "approved" ? "Đã được Owner duyệt" : r.review.decision === "changes_requested" ? "Cần chỉnh sửa" : r.review.decision === "withdrawn" ? "Kết quả duyệt đã rút" : "Đã gửi, chờ Owner duyệt";
 
-export default function TeacherContentPanel({ userId, view = "lessons", onView = () => undefined }: { userId: string; view?: TeacherView; onView?: (view: TeacherView | "guide") => void }) {
+// `readOnly` (board TM3, Owner 21/12): the teacher has not agreed to part A of the image agreement. Interface only: creating, editing, sending
+// and resuming are switched off here with the reason shown; what is already published is untouched and the server does not enforce it yet.
+export default function TeacherContentPanel({ userId, view = "lessons", onView = () => undefined, readOnly = false }: { userId: string; view?: TeacherView; onView?: (view: TeacherView | "guide") => void; readOnly?: boolean }) {
   const [tracking, setTracking] = useState<Map<string, Track> | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [tab, setTab] = useState<"content" | "tracking">("content");
@@ -153,6 +156,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     return read;
   };
   const edit = (v: Version) => {
+    if (readOnly) return;
     const p = v.payload;
     setNotice(""); setError("");
     if (kindOf(v) === "reading_unit") { setLessonWork(null); setCourseWork(null); setReadingWork({ unit: p as unknown as ReadingUnitContent, title: v.title, id: v.item_id, seq: v.latest_seq, approved: v.review.decision === "approved", nonce: ++nonce.current }); return; }
@@ -160,7 +164,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     setLessonWork({ initial: { id: v.item_id, seq: v.latest_seq, title: v.title, youtubeId: String(p.youtubeId ?? ""), summary: String(p.summary ?? ""), duration: String(p.durationLabel ?? ""), orientation: p.orientation === "landscape" ? "landscape" : "portrait", tags: Array.isArray(p.tags) ? (p.tags as string[]).join(", ") : "", areas: Array.isArray(p.areas) ? (p.areas as string[]) : lessonAreas({ title: v.title }, "gentle"), labels: labelsFromPayload(p.labels) }, step: 2, nonce: ++nonce.current });
   };
   const sendLesson = async (f: LessonForm, choice: SendChoice) => {
-    if (stale) return;
+    if (stale || readOnly) return;
     const videoId = youtubeIdFrom(f.youtubeId);
     if (!videoId) { setError(errorText.youtube_input); return; }
     const tags = f.tags.split(",").map(t => t.trim()).filter(Boolean);
@@ -172,7 +176,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     if (id && choice === "course") { startCourse([id]); onView("courses"); }
   };
   const sendCourse = async (c: CourseForm, choice: CourseChoice) => {
-    if (stale) return;
+    if (stale || readOnly) return;
     const guidance = guidanceOf(c);
     const payload = { summary: c.summary.trim(), lessonIds: c.lessonIds, ...(guidance ? { guidance } : {}) };
     if (guidanceProblem(c)) { setError(guidanceProblem(c)); return; }
@@ -198,13 +202,13 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     return receipt.item_id;
   };
   const sendReading = async (unit: ReadingUnitContent, title: string, choice: ReadingChoice) => {
-    if (stale || !readingWork) return;
+    if (stale || readOnly || !readingWork) return;
     const { id, seq } = readingWork;
     await commit("reading_unit", null, id, seq, title, unit as unknown as Record<string, unknown>, choice === "submit",
       (itemId, saved) => setReadingWork(w => w ? { ...w, id: itemId, seq: saved, nonce: ++nonce.current } : w), () => setReadingWork(null));
   };
   const submitOnly = async () => {
-    if (!version) return;
+    if (!version || readOnly) return;
     const sent = await call({ action: "submit_content", itemId: version.item_id, expectedSeq: version.latest_seq }, true);
     if (sent?.receipt) { setNotice("Đã gửi cho Owner duyệt."); await loadList(); await open(version.item_id, true); }
   };
@@ -215,13 +219,13 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const lessonRow = (lessonId: string) => lessons.find(l => l.item_id === lessonId);
   const approvedCount = (list: string[]) => list.filter(id => lessonRow(id)?.review.decision === "approved").length;
   const courseLine = (list: string[]) => `${approvedCount(list)}/${list.length} bài đã được Owner duyệt. Học viên chỉ thấy những bài đã duyệt, sau khi Owner duyệt và bật hiển thị khóa.`;
-  const startCourse = (lessonIds: string[]) => { setVersion(null); setLessonWork(null); setCourseWork({ initial: { ...blankCourse, lessonIds }, step: 1, nonce: ++nonce.current }); setNotice(""); setError(""); };
-  const startLesson = () => { setVersion(null); setCourseWork(null); setLessonWork({ initial: { ...blankLesson }, step: 1, nonce: ++nonce.current }); setNotice(""); setError(""); };
-  const resumeLesson = () => { const d = readLocalLesson(userId); if (!d) { refreshLocal(); return; } setVersion(null); setCourseWork(null); setLessonWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("lessons"); };
-  const resumeCourse = () => { const d = readLocal(userId, "course", validLocalCourse); if (!d) { refreshLocal(); return; } setVersion(null); setLessonWork(null); setCourseWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("courses"); };
+  const startCourse = (lessonIds: string[]) => { if (readOnly) return; setVersion(null); setLessonWork(null); setCourseWork({ initial: { ...blankCourse, lessonIds }, step: 1, nonce: ++nonce.current }); setNotice(""); setError(""); };
+  const startLesson = () => { if (readOnly) return; setVersion(null); setCourseWork(null); setLessonWork({ initial: { ...blankLesson }, step: 1, nonce: ++nonce.current }); setNotice(""); setError(""); };
+  const resumeLesson = () => { if (readOnly) return; const d = readLocalLesson(userId); if (!d) { refreshLocal(); return; } setVersion(null); setCourseWork(null); setLessonWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("lessons"); };
+  const resumeCourse = () => { if (readOnly) return; const d = readLocal(userId, "course", validLocalCourse); if (!d) { refreshLocal(); return; } setVersion(null); setLessonWork(null); setCourseWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("courses"); };
   const dropLocal = (name: "lesson" | "course") => { removeLocal(userId, name); refreshLocal(); };
   const viewOf = (kind: string): TeacherView => kind === "course_group" ? "courses" : kind === "reading_unit" ? "readings" : "lessons";
-  const fixItem = async (r: HomeRow) => { onView(viewOf(r.kind)); const v = await open(r.item_id); if (v) edit(v); };
+  const fixItem = async (r: HomeRow) => { if (readOnly) return; onView(viewOf(r.kind)); const v = await open(r.item_id); if (v) edit(v); };
   const titleOf = (lessonId: string) => lessons.find(l => l.item_id === lessonId)?.title ?? lessonId;
   const isCourse = version ? kindOf(version) === "course_group" : false;
   const isReading = version ? kindOf(version) === "reading_unit" : false;
@@ -290,8 +294,9 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
 
   const detail = version && <article className="owner-hub-detail" aria-label={`${isCourse ? "Khóa" : isReading ? "Bài đọc" : "Bài"} · ${version.title}`}>
     <div className="owner-hub-detail-head"><div><h3>{version.title}</h3><p>Phiên bản {version.seq}/{version.latest_seq} · {statusLabel({ status: version.status, review: version.review as Row["review"] })}</p></div>
-      {version.seq === version.latest_seq && <button type="button" disabled={busy} onClick={() => edit(version)}>Sửa (phiên bản mới)</button>}
-      {version.status === "draft" && version.seq === version.latest_seq && <button type="button" className="owner-primary" disabled={busy || stale} onClick={() => void submitOnly()}>Gửi duyệt</button>}</div>
+      {version.seq === version.latest_seq && <button type="button" disabled={busy || readOnly} onClick={() => edit(version)}>Sửa (phiên bản mới)</button>}
+      {version.status === "draft" && version.seq === version.latest_seq && <button type="button" className="owner-primary" disabled={busy || stale || readOnly} onClick={() => void submitOnly()}>Gửi duyệt</button>}</div>
+    {readOnly && <small className="tma-why" role="note">{READ_ONLY_REASON}</small>}
     <div className="owner-detail-tabs" role="group" aria-label="Xem">
       <button type="button" aria-pressed={tab === "content"} onClick={() => setTab("content")}>Nội dung</button>
       <button type="button" aria-pressed={tab === "tracking"} onClick={() => setTab("tracking")}>Theo dõi</button></div>
@@ -309,7 +314,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
         : <><p className="owner-hub-note">{String(version.payload.durationLabel ?? "")} · YouTube {String(version.payload.youtubeId ?? "")}</p>
           <LessonLabelsSummary payload={version.payload} audience="teacher" />
           <p className="owner-hub-note">Bài chỉ tới học viên khi nằm trong một khóa đã được Owner duyệt và bật hiển thị.{" "}
-            <button type="button" disabled={busy || stale} onClick={() => { startCourse([version.item_id]); onView("courses"); }}>Tạo khóa với bài này</button></p></>}
+            <button type="button" disabled={busy || stale || readOnly} onClick={() => { startCourse([version.item_id]); onView("courses"); }}>Tạo khóa với bài này</button></p></>}
       <section aria-label="Ghi chú của Owner"><h4>Ghi chú của Owner</h4>
         {notes.length === 0 ? <p className="owner-hub-note">Owner chưa có ghi chú cho bài này.</p> : <ul>{notes.map((n, i) => <li key={i}><strong>Phiên bản {n.seq}:</strong> {n.note}</li>)}</ul>}</section>
     </>}
@@ -328,7 +333,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     if (!d || (name === "lesson" ? lessonWork : courseWork)) return null;
     return <div className="tw-todo-item tw-local-card" data-testid={`local-${name}`}><span className="tw-state is-local">Làm dở</span>
       <span><b>{name === "lesson" ? "Bạn đang làm dở một bài video" : "Bạn đang làm dở một khóa"}{d.form.title.trim() ? `: “${d.form.title.trim()}”` : ""}</b><span>Lưu trên máy này, chưa gửi máy chủ. Bắt đầu cái mới sẽ thay phần dở này.</span></span>
-      <span className="tw-todo-actions"><button type="button" className="tw-button" onClick={name === "lesson" ? resumeLesson : resumeCourse}>Làm tiếp</button>
+      <span className="tw-todo-actions"><button type="button" className="tw-button" disabled={readOnly} onClick={name === "lesson" ? resumeLesson : resumeCourse}>Làm tiếp</button>
         <button type="button" className="tw-button tw-quiet" onClick={() => dropLocal(name)}>{name === "lesson" ? "Bỏ bài dở" : "Bỏ khóa dở"}</button></span></div>;
   };
   return <section className="owner-panel owner-teacher-content" aria-label={heading}>
@@ -336,13 +341,13 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
       localLesson={localLesson ? { title: localLesson.form.title, at: localLesson.at } : null} localCourse={localCourse ? { title: localCourse.form.title, at: localCourse.at } : null}
       onNewLesson={() => { startLesson(); onView("lessons"); }} onNewCourse={() => { startCourse([]); onView("courses"); }} onGuide={() => onView("guide")}
       onFix={r => void fixItem(r)} onOpen={r => { onView(viewOf(r.kind)); void open(r.item_id); }}
-      onResumeLesson={resumeLesson} onResumeCourse={resumeCourse} onDropLocal={dropLocal} />}
+      onResumeLesson={resumeLesson} onResumeCourse={resumeCourse} onDropLocal={dropLocal} readOnly={readOnly} />}
     {view === "lessons" && <div className="owner-panel-heading"><div><h2>Bài video của tôi</h2>
       <p>Bạn soạn và gửi bài cho Owner duyệt. Owner quyết định bài có hiện trong ứng dụng hay không. Bạn chỉ thấy bài của chính mình.</p></div>
-      <button type="button" className="owner-primary" disabled={busy} onClick={startLesson}>Soạn bài mới</button></div>}
+      <button type="button" className="owner-primary" disabled={busy || readOnly} onClick={startLesson}>Soạn bài mới</button>{readOnly && <small className="tma-why" role="note">{READ_ONLY_REASON}</small>}</div>}
     {view === "courses" && <div className="owner-panel-heading"><div><h2>Khóa học của tôi</h2>
       <p>Gom các bài video của bạn thành một khóa miễn phí, theo thứ tự học. Khóa và từng bài trong khóa đều cần Owner duyệt và bật hiển thị; học viên chỉ thấy những bài đã duyệt.</p></div>
-      <button type="button" className="owner-primary" disabled={busy || lessons.length === 0} onClick={() => startCourse([])}>Tạo khóa mới</button></div>}
+      <button type="button" className="owner-primary" disabled={busy || readOnly || lessons.length === 0} onClick={() => startCourse([])}>Tạo khóa mới</button>{readOnly && <small className="tma-why" role="note">{READ_ONLY_REASON}</small>}</div>}
     {view === "readings" && <div className="owner-panel-heading"><div><h2>Bài đọc của tôi</h2>
       <p>Các bài đọc do bạn phụ trách. Bạn sửa chữ và thứ tự các bước, rồi gửi Owner duyệt. Bản đã duyệt đang hiện vẫn giữ nguyên cho tới khi Owner duyệt và bật bản mới. Bạn không tạo bài đọc mới ở đây.</p></div></div>}
     {view === "tracking" && <div className="owner-panel-heading"><div><h2>Theo dõi</h2>

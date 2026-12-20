@@ -18,6 +18,13 @@ const STEPS = [
   "Hệ thống tự nhận lời mời và mở phần soạn bài. Nếu trang báo cần tên hiển thị: mở ứng dụng Một chút yoga, vào Cá nhân, đặt tên hiển thị, rồi mở lại trang giảng viên.",
 ];
 
+/**
+ * Teacher media agreement (board TM6, Owner question Q9, 21/12/2026): one extra line after the three steps, before the button. The
+ * email itself asks nothing and needs no answer; the choice is made on the teacher page. Word for word as approved; ship it together
+ * with the agreement switch, because the page only asks once the server's switch is on.
+ */
+export const TEACHER_INVITE_AGREEMENT_LINE = "Trước bước 3, trang giảng viên sẽ hỏi bạn có đồng ý cho Một chút yoga dùng hình ảnh của bạn hay không. Bạn đọc và chọn trên trang đó; thư này không hỏi và không cần bạn trả lời.";
+
 export function teacherInviteEmailText(): string {
   return [
     "Bạn được mời làm giảng viên",
@@ -26,6 +33,8 @@ export function teacherInviteEmailText(): string {
     "",
     "Làm theo 3 bước trong vòng 72 giờ:",
     ...STEPS.map((step, index) => `${index + 1}. ${step}`),
+    "",
+    TEACHER_INVITE_AGREEMENT_LINE,
     "",
     `Mở trang giảng viên: ${TEACHER_WORKSPACE_URL}`,
     "",
@@ -49,6 +58,7 @@ export function teacherInviteEmailHtml(): string {
 <p style="margin:0 0 16px">Một chút yoga mời bạn soạn bài video với vai trò giảng viên. Email này đã có tài khoản Một chút yoga, nên bạn dùng chính tài khoản đó, không cần tạo tài khoản mới.</p>
 <p style="margin:0 0 12px;font-weight:600">Làm theo 3 bước trong vòng 72 giờ:</p>
 <table role="presentation" cellspacing="0" cellpadding="0">${steps}</table>
+<p style="margin:4px 0 0;font-size:14px;color:#56665A">${TEACHER_INVITE_AGREEMENT_LINE}</p>
 <p style="margin:20px 0 28px"><a href="${TEACHER_WORKSPACE_URL}" style="display:inline-block;background:#8E4B35;color:#FFFCF7;padding:14px 24px;border-radius:24px;font-weight:600;text-decoration:none">Mở trang giảng viên</a></p>
 <p style="margin:0;color:#56665A;font-size:14px">Thư này không chứa mã hay liên kết đăng nhập. Bạn chỉ đăng nhập bằng thư xác minh gửi tới chính email của mình.</p>
 <p style="margin:16px 0 0;font-size:14px;color:#56665A">Nếu bạn không biết về lời mời này, hãy bỏ qua thư; tài khoản của bạn không thay đổi gì.</p></td></tr>

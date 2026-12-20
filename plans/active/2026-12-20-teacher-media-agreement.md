@@ -80,8 +80,8 @@ Xét: giao diện/trợ năng (màn đọc được, nút ≥44px, iOS 15), dữ
 - [x] 1 Owner duyệt chữ (xong 21/12) và màn hình (xong 21/12, mục 13)
 - [x] 2 Migration và diễn tập (21/12, bản nháp cục bộ `20261221100000_teacher_media_agreement.sql`, CHƯA áp; PGlite PASS 8/8)
 - [x] 3 Edge và hằng số (21/12, `_shared/teacherMediaAgreement.ts` + `teacherMediaAgreementContract.ts`, CHƯA triển khai; API ở mục 14)
-- [ ] 4 Màn đồng ý
-- [ ] 5 Email và panel
+- [x] 4 Màn đồng ý (21/12, cục bộ, sau cờ máy chủ: màn đầy đủ, thẻ "Cá nhân", banner chỉ đọc, thẻ chờ, huy hiệu Owner; Playwright 14/14; CHƯA thử TalkBack/VoiceOver/iOS 15 thật)
+- [x] 5 Email và panel (21/12, cục bộ: dòng đã duyệt trong thư Edge `teacherInviteEmail.ts`, CHƯA triển khai; `TeacherInvitePanel` không đổi vì TM5/TM6 không chỉ định chữ; `supabase/templates/invite.html` không đổi, vì là mẫu Auth chung không có 3 bước)
 - [ ] 6 Kiểm và đánh giá
 
 ## 13. Quyết định của Owner về thiết kế (chat 21/12/2026)
