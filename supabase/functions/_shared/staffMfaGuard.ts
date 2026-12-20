@@ -21,7 +21,7 @@ export type StaffRole = "owner" | "teacher";
 export type StaffMfaEnv = (name: string) => string | undefined;
 
 type RpcResult = { data: unknown; error: { code?: string; message?: string } | null };
-export type StaffMfaFactor = { id?: string | null; factor_type?: string | null; status?: string | null };
+export type StaffMfaFactor = { id?: string | null; factor_type?: string | null; status?: string | null; created_at?: string | null };
 /** The verified user as `auth.getUser` returns it; `factors` lists the user's MFA factors (verified and unverified). */
 export type StaffMfaIdentity = { id?: string | null; factors?: StaffMfaFactor[] | null };
 export type StaffMfaAdmin = {
@@ -148,11 +148,18 @@ function resetFailure(error: { code?: string; message?: string }): StaffMfaAnswe
   return unavailable;
 }
 
+/** How far before the reset's start (database clock) a factor still counts as "enrolled during the reset": Auth and database clocks
+ * may differ slightly. Any factor that existed when the first list ran was deleted by an ok reset, so the margin can only catch more. */
+const SWEEP_SKEW_MS = 60_000;
+
 /**
  * `staff_mfa_reset` (Owner only): removes every authenticator of another staff member so they set up again at next sign-in. Always
  * needs an aal2 Owner session issued after the Owner's own revoke_before, whatever the switches say (stricter than the plan's "if the
- * Owner has a device"). Two phases around the Auth admin call, each audited in SQL: begin (checks, log row, revoke_before) →
- * list + delete factors → finish (completed / failed).
+ * Owner has a device"). Two phases around the Auth admin call, each audited in SQL: begin (checks, log row, revoke_before, sessions
+ * ended) → list + delete factors → finish (completed / failed; revoke_before and sessions again) → list once more and delete any
+ * factor created since the start (someone holding the password signed in at aal1 and enrolled during the delete-to-finish window,
+ * round-2 finding 1), then repeat the identical finish so the sessions that factor opened end too. What this cannot stop: after the
+ * reset, whoever holds the password or the mailbox may sign in and enrol first; the Owner steps say so (open item).
  */
 export async function staffMfaReset(context: StaffMfaContext, payload: Record<string, unknown>): Promise<StaffMfaAnswer> {
   const targetId = payload.target_id;
@@ -169,10 +176,13 @@ export async function staffMfaReset(context: StaffMfaContext, payload: Record<st
   const admin = context.server.auth?.admin?.mfa;
   if (!admin) return unavailable;
 
+  const calledAt = Date.now();
   const begun = await context.server.rpc("mcy_staff_mfa_reset_begin", { p_actor_id: context.identity.id, p_target_id: targetId, p_reason: reason });
   if (begun.error) return resetFailure(begun.error);
   const resetId = (begun.data as Record<string, unknown> | null)?.reset_id;
   if (typeof resetId !== "string") return unavailable;
+  const startedRaw = (begun.data as Record<string, unknown>).created_at;
+  const startedAt = typeof startedRaw === "string" && !Number.isNaN(Date.parse(startedRaw)) ? Date.parse(startedRaw) : calledAt;
 
   let removed = 0;
   let ok = false;
@@ -194,17 +204,45 @@ export async function staffMfaReset(context: StaffMfaContext, payload: Record<st
   // The finish is retried once: a lost finish leaves the row open until it is closed as "unknown" (never "failed": its devices may be
   // gone already). The factors are never deleted twice.
   const finishArgs = { p_actor_id: context.identity.id, p_reset_id: resetId, p_ok: ok, p_factors_removed: removed };
-  let finished: RpcResult;
-  try { finished = await context.server.rpc("mcy_staff_mfa_reset_finish", finishArgs); }
-  catch { finished = { data: null, error: { code: "unreachable" } }; }
+  const callFinish = async (): Promise<RpcResult> => {
+    try { return await context.server.rpc("mcy_staff_mfa_reset_finish", finishArgs); }
+    catch { return { data: null, error: { code: "unreachable" } }; }
+  };
+  let finished = await callFinish();
   if (finished.error && finished.error.code !== "PT409" && finished.error.code !== "42501" && finished.error.code !== "22023") {
-    try { finished = await context.server.rpc("mcy_staff_mfa_reset_finish", finishArgs); }
-    catch { finished = { data: null, error: { code: "unreachable" } }; }
+    finished = await callFinish(); // a repeat of a finish that did land answers success (idempotent in SQL)
   }
   if (!ok) return { status: 503, body: { error: "staff_mfa_reset_failed" } };
+
+  // The check after finish (ok resets only: a failed one is simply run again, which removes every authenticator).
+  let late = 0;
+  let checked = false;
+  try {
+    const again = await admin.listFactors({ userId: targetId });
+    const factors = again.error || !again.data || !Array.isArray(again.data.factors) ? null : again.data.factors;
+    if (factors && factors.length <= 20) {
+      checked = true;
+      for (const factor of factors) {
+        const created = typeof factor?.created_at === "string" ? Date.parse(factor.created_at) : Number.NaN;
+        if (!Number.isNaN(created) && created < startedAt - SWEEP_SKEW_MS) continue; // there before the reset began
+        if (typeof factor?.id !== "string") { checked = false; break; }
+        const deleted = await admin.deleteFactor({ id: factor.id, userId: targetId });
+        if (deleted.error) { checked = false; break; }
+        late += 1;
+      }
+    }
+  } catch {
+    checked = false;
+  }
+  if (late > 0) {
+    const repeated = await callFinish(); // ends the sessions the late factor opened and moves revoke_before again
+    if (repeated.error) checked = false;
+    else if (finished.error) finished = repeated;
+  }
   if (finished.error) return { status: 503, body: { error: "staff_mfa_reset_unrecorded" } };
+  if (!checked) return { status: 503, body: { error: "staff_mfa_reset_unchecked" } };
   const data = finished.data as Record<string, unknown> | null;
-  return { status: 200, body: { reset: { status: "completed", finished_at: data?.finished_at ?? null, factors_removed: removed } } };
+  return { status: 200, body: { reset: { status: "completed", finished_at: data?.finished_at ?? null, factors_removed: removed, late_factors_removed: late } } };
 }
 
 /** `staff_mfa_reset_log`: the Owner's recent resets (ids, reason code, status, times). Runs behind the gate like any Owner read. */
