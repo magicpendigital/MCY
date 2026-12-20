@@ -1,6 +1,6 @@
 -- APPLIED to staging mhumbczqrzutdnraafhs on 13/12/2026 on the Owner's request (remote version 20261213015031; staging md5 of the function after the apply 0e16f39e91bf3d52851a66e6548a9d27;
 -- readback: security definer, search_path "", EXECUTE service_role only, counts unchanged 71/77/77/63, Owner call answers 71 items, 51 video lessons with labels_missing, no payload).
--- CL3 follow-up (Owner 13/12/2026: "Có làm migration nhỏ"). Plan: plans/active/2026-12-13-lesson-labels-for-chut.md. Risk R2.
+-- CL3 follow-up (Owner 13/12/2026: "Có làm migration nhỏ"). Plan: plans/done/2026-12-13-lesson-labels-for-chut.md. Risk R2.
 -- The teacher's and the Owner's content list answers, for each VIDEO LESSON, which of the four things Chút needs the lesson still lacks
 -- (key labels_missing: a subset of ["areas","pace","floorContact","guidance"]; null for other kinds), so the list can show
 -- "Đủ nhãn" / "Chưa đủ nhãn · thiếu …" without opening each lesson. Read-only: no table, no write, no new function, no grant change.

@@ -1,10 +1,10 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Nút "Chép email" có ghi nhật ký (Dùng thử sớm và Góp ý, màn Owner)
 
-Trạng thái: đã duyệt (2026-12-09, Owner trả lời "Có" cho mục hoãn ở §12 kế hoạch E3). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-09-owner-copy-contact.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: **ĐÃ ĐÓNG 20/12/2026** (Owner xác nhận đóng 20/12/2026 (chat), "theo đề xuất"; mọi ô tiến độ đã xong). Ghi chú trạng thái cũ ngay dưới đây giữ làm lịch sử: đã duyệt (2026-12-09, Owner trả lời "Có" cho mục hoãn ở §12 kế hoạch E3). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-12-09-owner-copy-contact.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
-Owner chép được email của một thành viên Dùng thử sớm (bảng E0a, chi tiết chương trình) hoặc của người gửi Góp ý (bảng E0d, chi tiết góp ý) bằng một nút "Chép email", và mỗi lần cơ sở dữ liệu trả email ra (không phải "đã tới màn hình") được ghi một dòng nhật ký không sửa được (ai chép, chép của ai, từ chương trình/góp ý nào, lúc nào). Email chỉ được trả khi học viên đã bật "cho phép liên hệ" (thành viên) hoặc đã để lại email liên hệ (góp ý); khi không có đồng ý thì nút tắt kèm lời giải thích và máy chủ từ chối. Nguồn: kế hoạch [E3](2026-12-08-early-access-ui-e3.md) §12 hoãn nút này; Owner đồng ý làm ngày 9/12.
+Owner chép được email của một thành viên Dùng thử sớm (bảng E0a, chi tiết chương trình) hoặc của người gửi Góp ý (bảng E0d, chi tiết góp ý) bằng một nút "Chép email", và mỗi lần cơ sở dữ liệu trả email ra (không phải "đã tới màn hình") được ghi một dòng nhật ký không sửa được (ai chép, chép của ai, từ chương trình/góp ý nào, lúc nào). Email chỉ được trả khi học viên đã bật "cho phép liên hệ" (thành viên) hoặc đã để lại email liên hệ (góp ý); khi không có đồng ý thì nút tắt kèm lời giải thích và máy chủ từ chối. Nguồn: kế hoạch [E3](../active/2026-12-08-early-access-ui-e3.md) §12 hoãn nút này; Owner đồng ý làm ngày 9/12.
 
 ## 2. Tiêu chí xong
 - Bấm "Chép email" khi có đồng ý: email vào bộ nhớ tạm (hoặc hiện ô chữ chọn được nếu trình duyệt không cho chép), thông báo "Đã chép email (đã ghi nhật ký)."; máy chủ ghi đúng một dòng nhật ký cho mỗi lần cơ sở dữ liệu trả email ra (dòng nhật ký nghĩa là email đã rời cơ sở dữ liệu, không chứng minh đã tới màn hình).

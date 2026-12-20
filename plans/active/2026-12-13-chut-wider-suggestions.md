@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Gợi ý Chút rộng hơn (CL2)
 
-Trạng thái: **đã duyệt hướng đi (Owner 13/12), chưa sửa mã**. Giai đoạn A (sửa lỗi tham chiếu, test khóa) làm được ngay khi Owner nhắn; giai đoạn B và C chờ bộ bài chuẩn mới của Owner và giảng viên, mỗi giai đoạn có kế hoạch và bảng thiết kế riêng. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-13-chut-wider-suggestions.md`. Khi xong, cập nhật `PLAN.md`. Liên quan: [CL1](2026-12-04-chut-l1-upgrade.md), [hướng nhãn hoàn cảnh](2026-12-06-ai-companion-direction.md).
+Trạng thái: **đã duyệt hướng đi (Owner 13/12), chưa sửa mã**. Giai đoạn A (sửa lỗi tham chiếu, test khóa) làm được ngay khi Owner nhắn; giai đoạn B và C chờ bộ bài chuẩn mới của Owner và giảng viên, mỗi giai đoạn có kế hoạch và bảng thiết kế riêng. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-13-chut-wider-suggestions.md`. Khi xong, cập nhật `PLAN.md`. Liên quan: [CL1](../done/2026-12-04-chut-l1-upgrade.md), [hướng nhãn hoàn cảnh](2026-12-06-ai-companion-direction.md).
 
 ## 1. Mục tiêu
 Owner 13/12 thấy 70 bài trong app nhưng "Gợi ý" của Chút chỉ xoay quanh vài bài. Mục tiêu: học viên thấy **nhiều bài khác nhau hơn** trong gợi ý, theo cách trung thực (gợi ý theo quy tắc, không AI, không điểm số, không tuyên bố điều trị), và về lâu dài để Chút (cho thành viên trả phí) tìm đúng bài dựa trên **thông tin giảng viên đã khai cho từng bài**.
@@ -101,5 +101,5 @@ Owner 13/12 thấy 70 bài trong app nhưng "Gợi ý" của Chút chỉ xoay qu
 - [x] 1 Đọc mã, đo bản công khai và bảng nội dung staging, viết kế hoạch (13/12; chưa sửa mã)
 - [x] 2 Owner duyệt hướng đi, giữ bốn vùng (13/12)
 - [x] 3 Giai đoạn A: sửa Bò mèo + test khóa tham chiếu (Owner đồng ý 13/12; `sequences.ts` tìm bài đã chuyển nhóm; `tests/chut-sequences-resolve.test.mjs` 7 ca; không đổi giao diện)
-- [x] 4 Nhãn giảng viên khai: CL3 xong (13/12, đã push, Edge và migration thẻ danh sách đã áp staging). Giai đoạn B: kế hoạch [CL4](2026-12-14-chut-lesson-pool.md) lập 14/12, chờ Owner duyệt hướng và bản vẽ
+- [x] 4 Nhãn giảng viên khai: CL3 xong (13/12, đã push, Edge và migration thẻ danh sách đã áp staging). Giai đoạn B: kế hoạch [CL4](../done/2026-12-14-chut-lesson-pool.md) lập 14/12, chờ Owner duyệt hướng và bản vẽ
 - [ ] 5 Kế hoạch giai đoạn C (Chút cho thành viên trả phí)

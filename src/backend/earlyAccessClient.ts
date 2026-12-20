@@ -1,4 +1,4 @@
-// Early access programme, learner client of the Edge function `mcy-early-access` (plans/active/2026-12-08-early-access-backend-1a.md).
+// Early access programme, learner client of the Edge function `mcy-early-access` (plans/done/2026-12-08-early-access-backend-1a.md).
 // No UI here and no network of its own: the caller passes `invoke` (see supabaseEarlyAccessInvoke). Every answer is parsed against
 // the contract; anything else is dropped as "unavailable", never guessed. iOS 15 safe: ids come from src/compat (newId).
 import { newId } from "../compat/index.ts";

@@ -1,4 +1,4 @@
-// "Chép email" (plan plans/active/2026-12-09-owner-copy-contact.md, R3 personal data export): the answer shape shared by the
+// "Chép email" (plan plans/done/2026-12-09-owner-copy-contact.md, R3 personal data export): the answer shape shared by the
 // migration 20261209015848_owner_contact_copy_audit.sql (LOCAL DRAFT), the owner-control-plane actions
 // `early_access_copy_contact` and `owner_feedback_copy_contact`, and the Owner screen (src/staff/ownerContactCopy.ts).
 // No imports, so Deno, Vite and the Node tests all load it; nothing here may use an API that iOS 15.0 Safari lacks (INC-001).

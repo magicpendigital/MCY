@@ -1,6 +1,6 @@
 // Replays the migration chain applied on mcy-staging (through 20261203141401_entitlements_and_cohorts.sql and the first AI file
 // 20261205110955) and then the LOCAL DRAFT 20261208172747_early_access_programs.sql LAST, with fictional platform scaffolding and
-// fictional people (example.test). Plan: plans/active/2026-12-08-early-access-backend-1a.md (R3), steps E1 + E2 of
+// fictional people (example.test). Plan: plans/done/2026-12-08-early-access-backend-1a.md (R3), steps E1 + E2 of
 // plans/active/2026-12-06-early-access-and-feedback.md (Owner decisions 8/12).
 // LIMIT: this is ONE PGlite connection. It proves the allocation arithmetic under the programme row lock, the codes, the order of
 // promotion and the privileges, NOT concurrent behaviour: two learners racing for the last seat on separate connections must be

@@ -43,10 +43,10 @@ Owner 3/12: "tôi thấy nếu có bạn đi tập cùng thì tỷ lệ người
   - test: `tests/invite-prompt.test.mjs` (thêm vào danh sách `unit` trong `scripts/run-suite.mjs`), `tests/invite-more.spec.ts`.
 - Mức rủi ro cao nhất: R2 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì đổi giao diện người học và thêm lưu trên máy, không đổi backend, không đổi đồng ý, không dữ liệu mới rời máy. Nếu Owner chọn loại link mới để đếm riêng từng chỗ (Q3 phương án b) thì bước đó là R3 (migration + Edge, skill `mcy-supabase-rollout`) và tách thành kế hoạch con.
 - Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): chưa có, vẽ trước: bảng `CL2-Ru-ban-tap-cung` và `CL2-Danh-gia` trên trang "chut" của canvas (vẽ 3/12, chờ Owner nhìn; chưa duyệt). Không code trước khi Owner duyệt.
-- Hiện trạng: commit `c1b04fb`, tệp đang dở của người khác: có (`plans/active/2026-12-04-chut-l1-upgrade.md` đang sửa; `plans/active/2026-12-05-editors-choice.md`, `-lc1-reminders.md`, `-lc2-teacher-created-classes.md`, `-lc3-teacher-deletion-request.md`, `tmp/` chưa commit; không đụng); hành vi đang chạy phải giữ: nút X2 ở màn kết thúc buổi và màn chuỗi, công tắc link ở thẻ S1, lời chào người được rủ, đếm lượt mở X2b (`invite-open`, cờ `mcy.invite.opened.v1`), luật CL1 về chia sẻ khi dừng sớm.
+- Hiện trạng: commit `c1b04fb`, tệp đang dở của người khác: có (`plans/done/2026-12-04-chut-l1-upgrade.md` đang sửa; `plans/active/2026-12-05-editors-choice.md`, `-lc1-reminders.md`, `-lc2-teacher-created-classes.md`, `-lc3-teacher-deletion-request.md`, `tmp/` chưa commit; không đụng); hành vi đang chạy phải giữ: nút X2 ở màn kết thúc buổi và màn chuỗi, công tắc link ở thẻ S1, lời chào người được rủ, đếm lượt mở X2b (`invite-open`, cờ `mcy.invite.opened.v1`), luật CL1 về chia sẻ khi dừng sớm.
 
 ## 4. Cố ý không đụng
-- `src/screens/chut/ChutEndScreen.tsx` và `ChutSequenceScreen.tsx`: chỗ (a), (b) giữ nguyên; luật dừng sớm thuộc kế hoạch CL1 (`plans/active/2026-12-04-chut-l1-upgrade.md`), CL2 chờ CL1 gộp xong nếu phải chạm cùng tệp.
+- `src/screens/chut/ChutEndScreen.tsx` và `ChutSequenceScreen.tsx`: chỗ (a), (b) giữ nguyên; luật dừng sớm thuộc kế hoạch CL1 (`plans/done/2026-12-04-chut-l1-upgrade.md`), CL2 chờ CL1 gộp xong nếu phải chạm cùng tệp.
 - `src/share/inviteLink.ts` dạng link và `InviteKind` (`"s1" | "s4"`), Edge `invite-open`, bảng `private.invite_opens`, migration `20261130030511`: không đổi (Q3 mặc định dùng lại loại có sẵn).
 - Màn chương trình 7 ngày (chưa có) và trang lớp công khai (chưa có): N3, N4 chỉ đặc tả.
 - App Android mở link (App Links): vẫn để X5; link mở trình duyệt.
@@ -138,7 +138,7 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng, lưu trữ/dữ li�
 - [x] Owner trả lời Q1–Q7 và duyệt mock (5/12: theo đề xuất)
 - [x] Bước 1–5 (N1, N2) trên nhánh `claude/chut-wave-a` (83adc22 mã, spec `tests/invite-more.spec.ts`)
 - [x] Bước 6: cổng R2 PASS trên nhánh; đã gộp `--no-ff` vào `main` (`720f3a7`) và đã lên `origin/main` (kiểm 15/12)
-- [ ] Bước 7 (N3, cùng màn chương trình 7 ngày; màn đó chưa có mã, kế hoạch + bản vẽ: [2026-12-15-seven-day-programme.md](2026-12-15-seven-day-programme.md))
+- [ ] Bước 7 (N3, cùng màn chương trình 7 ngày; màn đó chưa có mã, kế hoạch + bản vẽ: [2026-12-15-seven-day-programme.md](../done/2026-12-15-seven-day-programme.md))
 - [ ] Bước 8 (N4, để sau)
 
 Tiến độ (5/12): N1 (thẻ "Rủ một người bạn tập một chút?" dưới "Tuần này" trên Hôm nay, khoá máy `mcy.invite.prompt.v1` chỉ giữ ngày thứ Hai và cờ ẩn) và N2 (công tắc "Kèm link rủ bạn tập" ở "Chia sẻ nhịp tuần", link `s1` tới vùng tập nhiều nhất, hoà thì Toàn thân) đã có mã và test. Cách hiểu cần Owner xem: thẻ chỉ hiện khi biết số phút của chuỗi; đã hiện thì không quay lại trong tuần sau khi rời Hôm nay; dòng "Link mở chuỗi …" chỉ hiện khi một vùng thật sự dẫn đầu; chữ kèm của S2 chỉ thêm link (như S1), chưa thêm câu mời như mẫu trên bảng. Không đổi backend, không đếm. iPhone iOS 15 thật, TalkBack, bảng chia sẻ Zalo/Messenger thật: CHƯA CHẠY.

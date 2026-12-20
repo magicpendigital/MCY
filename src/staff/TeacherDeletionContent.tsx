@@ -15,7 +15,7 @@ import "./owner.css";
 import "./owner-deletion.css";
 
 // LC3d step 2 "Nội dung của giảng viên" of one teacher deletion request (board LC3d-Owner-noi-dung-giang-vien, approved 12/12/2026;
-// plan plans/active/2026-12-12-lc3d-owner-content-ui.md). Loaded lazily, and only when a request is opened: opening the queue costs
+// plan plans/done/2026-12-12-lc3d-owner-content-ui.md). Loaded lazily, and only when a request is opened: opening the queue costs
 // no extra call. Shown: titles, kinds, version numbers, switches and counts. Never shown: an item id, an account id, an email, a learner.
 // Every write (move to MCY, move to another teacher, hide) is a click plus a confirm dialog; nothing is retried on its own.
 

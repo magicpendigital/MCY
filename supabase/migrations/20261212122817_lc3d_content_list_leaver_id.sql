@@ -1,5 +1,5 @@
 -- APPLIED to staging mhumbczqrzutdnraafhs on 12/12/2026 (remote version 20261212122817; apply content md5 3691cf11fffc415595e462f760c962d0 = this file as applied,
--- before this header was edited; staging md5 of the function after the apply a5188a1689c52e8fc22fabf9d6c94d3a). Plan: plans/active/2026-12-12-lc3d-leaver-id-and-republish.md (R3;
+-- before this header was edited; staging md5 of the function after the apply a5188a1689c52e8fc22fabf9d6c94d3a). Plan: plans/done/2026-12-12-lc3d-leaver-id-and-republish.md (R3;
 -- independent review done; applied on the Owner's request of 12/12/2026 after the deploy order below).
 -- Rehearsal: tests/lc3d-content-rehearsal.cjs. Rollback: plans/backlog/2026-12-12-lc3d-leaver-id-rollback.sql (the previous body).
 --

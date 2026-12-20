@@ -1,6 +1,6 @@
 # Kế hoạch trong `plans/active/` có thể đóng (rà soát 19/12/2026)
 
-Nguồn: bước A5 của [kế hoạch hoàn thiện tới M1](../active/2026-12-19-completion-plan-m1.md). Đây chỉ là **danh sách đề xuất**: chưa chuyển tệp nào sang `plans/done/`. Owner trả lời từng dòng ở bảng 1 (đóng hay giữ); Claude chỉ chuyển những tệp Owner xác nhận. Không tính 5 kế hoạch đang sống (master-roadmap, backend-b1-cutover, anonymous-measurement-p1-1, live-classes-to-end-users, completion-plan-m1). Cách phân loại dựa vào các ô `- [ ]` / `- [x]` trong mục Progress của từng tệp và dòng "Trạng thái" ở đầu tệp; số liệu đếm bằng script, bằng chứng một dòng ở cột cuối.
+Nguồn: bước A5 của [kế hoạch hoàn thiện tới M1](../active/2026-12-19-completion-plan-m1.md). **ĐÃ XONG 20/12/2026:** Owner xác nhận "theo đề xuất" (chat) và 12 tệp ở bảng 1 đã chuyển sang `plans/done/` (liên kết đã sửa); bảng 2 (giữ) và bảng 3 (đỗ M3) không đổi, `early-access-ui-e3` vẫn mở. Phần dưới giữ làm lịch sử rà soát. Đây từng là **danh sách đề xuất**: chưa chuyển tệp nào sang `plans/done/`. Owner trả lời từng dòng ở bảng 1 (đóng hay giữ); Claude chỉ chuyển những tệp Owner xác nhận. Không tính 5 kế hoạch đang sống (master-roadmap, backend-b1-cutover, anonymous-measurement-p1-1, live-classes-to-end-users, completion-plan-m1). Cách phân loại dựa vào các ô `- [ ]` / `- [x]` trong mục Progress của từng tệp và dòng "Trạng thái" ở đầu tệp; số liệu đếm bằng script, bằng chứng một dòng ở cột cuối.
 
 ## 1. ĐÓNG ĐƯỢC (không còn ô chưa tick)
 Lưu ý: có 12 tệp, khớp ước tính của kế hoạch 19/12. Cột "Cần lưu ý" nêu điều Owner nên biết trước khi gật.
@@ -55,4 +55,4 @@ Giữ nguyên tệp trong `plans/active/` hoặc chuyển `plans/backlog/` tuỳ
 ## 4. Việc cần Owner
 1. Với mỗi dòng bảng 1: "đóng" hay "giữ" (đề xuất: đóng cả 12 dòng; `early-access-ui-e3` ở bảng 2 chỉ đóng khi Owner xác nhận).
 2. Với bảng 3: giữ ở `active` hay chuyển `backlog`.
-3. Đóng nghĩa là chuyển tệp sang `plans/done/` và sửa các liên kết trỏ tới nó; việc đó làm bằng một lệnh riêng sau khi Owner trả lời. Chưa có tệp nào được chuyển.
+3. Đóng nghĩa là chuyển tệp sang `plans/done/` và sửa các liên kết trỏ tới nó; việc đó làm bằng một lệnh riêng sau khi Owner trả lời. (20/12: đã làm cho 12 tệp bảng 1.)

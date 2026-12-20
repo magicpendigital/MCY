@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — X2 link rủ bạn tập (mở thẳng chuỗi trên web)
 
-> **ĐÃ ĐÓNG (17/12/2026, gói P0-2):** Owner xác nhận 10/12 "chia sẻ hoạt động, hình hiển thị ổn (X0–X3)" (ghi ở PLAN.md cũ, bản lưu [PLAN_ARCHIVE_2026-12-17](../../docs/status/PLAN_ARCHIVE_2026-12-17.md), mục 3). Chuyển từ `plans/active/`; nội dung giữ nguyên. Bước 6 (đếm lượt mở) do [X2b](../active/2026-11-30-x2-invite-open-count.md) làm và vẫn đang chờ Owner xác nhận riêng.
+> **ĐÃ ĐÓNG (17/12/2026, gói P0-2):** Owner xác nhận 10/12 "chia sẻ hoạt động, hình hiển thị ổn (X0–X3)" (ghi ở PLAN.md cũ, bản lưu [PLAN_ARCHIVE_2026-12-17](../../docs/status/PLAN_ARCHIVE_2026-12-17.md), mục 3). Chuyển từ `plans/active/`; nội dung giữ nguyên. Bước 6 (đếm lượt mở) do [X2b](../done/2026-11-30-x2-invite-open-count.md) làm và vẫn đang chờ Owner xác nhận riêng.
 
 Trạng thái: Owner duyệt 29/11 ("Duyệt theo đề xuất": mock, chữ ★, Q1 link `/tap/<chủ đề>`, Q3 = a, Q4 bật); mã xong 29/11 trừ phần ghi đếm (bước 6, chờ Owner quyết ngoại lệ). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-11-29-x2-invite-links.md`. Khi xong, cập nhật `PLAN.md`.
 

@@ -7,7 +7,7 @@ import { EARLY_ACCESS_ERRORS, EARLY_ACCESS_LEARNER_ACTIONS, EARLY_ACCESS_OWNER_A
 import { createOwnerControlPlaneHandler } from "../supabase/functions/_shared/ownerControlPlane.ts";
 import { readBoundedJson, RequestBodyTimeoutError, RequestBodyTooLargeError } from "../supabase/functions/_shared/boundedRequest.ts";
 
-// Early access 1a (plans/active/2026-12-08-early-access-backend-1a.md): Edge `mcy-early-access` (learner) and the owner-control-plane
+// Early access 1a (plans/done/2026-12-08-early-access-backend-1a.md): Edge `mcy-early-access` (learner) and the owner-control-plane
 // actions early_access_*. A fake rpc and getUser; fictional ids. Fixtures, not RLS, Owner-role or staging evidence (the PGlite
 // rehearsal tests/early-access-rehearsal.cjs covers the SQL side).
 const ACTOR = "5e000000-0000-4000-8000-000000000001";

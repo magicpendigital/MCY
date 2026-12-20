@@ -1,6 +1,6 @@
 -- LOCAL DRAFT, NOT APPLIED to any cloud project. Applying it needs the Owner's request in that task (skill mcy-supabase-rollout);
 -- the file is then renamed to the remote version. Never `supabase db push`.
--- Plan: plans/active/2026-12-08-early-access-backend-1a.md (R3), steps E1 + E2 of plans/active/2026-12-06-early-access-and-feedback.md
+-- Plan: plans/done/2026-12-08-early-access-backend-1a.md (R3), steps E1 + E2 of plans/active/2026-12-06-early-access-and-feedback.md
 -- (Owner decisions 8/12). Draft terms: docs/product/EARLY_ACCESS_TERMS_DTS1_DRAFT.vi.md (version code dts-1).
 -- Rehearsal: tests/early-access-rehearsal.cjs (PGlite, one connection: it cannot prove concurrent behaviour).
 --
