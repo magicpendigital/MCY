@@ -1,4 +1,23 @@
+import { agreementDate, type TeacherAgreementListRow } from "./teacherAgreementApi";
 import "./teacher-agreement.css";
+
+// TM5 (Owner approved 21/12/2026, question Q6: all five): the Owner's roster shows where each teacher stands. Words, not colour alone.
+const BADGE: Record<TeacherAgreementListRow["status"], { label: string; tone: string }> = {
+  agreed_a_b: { label: "Đã đồng ý A và B", tone: "ab" },
+  agreed_a: { label: "Đã đồng ý A", tone: "a" },
+  none: { label: "Chưa đồng ý", tone: "none" },
+  withdrawn_a: { label: "Đã rút phần A", tone: "out" },
+  needs_reagree: { label: "Cần đồng ý lại: văn bản đã đổi", tone: "old" },
+};
+
+/** One line for the roster row: the badge, the date the server wrote it (dd/mm/yyyy) and the version. Read only; no email, no hash. */
+export function AgreementRosterLine({ row, currentVersion }: { row: TeacherAgreementListRow; currentVersion: string }) {
+  const badge = BADGE[row.status];
+  const date = agreementDate(row.last_event_at);
+  const version = row.agreed_version === null ? "(chưa có)"
+    : row.status === "needs_reagree" ? row.agreed_version + " (hiện hành: " + currentVersion.replace("teacher-media-", "") + ")" : row.agreed_version;
+  return <span className="tma-roster">Thỏa thuận hình ảnh: <b className={"tma-badge is-" + badge.tone}>{badge.label}</b>{date ? " · " + date : ""} · {version}</span>;
+}
 
 // TM3 (Owner approved 21/12/2026): what a teacher sees while part A is not held. The banner is the interface only: nothing here is a
 // server rule, and published lessons stay as they are (the plan builds the server refusal separately).

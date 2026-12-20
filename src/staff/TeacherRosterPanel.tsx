@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
+import { listAgreementStatus, type AgreementList } from "./teacherAgreementApi";
+import { AgreementRosterLine } from "./TeacherAgreementNotices";
 
 // W2 (Owner 28/11, Q5): the Owner's teacher list. Read-only. The server re-checks the Owner, masks every email
 // (first letter and domain only) and returns no address for pending invitations, which only exist as hashes.
@@ -28,6 +30,8 @@ export default function TeacherRosterPanel({ userId }: { userId: string }) {
   const [reload, setReload] = useState(0);
   // Wave B, slice B1: which teachers have a profile version waiting. An older server without profiles answers an error; then no badge.
   const [profileWaiting, setProfileWaiting] = useState<Record<string, number>>({});
+  // Teacher media agreement (board TM5): where each teacher stands. An older server answers an error; then no line.
+  const [agreements, setAgreements] = useState<AgreementList | null>(null);
   const [openTeacher, setOpenTeacher] = useState<string | null>(null);
   const [resetFor, setResetFor] = useState<string | null>(null);
   const [resetLog, setResetLog] = useState(0);
@@ -80,6 +84,14 @@ export default function TeacherRosterPanel({ userId }: { userId: string }) {
   }, [userId, reload]);
   useEffect(() => {
     let active = true;
+    void (async () => {
+      const result = await listAgreementStatus(userId);
+      if (active) setAgreements(result.ok ? result.value : null);
+    })();
+    return () => { active = false; };
+  }, [userId, reload]);
+  useEffect(() => {
+    let active = true;
     // A refresh after a decision keeps the list (and the open profile with its confirmation) on screen until the new list arrives.
     setState(s => s.kind === "ready" ? s : { kind: "loading" });
     void (async () => {
@@ -115,6 +127,7 @@ export default function TeacherRosterPanel({ userId }: { userId: string }) {
           <strong>{t.label ?? "Chưa đặt tên hiển thị"}</strong>
           <span>{t.email_masked ?? "—"}{t.verified ? "" : " · email chưa xác minh"} · {roleText(t)} · từ {day(t.since)}</span>
           <span>{t.lessons} bài · {t.courses} khóa{t.waiting > 0 ? ` · ${t.waiting} chờ duyệt` : ""}</span>
+          {agreements?.teachers.filter(row => row.user_id === t.user_id).map(row => <AgreementRosterLine key={row.user_id} row={row} currentVersion={agreements.current_version} />)}
           <span className="owner-hub-actions">{profileWaiting[t.user_id] ? <b className="owner-roster-badge">Hồ sơ bản {profileWaiting[t.user_id]} chờ duyệt</b> : null}
             {certWaiting[t.user_id] ? <b className="owner-roster-badge">{certWaiting[t.user_id]} chứng chỉ chờ xem</b> : null}
             {portraitWaiting[t.user_id] ? <b className="owner-roster-badge">{portraitWaiting[t.user_id] === "pending" ? "Ảnh chờ duyệt" : "Ảnh chưa lên trang"}</b> : null}

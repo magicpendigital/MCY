@@ -116,3 +116,12 @@
 @media (max-height: 480px) {
   .tma-foot { position: static; }
 }
+
+/* Owner roster (TM5). */
+.tma-roster { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; }
+.tma-badge { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 700; }
+.tma-badge.is-ab { background: #dcebd8; color: #25372d; }
+.tma-badge.is-a { background: var(--color-sage-soft); color: #25372d; }
+.tma-badge.is-none { background: var(--color-surface-disabled); color: #46564b; }
+.tma-badge.is-out { background: #f3dfd7; color: #6f3426; }
+.tma-badge.is-old { background: #f6efe2; color: #4d3a22; }

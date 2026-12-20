@@ -1,4 +1,4 @@
-import { backendConfigured, getSupabaseClient } from "../backend/supabase";
+import { backendConfigured, getAccountBoundSupabaseClient, getSupabaseClient } from "../backend/supabase";
 import {
   isTeacherAgreementList, isTeacherAgreementState,
   type TeacherAgreementListRow, type TeacherAgreementSource, type TeacherAgreementState,
@@ -15,10 +15,10 @@ export type { TeacherAgreementState, TeacherAgreementListRow, TeacherAgreementSo
 export type AgreementFailure = { code: string; network: boolean };
 export type AgreementResult<T> = { ok: true; value: T } | { ok: false; failure: AgreementFailure };
 
-async function call(body: Record<string, unknown>): Promise<AgreementResult<Record<string, unknown>>> {
+async function call(body: Record<string, unknown>, accountId?: string): Promise<AgreementResult<Record<string, unknown>>> {
   if (!backendConfigured) return { ok: false, failure: { code: "teacher_workspace_unavailable", network: false } };
   try {
-    const client = await getSupabaseClient();
+    const client = accountId ? await getAccountBoundSupabaseClient(accountId) : await getSupabaseClient();
     if (!client) return { ok: false, failure: { code: "teacher_workspace_unavailable", network: false } };
     const { data, error } = await client.functions.invoke("teacher-control-plane", { body });
     if (error) {
@@ -64,8 +64,8 @@ export async function withdrawAgreement(input: { versionId: string; part: "a" | 
 export type AgreementList = { current_version: string; current_text_hash: string; required: boolean; teachers: TeacherAgreementListRow[] };
 
 /** Owner only. Rows carry ids, flags, version and time; the roster supplies the names. */
-export async function listAgreementStatus(): Promise<AgreementResult<AgreementList>> {
-  const result = await call({ action: "list_agreement_status" });
+export async function listAgreementStatus(ownerId: string): Promise<AgreementResult<AgreementList>> {
+  const result = await call({ action: "list_agreement_status" }, ownerId);
   if (!result.ok) return result;
   return isTeacherAgreementList(result.value.agreements) ? { ok: true, value: result.value.agreements } : unavailable();
 }
