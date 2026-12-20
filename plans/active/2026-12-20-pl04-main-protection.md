@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — PL-04 bảo vệ nhánh `main` (chỉ commit CI xanh mới tới miền công khai)
 
-Trạng thái: chờ duyệt (20/12/2026). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-20-pl04-main-protection.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: đã duyệt (20/12/2026). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-20-pl04-main-protection.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Miền `motchutyoga.magicpendigital.com` chạy theo `main` (Vercel Preview). Hiện `main` **chưa được bảo vệ** (đọc ngày 20/12: `branches/main/protection` trả 404, chưa có ruleset), nên một commit CI đỏ vẫn lên miền công khai (đã xảy ra: `main` đỏ nhiều ngày do `release-profile.json`, F-T2-10, F-O1-11, F-T1-10). Owner chọn **cơ chế A của OD-02** ("Ghi tất cả", 20/12) và duyệt thứ tự "PL-04 → PL-02 → PL-18 + F-P2-09 → PL-05" (chat 20/12): bật branch protection cho `main` với check bắt buộc, đưa mọi thay đổi vào `main` qua pull request, và sửa quy trình trong AGENTS.md, BRANCH_HYGIENE và PLAN.md cho khớp.
@@ -81,8 +81,8 @@ Xét: quy trình (chính), build/cấu hình. Không đổi giao diện, dữ li
 3. Thao tác ra ngoài cần lệnh Owner trong việc này: bật branch protection (bước 4), gộp PR (bước 5). Không push, không deploy Play, không migration.
 
 ## Progress
-- [ ] Chờ CI xanh đủ 5 check trên `main`
-- [ ] Owner duyệt kế hoạch và 2 câu mục 12
+- [x] Chờ CI xanh đủ 5 check trên `main` (xanh ở fce2be6, 20/12)
+- [x] Owner duyệt kế hoạch và 2 câu mục 12 (chat 20/12: "Duyệt đề xuất": áp cho cả admin; Claude gộp PR khi 5 check xanh và Owner ra lệnh)
 - [ ] Sửa AGENTS.md, BRANCH_HYGIENE, PLAN.md; PR nháp xanh
 - [ ] Bật branch protection
 - [ ] Gộp PR đầu tiên qua cổng mới
