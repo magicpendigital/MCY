@@ -30,5 +30,5 @@ Ghi nhận này không phải hồ sơ duyệt chữ hay duyệt pháp lý. Ch�
 - Trước Bậc 3: hỏi chuyên môn 3 câu (OD-07), PL-08.
 
 ## Hệ quả
-- OD-01 = S1: K-web và K-and-closed giữ "SẴN SÀNG CÓ ĐIỀU KIỆN". Còn chưa kiểm: bản 1.0.7 của tester có đường check-in đau (PL1 mục 7 #1).
-- PL-01 chưa làm: cần bản vẽ đã duyệt trên canvas thiết kế và Owner duyệt chữ (AGENTS.md: cổng thiết kế).
+- OD-01 = S1: K-web và K-and-closed giữ "SẴN SÀNG CÓ ĐIỀU KIỆN". Đã đọc mã commit `98e598a` (1.0.7): không có màn dừng và không có khóa `chut.stop.*` (thêm 26/11), chân trang check-in chỉ đi Khám phá. Đọc tĩnh, chưa chạy bản dựng (PL1 mục 7 #1).
+- PL-01 chưa làm: kế hoạch [plans/active/2026-12-20-pl01-checkin-pain-stop.md](../../../plans/active/2026-12-20-pl01-checkin-pain-stop.md) chờ Owner duyệt; cần bản vẽ đã duyệt trên canvas thiết kế và Owner duyệt chữ (AGENTS.md: cổng thiết kế).
