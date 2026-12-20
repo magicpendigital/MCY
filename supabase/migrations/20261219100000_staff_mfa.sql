@@ -7,9 +7,13 @@
 --     also ends access tokens that are still within their lifetime.
 --   * private.mcy_staff_mfa_resets: the audit log of resets (who, for whom, a reason code, status, times). No factor id, secret,
 --     code, email or name is stored. Status: started → completed | failed (no device removed) | partial (some removed, then an error)
---     | unknown (the finish call never arrived; closed after two minutes, because its devices may already be gone).
+--     | unknown (the finish call never arrived; closed after seven minutes, above the Edge wall-clock limit of 150-400 s, because its
+--     devices may already be gone). The starting Owner's finish may still upgrade an "unknown" row to its true outcome, and a repeated
+--     finish with the identical outcome answers success, both within ten minutes of the start (round-2 review finding 3).
 --   * A reset ends every session of the target (auth.sessions; their refresh tokens and MFA claims cascade) at begin and again at
---     finish, so a stolen refresh token cannot mint a fresh aal1 token and enrol the attacker's authenticator first (B11 finding 1).
+--     every finish, whatever the Auth result, so a stolen refresh token cannot mint a fresh aal1 token and enrol the attacker's
+--     authenticator first (B11 finding 1, round-2 finding 2). Edge calls finish once more after removing an authenticator that was
+--     enrolled while the reset ran (round-2 finding 1), which is why a repeated identical finish ends the sessions again.
 --     Whether GoTrue then refuses an access token whose session row is gone, and that the migration owner may delete from
 --     auth.sessions on the live project, are CHƯA KIỂM until the Owner's staging check (docs/release/STAFF_MFA_OWNER_STEPS.vi.md).
 --   * public.mcy_staff_mfa_policy: the caller's staff role (owner / teacher / none) and revoke_before, read by the Edge gate.
@@ -83,10 +87,10 @@ begin
       and r.status = 'active' and r.starts_at <= v_now and (r.ends_at is null or r.ends_at > v_now)) then
     raise exception using errcode = 'PT409', message = 'staff_mfa_target_not_staff';
   end if;
-  -- A reset left "started" by a crashed Edge call is closed as unknown after two minutes (its devices may already be deleted, so it
-  -- is never called failed); a newer one blocks a second reset.
+  -- A reset left "started" by a crashed Edge call is closed as unknown after seven minutes, longer than any Edge call may run (its
+  -- devices may already be deleted, so it is never called failed); a newer one blocks a second reset.
   update private.mcy_staff_mfa_resets set status = 'unknown', finished_at = v_now
-    where target_id = p_target_id and status = 'started' and created_at < v_now - interval '2 minutes';
+    where target_id = p_target_id and status = 'started' and created_at < v_now - interval '7 minutes';
   if exists (select 1 from private.mcy_staff_mfa_resets where target_id = p_target_id and status = 'started') then
     raise exception using errcode = 'PT409', message = 'staff_mfa_reset_in_progress';
   end if;
@@ -101,12 +105,15 @@ begin
   return jsonb_build_object('reset_id', v_id, 'created_at', v_now, 'sessions_ended', v_sessions);
 end $$;
 
--- Phase 2: the same Owner closes their own started reset with the Auth result. A completed reset moves revoke_before again and ends
--- the target's sessions again, so a token or session issued while the factors were being deleted is refused too. Not ok with at least
--- one device removed is "partial", never "failed".
+-- Phase 2: the same Owner closes their own reset with the Auth result. Every finish, whatever the result, moves revoke_before again
+-- and ends the target's sessions again, so a token or session issued while the factors were being deleted is refused too. Not ok with
+-- at least one device removed is "partial", never "failed". Within ten minutes of the start the starting Owner may also close a row
+-- the stale rule marked "unknown" (a slow Edge call), and may repeat a finish whose answer was lost: the identical outcome answers
+-- success with the recorded time; a different outcome is refused.
 create function public.mcy_staff_mfa_reset_finish(p_actor_id uuid, p_reset_id uuid, p_ok boolean, p_factors_removed integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_row private.mcy_staff_mfa_resets%rowtype; v_now timestamptz := clock_timestamp(); v_status text; v_sessions integer := 0;
+  v_finished timestamptz;
 begin
   if private.mcy_content_review_actor(p_actor_id) <> 'owner' then
     raise exception using errcode = '42501', message = 'owner_access_required';
@@ -115,22 +122,30 @@ begin
     raise exception using errcode = '22023', message = 'invalid_staff_mfa_reset';
   end if;
   select * into v_row from private.mcy_staff_mfa_resets where id = p_reset_id for update;
-  if not found or v_row.actor_id is distinct from p_actor_id or v_row.status <> 'started' then
+  if not found or v_row.actor_id is distinct from p_actor_id then
     raise exception using errcode = 'PT409', message = 'staff_mfa_reset_not_open';
   end if;
   v_status := case when p_ok then 'completed' when coalesce(p_factors_removed, 0) > 0 then 'partial' else 'failed' end;
-  update private.mcy_staff_mfa_resets set status = v_status, factors_removed = p_factors_removed, finished_at = v_now where id = p_reset_id;
-  if p_ok and v_row.target_id is not null then
+  if v_row.status = 'started' or (v_row.status = 'unknown' and v_row.created_at > v_now - interval '10 minutes') then
+    update private.mcy_staff_mfa_resets set status = v_status, factors_removed = p_factors_removed, finished_at = v_now where id = p_reset_id;
+    v_finished := v_now;
+  elsif v_row.status = v_status and v_row.factors_removed is not distinct from p_factors_removed
+      and v_row.created_at > v_now - interval '10 minutes' then
+    v_finished := v_row.finished_at; -- the same outcome again: already recorded, nothing to rewrite
+  else
+    raise exception using errcode = 'PT409', message = 'staff_mfa_reset_not_open';
+  end if;
+  if v_row.target_id is not null then
     insert into private.mcy_staff_mfa_state (user_id, revoke_before, updated_at) values (v_row.target_id, v_now, v_now)
       on conflict (user_id) do update set revoke_before = excluded.revoke_before, updated_at = excluded.updated_at;
     delete from auth.sessions where user_id = v_row.target_id;
     get diagnostics v_sessions = row_count;
   end if;
-  return jsonb_build_object('reset_id', p_reset_id, 'status', v_status, 'finished_at', v_now, 'sessions_ended', v_sessions);
+  return jsonb_build_object('reset_id', p_reset_id, 'status', v_status, 'finished_at', v_finished, 'sessions_ended', v_sessions);
 end $$;
 
 -- The Owner's recent reset log: ids, reason code, status and times only (the screen maps target ids to the roster's labels). A row
--- still "started" after two minutes is closed as unknown here too, so the log never shows "in progress" forever.
+-- still "started" after seven minutes is closed as unknown here too, so the log never shows "in progress" forever.
 create function public.mcy_staff_mfa_reset_log(p_actor_id uuid, p_limit integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_now timestamptz := clock_timestamp();
@@ -140,7 +155,7 @@ begin
   end if;
   if p_limit is null or p_limit not between 1 and 20 then raise exception using errcode = '22023', message = 'invalid_staff_mfa_reset'; end if;
   update private.mcy_staff_mfa_resets set status = 'unknown', finished_at = v_now
-    where status = 'started' and created_at < v_now - interval '2 minutes';
+    where status = 'started' and created_at < v_now - interval '7 minutes';
   return coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'actor_id', x.actor_id, 'target_id', x.target_id, 'reason', x.reason,
       'status', x.status, 'created_at', x.created_at, 'finished_at', x.finished_at) order by x.created_at desc)
     from (select * from private.mcy_staff_mfa_resets order by created_at desc limit p_limit) x), '[]'::jsonb);
