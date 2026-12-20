@@ -1,4 +1,4 @@
-// E4 user feedback, the Owner inbox actions inside `owner-control-plane` (plan plans/active/2026-12-08-feedback-backend-1b.md).
+// E4 user feedback, the Owner inbox actions inside `owner-control-plane` (plan plans/done/2026-12-08-feedback-backend-1b.md).
 // Owner only: every RPC re-checks the actor with private.mcy_live_require_owner, so a teacher, a reviewer or a learner gets 403.
 // The actor always comes from the verified token, never the body. Changes carry the revision the Owner saw; a stale one is 409.
 // Rows older than 12 months are deleted by the database when the list or an item is read.

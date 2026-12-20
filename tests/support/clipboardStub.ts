@@ -1,4 +1,4 @@
-// Clipboard stubs for the Owner "Chép email" specs (plans/active/2026-12-09-owner-copy-contact.md). Three browsers:
+// Clipboard stubs for the Owner "Chép email" specs (plans/done/2026-12-09-owner-copy-contact.md). Three browsers:
 //  * 'item'   : ClipboardItem exists (Chromium, Safari incl. iOS 15): navigator.clipboard.write receives a ClipboardItem whose
 //               text/plain is still a pending promise when write is called (the write starts inside the click), then the email.
 //  * 'text'   : no ClipboardItem (older engines): navigator.clipboard.writeText after the server answered.

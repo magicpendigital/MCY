@@ -1,6 +1,6 @@
 -- LOCAL DRAFT, NOT APPLIED to any cloud project. Applying it needs the Owner's request in that task (skill mcy-supabase-rollout);
 -- the file is then renamed to the remote version. Never `supabase db push`.
--- Plan: plans/active/2026-12-09-owner-copy-contact.md (R3, personal data export). Owner said "Có" on 9/12 to the "Chép email"
+-- Plan: plans/done/2026-12-09-owner-copy-contact.md (R3, personal data export). Owner said "Có" on 9/12 to the "Chép email"
 -- button that plans/active/2026-12-08-early-access-ui-e3.md §12 had postponed (boards E0a programme detail, E0d feedback detail).
 -- Rehearsal: tests/owner-contact-copy-rehearsal.cjs (PGlite, one connection: it cannot prove concurrent behaviour).
 -- Depends on 20261208172747_early_access_programs.sql and 20261208172917_user_feedback.sql, both ALREADY APPLIED on mcy-staging

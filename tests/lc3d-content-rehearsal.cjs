@@ -1,9 +1,9 @@
-// LC3d R3 rehearsal (plan plans/active/2026-12-12-lc3d-backend-r3.md; design approved by the Owner on 12/12/2026, Q1-Q7).
+// LC3d R3 rehearsal (plan plans/done/2026-12-12-lc3d-backend-r3.md; design approved by the Owner on 12/12/2026, Q1-Q7).
 // Replays the staging chain the LC3 rehearsal replays, through 20261210163215 and its C1 fix 20261211040058 (both APPLIED on staging),
 // then the two LC3d migrations (applied to staging 12/12/2026):
 //   A 20261211190055_lc3d_owner_teacher_content_list.sql  (L1: the Owner's read-only list of one teacher's content)
 //   B 20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql  (L2: reading units to MCY; byline_mcy_teacher in the snapshot)
-// and then (applied to staging 12/12/2026, plan plans/active/2026-12-12-lc3d-leaver-id-and-republish.md) on the same database with its data:
+// and then (applied to staging 12/12/2026, plan plans/done/2026-12-12-lc3d-leaver-id-and-republish.md) on the same database with its data:
 //   C 20261212122817_lc3d_content_list_leaver_id.sql  (the list also answers the leaving teacher's id, teacher_id, while the request is open)
 // with fictional people (example.test). LIMIT: ONE PGlite connection; it proves the role matrix, the paging, the answers, the ACL and
 // search_path, the drift guards and the flag, not concurrency, real Supabase Auth, the Edge or staging. Evidence only.

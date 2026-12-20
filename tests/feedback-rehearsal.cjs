@@ -1,6 +1,6 @@
 // Replays the migration chain applied on mcy-staging (ledger through 20261203141401, then the five AI-chain files of 5/12) and then the
 // LOCAL DRAFT 20261208172917_user_feedback.sql LAST, with fictional platform scaffolding and fictional people (example.test).
-// E4 user feedback, backend (plan plans/active/2026-12-08-feedback-backend-1b.md): guest and account submissions, limits, idempotent
+// E4 user feedback, backend (plan plans/done/2026-12-08-feedback-backend-1b.md): guest and account submissions, limits, idempotent
 // repeats, cleaning, context and contact switches, Owner inbox with optimistic revisions, lazy retention, account deletion.
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
 const { test, before, after } = require('node:test');

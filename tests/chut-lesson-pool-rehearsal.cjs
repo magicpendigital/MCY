@@ -1,4 +1,4 @@
-// CL4 rehearsal (plan plans/active/2026-12-14-chut-lesson-pool.md, R3): the LOCAL DRAFT 20261214074758_chut_lesson_pool.sql on the
+// CL4 rehearsal (plan plans/done/2026-12-14-chut-lesson-pool.md, R3): the LOCAL DRAFT 20261214074758_chut_lesson_pool.sql on the
 // staging chain through 20261213015031 (the same state staging has), with fictional people (example.test). Proves: the file only adds
 // three private tables, one sequence, one private helper and three service_role-only definer RPCs, and changes one body in place
 // (private.mcy_content_snapshot_build, one added key); it seeds nothing; only the Owner switches; a lesson goes on only for an approved

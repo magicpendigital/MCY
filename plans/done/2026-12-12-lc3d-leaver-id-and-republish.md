@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — LC3d: loại đúng giảng viên đang rời (theo id) và dựng lại bản công khai sau khi chuyển
 
-Trạng thái: ĐÃ ÁP staging 12/12/2026 (phiên bản remote `20261212122817`) sau rà soát R3 độc lập; Edge `owner-control-plane` v53 đã deploy sau khi `main` được push; CHƯA gọi thật bằng JWT Owner. (Ban đầu: chờ duyệt độc lập R3, Owner yêu cầu 12/12/2026; lập trước khi sửa code.) Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-12-lc3d-leaver-id-and-republish.md`.
+Trạng thái: **ĐÃ ĐÓNG 20/12/2026** (Owner xác nhận đóng 20/12/2026 (chat), "theo đề xuất"; mọi ô tiến độ đã xong). Lưu ý: CHƯA gọi thật bằng JWT (không phải hộp mở). Ghi chú trạng thái cũ ngay dưới đây giữ làm lịch sử: ĐÃ ÁP staging 12/12/2026 (phiên bản remote `20261212122817`) sau rà soát R3 độc lập; Edge `owner-control-plane` v53 đã deploy sau khi `main` được push; CHƯA gọi thật bằng JWT Owner. (Ban đầu: chờ duyệt độc lập R3, Owner yêu cầu 12/12/2026; lập trước khi sửa code.) Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-12-12-lc3d-leaver-id-and-republish.md`.
 
 ## 1. Mục tiêu
 Hai sửa nhỏ cho bước 2 "Nội dung của giảng viên" (LC3d, Owner yêu cầu 12/12/2026):

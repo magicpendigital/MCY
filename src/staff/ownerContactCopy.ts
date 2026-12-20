@@ -1,4 +1,4 @@
-// "Chép email" on the Owner screens (plan plans/active/2026-12-09-owner-copy-contact.md, boards E0a and E0d): request bodies,
+// "Chép email" on the Owner screens (plan plans/done/2026-12-09-owner-copy-contact.md, boards E0a and E0d): request bodies,
 // the strict answer reader shared with the Edge, the clipboard write and the Vietnamese copy. No React, no network here.
 // The server writes one audit row each time the database releases an email (not proof that it reached the screen); the screen
 // never copies an email it did not get from that logged answer. iOS 15 safe: no APIs from INC-001.

@@ -1,4 +1,4 @@
--- E4 user feedback, backend (plan plans/active/2026-12-08-feedback-backend-1b.md, parent plan 2026-12-06-early-access-and-feedback.md;
+-- E4 user feedback, backend (plan plans/done/2026-12-08-feedback-backend-1b.md, parent plan 2026-12-06-early-access-and-feedback.md;
 -- Owner decisions 8/12 rows 11-14 and boards E0c learner screen / E0d Owner inbox). LOCAL DRAFT: not applied anywhere. The coordinator
 -- renames this file to the remote version when the Owner asks for the staging apply (skill mcy-supabase-rollout).
 --

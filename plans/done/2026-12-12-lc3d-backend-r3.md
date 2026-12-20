@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — LC3d backend R3 (danh sách nội dung của giảng viên cho Owner + chuyển bài đọc + cờ "Giảng viên MCY")
 
-Trạng thái: đã duyệt thiết kế (Owner 12/12, Q1–Q7 theo khuyến nghị, ghi ở [kế hoạch LC3d](2026-12-12-lc3-owner-content-list-and-q7.md)). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-12-lc3d-backend-r3.md`.
+Trạng thái: **ĐÃ ĐÓNG 20/12/2026** (Owner xác nhận đóng 20/12/2026 (chat), "theo đề xuất"; mọi ô tiến độ đã xong). Ghi chú trạng thái cũ ngay dưới đây giữ làm lịch sử: đã duyệt thiết kế (Owner 12/12, Q1–Q7 theo khuyến nghị, ghi ở [kế hoạch LC3d](../active/2026-12-12-lc3-owner-content-list-and-q7.md)). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-12-12-lc3d-backend-r3.md`.
 
 ## 1. Mục tiêu
 Phần backend (không có giao diện) cho bảng vẽ LC3d đã duyệt 12/12: (L1) một hàm chỉ Owner gọi được, đọc danh sách khóa/bài/bài đọc của **một** giảng viên theo mã yêu cầu xóa, chia trang 20 dòng, kèm những mục đã chuyển đi từ khi nộp yêu cầu (Q4, Q6); (L2) cho phép chuyển bài đọc sang MCY trong cùng lô (Q5) và thêm cờ trong danh mục để dòng tác giả hiện "Giảng viên MCY" **chỉ** cho mục chuyển từ giảng viên sang MCY và mục của giảng viên đã xóa/đã dừng (Q3 phương án a); (L3) Edge + client có kiểu. Q7: hai migration riêng, một kế hoạch R3, một vòng duyệt độc lập.

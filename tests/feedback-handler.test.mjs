@@ -1,4 +1,4 @@
-// E4 user feedback (plan plans/active/2026-12-08-feedback-backend-1b.md): the public Edge handler `mcy-feedback`, the Owner actions in
+// E4 user feedback (plan plans/done/2026-12-08-feedback-backend-1b.md): the public Edge handler `mcy-feedback`, the Owner actions in
 // owner-control-plane and the typed client. Fake auth and rpc, fictional data; fixtures, not staging evidence (the database side is
 // tests/feedback-rehearsal.cjs).
 import assert from 'node:assert/strict';

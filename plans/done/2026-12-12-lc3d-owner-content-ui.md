@@ -1,10 +1,10 @@
 <!-- plan-template v1 -->
 # Kế hoạch — LC3d giao diện Owner "Nội dung của giảng viên" (bước 2 của yêu cầu xóa)
 
-Trạng thái: đã duyệt (Owner 12/12/2026, Q1–Q7 theo khuyến nghị; chữ nháp duyệt như đang viết). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-12-lc3d-owner-content-ui.md`.
+Trạng thái: **ĐÃ ĐÓNG 20/12/2026** (Owner xác nhận đóng 20/12/2026 (chat), "theo đề xuất"; mọi ô tiến độ đã xong). Ghi chú trạng thái cũ ngay dưới đây giữ làm lịch sử: đã duyệt (Owner 12/12/2026, Q1–Q7 theo khuyến nghị; chữ nháp duyệt như đang viết). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-12-12-lc3d-owner-content-ui.md`.
 
 ## 1. Mục tiêu
-Lát L4 của [kế hoạch LC3d](2026-12-12-lc3-owner-content-list-and-q7.md): thay câu "chưa có danh sách" ở bước 2 của một yêu cầu xóa tài khoản giảng viên bằng danh sách thật (khóa, bài video, bài đọc của đúng giảng viên đó), cho Owner chọn rồi chuyển sang MCY, chuyển cho giảng viên khác, hoặc ẩn, mỗi việc qua một hộp xác nhận; thêm mục "Đã chuyển đi" và lời nhắc không chặn ở bước 3 (Q1). Backend đã áp staging 12/12 ([kế hoạch R3](2026-12-12-lc3d-backend-r3.md)); lát này không đổi backend.
+Lát L4 của [kế hoạch LC3d](../active/2026-12-12-lc3-owner-content-list-and-q7.md): thay câu "chưa có danh sách" ở bước 2 của một yêu cầu xóa tài khoản giảng viên bằng danh sách thật (khóa, bài video, bài đọc của đúng giảng viên đó), cho Owner chọn rồi chuyển sang MCY, chuyển cho giảng viên khác, hoặc ẩn, mỗi việc qua một hộp xác nhận; thêm mục "Đã chuyển đi" và lời nhắc không chặn ở bước 3 (Q1). Backend đã áp staging 12/12 ([kế hoạch R3](2026-12-12-lc3d-backend-r3.md)); lát này không đổi backend.
 
 ## 2. Tiêu chí xong
 - Bước 2 hiện danh sách dạng cây đúng bảng vẽ: bộ lọc Tất cả / Đang hiện / Đã ẩn / Đã chuyển đi, chọn khóa thì chọn bài trong khóa (bỏ từng bài được), thanh thao tác, hộp xác nhận MCY và giảng viên khác, xem trước như học viên thấy, các trạng thái A–H.
