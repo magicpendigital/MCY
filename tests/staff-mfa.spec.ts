@@ -220,3 +220,21 @@ test('status unreadable (server without B10): the workspace opens as before and 
   await expect(page.getByRole('button', { name: 'Cấu hình AI', exact: true })).toBeVisible();
   expect(state.requests[0]?.action).toBe('staff_mfa_status');
 });
+
+test('Owner reset log: a note about late-registered devices shows only when some were removed', async ({ page }) => {
+  const mfa: Mfa = { status: { ...required, required: false, enrolled: 0 } };
+  const item = (id: string, late: number) => ({ id, actor_id: ownerId, target_id: null, reason: 'lost_device', status: 'completed', created_at: '2026-12-19T07:05:00Z', finished_at: '2026-12-19T07:05:02Z', late_factors_removed: late });
+  const state = makeState({ override: (body) => {
+    if (body.action === 'staff_mfa_status') return { status: 200, body: { mfa: mfa.status as Json } };
+    if (body.action === 'staff_mfa_reset_log') return { status: 200, body: { items: [item('r-late', 2), item('r-none', 0)] } };
+    return undefined;
+  } });
+  await installFake(page, state);
+  await installAuth(page, mfa);
+  await page.goto('/?workspace=owner');
+  await page.getByRole('button', { name: 'Xác minh 2 bước', exact: true }).click();
+  const lines = page.locator('.smfa-log li');
+  await expect(lines).toHaveCount(2);
+  await expect(lines.nth(0)).toContainText('đã gỡ thêm 2 thiết bị đăng ký muộn');
+  await expect(lines.nth(1)).not.toContainText('đăng ký muộn');
+});

@@ -38,6 +38,9 @@ Quy ước: "Mã hóa khi truyền" = HTTPS tới Supabase/Vercel. Bên xử lý
 - Tuân thủ Families: không áp dụng.
 
 ## 3. Owner phải tự kiểm trong Console (trạng thái Console là của 27/10, đã cũ)
+
+Cập nhật 20/12/2026: Owner đã quyết "theo đề xuất" (mục 8 hồ sơ Play); danh sách bước từng màn Console cho 11 mục dưới đây ở [console-checklist.vi.md](console-checklist.vi.md).
+
 1. **Đọc lại toàn bộ mục Data safety** như đang lưu: nhật ký chỉ ghi tên, email, mã người dùng, thông tin sức khỏe tự báo. Thiếu so với mã: dòng 6, 7, 8, 9, 10, 11, 12, 13, và 14–15 khi có đo lường.
 2. **Định nghĩa hiện hành của Play** cho "thu thập", "chia sẻ", "xử lý tạm thời", "xử lý chỉ trên máy" (dòng 16, 17). Nội dung bên thứ ba nhúng (YouTube) có bị tính là chia sẻ không?
 3. **Tên nhóm dữ liệu** có đúng như cột 2 không (đặc biệt "Tin nhắn khác trong ứng dụng", "Hành động khác", "Mã thiết bị hoặc mã khác").

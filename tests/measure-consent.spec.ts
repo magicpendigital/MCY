@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { MEASURE_COPY_VERSION, viMeasure } from "../src/i18n/measure";
 
 // P1-1 anonymous consented measurement, learner side (plan plans/active/2026-12-18-anonymous-measurement-p1-1.md, B3/B4) against
 // a fictional mcy-measure on the isolated .invalid backend. The build gate R0 (MEASURE_OFFER_OPEN) is closed in code, so the
@@ -94,6 +95,24 @@ test.describe("anonymous measurement consent", () => {
       expect(rect!.x).toBeGreaterThanOrEqual(0);
       expect(rect!.x + rect!.width).toBeLessThanOrEqual(375 + 1);
     }
+    // Every consent string on screen is the i18n source word for word (measurement-review-0.2, Phương án A), the five counts are
+    // a real list, "Để sau" is not smaller than "Đồng ý", and the policy link is a 44 px target.
+    await expect(page.getByRole("dialog").getByRole("heading", { name: viMeasure["measure.sheet.title"] })).toBeVisible();
+    const copies = await sheet.locator("[data-copy]").evaluateAll(nodes => nodes.map(node => [node.getAttribute("data-copy"), node.textContent]));
+    expect(copies.length).toBe(Object.keys(viMeasure).filter(key => key.startsWith("measure.sheet.") && key !== "measure.sheet.title").length);
+    for (const [key, text] of copies) expect(text, String(key)).toBe(viMeasure[key as keyof typeof viMeasure]);
+    await expect(sheet.locator("ul > li")).toHaveCount(5);
+    await expect(sheet.getByRole("list")).toBeVisible();
+    const agreeBox = await agree.boundingBox();
+    const declineBox = await decline.boundingBox();
+    expect(declineBox!.width).toBeGreaterThanOrEqual(agreeBox!.width - 0.5);
+    expect(declineBox!.height).toBeGreaterThanOrEqual(agreeBox!.height - 0.5);
+    const link = sheet.getByTestId("measure-policy-link");
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeVisible();
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(link).toHaveAttribute("href", /\/privacy\.html$/);
+    await agree.scrollIntoViewIfNeeded();
     await page.screenshot({ path: "test-results/screenshots/measure/consent-sheet-375.png", animations: "disabled" });
     expect(bodies).toEqual([]);
 
@@ -101,7 +120,7 @@ test.describe("anonymous measurement consent", () => {
     await expect.poll(() => bodies.length).toBe(1);
     const first = bodies[0];
     expect(first.action).toBe("events");
-    expect(first.consent_version).toBe("measurement-review-0.1");
+    expect(first.consent_version).toBe(MEASURE_COPY_VERSION);
     expect(first.events?.map(event => event.name)).toEqual(["app_open"]);
     for (const event of first.events ?? []) expect(Object.keys(event).sort()).toEqual(["id", "name"]);
     await expect(toggle).toHaveAttribute("aria-checked", "true");

@@ -6,7 +6,7 @@ Trạng thái: chờ duyệt. Lập **trước khi sửa code**; đây cũng là
 > Ghi chú 6/12: giới hạn câu tự do của Chút nay là **1.000 ký tự** (trước 120), áp cho cả máy và Edge `chut-intent-1` (lát U3 của [2026-12-06-ai-ui-build.md](../done/2026-12-06-ai-ui-build.md)). Migration đã áp không sửa.
 
 ## 1. Mục tiêu
-Owner (chat 5/12): (1) "Tôi duyệt lớp 2 và lớp 3" — lớp 2 (model chỉ xếp hạng id bài đã duyệt) và lớp 3 (câu tự do, từ vựng đóng) như bảng vẽ 3.1–3.4, [thiết kế trung tâm](../backlog/ai-assistant-central-design.md), [CL1](2026-12-04-chut-l1-upgrade.md); Owner tự duyệt nội dung. (2) Ngân sách AI **US$1 mỗi ngày, cộng mọi nhà cung cấp**. (3) Nghiên cứu và **cài** cổng Anthropic (Claude API) và Google Gemini (AI Studio) bên cạnh OpenRouter. Ghi trong [PRODUCT_DECISIONS](../../docs/product/PRODUCT_DECISIONS.md) (mục AI, chỗ Trợ lý chỉ cho thành viên trả phí).
+Owner (chat 5/12): (1) "Tôi duyệt lớp 2 và lớp 3" — lớp 2 (model chỉ xếp hạng id bài đã duyệt) và lớp 3 (câu tự do, từ vựng đóng) như bảng vẽ 3.1–3.4, [thiết kế trung tâm](../backlog/ai-assistant-central-design.md), [CL1](../done/2026-12-04-chut-l1-upgrade.md); Owner tự duyệt nội dung. (2) Ngân sách AI **US$1 mỗi ngày, cộng mọi nhà cung cấp**. (3) Nghiên cứu và **cài** cổng Anthropic (Claude API) và Google Gemini (AI Studio) bên cạnh OpenRouter. Ghi trong [PRODUCT_DECISIONS](../../docs/product/PRODUCT_DECISIONS.md) (mục AI, chỗ Trợ lý chỉ cho thành viên trả phí).
 
 Nguồn sự kiện: [nghiên cứu nhà cung cấp](../backlog/2026-12-05-ai-providers-research.md) (tra cứu 3/12/2026; thẻ `[A..]` Anthropic, `[G..]` Gemini, `[O..]` OpenRouter trỏ về bảng nguồn mục 0 của tệp đó). **Giá, hạn mức, tên model là quan sát có ngày, không phải quy tắc**; kiểm lại ở trang gốc trước khi nhập vào bảng giá.
 

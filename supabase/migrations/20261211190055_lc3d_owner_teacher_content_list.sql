@@ -1,5 +1,5 @@
 -- APPLIED to staging mhumbczqrzutdnraafhs on 12/12/2026 (remote version 20261211190055; apply content md5 08278a775f641db19b3983a7a3f7b8b0 before this header edit), never `supabase db push`; Owner asked 'Có, áp và deploy' on 12/12. Independent R3 review: OK TO APPLY (plans/backlog/2026-12-12-lc3d-r3-review-findings.md).
--- Was local placeholder 20261212090000, remote version 20261211190055 (after 20261211040058). Plan: plans/active/2026-12-12-lc3d-backend-r3.md (R3); design approved by
+-- Was local placeholder 20261212090000, remote version 20261211190055 (after 20261211040058). Plan: plans/done/2026-12-12-lc3d-backend-r3.md (R3); design approved by
 -- the Owner on 12/12/2026 (plans/active/2026-12-12-lc3-owner-content-list-and-q7.md, Q1-Q7). Rehearsal: tests/lc3d-content-rehearsal.cjs.
 --
 -- LC3d L1: ONE read-only Owner RPC that lists the content of the teacher named by a deletion request, so the Owner can see what is

@@ -58,7 +58,7 @@ Gỡ điểm gắn ở Cá nhân/Hôm nay/`owner.tsx`; backend chưa áp staging
 
 ## 12. Cần duyệt
 - Không có quyết định mới; push, áp staging và deploy cần yêu cầu riêng của Owner.
-- Nút "Chép email" (bảng E0a, E0d): Owner đồng ý 9/12; chuyển sang kế hoạch [2026-12-09-owner-copy-contact](2026-12-09-owner-copy-contact.md) (RPC có nhật ký, Edge, nút UI), đã xong trên nhánh, chưa áp staging.
+- Nút "Chép email" (bảng E0a, E0d): Owner đồng ý 9/12; chuyển sang kế hoạch [2026-12-09-owner-copy-contact](../done/2026-12-09-owner-copy-contact.md) (RPC có nhật ký, Edge, nút UI), đã xong trên nhánh, chưa áp staging.
 
 ## Progress
 - [x] 2a màn học viên (08/12, nhánh worktree-agent-a684ba288cf0f1580: màn Dùng thử sớm + Góp ý, test đơn vị + Playwright giả lập; đã rà soát độc lập và sửa)

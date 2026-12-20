@@ -5,7 +5,7 @@ import {
   courseCheck, filterRows, hideSeq, itemsById, pruneSelection, summarize, toggleCourse, toggleItem,
 } from "../src/staff/teacherDeletionContentModel.ts";
 
-// LC3d L4 (plans/active/2026-12-12-lc3d-owner-content-ui.md): the pure part of step 2 "Nội dung của giảng viên". Fictional rows, no network.
+// LC3d L4 (plans/done/2026-12-12-lc3d-owner-content-ui.md): the pure part of step 2 "Nội dung của giảng viên". Fictional rows, no network.
 const r = (itemId, over = {}) => ({ itemId, kind: "video_lesson", title: `Bài ${itemId}`, latestSeq: 1, latestStatus: "submitted", latestDecision: "approved",
   approvedSeq: 1, shownSeq: 1, learnerVisible: true, visible: true, ...over });
 const shared = r("vid-shared", { title: "Thở hộp" });

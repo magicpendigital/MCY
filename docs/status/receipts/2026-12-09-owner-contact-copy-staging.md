@@ -1,6 +1,6 @@
 # Biên nhận: nút "Chép email" (E5b) lên mcy-staging (9/12)
 
-Owner yêu cầu 9/12: "Đồng ý áp migration 20261209090000, deploy owner-control-plane, ghi biên nhận, merge và push" (tên cũ của tệp; version từ xa là `20261209015848`). Kế hoạch: [plans/active/2026-12-09-owner-copy-contact.md](../../../plans/active/2026-12-09-owner-copy-contact.md). Project `mcy-staging` (`mhumbczqrzutdnraafhs`). Áp bằng connector `apply_migration` (không `db push`). Nguồn: `main` sau merge `41e9277`.
+Owner yêu cầu 9/12: "Đồng ý áp migration 20261209090000, deploy owner-control-plane, ghi biên nhận, merge và push" (tên cũ của tệp; version từ xa là `20261209015848`). Kế hoạch: [plans/done/2026-12-09-owner-copy-contact.md](../../../plans/done/2026-12-09-owner-copy-contact.md). Project `mcy-staging` (`mhumbczqrzutdnraafhs`). Áp bằng connector `apply_migration` (không `db push`). Nguồn: `main` sau merge `41e9277`.
 
 ## Điều kiện trước (chỉ đọc)
 - Sổ migration khớp tệp ở máy đến `20261208172917`, không bản chỉ có ở xa.

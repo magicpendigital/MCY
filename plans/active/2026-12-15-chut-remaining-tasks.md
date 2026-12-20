@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Việc Chút còn tồn đọng sau CL4 (phân tích, xếp thứ tự, chưa sửa mã)
 
-Trạng thái: **chờ Owner duyệt thứ tự và 6 quyết định ở mục 12 (lập 15/12)**. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-15-chut-remaining-tasks.md`. Khi xong từng việc, cập nhật `PLAN.md`. Liên quan: [CL4](2026-12-14-chut-lesson-pool.md), [CL2](2026-12-13-chut-wider-suggestions.md), [CL3](2026-12-13-lesson-labels-for-chut.md), [CL1](2026-12-04-chut-l1-upgrade.md), [rủ bạn](2026-12-05-chut-invite-friends.md), [chương trình](2026-12-03-chut-and-online-courses.md).
+Trạng thái: **chờ Owner duyệt thứ tự và 6 quyết định ở mục 12 (lập 15/12)**. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-15-chut-remaining-tasks.md`. Khi xong từng việc, cập nhật `PLAN.md`. Liên quan: [CL4](../done/2026-12-14-chut-lesson-pool.md), [CL2](2026-12-13-chut-wider-suggestions.md), [CL3](../done/2026-12-13-lesson-labels-for-chut.md), [CL1](../done/2026-12-04-chut-l1-upgrade.md), [rủ bạn](2026-12-05-chut-invite-friends.md), [chương trình](2026-12-03-chut-and-online-courses.md).
 
 ## 1. Mục tiêu
 Owner 15/12: lập kế hoạch triển khai tiếp các việc Chút còn tồn đọng; **việc làm dữ liệu nhãn và bật "Chút dùng kho bài" (Owner + giảng viên đang làm) tạm bỏ qua**, tập trung phân tích và đánh giá các việc còn lại. Tài liệu này không sửa mã sản phẩm: nó liệt kê từng việc, đo giá trị và rủi ro, nói việc nào bị chặn bởi gì, và đề xuất thứ tự.
@@ -138,6 +138,6 @@ Xét: giao diện (C2, K2, K3), lưu trữ/API (K1), vai trò (không đổi), n
 - [x] 4 Owner trả lời mục 12 (15/12): đồng ý thứ tự H1 → H2 → K1 → C1 + C2 → H3–H5 → K3–K5 → nhóm AI; push 2 commit cũ + kế hoạch; mục 14 CL1 theo đề xuất; làm K1 ngay; lập kế hoạch + bản vẽ 7 ngày; câu 6 theo đề xuất
 - [x] 5 H1 push (`e521cdf`), H2 cắt dòng PLAN.md (lưu bản gốc ở `docs/status/PLAN_CHUT_ROW_ARCHIVE_2026-12-15.md`)
 - [x] 6 K1 mã + test (`b1ad042`, cục bộ; chưa push, chưa deploy Edge, Deno type-check CHƯA CHẠY); H4 chốt thời gian 10 giây (`b51824a`); C1 ghi duyệt mục 14 trong kế hoạch CL1
-- [x] 7 C2 kế hoạch [chương trình 7 ngày](2026-12-15-seven-day-programme.md) + bản vẽ CP1 trên canvas (chờ Owner duyệt)
+- [x] 7 C2 kế hoạch [chương trình 7 ngày](../done/2026-12-15-seven-day-programme.md) + bản vẽ CP1 trên canvas (chờ Owner duyệt)
 - [x] 8 Owner cho push + deploy K1 + làm H3, H5 (15/12): đã push `0eec6e7`; deploy `owner-control-plane` v56 và `teacher-collaboration` v17 (staging, 401 khi không đăng nhập); H5 gỡ 5 worktree + 6 nhánh đã gộp và sạch (giữ 2 nhánh agent còn 1 commit chưa gộp); H3 trang [PGLITE_REHEARSALS](../../docs/quality/PGLITE_REHEARSALS.md) + `tests/rehearsal-doc.test.mjs`
 - [ ] 9 Mới phát hiện: CI `test:runtime` > 20 phút ([backlog](../backlog/2026-12-15-ci-runtime-timeout.md)); `teacher-collaboration` rehearsal đỏ; C2 chờ trả lời mục 12 câu 2–5; K3–K5 khi kho có số liệu; nhóm AI khi Owner cấp đầu vào

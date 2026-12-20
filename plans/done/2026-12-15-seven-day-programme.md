@@ -1,10 +1,10 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Chương trình "7 ngày làm quen" (C2)
 
-Trạng thái: **mã đã làm và kiểm ở máy (15/12/2026), chưa push, chưa thử trên máy thật**; Owner duyệt CP1 và trả lời "Theo đề xuất" mục 12 (15/12). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-15-seven-day-programme.md`.
+Trạng thái: **ĐÃ ĐÓNG 20/12/2026** (Owner xác nhận đóng 20/12/2026 (chat), "theo đề xuất"; mọi ô tiến độ đã xong). Lưu ý: chưa thử máy thật (PLAN §5), không phải ô mở. Ghi chú trạng thái cũ ngay dưới đây giữ làm lịch sử: **mã đã làm và kiểm ở máy (15/12/2026), chưa push, chưa thử trên máy thật**; Owner duyệt CP1 và trả lời "Theo đề xuất" mục 12 (15/12). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-12-15-seven-day-programme.md`.
 
 ## 1. Mục tiêu
-Cho người học (kể cả khách) một chương trình miễn phí "7 ngày làm quen": mỗi ngày hai bài ngắn lấy từ các bài đã nằm trong danh sách Chút, một trang chương trình bảy dòng, thẻ "Ngày 3 trong 7" ở Hôm nay khi đã bắt đầu, và điểm rủ bạn cùng bắt đầu (N3 của [kế hoạch rủ bạn](2026-12-05-chut-invite-friends.md)). Không thêm buổi tập mới.
+Cho người học (kể cả khách) một chương trình miễn phí "7 ngày làm quen": mỗi ngày hai bài ngắn lấy từ các bài đã nằm trong danh sách Chút, một trang chương trình bảy dòng, thẻ "Ngày 3 trong 7" ở Hôm nay khi đã bắt đầu, và điểm rủ bạn cùng bắt đầu (N3 của [kế hoạch rủ bạn](../active/2026-12-05-chut-invite-friends.md)). Không thêm buổi tập mới.
 
 Nguồn quyết định: Owner 30/11 (chương trình 7 ngày ghép từ clip sẵn có nằm trong bản 1.0, [PRODUCT_DECISIONS](../../docs/product/PRODUCT_DECISIONS.md)); Owner 15/12 ("Lập kế hoạch và bản vẽ chương trình 7 ngày ngay"). Đặc tả gốc: K2/HV-04 trong [product-ux-review-2026-11-29](../backlog/product-ux-review-2026-11-29.md). **Kế hoạch này chỉ lập kế hoạch và bản vẽ; chưa viết mã giao diện.**
 

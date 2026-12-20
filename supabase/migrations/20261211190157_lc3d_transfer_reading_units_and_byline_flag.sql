@@ -1,5 +1,5 @@
 -- APPLIED to staging mhumbczqrzutdnraafhs on 12/12/2026 (remote version 20261211190157; apply content md5 850a0493ea15a0f67c45195b3fc67ffb before this header edit), never `supabase db push`; Owner asked 'Có, áp và deploy' on 12/12. Independent R3 review: OK TO APPLY (plans/backlog/2026-12-12-lc3d-r3-review-findings.md).
--- Was local placeholder 20261212090100, remote version 20261211190157 (does not need the other one). Plan: plans/active/2026-12-12-lc3d-backend-r3.md
+-- Was local placeholder 20261212090100, remote version 20261211190157 (does not need the other one). Plan: plans/done/2026-12-12-lc3d-backend-r3.md
 -- (R3); design approved by the Owner on 12/12/2026 (plans/active/2026-12-12-lc3-owner-content-list-and-q7.md, Q3 option a, Q5, Q7).
 -- Rehearsal: tests/lc3d-content-rehearsal.cjs.
 --

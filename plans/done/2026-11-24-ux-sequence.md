@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Thứ tự triển khai sau rà soát (bước 1: sửa nhỏ #2, #3, #9, #10)
 
-Trạng thái: đã duyệt hướng (24/11). Bước 1 (PR #3), bước 2 (PR #4) và bước 3 (Chút lát 1, PR #5) đã gộp vào `main` (xem `PLAN.md`); bước 4–7 chưa làm theo kế hoạch này. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Theo TASK_LIFECYCLE, mỗi bước phải xong QC độc lập, kiểm cuối và được Owner xem rồi mới sang bước sau.
+Trạng thái: **ĐÃ ĐÓNG 20/12/2026** (Owner xác nhận đóng 20/12/2026 (chat), "theo đề xuất"; mọi ô tiến độ đã xong). Lưu ý: bước 4–7 chưa làm theo kế hoạch này (đã sang kế hoạch khác). Ghi chú trạng thái cũ ngay dưới đây giữ làm lịch sử: đã duyệt hướng (24/11). Bước 1 (PR #3), bước 2 (PR #4) và bước 3 (Chút lát 1, PR #5) đã gộp vào `main` (xem `PLAN.md`); bước 4–7 chưa làm theo kế hoạch này. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Theo TASK_LIFECYCLE, mỗi bước phải xong QC độc lập, kiểm cuối và được Owner xem rồi mới sang bước sau.
 
 ## 1. Mục tiêu
 Owner viết ngày 24/11: "Tôi đồng ý với các phân tích và phương án đã đề xuất. Hãy tiến hành sắp xếp và tiến hành điều chỉnh / bổ sung theo thứ tự triển khai đề xuất." Nguồn của thứ tự là [rà soát 18/11](../backlog/ux-audit-2026-11-18.md) (mục "Thứ tự gợi ý"), [thiết kế Chút](../backlog/ai-assistant-central-design.md) mục 9, [mô hình trả phí](../backlog/paid-tier-ux-2026-11-18.md) mục 9 và [vai người duyệt](../backlog/reviewer-role-design.md). Kế hoạch này xếp toàn bộ việc thành một hàng duy nhất, rồi làm bước 1.

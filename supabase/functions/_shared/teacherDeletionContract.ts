@@ -125,7 +125,7 @@ export function isTransferAnswer(v: unknown): boolean {
     && (!("snapshotSynced" in v) || typeof v.snapshotSynced === "boolean");
 }
 
-// ---- LC3d (plan plans/active/2026-12-12-lc3d-backend-r3.md; migration 20261211190055, applied 12/12): the Owner's list of one teacher's
+// ---- LC3d (plan plans/done/2026-12-12-lc3d-backend-r3.md; migration 20261211190055, applied 12/12): the Owner's list of one teacher's
 // content for an open deletion request. Rows carry item ids, titles, kinds, version numbers, review decisions and switches only:
 // never an email, a teacher name or another teacher's item (a course row counts those as other_lessons). The only account id is the
 // optional top-level teacher_id of the leaving teacher (migration 20261212122817, applied to staging 12/12/2026; Owner-only, like teacher_roster).

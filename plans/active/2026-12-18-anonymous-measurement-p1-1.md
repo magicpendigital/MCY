@@ -136,6 +136,7 @@ Không ghi nhật ký yêu cầu; không lỗi nào lặp lại chi tiết; `Cac
 
 ## 6. Chữ đồng ý và tài liệu công khai (bản nháp — Owner duyệt)
 ### 6.1 Chữ đồng ý (BẢN NHÁP — Owner duyệt; mã bản `measurement-review-0.1`, tên bản không phải phê duyệt pháp lý)
+**Cập nhật 20/12:** Owner chọn Phương án A (chat) → chữ trong ứng dụng nay là `measurement-review-0.2`, nguyên văn ở `docs/release/drafts/measurement-consent-copy-review.md` mục 3; chữ 0.1 dưới đây chỉ để đối chiếu lịch sử. Đo lường vẫn đóng.
 > **Giúp chúng tôi biết app có ích không**
 > Nếu bạn đồng ý, app gửi vài con số đếm ẩn danh: có mở app không, có bắt đầu hay xem xong một bài không, có hoàn thành một ngày của chương trình 7 ngày không, có mở và lưu check-in không, có bấm chia sẻ không.
 > Chúng tôi **không** gửi tên, email, nội dung check-in, vùng cơ thể, cảm nhận hay bài cụ thể bạn xem. Các số này gắn với một mã ngẫu nhiên trên máy này, không gắn với tài khoản của bạn, và chỉ dùng để cải thiện app.

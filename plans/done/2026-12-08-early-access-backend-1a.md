@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Chương trình trải nghiệm sớm, backend đợt 1a (E1 + E2)
 
-Trạng thái: đã duyệt (8/12/2026, quyết định Owner ghi trong [kế hoạch chính](2026-12-06-early-access-and-feedback.md)). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-08-early-access-backend-1a.md`. Khi xong, cập nhật `PLAN.md` (điều phối viên làm khi gộp).
+Trạng thái: **ĐÃ ĐÓNG 20/12/2026** (Owner xác nhận đóng 20/12/2026 (chat), "theo đề xuất"; mọi ô tiến độ đã xong). Lưu ý: công tắc dùng thử sớm vẫn tắt (đúng thiết kế). Ghi chú trạng thái cũ ngay dưới đây giữ làm lịch sử: đã duyệt (8/12/2026, quyết định Owner ghi trong [kế hoạch chính](../active/2026-12-06-early-access-and-feedback.md)). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-12-08-early-access-backend-1a.md`. Khi xong, cập nhật `PLAN.md` (điều phối viên làm khi gộp).
 
 ## 1. Mục tiêu
 Dựng phần máy chủ cho "chương trình trải nghiệm sớm" (đợt 1a = bước E1 + E2 của kế hoạch chính): Owner tạo đợt có số chỗ và ngày đóng bắt buộc (≤ 90 ngày); học viên đã xác nhận email tự đăng ký, được chỗ ngay hoặc vào hàng chờ, tự rút; Owner thêm chỗ, đóng, mở lại, gỡ người (có thể chặn đăng ký lại). Thành viên `active` của đợt đang mở có `feature_key = 'chut_assistant'` được tính là nguồn thứ hai của danh sách thí điểm AI (bên cạnh `MCY_AI_PILOT_ACTORS`), không bật AI và không thay cổng nào khác. Nguồn: quyết định Owner 8/12 trong kế hoạch chính; điều khoản nháp `dts-1`.

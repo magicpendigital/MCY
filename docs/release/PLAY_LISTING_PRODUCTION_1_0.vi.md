@@ -6,6 +6,8 @@ Lập 18/12/2026 theo gói P1-7 của [kế hoạch tổng thể](../../plans/ac
 
 **Cập nhật 19/12/2026 (NHÁP, gói B15).** Chỉ **thêm** mục 7 ở cuối và dòng này; không sửa chữ "đã chốt" nào, không sửa văn bản nháp cũ ở mục 2. Mục 7 điền các chỗ trống có thể điền từ mã trong `main` (be91d34): trạng thái RC1 sau khi đo lường và AI bị đóng bằng hằng số, ghi chú phát hành RC1 đúng nhãn nút "Tải ảnh", bảng khai AI/đo lường/quyền cho RC1, và đường dẫn tới bản nháp Data safety và danh sách thử máy. **Không có nội dung nào là bản duyệt của Owner.** Việc chỉ Owner làm (Console, chữ pháp lý) vẫn ở mục 1.
 
+**Cập nhật 20/12/2026 (NHÁP):** thêm mục 8 (quyết định của Owner "theo đề xuất" cho Q1–Q12; Q3 và Q10 còn MỞ vì cần dữ kiện của Owner) và trạng thái ở 5.2 và bảng Console; chưa nhập gì vào Console.
+
 **Phạm vi 1.0 (AGENTS.md):** khách dùng ngay, tài khoản email tùy chọn có đồng bộ khi đồng ý, chương trình "7 ngày làm quen", Chút gợi ý theo luật, đo lường ẩn danh có đồng ý (P1-1, vào RC2), chỉ tiếng Việt, **không AI, không thanh toán, không quảng cáo**.
 
 ## 0. Phát hiện quan trọng khi soạn (cần Owner biết trước)
@@ -31,12 +33,12 @@ Ký hiệu trạng thái: ✅ có và còn đúng theo mã · 🟡 có nhưng ph
 | Biểu tượng | PNG 512×512 | `.vercel/play-assets/icon-512.png` (không commit); nguồn `brand/assets/app-icon-*.svg` | 🟡 | O | Xác nhận còn là Khoảng mở; không chữ, không khẩu hiệu |
 | Ảnh đồ họa (feature graphic) | 1024×500, JPG hoặc PNG 24-bit không alpha | `feature-graphic-1024x500.png` (nền xanh rừng, mark, tên, khẩu hiệu, ảnh người do AI tạo) | 🟡 | O | Quyết Q4; không thêm giá, "mới", xếp hạng |
 | Ảnh chụp điện thoại | 2–8 ảnh, JPG/PNG 24-bit; mỗi cạnh 320–3.840 px, cạnh dài không quá 2× cạnh ngắn; nên 1080×1920 | 6 ảnh 1080×1920 cũ | ⬜ (cũ) | O+C | Chụp lại 8 cảnh, mục 3 |
-| Ảnh máy tính bảng 7"/10" | Tùy chọn, nên có nếu app hiện trên máy tính bảng | Chưa có | ⬜ | O | Quyết Q8; không chặn nộp |
+| Ảnh máy tính bảng 7"/10" | Tùy chọn, nên có nếu app hiện trên máy tính bảng | Chưa có | ⬜ | O | Quyết Q8; không chặn nộp (Q8 đã quyết 20/12: không làm cho 1.0) |
 | Video quảng bá | Tùy chọn, liên kết YouTube | Không | — | — | Bỏ qua ở 1.0 (tránh quảng cáo tuyên bố) |
 | Danh mục / thẻ | Sức khỏe và thể dục (đã chọn 25/10) | ✅ theo nhật ký | ❓ | O | Đọc lại; thẻ (tags) chọn từ danh sách của Console |
-| Liên hệ công khai | Email bắt buộc; website, điện thoại tùy chọn | magicpendigital@gmail.com + website (25/10) | ❓ | O | Đọc lại; địa chỉ nhà phát triển cá nhân có thể hiển thị công khai **[đối chiếu Console]** (Q9) |
+| Liên hệ công khai | Email bắt buộc; website, điện thoại tùy chọn | magicpendigital@gmail.com + website (25/10) | ❓ | O | Đọc lại; địa chỉ nhà phát triển cá nhân có thể hiển thị công khai **[đối chiếu Console]** (Q9) (Q9 đã quyết 20/12: giữ email công khai sẵn có, chỉ Việt Nam) |
 | Ngôn ngữ | vi-VN mặc định; chỉ tiếng Việt ở 1.0 | vi | ✅ | O | Không thêm bản tiếng Anh (bản xem trước nội bộ chưa đủ) |
-| Quốc gia/khu vực | Chọn nước phát hành | Chưa ghi | ⬜ | O | Q9: chỉ Việt Nam hay rộng hơn (ảnh hưởng khai báo trader EU, **[đối chiếu Console]**) |
+| Quốc gia/khu vực | Chọn nước phát hành | Chưa ghi | ⬜ | O | Q9: chỉ Việt Nam hay rộng hơn (ảnh hưởng khai báo trader EU, **[đối chiếu Console]**) (Q9 đã quyết 20/12: chỉ Việt Nam) |
 
 ### 1.2 Nội dung ứng dụng (App content)
 
@@ -47,7 +49,7 @@ Ký hiệu trạng thái: ✅ có và còn đúng theo mã · 🟡 có nhưng ph
 | Quảng cáo | Không có quảng cáo | Đã khai 25/10 | ✅ | O | Không đổi |
 | Phân loại nội dung (IARC) | Mọi loại ứng dụng khác; có video YouTube nhúng; không bạo lực/tình dục/ngôn ngữ/chất kích thích/mua hàng/chia sẻ vị trí/tương tác giữa người dùng | Đã khai 25/10 → "Mọi độ tuổi" | 🟡 | O | Làm lại hoặc rà từng câu theo bản mới: có **chia sẻ thẻ/link ra ngoài app** và **gửi góp ý cho nhà phát triển** (không phải tương tác giữa người dùng; xác nhận khi điền) |
 | Đối tượng mục tiêu | 16–17 và 18+; không dành cho trẻ em; không Play Families | Đã khai 25/10 | ✅ | O | Khớp `privacy.html` mục 8 (dưới 16 không dùng) |
-| Khai báo ứng dụng sức khỏe | Hoạt động/thể dục (và giảm căng thẳng theo 25/10); **không** chẩn đoán/điều trị, không thiết bị y tế, không Health Connect, không nghiên cứu trên người | Đã khai 25/10 | 🟡 | O | Q5; đọc lại biểu mẫu hiện hành **[đối chiếu Console]** |
+| Khai báo ứng dụng sức khỏe | Hoạt động/thể dục (và giảm căng thẳng theo 25/10); **không** chẩn đoán/điều trị, không thiết bị y tế, không Health Connect, không nghiên cứu trên người | Đã khai 25/10 | 🟡 | O | Q5; đọc lại biểu mẫu hiện hành **[đối chiếu Console]** (Q5 đã quyết 20/12: chỉ "hoạt động/thể dục", bỏ "giảm căng thẳng") |
 | Tính năng tài chính | Không có | Đã khai | ✅ | O | Giữ: thanh toán ngoài phạm vi 1.0 |
 | Ứng dụng của chính phủ | Không | Đã khai | ✅ | O | — |
 | Thành phần do AI tạo | Nhãn "do AI tạo" đã gắn cho một số ảnh (ảnh đầu trang, chào, sơ đồ cơ thể); app **không có chức năng AI** | Đã gắn nhãn sau xác nhận Owner | 🟡 | O | Khai đúng: ảnh minh họa do AI tạo có nhãn "HÌNH AI" trong bài đọc; không có tính năng AI cho người dùng ở 1.0. Biểu mẫu AI của Play hỏi về tính năng tạo nội dung; cách trả lời **[đối chiếu Console]** |
@@ -65,18 +67,18 @@ Cột "Console 27/10" là những gì nhật ký ghi. Danh mục kiểu dữ li�
 | Thông tin cá nhân → Tên | Tên hiển thị không bắt buộc (hồ sơ) | Có (khi có tài khoản) | Không | Tùy chọn | Chức năng ứng dụng, quản lý tài khoản | Đã khai | Giữ |
 | → Địa chỉ email | Đăng ký/đăng nhập bằng mã email | Có | Không | Tùy chọn vì tài khoản không bắt buộc; **bắt buộc nếu muốn có tài khoản** (đối chiếu định nghĩa) | Chức năng ứng dụng, quản lý tài khoản | Đã khai | Giữ; nhất quán lựa chọn "bắt buộc/tùy chọn" với dòng Console |
 | → Mã định danh người dùng | `auth.users.id` | Có | Không | Như trên | Quản lý tài khoản | Đã khai | Giữ |
-| → Giới tính / khác | Chỉ **lựa chọn hình minh họa cơ thể** (nữ/nam/trung tính), là lựa chọn hiển thị, không suy đoán giới tính | Có trong hồ sơ | Không | Tùy chọn | Chức năng ứng dụng | Chưa khai | Q7: không khai là "giới tính" nhưng giữ dòng mô tả trong chính sách (đã có mục 2) |
+| → Giới tính / khác | Chỉ **lựa chọn hình minh họa cơ thể** (nữ/nam/trung tính), là lựa chọn hiển thị, không suy đoán giới tính | Có trong hồ sơ | Không | Tùy chọn | Chức năng ứng dụng | Chưa khai | Q7: không khai là "giới tính" nhưng giữ dòng mô tả trong chính sách (đã có mục 2) (Q7 đã quyết 20/12: không khai giới tính) |
 | Sức khỏe và thể dục → Thông tin sức khỏe | Check-in cơ thể: vùng, trạng thái, ghi chú; chỉ đồng bộ khi **đăng nhập và đồng ý riêng** | Có | Không | Tùy chọn | Chức năng ứng dụng | Đã khai | Giữ |
 | → Thông tin thể dục | Nhật ký buổi tập: ngày, loại buổi, số bài, số giây, câu trả lời sau buổi (đồng bộ khi đồng ý dữ liệu sức khỏe; giữ 12 tháng) | Có | Không | Tùy chọn | Chức năng ứng dụng | **Chưa khai** | Thêm |
 | Tin nhắn → Tin nhắn khác trong ứng dụng | **Góp ý** văn bản tự do ≤ 1.000 ký tự, khách cũng gửi được; giữ 12 tháng; không gửi sang AI hay phân tích | Có | Không | Tùy chọn (người dùng chủ động gửi) | Chức năng ứng dụng (sửa lỗi, hỗ trợ) | **Chưa khai** | Thêm + cập nhật chính sách |
 | Hoạt động trong ứng dụng → Tương tác với ứng dụng | (a) bài đã lưu theo tài khoản (mã khóa học, mã bài, lưu/bỏ lưu); (b) lượt mở link rủ bạn (chỉ chủ đề, loại, mã; không biết ai); (c) **sự kiện đo ẩn danh** của P1-1 (mở app, bắt đầu/xong bài, xong ngày chương trình, lưu check-in có/không, bấm chia sẻ) | (a) có; (b),(c) đếm không định danh, cách khai phụ thuộc thiết kế | Không | (a) tùy chọn; (c) tùy chọn theo đồng ý | (a) Chức năng; (b),(c) Phân tích | Chưa khai | Khai (a) ngay; (b) và (c) sau khi bản vẽ P1-1 chốt (xem 1.4) |
-| → Hành động khác | Nhật ký đồng ý (mục đích, đồng ý/rút, phiên bản, kênh, thời điểm) | Có | Không | Bắt buộc với tài khoản | Quản lý tài khoản, tuân thủ | Chưa khai | Q7: cân nhắc khai hoặc coi là một phần quản lý tài khoản **[đối chiếu Console]** |
+| → Hành động khác | Nhật ký đồng ý (mục đích, đồng ý/rút, phiên bản, kênh, thời điểm) | Có | Không | Bắt buộc với tài khoản | Quản lý tài khoản, tuân thủ | Chưa khai | Q7: cân nhắc khai hoặc coi là một phần quản lý tài khoản **[đối chiếu Console]** (Q7 đã quyết 20/12: khai "hành động khác") |
 | Thông tin và hiệu suất ứng dụng → Chẩn đoán | Chỉ trong góp ý, khi người dùng bật công tắc "kèm thông tin màn hình": phiên bản app, tên màn, ngôn ngữ. App **không** có SDK báo lỗi/crash | Có, tùy chọn | Không | Tùy chọn | Chức năng ứng dụng | Chưa khai | Khai kèm dòng Góp ý hoặc ghi chú |
 | Mã định danh thiết bị hoặc mã khác | Hiện **không** có. Nếu P1-1 dùng mã ngẫu nhiên theo cài đặt để đếm người dùng riêng lẻ thì phải khai | Không (hiện tại) | — | — | — | Không khai | **Quyết định ở bản vẽ P1-1** (đo tổng lượt hay mã ngẫu nhiên theo máy) |
 | Vị trí, danh bạ, lịch, âm thanh, tệp, SMS, lịch sử duyệt, tài chính | Không | Không | — | — | — | Không | Giữ |
 | Ảnh và video | Khách có thể chọn ảnh để vẽ **thẻ chia sẻ**: chỉ vẽ trên máy, **không tải lên**; chỉ lưu lại trên máy khi bật "Nhớ ảnh này" | Không (không rời máy) | — | — | — | Không | Giữ "không" nhưng xác nhận định nghĩa dữ liệu chỉ xử lý trên máy **[đối chiếu Console]** |
 | Ảnh/chứng chỉ giảng viên | Học viên chỉ **xem** (Supabase Storage công khai, tên ngẫu nhiên); giảng viên tải ở workspace web, không ở app Android | Không thêm | — | — | — | Mục 2a của PLAY_CONSOLE_DRAFTS | Giữ; đổi nếu giảng viên tải từ app Android |
-| **Chia sẻ với bên thứ ba** | Video YouTube nhúng: ảnh xem trước tải từ `i.ytimg.com` khi danh sách hiện; trình phát `youtube-nocookie.com` chỉ tải khi nhấn Phát. Google có thể thấy IP/thiết bị ở lúc đó | Do Google xử lý | **Xem Q6** | — | — | Khai "không chia sẻ" | **Rủi ro cao nhất của Data safety:** Play có thể coi nội dung bên thứ ba nhúng là thu thập/chia sẻ. Đối chiếu định nghĩa hiện hành; nếu nghi ngờ, khai thận trọng và giải thích trong chính sách (đã có mục 4) |
+| **Chia sẻ với bên thứ ba** | Video YouTube nhúng: ảnh xem trước tải từ `i.ytimg.com` khi danh sách hiện; trình phát `youtube-nocookie.com` chỉ tải khi nhấn Phát. Google có thể thấy IP/thiết bị ở lúc đó | Do Google xử lý | **Xem Q6** | — | — | Khai "không chia sẻ" | **Rủi ro cao nhất của Data safety:** Play có thể coi nội dung bên thứ ba nhúng là thu thập/chia sẻ. Đối chiếu định nghĩa hiện hành; nếu nghi ngờ, khai thận trọng và giải thích trong chính sách (đã có mục 4) (Q6 đã quyết 20/12: khai thận trọng; Owner đọc lại định nghĩa Console trước khi lưu) |
 | Bảo mật: mã hóa khi truyền | HTTPS | Có | — | — | — | Đã khai | Giữ |
 | Bảo mật: yêu cầu xóa | Trong app (Cá nhân → Bảo mật tài khoản; Cá nhân → Quyền riêng tư và đồng ý → Xóa dữ liệu đã lưu cho **một phần dữ liệu không xóa tài khoản**) + URL web | Có | — | — | — | Đã khai URL | Khai cả hai: xóa tài khoản và xóa một phần dữ liệu |
 | Cách tạo tài khoản | Mã/liên kết email một lần + mật khẩu tùy chọn | — | — | — | — | Đã thêm "Tên người dùng và mật khẩu" 27/10 | Giữ; thêm "xác thực khác" nếu chưa có |
@@ -303,18 +305,18 @@ Bản nháp — Owner duyệt trước khi dùng
 
 ### 5.2 Câu hỏi cho Owner
 
-1. **Q1 — Duyệt mô tả:** chọn mô tả ngắn A, B hoặc C và đọc mô tả đầy đủ (mục 2.2); đồng ý bỏ chữ "AI", số bài, "giảng viên xác minh"?
-2. **Q2 — Góp ý trong app:** đồng ý khai nó trong Data safety và thêm vào `privacy.html` 0.8? Giữ giới hạn 1.000 ký tự, 12 tháng, khách gửi được?
-3. **Q3 — Quyền hình ảnh trong clip và ảnh chụp:** ai xuất hiện trong video/ảnh ứng dụng (Owner, GV1, người mẫu)? Có đồng ý bằng văn bản cho dùng làm ảnh cửa hàng? Ảnh chụp màn hình có cảnh Khám phá/Bài học chỉ dùng clip nào?
-4. **Q4 — Ảnh người do AI tạo:** giữ ảnh đồ họa và ảnh chào hiện tại (đã gắn nhãn "do AI tạo") hay thay bằng ảnh thật/nền chữ cho Production? Brand guidelines nói ưu tiên ảnh thật, đa dạng thân hình.
-5. **Q5 — Hạng mục sức khỏe:** giữ "hoạt động/thể dục" + "giảm căng thẳng" hay chỉ "hoạt động/thể dục" để khớp giọng không hứa kết quả?
-6. **Q6 — YouTube nhúng:** khai "không chia sẻ" như 25/10 hay khai thận trọng (Google xử lý IP/thiết bị khi tải ảnh xem trước và khi nhấn Phát)? Gợi ý: đọc lại định nghĩa trên Console rồi chọn bản thận trọng nếu còn nghi ngờ.
-7. **Q7 — Mã người dùng và nhật ký đồng ý:** khai thêm "hành động khác" cho nhật ký đồng ý? Không khai hình minh họa cơ thể là "giới tính" (là lựa chọn hiển thị)?
-8. **Q8 — Ảnh máy tính bảng:** có làm ảnh 7"/10" cho 1.0 không (không bắt buộc)?
-9. **Q9 — Quốc gia và liên hệ công khai:** chỉ Việt Nam hay thêm nước; chấp nhận địa chỉ nhà phát triển cá nhân có thể hiển thị; giữ Gmail làm liên hệ công khai?
-10. **Q10 — Tài khoản thử và backend:** khi quyết B1/B2 (trước 31/12), ai tạo lại tài khoản thử và đổi mật khẩu sau khi xét; dùng email nào của Magicpen?
-11. **Q11 — Đo lường:** quyết ở bản vẽ P1-1 có mã ngẫu nhiên theo máy hay chỉ đếm tổng lượt (ảnh hưởng dòng "Mã định danh thiết bị" trong Data safety).
-12. **Q12 — Lịch:** muốn tôi (Claude) rà Console cùng Owner trong một buổi, hay Owner đọc rồi báo lại các mục đã đổi?
+1. **Q1 — Duyệt mô tả:** chọn mô tả ngắn A, B hoặc C và đọc mô tả đầy đủ (mục 2.2); đồng ý bỏ chữ "AI", số bài, "giảng viên xác minh"? **[Owner 20/12/2026 (chat): Đã quyết 20/12: mô tả ngắn A; chữ nháp mới ở 8.1.]**
+2. **Q2 — Góp ý trong app:** đồng ý khai nó trong Data safety và thêm vào `privacy.html` 0.8? Giữ giới hạn 1.000 ký tự, 12 tháng, khách gửi được? **[Owner 20/12/2026 (chat): Đã quyết 20/12: có (mục 8).]**
+3. **Q3 — Quyền hình ảnh trong clip và ảnh chụp:** ai xuất hiện trong video/ảnh ứng dụng (Owner, GV1, người mẫu)? Có đồng ý bằng văn bản cho dùng làm ảnh cửa hàng? Ảnh chụp màn hình có cảnh Khám phá/Bài học chỉ dùng clip nào? **[Owner 20/12/2026 (chat): **MỞ (dữ kiện Owner)**, xem 8.2.]**
+4. **Q4 — Ảnh người do AI tạo:** giữ ảnh đồ họa và ảnh chào hiện tại (đã gắn nhãn "do AI tạo") hay thay bằng ảnh thật/nền chữ cho Production? Brand guidelines nói ưu tiên ảnh thật, đa dạng thân hình. **[Owner 20/12/2026 (chat): Đã quyết 20/12: ảnh cửa hàng không có người do AI tạo.]**
+5. **Q5 — Hạng mục sức khỏe:** giữ "hoạt động/thể dục" + "giảm căng thẳng" hay chỉ "hoạt động/thể dục" để khớp giọng không hứa kết quả? **[Owner 20/12/2026 (chat): Đã quyết 20/12: chỉ "hoạt động/thể dục".]**
+6. **Q6 — YouTube nhúng:** khai "không chia sẻ" như 25/10 hay khai thận trọng (Google xử lý IP/thiết bị khi tải ảnh xem trước và khi nhấn Phát)? Gợi ý: đọc lại định nghĩa trên Console rồi chọn bản thận trọng nếu còn nghi ngờ. **[Owner 20/12/2026 (chat): Đã quyết 20/12: khai thận trọng; Owner đọc lại định nghĩa Console.]**
+7. **Q7 — Mã người dùng và nhật ký đồng ý:** khai thêm "hành động khác" cho nhật ký đồng ý? Không khai hình minh họa cơ thể là "giới tính" (là lựa chọn hiển thị)? **[Owner 20/12/2026 (chat): Đã quyết 20/12: khai "hành động khác"; không khai giới tính.]**
+8. **Q8 — Ảnh máy tính bảng:** có làm ảnh 7"/10" cho 1.0 không (không bắt buộc)? **[Owner 20/12/2026 (chat): Đã quyết 20/12: không làm ảnh máy tính bảng.]**
+9. **Q9 — Quốc gia và liên hệ công khai:** chỉ Việt Nam hay thêm nước; chấp nhận địa chỉ nhà phát triển cá nhân có thể hiển thị; giữ Gmail làm liên hệ công khai? **[Owner 20/12/2026 (chat): Đã quyết 20/12: chỉ Việt Nam; giữ email công khai sẵn có.]**
+10. **Q10 — Tài khoản thử và backend:** khi quyết B1/B2 (trước 31/12), ai tạo lại tài khoản thử và đổi mật khẩu sau khi xét; dùng email nào của Magicpen? **[Owner 20/12/2026 (chat): **MỞ (dữ kiện Owner)**, quyết trước 31/12, xem 8.3.]**
+11. **Q11 — Đo lường:** quyết ở bản vẽ P1-1 có mã ngẫu nhiên theo máy hay chỉ đếm tổng lượt (ảnh hưởng dòng "Mã định danh thiết bị" trong Data safety). **[Owner 20/12/2026 (chat): Đã quyết 20/12: khai "Mã định danh thiết bị", xem 8.4.]**
+12. **Q12 — Lịch:** muốn tôi (Claude) rà Console cùng Owner trong một buổi, hay Owner đọc rồi báo lại các mục đã đổi? **[Owner 20/12/2026 (chat): Đã quyết 20/12: Owner đọc rồi báo; danh sách bước ở `drafts/console-checklist.vi.md`.]**
 
 Bản nháp — Owner duyệt trước khi dùng
 
@@ -355,3 +357,90 @@ Bản thử RC1. Mới: Hôm nay có gợi ý kèm lý do, chương trình 7 ng�
 - Trạng thái Console, nhật ký sau 27/10, và 12 câu hỏi ở 5.2: chưa có trả lời của Owner trong repo.
 - Ảnh chụp 8 cảnh: chưa chụp (cần bản cài thật và clip đủ điều kiện).
 
+## 8. Quyết định của Owner 20/12/2026 (chat: theo đề xuất)
+
+**Trạng thái: vẫn là NHÁP.** Chưa nhập gì vào Play Console (người soạn không mở Console; Owner tự làm các bước Console). Ghi theo lời Owner trong chat: "Owner 20/12/2026 (chat)", chọn **"theo đề xuất"** cho Q1–Q12, và nhận đề xuất "Owner đọc rồi báo lại, Claude chuẩn bị danh sách bước" cho Q12. Đây không phải bản duyệt chữ pháp lý và không thay việc Owner đối chiếu định nghĩa hiện hành trên Console **[đối chiếu Console]**. Hai câu cần thêm sự thật chỉ Owner có (Q3, Q10) vẫn **MỞ**.
+
+| Câu | Quyết định (theo đề xuất) | Trạng thái |
+|---|---|---|
+| Q1 | Mô tả ngắn **A** (65 ký tự). Mô tả đầy đủ bỏ chữ "AI", số bài cụ thể và "giảng viên xác minh": xem bản NHÁP thay thế ở 8.1 | Đã quyết (NHÁP chữ) |
+| Q2 | **Có**: khai Góp ý trong Data safety (dòng 9–12 của [ma trận](drafts/data-safety-matrix.md)) và thêm vào `privacy.html` 0.8 (chỉ bản nháp [privacy-0.8-draft](drafts/privacy-0.8-draft.md), đã có mục Góp ý; **không sửa `public/*.html`**). Giữ 1.000 ký tự, 12 tháng, khách được gửi | Đã quyết |
+| Q3 | Cần dữ kiện của Owner, xem 8.2 | **MỞ (dữ kiện)** |
+| Q4 | Ảnh cửa hàng và ảnh chụp màn hình **không có người do AI tạo** (dùng màn không có ảnh người, hoặc ảnh thật có đồng ý theo Q3). Ảnh minh họa gắn nhãn "do AI tạo" **bên trong app** giữ nguyên | Đã quyết |
+| Q5 | Hạng mục sức khỏe chỉ **"hoạt động/thể dục"** (bỏ "giảm căng thẳng"), khớp quy tắc không hứa kết quả | Đã quyết |
+| Q6 | Khai **thận trọng** cho YouTube: Google xử lý địa chỉ mạng/thiết bị khi ảnh xem trước tải và khi nhấn Phát. Owner **đọc lại định nghĩa trên Console trước khi lưu** | Đã quyết (Owner đối chiếu Console) |
+| Q7 | **Có** khai "Hành động khác" cho nhật ký đồng ý. **Không** khai hình minh họa cơ thể là "giới tính" | Đã quyết |
+| Q8 | **Không** làm ảnh máy tính bảng cho 1.0 | Đã quyết |
+| Q9 | **Chỉ Việt Nam**; chấp nhận địa chỉ nhà phát triển có thể hiển thị; giữ email liên hệ công khai **đã có sẵn trên các trang công khai** (không ghi thêm email cá nhân nào khác ở đâu cả) | Đã quyết |
+| Q10 | Cần dữ kiện của Owner, quyết **trước 31/12**, xem 8.3 | **MỞ (dữ kiện)** |
+| Q11 | **Có** khai "Mã định danh thiết bị" (đúng thiết kế P1-1: mã ngẫu nhiên theo máy), xem 8.4 | Đã quyết |
+| Q12 | Owner **tự đọc Console và báo lại**; Claude chuẩn bị danh sách bước: [drafts/console-checklist.vi.md](drafts/console-checklist.vi.md) | Đã quyết (danh sách đã soạn) |
+
+### 8.1 Mô tả đầy đủ — bản NHÁP thay thế cho khối ở 2.2 (Q1)
+
+Thay đổi so với 2.2: thêm đúng một gạch đầu dòng "Góp ý" (khớp Q2); phần còn lại giữ nguyên; không có chữ "AI", không có số bài, không có "giảng viên xác minh". Đã đếm bằng Node: **2.086 ký tự** (≤ 4.000); đếm bằng bộ đếm Console vẫn **CHƯA CHẠY**. Mô tả ngắn dùng bản A: `Chọn một bài yoga nhẹ nhàng cho hôm nay, theo nhịp của riêng bạn.` (65 ký tự). Bản nháp — Owner duyệt trước khi dùng.
+
+```
+Một chút yoga giúp bạn dừng lại một nhịp, lắng nghe cơ thể và chọn một bài yoga nhẹ nhàng cho hôm nay. Vạn chút an yên.
+
+Bạn có thể bắt đầu ngay, không cần tài khoản. Chỉ vài chạm là đến bài học đầu tiên.
+
+Trong ứng dụng
+
+• Hôm nay: chọn vùng cơ thể bạn muốn chú ý, ứng dụng gợi ý một chuỗi bài ngắn kèm lý do vì sao gợi ý này. Gợi ý dựa trên luật đơn giản và danh sách bài đã chọn sẵn, bạn luôn đổi được.
+• 7 ngày làm quen: mỗi ngày hai bài ngắn, tập ngày nào cũng được, theo thứ tự nào cũng được. Nghỉ vài ngày cũng không sao.
+• Khám phá: các bài học yoga dạng video từ kênh Một chút yoga, cùng một số bài đọc ngắn. Bạn tự chọn bài và nhịp tập.
+• Check-in cơ thể: chạm vào hình hoặc chọn vùng trong danh sách, ghi lại cảm nhận của bạn. Check-in là tùy chọn, sau khi xem và tập.
+• Hành trình: xem lại những gì chính bạn đã ghi, theo từng ngày. Ứng dụng không chấm điểm và không tính phần trăm tiến bộ. Bạn có thể ghi "dễ chịu hơn", "như cũ", "khó chịu hơn", "chưa rõ" hoặc bỏ qua.
+• Góp ý: gửi ý tưởng hoặc báo lỗi ngay trong ứng dụng (Cá nhân → Góp ý), kể cả khi chưa có tài khoản.
+• Chia sẻ: tạo một tấm thẻ nhỏ hoặc gửi đường dẫn để rủ bạn bè cùng tập. Đường dẫn không chứa tên hay email của bạn.
+
+Quyền riêng tư của bạn
+
+• Dùng ở chế độ khách: lựa chọn check-in được giữ trên máy của bạn, không gửi lên máy chủ.
+• Tài khoản email là tùy chọn, để lưu và đồng bộ khi bạn đồng ý. Bạn có thể rút đồng ý hoặc xóa tài khoản và dữ liệu ngay trong ứng dụng.
+• Không quảng cáo, không bán dữ liệu.
+• [Chỉ giữ dòng này nếu bản phát hành có đo lường] Bạn tự quyết định có chia sẻ số liệu sử dụng ẩn danh hay không.
+
+Lưu ý an toàn
+
+Một chút yoga là ứng dụng thể dục và chăm sóc thường ngày, không chẩn đoán, không điều trị và không thay thế tư vấn của bác sĩ hay chuyên gia y tế. Nội dung chỉ để tham khảo. Nếu bạn đang đau, có chấn thương, mang thai hoặc có bệnh lý, hãy hỏi chuyên gia y tế trước khi tập. Hãy dừng lại nếu thấy đau tăng, chóng mặt, tê hoặc khó thở.
+
+Dành cho người từ 16 tuổi trở lên. Video được phát từ YouTube theo điều khoản của YouTube.
+
+Liên hệ: magicpendigital@gmail.com
+```
+
+(Email liên hệ là địa chỉ công khai đã có trên các trang public; không thêm địa chỉ nào khác.)
+
+### 8.2 Q3 — Owner trả lời 20/12/2026 (chat): đã trả lời, còn một điều kiện
+
+**Owner 20/12/2026 (chat):** trong video và ảnh chỉ có giảng viên xuất hiện; giảng viên đã đồng ý khi đăng ký tài khoản giảng viên trên MCA. **Điều kiện còn lại (Claude chưa xem được):** điều khoản/biểu mẫu đăng ký giảng viên phải nói rõ phạm vi cho phép dùng hình ảnh và giọng của họ **làm ảnh cửa hàng công khai**, không chỉ để đăng trong app hay trên YouTube. Owner kiểm đoạn chữ đó trước khi chụp ảnh cửa hàng có người; nếu chưa nói rõ thì áp quy tắc bên dưới (chỉ chụp cảnh không có người, hoặc xin giảng viên một dòng xác nhận). Danh sách bên dưới giữ lại để đối chiếu:
+
+1. **Ai xuất hiện** trong từng clip/ảnh định dùng cho ảnh chụp màn hình: Owner, GV1, người mẫu khác, hay người do AI tạo (loại theo Q4). Liệt kê theo từng clip (tên clip/mã trong app, tên người).
+2. **Có đồng ý bằng văn bản** của từng người đó cho phép dùng hình ảnh/giọng làm **ảnh cửa hàng công khai** hay không: ngày, phạm vi, nơi lưu bản đồng ý (đường dẫn hoặc "giữ ở Owner"). Đồng ý cho đăng trên kênh YouTube không tự động là đồng ý dùng làm ảnh cửa hàng Play.
+3. Nếu Owner giữ bản quyền video: xác nhận kênh YouTube và quyền dùng lại.
+
+**Quy tắc ghi nhận (theo đề xuất): ảnh chụp màn hình cho cửa hàng chỉ dùng những clip có văn bản cho phép.** Clip nào chưa có thì chụp cảnh không có người (màn Hôm nay, 7 ngày làm quen, Check-in, Hành trình, Chia sẻ). Liên quan: [MIN_15_CLIPS_OWNER_TASKS.vi.md](MIN_15_CLIPS_OWNER_TASKS.vi.md).
+
+### 8.3 Q10 — Owner trả lời 20/12/2026 (chat): đã quyết đủ
+
+**Owner 20/12/2026 (chat):** Owner tự tạo lại tài khoản thử cho người duyệt; Owner hỏi nên dùng hộp thư của email thử hay email liên hệ. **Đề xuất: dùng hộp thư email thử riêng (Owner đã có một địa chỉ riêng cho việc này, địa chỉ KHÔNG ghi vào repo công khai), không dùng email liên hệ công khai `magicpendigital@gmail.com`**, vì email liên hệ nhận thư người dùng thật và đang hiện công khai (trang chính sách, Play); lẫn mã đăng nhập của người duyệt vào đó làm rối và tăng rủi ro lộ. **Owner 20/12/2026 (chat): đồng ý dùng email thử riêng; Owner sẽ xóa mật khẩu tài khoản thử sau khi Play xét xong.** Q10 đã trả lời đủ; còn việc thao tác: Owner tạo lại tài khoản thử trên backend Production sau khi quyết B1/B2 (trước 31/12), nhập mật khẩu thẳng vào Console, và xóa mật khẩu sau khi Play xét xong. Claude sẽ ghi vào [REVIEWER_ACCOUNT.vi.md](REVIEWER_ACCOUNT.vi.md) và gói nộp:
+
+1. **Ai tạo lại** tài khoản thử cho người xét duyệt Play trên backend Production sau khi quyết B1/B2 (Owner tự làm trong Supabase Dashboard, hay giao người khác; Claude không tạo tài khoản và không giữ mật khẩu).
+2. **Hộp thư Magicpen nào** dùng cho tài khoản đó (một hộp riêng cho người xét duyệt; không dùng email người dùng thật, không ghi địa chỉ vào chat hay repo nếu là email cá nhân).
+3. **Ai đổi/xóa mật khẩu** sau khi Play xét xong, và khi nào. Mật khẩu nhập thẳng vào Console, không gửi qua chat.
+
+Hạn: trước 31/12/2026 (cùng quyết định backend).
+
+### 8.4 Q11 — Mã định danh thiết bị (đã quyết: khai)
+
+Thiết kế P1-1 dùng **mã ngẫu nhiên theo từng bản cài** (UUID, đổi mỗi 90 ngày, máy chủ giữ băm). Vì vậy trong Data safety khai nhóm **Mã thiết bị hoặc mã khác** (dòng 15 của ma trận). Hệ quả cần nhớ:
+
+- Khai này **chỉ đúng khi đo lường được bật** trong bản phát hành đang chạy; hiện RC1 đóng đo lường (`MEASURE_OFFER_OPEN = false`, mục 7.1). Play so khai báo với hành vi bản đang chạy: khai thừa cũng là khai sai, khai thiếu cũng vậy. Cập nhật Data safety **cùng ngày** tải bản có đo lường.
+- Không được khai là "không thu thập mã", và không bán/chia sẻ mã này cho bên thứ ba.
+- Người dùng đồng ý/rút đồng ý trong app; tắt thì gửi lệnh quên; dữ liệu tự xóa sau 90 ngày không hoạt động (đặc tả P1-1).
+
+### 8.5 Việc Console còn lại cho Owner
+
+Xem [drafts/console-checklist.vi.md](drafts/console-checklist.vi.md) (1 trang, 11 mục). Claude không gọi và không mở Play Console.

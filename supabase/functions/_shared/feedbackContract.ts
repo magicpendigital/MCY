@@ -1,4 +1,4 @@
-// E4 user feedback (plan plans/active/2026-12-08-feedback-backend-1b.md; Owner boards E0c and E0d, 8/12): the one contract shared by
+// E4 user feedback (plan plans/done/2026-12-08-feedback-backend-1b.md; Owner boards E0c and E0d, 8/12): the one contract shared by
 // the public Edge function `mcy-feedback`, the Owner actions in `owner-control-plane` and the learner/staff client
 // (src/backend/feedbackClient.ts). No imports, so Deno, Vite and the Node tests all load it; nothing here may use an API that iOS 15.0
 // Safari lacks (INC-001), because the client bundle includes it.

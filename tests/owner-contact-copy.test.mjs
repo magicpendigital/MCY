@@ -1,4 +1,4 @@
-// "Chép email" (plans/active/2026-12-09-owner-copy-contact.md): the owner-control-plane actions early_access_copy_contact and
+// "Chép email" (plans/done/2026-12-09-owner-copy-contact.md): the owner-control-plane actions early_access_copy_contact and
 // owner_feedback_copy_contact, the strict answer reader shared by Edge and screen, the screen helpers, and a static look at the
 // migration's lock order. Fake rpc and fictional data: fixtures, not RLS, Owner-role or staging evidence (the database side is
 // tests/owner-contact-copy-rehearsal.cjs, run with PGlite).

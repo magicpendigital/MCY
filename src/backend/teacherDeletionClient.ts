@@ -305,7 +305,7 @@ export async function executeDeletion(invoke: OwnerDeletionInvoke, requestId: st
 /** Number of legacy editorial record kinds the counts cover (shown as "9 loại"). */
 export const LEGACY_KINDS = LEGACY_BLOCKER_KEYS.length;
 
-// ---- LC3d (plan plans/active/2026-12-12-lc3d-backend-r3.md): the Owner's list of one teacher's content for a deletion request -------
+// ---- LC3d (plan plans/done/2026-12-12-lc3d-backend-r3.md): the Owner's list of one teacher's content for a deletion request -------
 // Read only, one page at a time (cursor = the last row's item id). The screen filters (Đang hiện / Đã ẩn) only after every page is in
 // (readMoreDeletionContent); the counts come from `summary`. No account id, email or teacher name is in the answer (the contract refuses any).
 export type ContentRowKind = "course_group" | "video_lesson" | "reading_unit";
@@ -357,7 +357,7 @@ export async function readDeletionContent(invoke: OwnerDeletionInvoke, requestId
 }
 
 /**
- * LC3d L4 (plans/active/2026-12-12-lc3d-owner-content-ui.md): several pages read one after another, for a filter that must look at
+ * LC3d L4 (plans/done/2026-12-12-lc3d-owner-content-ui.md): several pages read one after another, for a filter that must look at
  * every row and not only at the first page (R3 review M2a). Stops at the end of the list or once `maxRows` top-level rows are in;
  * `nextCursor` stays set when the cap stopped it, so the screen can say honestly that the list is not complete. A moved cursor is
  * "stale": the caller reloads from the start. Rows already loaded are passed in and kept (no row twice).

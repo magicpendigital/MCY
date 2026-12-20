@@ -4,7 +4,7 @@
 // never re-declared here. iOS 15 (INC-001): ids and timeouts come from src/compat only.
 //
 // Rules this file enforces (each has a test):
-// - Nothing is queued, stored or sent before the learner taps "Đồng ý": no id, no event, no request. Answering "Không, cảm ơn"
+// - Nothing is queued, stored or sent before the learner taps "Đồng ý": no id, no event, no request. Answering "Để sau"
 //   stores only that the question was answered, so the app never asks again (P1c decision 2).
 // - Seven closed event names; each event carries at most its one listed attribute (entry point, programme day or share kind).
 //   No lesson id, no body region, no check-in content, no time stamp (the server assigns the day), no account link.
@@ -31,8 +31,8 @@ export type { MeasureEvent, MeasureEventName };
 /** Master switch of the feature in this build. Even when true, nothing happens without consent and the server's own switch. */
 export const MEASURE_ENABLED = true;
 
-// REVIEW TEXT — draft, NOT legally approved. The consent words in src/i18n/measure.ts are the draft "measurement-review-0.1" the
-// Owner approved for the design (P1c decision 4, 18/12); privacy.html 0.8 and Play Data safety still have to match before any
+// REVIEW TEXT — NOT legally approved. The consent words in src/i18n/measure.ts are "measurement-review-0.2" (Phương án A, which
+// the Owner chose on 20/12 in chat; design approved 18/12, P1c decision 4); privacy.html 0.8 and Play Data safety still have to match before any
 // collection opens. To swap the text, change the words and this version together; the server only accepts versions the Owner
 // lists, and a learner who agreed to an older version is paused until they read the new one (board P1 state 8).
 export const MEASURE_CONSENT_VERSION_CURRENT: string = MEASURE_COPY_VERSION;
@@ -43,7 +43,7 @@ export const MEASURE_TIMEOUT_MS = 10000;
 export const MEASURE_MAX_REQUESTS_PER_SEND = 3;
 
 export type MeasurePlatform = "web" | "android" | "ios";
-/** unasked: never answered · declined: "Không, cảm ơn" or dismissed · granted: "Đồng ý" · off: turned off after agreeing. */
+/** unasked: never answered · declined: "Để sau" or dismissed · granted: "Đồng ý" · off: turned off after agreeing. */
 export type MeasureConsent = "unasked" | "declined" | "granted" | "off";
 /** The result of the last "forget": done, no network, or the server was busy / refused. */
 export type MeasureForget = "none" | "done" | "offline" | "busy";
@@ -420,7 +420,7 @@ export function createMeasureClient(deps: MeasureDeps) {
       if (state.lastAppOpenDay !== today) track("app_open");
       await flush();
     },
-    /** "Không, cảm ơn", swipe down or tap outside on the one-time question: remember the answer only. */
+    /** "Để sau", swipe down or tap outside on the one-time question: remember the answer only. */
     decline(): void {
       if (state.consent === "unasked") set({ consent: "declined" });
     },

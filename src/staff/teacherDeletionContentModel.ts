@@ -1,6 +1,6 @@
 import type { ContentRowKind, DeletionContentRow } from "../backend/teacherDeletionClient.ts";
 
-// LC3d L4 (plans/active/2026-12-12-lc3d-owner-content-ui.md, board LC3d-Owner-noi-dung-giang-vien approved 12/12/2026): the pure part of
+// LC3d L4 (plans/done/2026-12-12-lc3d-owner-content-ui.md, board LC3d-Owner-noi-dung-giang-vien approved 12/12/2026): the pure part of
 // step 2 "Nội dung của giảng viên" of one deletion request. No React, no network: filtering, the course -> lesson selection (Q2), the
 // counts shown in the action bar and what a move or a hide sends. Ids never reach the screen; titles and counts only.
 

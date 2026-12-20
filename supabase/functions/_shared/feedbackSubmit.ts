@@ -1,5 +1,5 @@
 // E4 user feedback, the public submit path (Edge function `mcy-feedback`, verify_jwt = false so guests can send; plan
-// plans/active/2026-12-08-feedback-backend-1b.md). Nothing here trusts the caller:
+// plans/done/2026-12-08-feedback-backend-1b.md). Nothing here trusts the caller:
 // - Signed in or guest is decided by the Authorization header alone. A Bearer token is verified with the auth server; a token that
 //   does not verify is refused (401), never quietly treated as a guest. The account id always comes from the verified token.
 // - Strict body shape (unknown fields refused), small bounded body, app origins only (same list as invite-open).

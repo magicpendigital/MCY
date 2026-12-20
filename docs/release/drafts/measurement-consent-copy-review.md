@@ -1,4 +1,6 @@
-# NHÁP — Rà chữ đồng ý đo lường (`measurement-review-0.1`)
+# NHÁP — Rà chữ đồng ý đo lường (`measurement-review-0.1` → `measurement-review-0.2`)
+
+**Owner 20/12 (chat): chọn Phương án A** (mục 3, nguyên văn). Chữ này nay là `measurement-review-0.2` trong `src/i18n/measure.ts` (sheet có danh sách thật, nút "Để sau" bằng nút "Đồng ý", link chính sách). Đường dẫn "Cá nhân → Quyền riêng tư" khớp màn thật (tab "Cá nhân", tiêu đề màn "Quyền riêng tư"; hàng ở màn Cá nhân ghi "Quyền riêng tư và đồng ý"). Vẫn là chữ rà, **không** phải phê duyệt pháp lý; đo lường vẫn **ĐÓNG** (`MEASURE_OFFER_OPEN=false`). Máy chủ chỉ nhận bản chữ Owner liệt kê trong công tắc đo lường; khi mở, liệt kê `measurement-review-0.2`. Máy đã đồng ý bản 0.1 bị tạm dừng tới khi đồng ý lại, và vẫn tắt + xóa được (lệnh xóa không kèm mã bản).
 
 **NHÁP cho Owner. Không phải bản duyệt, không phải ý kiến pháp lý, không thay chữ "đã chốt".** Soạn 19/12/2026. Chữ gốc: mục 6.1 của `plans/active/2026-12-18-anonymous-measurement-p1-1.md`. Tôi không ghi nhận chữ nào là đã duyệt; chữ bên dưới chỉ là gợi ý để Owner chọn, sửa hoặc bỏ.
 

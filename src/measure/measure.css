@@ -3,8 +3,11 @@
 .mcy-measure-sheet { padding: 0 20px 20px; color: var(--mcy-ink); }
 .mcy-measure-sheet p { margin: 0 0 12px; font-size: 14px; line-height: 1.55; }
 .mcy-measure-sheet strong { font-weight: 800; }
+.mcy-measure-sheet-list { margin: 0 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.55; list-style: disc; }
+.mcy-measure-sheet-list li { margin: 0 0 4px; }
 .mcy-measure-sheet-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
-.mcy-measure-sheet-actions .mcy-action { min-height: 52px; font-size: 15px; }
+.mcy-measure-sheet-actions .mcy-action { width: 100%; min-height: 52px; font-size: 15px; }
+.mcy-measure-sheet p.mcy-measure-sheet-more { margin: 12px 0 0; }
 
 .mcy-measure { margin: 16px 0; }
 .mcy-measure-label { margin: 0 0 6px; color: var(--mcy-muted); font-size: 12px; font-weight: 800; letter-spacing: .06em; }

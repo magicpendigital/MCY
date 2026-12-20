@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Góp ý từ người dùng, phần máy chủ (đợt 1b, bước E4)
 
-Trạng thái: đã duyệt (Owner duyệt bảng E0c/E0d và quyết định 11–14 ngày 8/12, xem [kế hoạch gốc](2026-12-06-early-access-and-feedback.md)). Lập **trước khi sửa code**; phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Chỉ backend: không giao diện, không chạm `src/Prototype.tsx`, `src/staff/`, runtime bảo vệ.
+Trạng thái: **ĐÃ ĐÓNG 20/12/2026** (Owner xác nhận đóng 20/12/2026 (chat), "theo đề xuất"; mọi ô tiến độ đã xong). Ghi chú trạng thái cũ ngay dưới đây giữ làm lịch sử: đã duyệt (Owner duyệt bảng E0c/E0d và quyết định 11–14 ngày 8/12, xem [kế hoạch gốc](../active/2026-12-06-early-access-and-feedback.md)). Lập **trước khi sửa code**; phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Chỉ backend: không giao diện, không chạm `src/Prototype.tsx`, `src/staff/`, runtime bảo vệ.
 
 ## 1. Mục tiêu
 Cho học viên (khách hoặc đã đăng nhập) gửi góp ý / điều chưa hài lòng / lỗi, và cho Owner đọc, lọc, ghi chú, đổi trạng thái, xóa. Nguồn: kế hoạch `2026-12-06-early-access-and-feedback.md` (mục 5, 6, bảng quyết định 8/12 dòng 11–14) và giao việc của điều phối viên ngày 8/12 (đợt 1b). Giao diện làm ở đợt 2 từ hợp đồng ổn định của bước này.

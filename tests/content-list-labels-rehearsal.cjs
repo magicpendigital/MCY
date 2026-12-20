@@ -1,4 +1,4 @@
-// CL3 follow-up rehearsal (plan plans/active/2026-12-13-lesson-labels-for-chut.md): 20261213015031_content_list_labels_missing.sql
+// CL3 follow-up rehearsal (plan plans/done/2026-12-13-lesson-labels-for-chut.md): 20261213015031_content_list_labels_missing.sql
 // on the staging chain through 20261211040058 (public.mcy_content_list is still the foundation body there, as on staging).
 // Fictional people (example.test). LIMIT: ONE PGlite connection; proves the answer per payload shape, who sees which rows, no payload leak,
 // the ACL / search_path, the drift guard and that nothing else changed. Not concurrency, real Auth, the Edge or staging. Evidence only.

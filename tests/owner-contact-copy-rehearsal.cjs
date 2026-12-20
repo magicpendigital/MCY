@@ -2,7 +2,7 @@
 // 20261208172747_early_access_programs.sql and 20261208172917_user_feedback.sql, both applied on staging 9/12), unchanged, then
 // the LOCAL DRAFT 20261209015848_owner_contact_copy_audit.sql LAST, with fictional platform scaffolding and fictional people
 // (example.test).
-// Plan: plans/active/2026-12-09-owner-copy-contact.md (R3, personal data export).
+// Plan: plans/done/2026-12-09-owner-copy-contact.md (R3, personal data export).
 // LIMIT: ONE PGlite connection. It proves the consent check, the audit row in the same transaction, the codes, the limit, the
 // append-only guard and the privileges, NOT concurrent behaviour (the lock order is argued in the migration header). Supplements,
 // and is not, live Supabase evidence.

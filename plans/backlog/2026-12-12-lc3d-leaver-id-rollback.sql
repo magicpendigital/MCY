@@ -1,4 +1,4 @@
--- ROLLBACK of supabase/migrations/20261212122817_lc3d_content_list_leaver_id.sql (plan plans/active/2026-12-12-lc3d-leaver-id-and-republish.md).
+-- ROLLBACK of supabase/migrations/20261212122817_lc3d_content_list_leaver_id.sql (plan plans/done/2026-12-12-lc3d-leaver-id-and-republish.md).
 -- NOT a migration; run only on the Owner's request. The Edge need not be reverted with it: the new Edge accepts the answer with or without teacher_id.
 -- It restores the body applied by 20261211190055 (key teacher_id gone). create or replace keeps owner, ACL and comment.
 -- Guard (R3 review L-1): runs only over the body C installs (md5 a5188a1689c52e8fc22fabf9d6c94d3a); anything else -> 55000, no change.

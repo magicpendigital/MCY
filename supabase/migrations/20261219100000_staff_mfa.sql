@@ -35,6 +35,8 @@ create table private.mcy_staff_mfa_resets (
   reason text not null check (reason in ('lost_device', 'changed_device', 'suspected_compromise')),
   status text not null default 'started' check (status in ('started', 'completed', 'failed', 'partial', 'unknown')),
   factors_removed integer check (factors_removed is null or factors_removed between 0 and 20),
+  -- Authenticators enrolled after the reset began that the Edge sweep after finish removed (Owner 20/12); 0 when none.
+  late_factors_removed integer not null default 0 check (late_factors_removed between 0 and 20),
   created_at timestamptz not null default now(),
   finished_at timestamptz,
   check ((status = 'started') = (finished_at is null))
@@ -109,16 +111,19 @@ end $$;
 -- and ends the target's sessions again, so a token or session issued while the factors were being deleted is refused too. Not ok with
 -- at least one device removed is "partial", never "failed". Within ten minutes of the start the starting Owner may also close a row
 -- the stale rule marked "unknown" (a slow Edge call), and may repeat a finish whose answer was lost: the identical outcome answers
--- success with the recorded time; a different outcome is refused.
-create function public.mcy_staff_mfa_reset_finish(p_actor_id uuid, p_reset_id uuid, p_ok boolean, p_factors_removed integer) returns jsonb
+-- success with the recorded time; a different outcome is refused. p_late_factors_removed is the number of late authenticators the Edge
+-- sweep removed after the first finish (0 by default): the repeated finish that follows the sweep may only raise it, never lower it.
+create function public.mcy_staff_mfa_reset_finish(p_actor_id uuid, p_reset_id uuid, p_ok boolean, p_factors_removed integer,
+  p_late_factors_removed integer default 0) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_row private.mcy_staff_mfa_resets%rowtype; v_now timestamptz := clock_timestamp(); v_status text; v_sessions integer := 0;
-  v_finished timestamptz;
+  v_finished timestamptz; v_late integer := coalesce(p_late_factors_removed, 0);
 begin
   if private.mcy_content_review_actor(p_actor_id) <> 'owner' then
     raise exception using errcode = '42501', message = 'owner_access_required';
   end if;
-  if p_reset_id is null or p_ok is null or (p_factors_removed is not null and p_factors_removed not between 0 and 20) then
+  if p_reset_id is null or p_ok is null or (p_factors_removed is not null and p_factors_removed not between 0 and 20)
+      or v_late not between 0 and 20 then
     raise exception using errcode = '22023', message = 'invalid_staff_mfa_reset';
   end if;
   select * into v_row from private.mcy_staff_mfa_resets where id = p_reset_id for update;
@@ -127,11 +132,15 @@ begin
   end if;
   v_status := case when p_ok then 'completed' when coalesce(p_factors_removed, 0) > 0 then 'partial' else 'failed' end;
   if v_row.status = 'started' or (v_row.status = 'unknown' and v_row.created_at > v_now - interval '10 minutes') then
-    update private.mcy_staff_mfa_resets set status = v_status, factors_removed = p_factors_removed, finished_at = v_now where id = p_reset_id;
+    update private.mcy_staff_mfa_resets set status = v_status, factors_removed = p_factors_removed,
+      late_factors_removed = v_late, finished_at = v_now where id = p_reset_id;
     v_finished := v_now;
-  elsif v_row.status = v_status and v_row.factors_removed is not distinct from p_factors_removed
+  elsif v_row.status = v_status and v_row.factors_removed is not distinct from p_factors_removed and v_late >= v_row.late_factors_removed
       and v_row.created_at > v_now - interval '10 minutes' then
-    v_finished := v_row.finished_at; -- the same outcome again: already recorded, nothing to rewrite
+    v_finished := v_row.finished_at; -- the same outcome again: already recorded; only a higher late count is written
+    if v_late > v_row.late_factors_removed then
+      update private.mcy_staff_mfa_resets set late_factors_removed = v_late where id = p_reset_id;
+    end if;
   else
     raise exception using errcode = 'PT409', message = 'staff_mfa_reset_not_open';
   end if;
@@ -141,7 +150,8 @@ begin
     delete from auth.sessions where user_id = v_row.target_id;
     get diagnostics v_sessions = row_count;
   end if;
-  return jsonb_build_object('reset_id', p_reset_id, 'status', v_status, 'finished_at', v_finished, 'sessions_ended', v_sessions);
+  return jsonb_build_object('reset_id', p_reset_id, 'status', v_status, 'finished_at', v_finished, 'sessions_ended', v_sessions,
+    'late_factors_removed', greatest(v_late, coalesce(v_row.late_factors_removed, 0)));
 end $$;
 
 -- The Owner's recent reset log: ids, reason code, status and times only (the screen maps target ids to the roster's labels). A row
@@ -157,13 +167,14 @@ begin
   update private.mcy_staff_mfa_resets set status = 'unknown', finished_at = v_now
     where status = 'started' and created_at < v_now - interval '7 minutes';
   return coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'actor_id', x.actor_id, 'target_id', x.target_id, 'reason', x.reason,
-      'status', x.status, 'created_at', x.created_at, 'finished_at', x.finished_at) order by x.created_at desc)
+      'status', x.status, 'created_at', x.created_at, 'finished_at', x.finished_at,
+      'late_factors_removed', x.late_factors_removed) order by x.created_at desc)
     from (select * from private.mcy_staff_mfa_resets order by created_at desc limit p_limit) x), '[]'::jsonb);
 end $$;
 
 revoke all on function public.mcy_staff_mfa_policy(uuid), public.mcy_staff_mfa_reset_begin(uuid, uuid, text),
-  public.mcy_staff_mfa_reset_finish(uuid, uuid, boolean, integer), public.mcy_staff_mfa_reset_log(uuid, integer)
+  public.mcy_staff_mfa_reset_finish(uuid, uuid, boolean, integer, integer), public.mcy_staff_mfa_reset_log(uuid, integer)
   from public, anon, authenticated;
 grant execute on function public.mcy_staff_mfa_policy(uuid), public.mcy_staff_mfa_reset_begin(uuid, uuid, text),
-  public.mcy_staff_mfa_reset_finish(uuid, uuid, boolean, integer), public.mcy_staff_mfa_reset_log(uuid, integer)
+  public.mcy_staff_mfa_reset_finish(uuid, uuid, boolean, integer, integer), public.mcy_staff_mfa_reset_log(uuid, integer)
   to service_role;

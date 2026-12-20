@@ -46,15 +46,18 @@ Bảng 0.7 **đã có** các dòng: tài khoản, check-in, buổi tập và câ
 > Không gắn số đo ẩn danh với tài khoản, email hay tên của bạn.
 
 ## 4. Mục MỚI "Đo lường ẩn danh (chỉ khi bạn đồng ý)" (đề xuất chèn sau mục 3, đánh số lại các mục sau)
-Căn cứ: `plans/active/2026-12-18-anonymous-measurement-p1-1.md` mục 4.2–4.6 và 6.2. Chỉ đưa vào bản phát hành thật sự có đo lường. Chữ đồng ý trong ứng dụng là `measurement-review-0.1` và vẫn là **NHÁP**; đoạn dưới phải khớp với chữ đó khi Owner chốt.
+Căn cứ: `plans/active/2026-12-18-anonymous-measurement-p1-1.md` mục 4.2–4.6 và 6.2. Chỉ đưa vào bản phát hành thật sự có đo lường. Chữ đồng ý trong ứng dụng nay là `measurement-review-0.2` = **Phương án A** mà Owner chọn ngày 20/12 (chat), nguyên văn ở [measurement-consent-copy-review.md](measurement-consent-copy-review.md) mục 3; vẫn là chữ rà, không phải phê duyệt pháp lý. Đoạn dưới là bản đầy đủ của cùng nội dung và đã được đối chiếu với 0.2: cùng năm việc đếm, cùng danh sách "Không gửi", mã ngẫu nhiên của máy không nối với tài khoản, chỉ chúng tôi xem số tổng hợp, giữ tối đa 90 ngày, tắt trong **Cá nhân → Quyền riêng tư** thì mã trên máy và số đã gửi từ máy này đều bị xóa, không đồng ý vẫn dùng bình thường. Chữ trong ứng dụng không dùng "ẩn danh" ở câu mở đầu; tiêu đề mục dưới giữ "ẩn danh" kèm giải thích ngay sau (Owner quyết có đổi tiêu đề không).
+
+Bản trong ứng dụng (0.2) để so khi rà trang:
+> **Giúp chúng tôi biết ứng dụng có ích không** · Nếu bạn đồng ý, ứng dụng gửi các con số đếm, không gửi gì khác: có mở ứng dụng trong ngày không; có bắt đầu hoặc xem xong một bài không; đã xong ngày thứ mấy của chương trình 7 ngày; có mở và lưu check-in không (không gửi nội dung); có bấm chia sẻ không. **Không gửi:** tên, email, nội dung check-in, vùng cơ thể, cảm nhận, tên bài bạn xem. Các số đi kèm một mã ngẫu nhiên của máy này, không nối với tài khoản của bạn. Chỉ chúng tôi xem số tổng hợp để cải thiện ứng dụng. Số được giữ tối đa 90 ngày. Bạn tắt lúc nào cũng được trong **Cá nhân → Quyền riêng tư**: mã trên máy bị xóa và các số đã gửi từ máy này cũng bị xóa. Không đồng ý, ứng dụng vẫn dùng như bình thường.
 
 > **Đo lường ẩn danh (chỉ khi bạn đồng ý)**
 > Mặc định ứng dụng **không** gửi số đo nào. Nếu bạn đồng ý, ứng dụng gửi tới máy chủ của chúng tôi các con số đếm sau và không gì khác: có mở ứng dụng trong ngày không; có bắt đầu hoặc xem xong một bài không, kèm bạn vào từ đâu (Hôm nay, Khám phá, gợi ý của Chút, khóa học, chương trình 7 ngày hay link rủ bạn); đã xong ngày thứ mấy của chương trình 7 ngày; có mở và có lưu một check-in không; có bấm chia sẻ không (thẻ hoặc link rủ bạn). Kèm theo là nền tảng (web, Android hoặc iOS) và số phiên bản ứng dụng.
 > **Chúng tôi không gửi:** tên, email, nội dung check-in, vùng cơ thể, cảm nhận, tên hay mã của bài bạn xem, và không gửi bất kỳ chữ nào bạn gõ.
 > **Mã ngẫu nhiên.** Các số này gắn với một mã ngẫu nhiên do máy bạn tự sinh sau khi bạn đồng ý, không gắn với tài khoản và không đồng bộ giữa các máy. Chúng tôi cất trên máy chủ một giá trị băm của mã đó, không cất chính mã. Mã đổi sau mỗi 90 ngày. Đây là số **ẩn danh theo nghĩa không có tên, email hay tài khoản**, nhưng vẫn là một mã riêng cho từng máy; chúng tôi không nói là không thể liên hệ các số cùng một máy với nhau.
 > **Địa chỉ mạng.** Hệ thống của chúng tôi không đọc và không lưu địa chỉ mạng (IP) trong dữ liệu này. Nhà cung cấp hạ tầng (Supabase) có thể ghi địa chỉ mạng trong nhật ký kỹ thuật của họ khi nhận yêu cầu **[CHƯA KIỂM: mức ghi và thời hạn của nhật ký cho hàm này]**.
-> **Ai xem.** Chỉ Owner xem số tổng hợp để cải thiện ứng dụng. Không bán, không chia sẻ, không gửi cho AI hay công cụ phân tích của bên thứ ba.
-> **Tắt và xóa.** Bạn tắt bất cứ lúc nào trong Cá nhân → Quyền riêng tư. Khi tắt, ứng dụng xóa mã trên máy và yêu cầu máy chủ xóa các số đã gửi từ máy này. Nếu lúc đó không có mạng, yêu cầu xóa được thử lại khi bạn mở ứng dụng. Gỡ ứng dụng không xóa ngay số đã gửi; chúng tự xóa sau 90 ngày không hoạt động.
+> **Ai xem.** Chỉ chúng tôi (người vận hành ứng dụng) xem số tổng hợp để cải thiện ứng dụng. Không bán, không chia sẻ, không gửi cho AI hay công cụ phân tích của bên thứ ba.
+> **Tắt và xóa.** Bạn tắt lúc nào cũng được trong Cá nhân → Quyền riêng tư. Khi tắt, mã trên máy bị xóa và các số đã gửi từ máy này cũng bị xóa (ứng dụng gửi yêu cầu xóa tới máy chủ trước, rồi hủy mã). Không đồng ý, ứng dụng vẫn dùng như bình thường. Nếu lúc đó không có mạng, yêu cầu xóa được thử lại khi bạn mở ứng dụng. Gỡ ứng dụng không xóa ngay số đã gửi; chúng tự xóa sau 90 ngày không hoạt động.
 > **Giữ bao lâu.** Số đo được giữ tối đa 90 ngày. Việc xóa chạy khi dịch vụ được dùng nên có thể chậm hơn nếu một thời gian không ai dùng.
 
 Điều CHƯA ĐÚNG được nếu viết (đừng đưa vào trang): "ẩn danh tuyệt đối", "không thể truy ngược", "không có IP ở đâu cả", "xóa đúng 90 ngày". Căn cứ: kế hoạch đo lường mục 6.4.
@@ -93,6 +96,9 @@ Thêm vào chỗ này một câu trung thực về giới hạn kiểm soát (Ow
 ---
 
 ## Danh sách câu hỏi Owner phải trả lời trước khi chép vào `privacy.html`
+
+Owner 20/12/2026 (chat): đồng ý thêm Góp ý vào 0.8 theo đề xuất (giữ 1.000 ký tự, 12 tháng, khách gửi được); đây vẫn chỉ là bản nháp, chưa sửa `public/privacy.html`.
+
 - **A1.** Ngày chốt 0.8, và bản đo lường vào RC2 hay 1.0? (Nếu đo lường chưa có trong bản phát hành thì **không** đưa mục 4 vào trang.)
 - **A2.** Có giữ con số cụ thể (200/60 bài, 1.000 ký tự, 12 tháng) trên trang công khai không?
 - **A3.** Góp ý của khách: chấp nhận "không xóa riêng được, tự xóa sau 12 tháng", hay muốn có đường yêu cầu xóa qua email?
