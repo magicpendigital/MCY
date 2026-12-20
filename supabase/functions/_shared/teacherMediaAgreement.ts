@@ -4,7 +4,9 @@
 // The database decides who may act (migration 20261221100000_teacher_media_agreement.sql); this file only validates the request
 // shape, computes the address hash from the verified token (never from the body), refuses answers that do not match the shared
 // contract, and checks that the database's current text is the text this build shows (else 503 agreement_text_unavailable, so a
-// screen never records consent to a text it did not display).
+// screen never records consent to a text it did not display). An agreement also sends this build's text hash, and the database
+// refuses it (409 agreement_text_changed) before writing when its current text has another hash. A withdrawal never depends on the
+// build's text: it is sent whatever version the screen names, and its answer is not refused when the texts differ.
 import {
   isTeacherAgreementList,
   isTeacherAgreementState,
@@ -44,6 +46,7 @@ function mapAgreementFailure(error: { code?: string; message?: string }, forbidd
   if (error.code === "42501") return reply(403, { error: forbidden });
   if (error.code === "PT409" && error.message === "agreement_version_stale") return reply(409, { error: "agreement_version_stale" });
   if (error.code === "PT409" && error.message === "agreement_withdraw_required") return reply(409, { error: "agreement_withdraw_required" });
+  if (error.code === "PT409" && error.message === "agreement_text_changed") return reply(409, { error: "agreement_text_changed" });
   return unavailable();
 }
 
@@ -108,13 +111,15 @@ export async function handleTeacherAgreementAction(action: string, body: Record<
     partA = body.part === "a";
     partB = true;
   }
-  // A screen built for another text version must reload before it can record anything.
-  if (fields.version !== TEACHER_MEDIA_AGREEMENT_VERSION) return reply(409, { error: "agreement_version_stale" });
+  const agreeing = action === "record_agreement";
+  // A screen built for another text version must reload before it can agree; a withdrawal is never held back by the text.
+  if (agreeing && fields.version !== TEACHER_MEDIA_AGREEMENT_VERSION) return reply(409, { error: "agreement_version_stale" });
   const { data, error } = await context.rpc("mcy_teacher_agreement_record", {
     p_actor_id: context.actorId,
     p_email_hash: hash,
-    p_event: action === "record_agreement" ? "agree" : "withdraw",
+    p_event: agreeing ? "agree" : "withdraw",
     p_version_id: fields.version,
+    p_text_hash: TEACHER_MEDIA_AGREEMENT_TEXT_HASH,
     p_part_a: partA,
     p_part_b: partB,
     p_source: fields.source,
@@ -122,6 +127,11 @@ export async function handleTeacherAgreementAction(action: string, body: Record<
   });
   if (error) return mapAgreementFailure(error, "workspace_access_required");
   if (!isRecord(data) || typeof data.changed !== "boolean" || Object.keys(data).length !== 2) return unavailable();
+  if (!agreeing) {
+    // The withdrawal is written; report it even when the database's current text is not this build's.
+    if (!isTeacherAgreementState(data.agreement)) return unavailable();
+    return reply(200, { changed: data.changed, agreement: data.agreement });
+  }
   const state = checkedState(data.agreement);
   return "body" in state ? state : reply(200, { changed: data.changed, agreement: state });
 }

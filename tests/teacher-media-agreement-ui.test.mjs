@@ -13,11 +13,16 @@ const FILES = ["src/staff/TeacherAgreementScreen.tsx", "src/staff/TeacherAgreeme
 
 test("the invite email has the approved line once, after the three steps and before the button, in both versions", () => {
   assert.equal(TEACHER_INVITE_AGREEMENT_LINE, "Trước bước 3, trang giảng viên sẽ hỏi bạn có đồng ý cho Một chút yoga dùng hình ảnh của bạn hay không. Bạn đọc và chọn trên trang đó; thư này không hỏi và không cần bạn trả lời.");
-  const text = teacherInviteEmailText();
+  // Without the server switch (the default, and the fail-closed answer) the line is absent from both versions.
+  for (const off of [undefined, {}, { agreementNotice: false }]) {
+    assert.equal(teacherInviteEmailText(off).includes(TEACHER_INVITE_AGREEMENT_LINE), false);
+    assert.equal(teacherInviteEmailHtml(off).includes(TEACHER_INVITE_AGREEMENT_LINE), false);
+  }
+  const text = teacherInviteEmailText({ agreementNotice: true });
   assert.equal(text.split(TEACHER_INVITE_AGREEMENT_LINE).length, 2);
   assert.ok(text.indexOf("3. ") < text.indexOf(TEACHER_INVITE_AGREEMENT_LINE));
   assert.ok(text.indexOf(TEACHER_INVITE_AGREEMENT_LINE) < text.indexOf("Mở trang giảng viên: "));
-  const html = teacherInviteEmailHtml();
+  const html = teacherInviteEmailHtml({ agreementNotice: true });
   assert.equal(html.split(TEACHER_INVITE_AGREEMENT_LINE).length, 2);
   assert.ok(html.indexOf("Hệ thống tự nhận lời mời") < html.indexOf(TEACHER_INVITE_AGREEMENT_LINE));
   assert.ok(html.indexOf(TEACHER_INVITE_AGREEMENT_LINE) < html.indexOf(">Mở trang giảng viên</a>"));

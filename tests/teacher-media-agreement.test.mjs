@@ -65,11 +65,13 @@ test("the hash constant is SHA-256 of the canonical text, and the migration stor
 test("the migration keeps the agreed boundaries", () => {
   assert.match(migration, /revoke all on table private\.mcy_teacher_agreement_versions, private\.mcy_teacher_agreement_current, private\.mcy_teacher_agreements\s+from public, anon, authenticated, service_role;/);
   assert.match(migration, /errcode = 'PT409', message = 'agreement_version_stale'/);
+  assert.match(migration, /errcode = 'PT409', message = 'agreement_text_changed'/);
+  assert.doesNotMatch(migration, /pg_advisory/, "one per-user lock: the auth.users row, no advisory lock");
   assert.match(migration, /values \('teacher_media_agreement_required',[\s\S]*?false\);/, "switch ships OFF");
   assert.match(migration, /mcy_teacher_agreement_after_withdraw_a[\s\S]*?begin\s+return;\s+end/, "lesson hiding is a documented no-op hook");
   assert.doesNotMatch(migration, /errcode = '(40001|40P01)'/);
   assert.doesNotMatch(migration, /@(?!example\.test)[a-z0-9-]+\.[a-z]/i, "no real address");
-  for (const fn of ["mcy_teacher_agreement_record", "mcy_teacher_agreement_status", "mcy_teacher_agreement_list"]) {
+  for (const fn of ["mcy_teacher_agreement_record", "mcy_teacher_agreement_status", "mcy_teacher_agreement_list", "mcy_teacher_agreement_invite_notice"]) {
     assert.match(migration, new RegExp(`create function public\\.${fn}\\([\\s\\S]*?security definer set search_path = ''`), fn);
   }
 });
@@ -147,7 +149,7 @@ test("record and withdraw send exactly the agreed RPC arguments", async () => {
   const h = harness();
   assert.deepEqual(await h.call(record({ part_b: true, request_id: REQUEST_ID.toUpperCase() })), { status: 200, body: { changed: true, agreement: state() } });
   assert.deepEqual(h.calls.at(-1).args, { p_actor_id: TEACHER_ID, p_email_hash: "f".repeat(64), p_event: "agree", p_version_id: V,
-    p_part_a: true, p_part_b: true, p_source: "first_screen", p_request_id: REQUEST_ID });
+    p_text_hash: HASH, p_part_a: true, p_part_b: true, p_source: "first_screen", p_request_id: REQUEST_ID });
   await h.call(withdraw());
   assert.deepEqual([h.calls.at(-1).args.p_event, h.calls.at(-1).args.p_part_a, h.calls.at(-1).args.p_part_b], ["withdraw", true, true], "withdrawing A also withdraws B");
   await h.call(withdraw({ part: "b" }));
@@ -164,12 +166,26 @@ test("bad requests are 400 invalid_agreement before any agreement RPC; another t
   assert.equal(h.calls.filter(c => c.name.startsWith("mcy_teacher_agreement")).length, 0);
 });
 
+test("a withdrawal never depends on the build's text: another version is sent on, and a differing database text still answers 200", async () => {
+  const other = state({ status: "needs_reagree", part_b: false, current_version: "teacher-media-0.2", current_text_hash: "e".repeat(64) });
+  const h = harness({ responses: { mcy_teacher_agreement_record: { data: { changed: true, agreement: other }, error: null } } });
+  assert.deepEqual(await h.call(withdraw({ part: "b", version_id: "teacher-media-0.2" })), { status: 200, body: { changed: true, agreement: other } });
+  assert.deepEqual([h.calls.at(-1).args.p_event, h.calls.at(-1).args.p_version_id, h.calls.at(-1).args.p_text_hash], ["withdraw", "teacher-media-0.2", HASH]);
+  // An agreement to the same differing text is not reported as a success.
+  const agreed = harness({ responses: { mcy_teacher_agreement_record: { data: { changed: true, agreement: other }, error: null } } });
+  assert.deepEqual(await agreed.call(record()), { status: 503, body: { error: "agreement_text_unavailable" } });
+  // A malformed answer to a withdrawal is still refused.
+  const odd = harness({ responses: { mcy_teacher_agreement_record: { data: { changed: true, agreement: { ...other, extra: 1 } }, error: null } } });
+  assert.deepEqual(await odd.call(withdraw()), { status: 503, body: { error: "teacher_service_unavailable" } });
+});
+
 test("database refusals map to the agreed codes; unknown failures and odd answers are 503", async () => {
   const cases = [
     [{ code: "22023", message: "invalid_teacher_agreement" }, 400, "invalid_agreement"],
     [{ code: "42501", message: "teacher_agreement_access_required" }, 403, "workspace_access_required"],
     [{ code: "PT409", message: "agreement_version_stale" }, 409, "agreement_version_stale"],
     [{ code: "PT409", message: "agreement_withdraw_required" }, 409, "agreement_withdraw_required"],
+    [{ code: "PT409", message: "agreement_text_changed" }, 409, "agreement_text_changed"],
     [{ code: "PT409", message: "something else" }, 503, "teacher_service_unavailable"],
     [{ code: "40001", message: "x" }, 503, "teacher_service_unavailable"],
   ];

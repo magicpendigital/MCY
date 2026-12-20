@@ -65,7 +65,7 @@ export type TeacherAgreementSource = typeof TEACHER_AGREEMENT_SOURCES[number];
 export const TEACHER_AGREEMENT_ERRORS = {
   invalid: ["invalid_agreement"],
   forbidden: ["workspace_access_required", "owner_access_required"],
-  conflict: ["agreement_version_stale", "agreement_withdraw_required", "media_agreement_required"],
+  conflict: ["agreement_version_stale", "agreement_text_changed", "agreement_withdraw_required", "media_agreement_required"],
   unavailable: ["agreement_text_unavailable", "teacher_service_unavailable"],
 } as const;
 
