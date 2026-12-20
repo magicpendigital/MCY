@@ -25,9 +25,13 @@ const UNVERIFIED = [{ id: 'f-0', factor_type: 'totp', status: 'unverified' }];
 const ROLES = { [OWNER]: 'owner', [TEACHER]: 'teacher', [LEARNER]: null };
 
 /** One fake backend for the three handlers. `accepted` = the tokens the fake Auth server accepts (the signature check lives there). */
-function backend({ flags = {}, accepted = [], factors = {}, policy, revokeBefore = {}, admin = 'ok', rpc = {} } = {}) {
+// The target's authenticators as the fake Auth admin API holds them: a delete removes one; `onDelete` can add one (an attacker
+// enrolling while the reset runs) and `listError(n)` fails the n-th list call.
+function backend({ flags = {}, accepted = [], factors = {}, policy, revokeBefore = {}, admin = 'ok', rpc = {}, targetFactors, onDelete, listError } = {}) {
   const calls = [];
   const adminCalls = [];
+  const held = targetFactors ?? [{ id: 'target-factor-1', factor_type: 'totp', status: 'verified', created_at: '2026-12-01T00:00:00Z' }];
+  let lists = 0;
   const env = new Map(Object.entries({
     SUPABASE_URL: STAGING_URL, MCY_TEACHER_API_ENABLED: 'true', MCY_TEACHER_COLLABORATION_ENABLED: 'true', ...flags,
   }).filter(([, value]) => value !== undefined));
@@ -61,8 +65,20 @@ function backend({ flags = {}, accepted = [], factors = {}, policy, revokeBefore
         admin: admin === 'none' ? {} : {
           inviteUserByEmail: async () => ({ data: null, error: null }),
           mfa: {
-            listFactors: async ({ userId }) => { adminCalls.push({ op: 'list', userId }); return admin === 'list-error' ? { data: null, error: { status: 500 } } : { data: { factors: [{ id: 'target-factor-1', factor_type: 'totp', status: 'verified' }] }, error: null }; },
-            deleteFactor: async params => { adminCalls.push({ op: 'delete', ...params }); return admin === 'delete-error' ? { data: null, error: { status: 500 } } : { data: { id: params.id }, error: null }; },
+            listFactors: async ({ userId }) => {
+              adminCalls.push({ op: 'list', userId });
+              lists += 1;
+              if (admin === 'list-error' || listError?.(lists)) return { data: null, error: { status: 500 } };
+              return { data: { factors: held.map(factor => ({ ...factor })) }, error: null };
+            },
+            deleteFactor: async params => {
+              adminCalls.push({ op: 'delete', ...params });
+              if (admin === 'delete-error') return { data: null, error: { status: 500 } };
+              const at = held.findIndex(factor => factor.id === params.id);
+              if (at >= 0) held.splice(at, 1);
+              onDelete?.(held, params);
+              return { data: { id: params.id }, error: null };
+            },
           },
         },
       },
@@ -260,8 +276,9 @@ test('staff_mfa_reset: Owner at aal2 only, never oneself, one audited begin/fini
   assert.equal(b.adminCalls.length, 0);
   assert.equal(b.calls.some(call => call.name === 'mcy_staff_mfa_reset_begin'), false);
   const done = await answer(await b.owner(post(owner, body)));
-  assert.deepEqual(done, { status: 200, body: { reset: { status: 'completed', finished_at: '2026-12-19T10:00:00Z', factors_removed: 1 } } });
-  assert.deepEqual(b.adminCalls, [{ op: 'list', userId: TEACHER }, { op: 'delete', id: 'target-factor-1', userId: TEACHER }]);
+  assert.deepEqual(done, { status: 200, body: { reset: { status: 'completed', finished_at: '2026-12-19T10:00:00Z', factors_removed: 1, late_factors_removed: 0 } } });
+  // The list after finish (round-2 finding 1) finds nothing new: no second delete, no second finish.
+  assert.deepEqual(b.adminCalls, [{ op: 'list', userId: TEACHER }, { op: 'delete', id: 'target-factor-1', userId: TEACHER }, { op: 'list', userId: TEACHER }]);
   const begin = b.calls.filter(call => call.name === 'mcy_staff_mfa_reset_begin');
   const finish = b.calls.filter(call => call.name === 'mcy_staff_mfa_reset_finish');
   assert.deepEqual(begin.map(call => call.args), [{ p_actor_id: OWNER, p_target_id: TEACHER, p_reason: 'lost_device' }]);
@@ -351,10 +368,59 @@ test('staff_mfa_reset retries a failed finish once; a finish that never lands is
     ? { data: null, error: { code: '08006', message: 'connection lost' } }
     : { data: { status: args.p_ok ? 'completed' : 'failed', finished_at: '2026-12-19T10:00:01Z' }, error: null }) } });
   const done = await answer(await flaky.owner(post(owner, body)));
-  assert.deepEqual(done, { status: 200, body: { reset: { status: 'completed', finished_at: '2026-12-19T10:00:01Z', factors_removed: 1 } } });
+  assert.deepEqual(done, { status: 200, body: { reset: { status: 'completed', finished_at: '2026-12-19T10:00:01Z', factors_removed: 1, late_factors_removed: 0 } } });
   assert.deepEqual(flaky.calls.filter(call => call.name === 'mcy_staff_mfa_reset_finish').map(call => call.args.p_ok), [true, true]);
   const down = backend({ accepted, rpc: { mcy_staff_mfa_reset_finish: async () => ({ data: null, error: { code: '08006' } }) } });
   assert.deepEqual(await answer(await down.owner(post(owner, body))), { status: 503, body: { error: 'staff_mfa_reset_unrecorded' } });
   assert.equal(down.calls.filter(call => call.name === 'mcy_staff_mfa_reset_finish').length, 2);
   assert.equal(down.adminCalls.filter(call => call.op === 'delete').length, 1, 'the devices are not deleted twice');
+});
+
+test('round-2 finding 1: an authenticator enrolled while the reset ran is removed after finish, and finish runs again to end sessions', async () => {
+  const owner = token(OWNER, 'aal2');
+  const accepted = [{ token: owner, sub: OWNER }];
+  const body = { action: 'staff_mfa_reset', target_id: TEACHER, reason: 'suspected_compromise' };
+  const begun = new Date();
+  const beginRpc = { mcy_staff_mfa_reset_begin: async () => ({ data: { reset_id: '44444444-4444-4444-8444-444444444444', created_at: begun.toISOString() }, error: null }) };
+  // Someone holding the password signs in at aal1 between the delete and finish and enrols their own authenticator.
+  let enrolled = false;
+  const attacker = held => { if (!enrolled) { enrolled = true; held.push({ id: 'attacker-factor', factor_type: 'totp', status: 'verified', created_at: new Date(begun.getTime() + 2000).toISOString() }); } };
+  const b = backend({ accepted, rpc: beginRpc, onDelete: attacker,
+    targetFactors: [{ id: 'old-factor', factor_type: 'totp', status: 'verified', created_at: '2026-12-01T00:00:00Z' }] });
+  const done = await answer(await b.owner(post(owner, body)));
+  assert.deepEqual(done, { status: 200, body: { reset: { status: 'completed', finished_at: '2026-12-19T10:00:00Z', factors_removed: 1, late_factors_removed: 1 } } });
+  assert.deepEqual(b.adminCalls.filter(call => call.op === 'delete').map(call => call.id), ['old-factor', 'attacker-factor']);
+  // The second finish repeats the identical outcome (the SQL treats it as success and ends the target's sessions again).
+  const finishes = b.calls.filter(call => call.name === 'mcy_staff_mfa_reset_finish').map(call => call.args);
+  assert.equal(finishes.length, 2);
+  assert.deepEqual(finishes[1], finishes[0]);
+  const order = b.calls.map(call => call.name).filter(name => name.startsWith('mcy_staff_mfa_reset'));
+  assert.deepEqual(order, ['mcy_staff_mfa_reset_begin', 'mcy_staff_mfa_reset_finish', 'mcy_staff_mfa_reset_finish']);
+  assert.equal(JSON.stringify(b.calls).includes('attacker-factor'), false, 'no factor id reaches the log RPCs');
+
+  // A factor that existed before the reset and survived (it cannot after an ok reset, but a list may be stale) is left alone: only
+  // factors created at or after the start, less a minute of clock skew, or with no readable time, are removed after finish.
+  const keep = backend({ accepted, rpc: beginRpc, onDelete: held => { if (!held.some(f => f.id === 'stale')) held.push({ id: 'stale', factor_type: 'totp', status: 'verified', created_at: new Date(begun.getTime() - 120000).toISOString() }, { id: 'no-time', factor_type: 'totp', status: 'unverified' }); } });
+  const kept = await answer(await keep.owner(post(owner, body)));
+  assert.equal(kept.body.reset.late_factors_removed, 1);
+  assert.deepEqual(keep.adminCalls.filter(call => call.op === 'delete').map(call => call.id), ['target-factor-1', 'no-time']);
+});
+
+test('round-2 finding 1: when the check after finish cannot run, the Owner is told to reset again (never a plain success)', async () => {
+  const owner = token(OWNER, 'aal2');
+  const accepted = [{ token: owner, sub: OWNER }];
+  const body = { action: 'staff_mfa_reset', target_id: TEACHER, reason: 'lost_device' };
+  const listFails = backend({ accepted, listError: n => n === 2 });
+  assert.deepEqual(await answer(await listFails.owner(post(owner, body))), { status: 503, body: { error: 'staff_mfa_reset_unchecked' } });
+  assert.equal(listFails.calls.filter(call => call.name === 'mcy_staff_mfa_reset_finish').length, 1, 'the reset itself was recorded');
+  // A late authenticator removed, but the second finish (ending sessions again) does not land.
+  let finishes = 0;
+  const late = backend({ accepted,
+    onDelete: held => { if (!held.some(f => f.id === 'late')) held.push({ id: 'late', factor_type: 'totp', status: 'verified', created_at: new Date(Date.now() + 1000).toISOString() }); },
+    rpc: { mcy_staff_mfa_reset_finish: async () => (++finishes === 1 ? { data: { status: 'completed', finished_at: '2026-12-19T10:00:00Z' }, error: null } : { data: null, error: { code: '08006' } }) } });
+  assert.deepEqual(await answer(await late.owner(post(owner, body))), { status: 503, body: { error: 'staff_mfa_reset_unchecked' } });
+  // A failed reset is not swept: the Owner runs the reset again, which removes every authenticator.
+  const failed = backend({ accepted, admin: 'delete-error' });
+  assert.deepEqual(await answer(await failed.owner(post(owner, body))), { status: 503, body: { error: 'staff_mfa_reset_failed' } });
+  assert.equal(failed.adminCalls.filter(call => call.op === 'list').length, 1);
 });

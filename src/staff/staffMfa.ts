@@ -116,13 +116,32 @@ export function resetConfirmed(typed: string): boolean {
 export function resetErrorMessage(code: string): string {
   if (code === "staff_mfa_self_reset") return "Không thể tự đặt lại cho tài khoản của chính bạn. Hãy nhờ Owner dự phòng thực hiện. Quy tắc này bảo đảm luôn có hai người cùng tham gia.";
   if (code === "staff_mfa_target_not_staff") return "Tài khoản này không còn vai giáo viên hay Owner, nên không có xác minh để đặt lại.";
-  if (code === "staff_mfa_reset_in_progress") return "Đang có một lần đặt lại khác cho người này. Đợi khoảng hai phút rồi tải lại.";
+  if (code === "staff_mfa_reset_in_progress") return "Đang có một lần đặt lại khác cho người này. Đợi khoảng 7 phút rồi tải lại.";
   if (code === "staff_mfa_reset_limit") return "Đã đạt giới hạn 10 lần đặt lại trong 24 giờ. Hãy thử lại sau.";
   if (code === "mfa_required" || code === "mfa_enrollment_required") return "Phiên này chưa xác minh bước 2. Hãy nhập mã để tiếp tục.";
   if (code === "owner_access_required") return "Chỉ Owner mới đặt lại được xác minh 2 bước.";
   if (code === "staff_mfa_reset_failed") return "Chưa gỡ được thiết bị của người này. Đã ghi nhật ký là chưa xong; hãy thử lại.";
   if (code === "staff_mfa_reset_unrecorded") return "Đã gỡ thiết bị nhưng chưa ghi xong nhật ký. Hãy tải lại nhật ký để đối chiếu.";
+  if (code === "staff_mfa_reset_unchecked") return "Đã gỡ thiết bị nhưng chưa kiểm tra lại được lần cuối. Hãy đặt lại thêm một lần nữa.";
   return "Chưa đặt lại được. Hãy thử lại sau.";
+}
+
+/**
+ * What a reset does, in the confirm dialog (round-2 finding 4). The workspace refuses the old session at once (revoke_before), but an
+ * access token already issued keeps working for other reads until it expires, about one hour, so "signed out everywhere" would overstate.
+ */
+export function resetConsequence(who: "owner" | "teacher"): string {
+  return `${who === "owner" ? "Owner này" : "Giáo viên này"} phải thiết lập lại thiết bị xác thực ở lần đăng nhập sau. Phiên đăng nhập cũ bị chặn trong workspace ngay và hết hẳn trong khoảng 1 giờ.`;
+}
+
+/** Shown when the reason is "Nghi ngờ bị lộ" (round-2 finding 1b): the reset removes authenticators, not someone who knows the password. */
+export const COMPROMISE_RESET_NOTE = "Đặt lại chỉ gỡ thiết bị xác thực, nên chưa chặn được người đã biết mật khẩu hoặc vào được hộp thư email của tài khoản này: họ vẫn có thể đăng nhập rồi tự thêm thiết bị của họ trước. Hãy cùng người đó đổi mật khẩu hộp thư email và mật khẩu đăng nhập Một chút yoga (nếu có) trước, rồi mới đặt lại.";
+
+/** The success line; `late` is how many authenticators were added while the reset ran and removed after it (round-2 finding 1a). */
+export function resetDoneMessage(finishedAt: unknown, late: number): string {
+  const done = `Đã đặt lại. Đã ghi nhật ký lúc ${vnStamp(finishedAt)}.`;
+  if (!(late > 0)) return done;
+  return `${done} Có ${late} thiết bị mới được thêm trong lúc đặt lại và đã được gỡ. Nếu người đó không tự thêm, có thể mật khẩu hoặc email của họ đã bị lộ: hãy đổi mật khẩu trước khi họ đăng nhập lại.`;
 }
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -188,3 +207,23 @@ export function verifiedTotpChoices(factors: readonly ListedFactor[] | null | un
 }
 
 export const WRONG_DEVICE_HINT = "Bạn có nhiều thiết bị: hãy kiểm tra đã chọn đúng thiết bị đang hiện mã.";
+export const DEVICE_LIST_FAILED = "Chưa đọc được danh sách thiết bị xác thực, nên chưa biết mã sẽ được kiểm với thiết bị nào. Hãy đọc lại danh sách.";
+export const DEVICE_LIST_CHANGED = "Danh sách thiết bị vừa thay đổi. Hãy chọn thiết bị đang hiện mã rồi xác minh lại.";
+
+/**
+ * The authenticator a code is checked against (round-2 finding 5): the chosen one when it is still listed, the only one when there is
+ * just one, otherwise the person must choose. Never the oldest by default: a code from one authenticator never verifies on another.
+ */
+export function pickFactor(found: readonly FactorChoice[], chosen: string | null): { id: string } | { problem: "none" | "choose" } {
+  if (found.length === 0) return { problem: "none" };
+  if (chosen !== null && found.some(choice => choice.id === chosen)) return { id: chosen };
+  if (found.length === 1) return { id: found[0].id };
+  return { problem: "choose" };
+}
+
+/** Whether two device lists hold the same authenticators (ids, not counts; order ignored). */
+export function sameFactorIds(a: readonly FactorChoice[], b: readonly FactorChoice[]): boolean {
+  if (a.length !== b.length) return false;
+  const ids = new Set(a.map(choice => choice.id));
+  return b.every(choice => ids.has(choice.id));
+}

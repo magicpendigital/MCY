@@ -145,11 +145,14 @@ test('the backup Owner resets the Owner at once; finish is the starting Owner on
   } finally { await db.close(); }
 });
 
-test('a stale started reset is closed as "unknown" (never "failed") after two minutes, and an Owner is limited to 10 resets in 24 hours', async () => {
+const age = (db, resetId, minutes) => asAdmin(db, () => db.query(`update private.mcy_staff_mfa_resets set created_at = now() - make_interval(mins => $2) where id = $1`, [resetId, minutes]));
+const statusOf = (db, resetId) => asAdmin(db, () => q(db, 'select status as v from private.mcy_staff_mfa_resets where id = $1', [resetId]));
+
+test('a stale started reset is closed as "unknown" (never "failed") after seven minutes, and an Owner is limited to 10 resets in 24 hours', async () => {
   const { db } = await fixture();
   try {
     const stale = await begin(db, O, T);
-    await asAdmin(db, () => db.query(`update private.mcy_staff_mfa_resets set created_at = now() - interval '3 minutes' where id = $1`, [stale.reset_id]));
+    await age(db, stale.reset_id, 8);
     const next = await begin(db, O, T);
     assert.notEqual(next.reset_id, stale.reset_id);
     // Its devices may well have been deleted before the finish call was lost: the row says "result unknown", not "failed".
@@ -209,13 +212,68 @@ test('partial or unrecorded resets: some devices removed reads "partial", and th
     assert.equal((await finish(db, O, failed.reset_id, false, 0)).status, 'failed');
     const lost = await begin(db, O, C); // its finish never arrives
     const fresh = (await log(db, O)).find(r => r.id === lost.reset_id);
-    assert.equal(fresh.status, 'started', 'inside two minutes it is honestly in progress');
-    await asAdmin(db, () => db.query(`update private.mcy_staff_mfa_resets set created_at = now() - interval '3 minutes' where id = $1`, [lost.reset_id]));
+    assert.equal(fresh.status, 'started', 'inside the Edge time limit it is honestly in progress');
+    await age(db, lost.reset_id, 11);
     const rows = await log(db, O);
     const closed = rows.find(r => r.id === lost.reset_id);
     assert.equal(closed.status, 'unknown', 'the log never shows "in progress" forever');
     assert.ok(closed.finished_at);
     assert.deepEqual(rows.map(r => r.status).sort(), ['failed', 'partial', 'unknown']);
-    await refused(() => finish(db, O, lost.reset_id), 'PT409', 'staff_mfa_reset_not_open');
+    await refused(() => finish(db, O, lost.reset_id), 'PT409', 'staff_mfa_reset_not_open'); // past the ten-minute window: stays unknown
+  } finally { await db.close(); }
+});
+
+test('R2 finding 2: finish ends the target\'s sessions and moves revoke_before whatever the Auth result', async () => {
+  const { db } = await fixture();
+  try {
+    for (const [ok, removed, expected] of [[false, 0, 'failed'], [false, 1, 'partial']]) {
+      const started = await begin(db, O, T);
+      const before = (await policy(db, T)).revoke_before;
+      await addSession(db, T, 10 + removed, 'aal2'); // a sign-in that landed while the factors were being deleted
+      const done = await finish(db, O, started.reset_id, ok, removed);
+      assert.equal(done.status, expected);
+      assert.equal(done.sessions_ended, 1, `${expected}: the session made during the reset is ended`);
+      assert.equal((await counts(db, T)).sessions, 0);
+      assert.ok(Date.parse((await policy(db, T)).revoke_before) >= Date.parse(before));
+    }
+  } finally { await db.close(); }
+});
+
+test('R2 finding 3: a slow reset stays open past two minutes; a late finish upgrades "unknown"; a repeated identical finish is a success', async () => {
+  const { db } = await fixture();
+  try {
+    // A slow but successful reset (Edge may run 150-400 s): another Owner's log read at six minutes does not close it.
+    const slow = await begin(db, O, T);
+    await age(db, slow.reset_id, 6);
+    await log(db, B);
+    assert.equal(await statusOf(db, slow.reset_id), 'started');
+    assert.equal((await finish(db, O, slow.reset_id, true, 1)).status, 'completed');
+    // Closed as unknown (8 minutes, log read), then the starting Owner's late finish records the true outcome.
+    const late = await begin(db, O, C);
+    await age(db, late.reset_id, 8);
+    await log(db, B);
+    assert.equal(await statusOf(db, late.reset_id), 'unknown');
+    await refused(() => finish(db, B, late.reset_id, true, 1), 'PT409', 'staff_mfa_reset_not_open'); // never another Owner
+    await addSession(db, C, 20, 'aal2');
+    const upgraded = await finish(db, O, late.reset_id, true, 1);
+    assert.deepEqual([upgraded.status, upgraded.sessions_ended], ['completed', 1]);
+    assert.equal(await statusOf(db, late.reset_id), 'completed');
+    // A retried finish whose first answer was lost: the identical outcome answers success (and ends sessions again); a different one is refused.
+    const again = await finish(db, O, late.reset_id, true, 1);
+    assert.deepEqual([again.status, again.finished_at], ['completed', upgraded.finished_at]);
+    await refused(() => finish(db, O, late.reset_id, false, 0), 'PT409', 'staff_mfa_reset_not_open');
+    await refused(() => finish(db, O, late.reset_id, true, 2), 'PT409', 'staff_mfa_reset_not_open');
+    await refused(() => finish(db, B, late.reset_id, true, 1), 'PT409', 'staff_mfa_reset_not_open');
+    await addSession(db, C, 21, 'aal2');
+    assert.equal(again.sessions_ended, 0);
+    assert.equal((await finish(db, O, late.reset_id, true, 1)).sessions_ended, 1, 'a repeat ends a session made after the first finish');
+    // Outside the ten-minute window neither an upgrade nor a repeat is accepted.
+    await age(db, late.reset_id, 11);
+    await refused(() => finish(db, O, late.reset_id, true, 1), 'PT409', 'staff_mfa_reset_not_open');
+    const old = await begin(db, O, T);
+    await age(db, old.reset_id, 11);
+    await log(db, O);
+    await refused(() => finish(db, O, old.reset_id, true, 1), 'PT409', 'staff_mfa_reset_not_open');
+    assert.equal(await statusOf(db, old.reset_id), 'unknown');
   } finally { await db.close(); }
 });
