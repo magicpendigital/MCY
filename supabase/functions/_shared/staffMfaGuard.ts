@@ -203,8 +203,9 @@ export async function staffMfaReset(context: StaffMfaContext, payload: Record<st
   }
   // The finish is retried once: a lost finish leaves the row open until it is closed as "unknown" (never "failed": its devices may be
   // gone already). The factors are never deleted twice.
-  const finishArgs = { p_actor_id: context.identity.id, p_reset_id: resetId, p_ok: ok, p_factors_removed: removed };
+  let lateCount = 0; // set once the sweep after finish has run; the repeated finish records it on the audit row
   const callFinish = async (): Promise<RpcResult> => {
+    const finishArgs = { p_actor_id: context.identity.id, p_reset_id: resetId, p_ok: ok, p_factors_removed: removed, p_late_factors_removed: lateCount };
     try { return await context.server.rpc("mcy_staff_mfa_reset_finish", finishArgs); }
     catch { return { data: null, error: { code: "unreachable" } }; }
   };
@@ -235,6 +236,7 @@ export async function staffMfaReset(context: StaffMfaContext, payload: Record<st
     checked = false;
   }
   if (late > 0) {
+    lateCount = late;
     const repeated = await callFinish(); // ends the sessions the late factor opened and moves revoke_before again
     if (repeated.error) checked = false;
     else if (finished.error) finished = repeated;

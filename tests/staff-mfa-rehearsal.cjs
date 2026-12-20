@@ -17,6 +17,7 @@ const q = (db, sql, args) => one(db, sql, args).then(r => r.v);
 const policy = (db, actor) => q(db, 'select public.mcy_staff_mfa_policy($1::uuid) as v', [actor]);
 const begin = (db, actor, target, reason = 'lost_device') => q(db, 'select public.mcy_staff_mfa_reset_begin($1::uuid,$2::uuid,$3) as v', [actor, target, reason]);
 const finish = (db, actor, resetId, ok = true, removed = 1) => q(db, 'select public.mcy_staff_mfa_reset_finish($1::uuid,$2::uuid,$3,$4) as v', [actor, resetId, ok, removed]);
+const finishLate = (db, actor, resetId, ok, removed, late) => q(db, 'select public.mcy_staff_mfa_reset_finish($1::uuid,$2::uuid,$3,$4,$5) as v', [actor, resetId, ok, removed, late]);
 const log = (db, actor, limit = 20) => q(db, 'select public.mcy_staff_mfa_reset_log($1::uuid,$2) as v', [actor, limit]);
 const refused = (fn, code, message) => assert.rejects(fn, e => e.code === code && (!message || e.message === message));
 const asAdmin = async (db, fn) => { await db.exec('reset role;'); try { return await fn(); } finally { await db.exec('set role service_role;'); } };
@@ -200,6 +201,38 @@ test('a reset ends every session of the target at begin and again at finish (ref
     await refused(() => begin(db, C, T), '42501');
     await refused(() => begin(db, O, L), 'PT409', 'staff_mfa_target_not_staff');
     assert.equal((await counts(db, T)).sessions, 1);
+  } finally { await db.close(); }
+});
+
+test('Owner 20/12: late factors removed by the Edge sweep are recorded on the audit row and shown by the log', async () => {
+  const { db } = await fixture();
+  try {
+    // Default 0: the four-argument call still works and the log reads 0.
+    const plain = await begin(db, O, T);
+    assert.equal((await finish(db, O, plain.reset_id, true, 1)).late_factors_removed, 0);
+    // The Edge flow: first finish (nothing late yet), sweep, then the identical finish again carrying the count it removed.
+    const swept = await begin(db, O, C);
+    assert.equal((await finishLate(db, O, swept.reset_id, true, 1, 0)).late_factors_removed, 0);
+    const second = await finishLate(db, O, swept.reset_id, true, 1, 2);
+    assert.deepEqual([second.status, second.late_factors_removed], ['completed', 2]);
+    const row = (await log(db, O)).find(r => r.id === swept.reset_id);
+    assert.equal(row.late_factors_removed, 2);
+    assert.equal((await log(db, O)).find(r => r.id === plain.reset_id).late_factors_removed, 0);
+    // A repeat with the same count is idempotent; a lower count, or a different outcome, is refused like any mismatching repeat.
+    assert.equal((await finishLate(db, O, swept.reset_id, true, 1, 2)).late_factors_removed, 2);
+    await refused(() => finishLate(db, O, swept.reset_id, true, 1, 1), 'PT409', 'staff_mfa_reset_not_open');
+    await refused(() => finishLate(db, O, swept.reset_id, true, 1, 0), 'PT409', 'staff_mfa_reset_not_open');
+    await refused(() => finishLate(db, B, swept.reset_id, true, 1, 2), 'PT409', 'staff_mfa_reset_not_open');
+    assert.equal((await log(db, O)).find(r => r.id === swept.reset_id).late_factors_removed, 2);
+    await refused(() => finishLate(db, O, swept.reset_id, true, 1, 21), '22023');
+    await refused(() => finishLate(db, O, swept.reset_id, true, 1, -1), '22023');
+    // The "unknown" upgrade path still works and can carry the count.
+    const slow = await begin(db, O, T);
+    await age(db, slow.reset_id, 8);
+    await log(db, B);
+    assert.equal(await statusOf(db, slow.reset_id), 'unknown');
+    assert.equal((await finishLate(db, O, slow.reset_id, true, 1, 1)).late_factors_removed, 1);
+    assert.equal(await statusOf(db, slow.reset_id), 'completed');
   } finally { await db.close(); }
 });
 
