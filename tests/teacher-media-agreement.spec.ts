@@ -17,15 +17,19 @@ const reply = (route: Route, status: number, body: unknown) => route.fulfill({ s
 
 type Fake = {
   required: boolean; active: boolean; a: boolean; b: boolean; written: boolean; at: string | null; version: string;
+  /** A and B were agreed on an older text: the server answers needs_reagree and still holds part_a / part_b. */
+  old: boolean;
+  /** What get_agreement_status does instead of answering: 503, a dropped connection, a request that never ends, or an older server that does not know the action. */
+  status: "" | "503" | "drop" | "hang" | "unsupported";
   /** What the next record/withdraw does instead of working: a stale answer, the text mismatch, or a lost connection (before or after the write). */
   next: "" | "stale" | "unavailable" | "drop_before" | "drop_after"; delayMs: number;
   seen: Set<string>; calls: Record<string, any>[]; activated: boolean;
 };
-const fake = (over: Partial<Fake> = {}): Fake => ({ required: true, active: false, a: false, b: false, written: false, at: null, version: VERSION, next: "", delayMs: 0, seen: new Set(), calls: [], activated: false, ...over });
+const fake = (over: Partial<Fake> = {}): Fake => ({ required: true, active: false, a: false, b: false, written: false, at: null, version: VERSION, old: false, status: "", next: "", delayMs: 0, seen: new Set(), calls: [], activated: false, ...over });
 
 function stateOf(s: Fake) {
-  const status = !s.written ? "none" : !s.a ? "withdrawn_a" : s.b ? "agreed_a_b" : "agreed_a";
-  return { status, part_a: s.a, part_b: s.b, agreed_version: s.a ? VERSION : null, current_version: s.version, current_text_hash: HASH, required: s.required, last_event_at: s.at };
+  const status = !s.written ? "none" : !s.a ? "withdrawn_a" : s.old ? "needs_reagree" : s.b ? "agreed_a_b" : "agreed_a";
+  return { status, part_a: s.a, part_b: s.b, agreed_version: s.a ? (s.old ? "teacher-media-0.1" : VERSION) : null, current_version: s.version, current_text_hash: HASH, required: s.required, last_event_at: s.at };
 }
 
 async function open(page: Page, s: Fake, viewport?: { width: number; height: number }) {
@@ -42,7 +46,13 @@ async function open(page: Page, s: Fake, viewport?: { width: number; height: num
     const body = route.request().postDataJSON() as Record<string, any>;
     if (body.action === "staff_mfa_status") return reply(route, 200, staffMfaOffStatus("teacher"));
     s.calls.push(body);
-    if (body.action === "get_agreement_status") return reply(route, 200, { agreement: stateOf(s) });
+    if (body.action === "get_agreement_status") {
+      if (s.status === "503") return reply(route, 503, { error: "teacher_service_unavailable" });
+      if (s.status === "drop") return route.abort("failed");
+      if (s.status === "hang") return new Promise<void>(() => undefined);
+      if (s.status === "unsupported") return reply(route, 400, { error: "unsupported_action" });
+      return reply(route, 200, { agreement: stateOf(s) });
+    }
     if (body.action === "list_drafts") return s.active ? reply(route, 200, { drafts: [] }) : reply(route, 403, { error: "workspace_access_required" });
     if (body.action === "accept_invite") {
       if (s.required && !s.a) return reply(route, 409, { error: "media_agreement_required" });
@@ -59,8 +69,8 @@ async function open(page: Page, s: Fake, viewport?: { width: number; height: num
       let changed = false;
       if (!s.seen.has(body.request_id)) {
         s.seen.add(body.request_id);
-        if (body.action === "record_agreement") { s.a = true; s.b = body.part_b === true; }
-        else if (body.part === "a") { s.a = false; s.b = false; }
+        if (body.action === "record_agreement") { s.a = true; s.b = body.part_b === true; s.old = false; }
+        else if (body.part === "a") { s.a = false; s.b = false; s.old = false; }
         else s.b = false;
         s.written = true; s.at = "2026-12-21T05:00:00Z"; changed = true;
       }
@@ -231,7 +241,14 @@ test("an active teacher who chooses Để sau gets the read-only banner, disable
   await lesson.click({ force: true });                           // aria-disabled: nothing opens
   await expect(page.getByRole("form", { name: "Soạn bài video" })).toHaveCount(0);
   await page.getByRole("button", { name: "Bài video của tôi", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Soạn bài mới" })).toBeDisabled();
+  const compose = page.getByRole("button", { name: "Soạn bài mới" });
+  await expect(compose).toHaveAttribute("aria-disabled", "true");            // not the native attribute: the reason below stays reachable
+  await expect(compose).not.toHaveAttribute("disabled", /.*/);
+  await expect(compose).toHaveAccessibleDescription("Mở lại khi bạn đồng ý phần A.");
+  await compose.focus(); await expect(compose).toBeFocused();
+  await compose.click({ force: true });
+  await expect(page.getByRole("form", { name: "Soạn bài video" })).toHaveCount(0);
+  expect((await compose.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.getByRole("button", { name: "Cá nhân", exact: true }).click();
   const card = page.getByRole("region", { name: "Thỏa thuận hình ảnh", exact: true });
   await expect(card).toContainText("Chưa đồng ý");
@@ -279,7 +296,14 @@ test("Cá nhân: withdraw B with a safe default, agree to B later, withdraw A (w
   await card.getByRole("button", { name: "Rút phần A" }).click();
   const sure = page.getByRole("dialog", { name: "Rút phần A?" });
   await expect(sure).toContainText("Rút phần A cũng là rút phần B.");
+  // Honest copy: the page promises nothing the server does not do yet (no hiding of lessons, no server refusal of composing).
+  const said = (await sure.innerText()).replace(/\s+/g, " ");
+  expect(said).not.toContain("sẽ được gỡ khỏi ứng dụng");
+  expect(said).not.toContain("chưa soạn hoặc xuất bản được");
+  expect(said).toContain("Sau khi rút: chúng tôi ngừng dùng cho nội dung mới và gỡ khỏi trang web, ứng dụng, cửa hàng trong thời gian hợp lý.");   // the approved sentence, word for word
   await sure.getByRole("button", { name: "Rút phần A" }).click();
+  await expect(card.getByRole("status")).toContainText("Trang giảng viên chuyển sang chế độ chỉ đọc cho tới khi bạn đồng ý lại phần A.");
+  await expect(card.getByRole("status")).not.toContainText("chưa soạn hoặc xuất bản được");
   expect(s.calls.filter(c => c.action === "withdraw_agreement").pop()).toMatchObject({ part: "a" });
   expect(s.a).toBe(false); expect(s.b).toBe(false);
   await expect(page.getByRole("region", { name: "Thông báo về thỏa thuận hình ảnh" })).toContainText("Bạn đang xem ở chế độ chỉ đọc");
@@ -348,4 +372,134 @@ test("the Owner roster shows the five agreement badges with date and version, an
   await expect(items.nth(4)).toContainText("Cần đồng ý lại: văn bản đã đổi · 01/12/2026 · teacher-media-0.1 (hiện hành: 0.2)");
   const text = await page.getByRole("region", { name: "Danh sách giảng viên" }).innerText();
   expect(text.includes(HASH)).toBe(false);
+});
+
+test("needs_reagree: the card shows the A and B the server really holds, offers both withdrawals and Xem lại thỏa thuận, and never says Chưa đồng ý for what is held", async ({ page }) => {
+  const s = fake({ active: true, a: true, b: true, old: true, written: true, at: "2026-12-01T05:00:00Z" });
+  await open(page, s);
+  await later(page).click();                                                           // the text changed, so the screen asks again; Để sau leaves the held choices as they are
+  await page.getByRole("button", { name: "Cá nhân", exact: true }).click();
+  const card = page.getByRole("region", { name: "Thỏa thuận hình ảnh", exact: true });
+  const rows = card.locator(".tma-prow");
+  await expect(rows.nth(0)).toContainText("Đã đồng ý bản cũ teacher-media-0.1: cần đồng ý lại");
+  await expect(rows.nth(1)).toContainText("Đã đồng ý bản cũ teacher-media-0.1: cần đồng ý lại");
+  await expect(rows.nth(0)).not.toContainText("Chưa đồng ý");
+  await expect(rows.nth(1)).not.toContainText("Chưa đồng ý");
+  await expect(rows.nth(0).getByRole("button", { name: "Rút phần A" })).toBeVisible();
+  await expect(rows.nth(0).getByRole("button", { name: "Xem lại thỏa thuận" })).toBeVisible();
+  await expect(rows.nth(1).getByRole("button", { name: "Rút phần B" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Đồng ý phần B" })).toHaveCount(0);          // B cannot be added on top of a text that is no longer current
+  await rows.nth(1).getByRole("button", { name: "Rút phần B" }).click();
+  await page.getByRole("dialog", { name: "Rút phần B?" }).getByRole("button", { name: "Rút phần B" }).click();
+  await expect(card.getByRole("status")).toContainText("Đã ghi việc rút phần B ngày 21/12/2026.");
+  await expect(card.getByRole("status")).not.toContainText("Phần A vẫn còn hiệu lực");        // A was agreed on the old text: it is not in force
+  expect(s.calls.filter(c => c.action === "withdraw_agreement")[0]).toMatchObject({ part: "b", version_id: VERSION });
+  await expect(rows.nth(1)).toContainText("Chưa đồng ý");
+  await expect(rows.nth(0)).toContainText("Đã đồng ý bản cũ teacher-media-0.1");
+  await rows.nth(0).getByRole("button", { name: "Rút phần A" }).click();
+  await page.getByRole("dialog", { name: "Rút phần A?" }).getByRole("button", { name: "Rút phần A" }).click();
+  await expect(rows.nth(0)).toContainText("Đã rút");
+  expect(s.calls.filter(c => c.action === "withdraw_agreement").pop()).toMatchObject({ part: "a" });
+});
+
+test("a status read that fails for an active teacher opens the page with a clear notice and Thử lại, never silently; a retry reads again and writes nothing", async ({ page }) => {
+  const s = fake({ active: true, status: "503" });
+  await open(page, s);
+  const notice = page.getByRole("alert").filter({ hasText: "Chưa kiểm tra được thỏa thuận hình ảnh" });
+  await expect(notice).toContainText("chưa biết bạn đã đồng ý phần A hay chưa");
+  await expect(page.getByRole("heading", { name: "Chào bạn, hôm nay bạn muốn làm gì?" })).toBeVisible();
+  s.status = "drop";
+  await notice.getByRole("button", { name: "Thử lại" }).click();
+  await expect(notice).toBeVisible();                                                  // still failing: still says so, and the button is back
+  await expect(notice.getByRole("button", { name: "Thử lại" })).toBeVisible();
+  s.status = ""; s.a = false;                                                          // the server answers now: part A is not held
+  await notice.getByRole("button", { name: "Thử lại" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Thông báo về thỏa thuận hình ảnh" })).toContainText("Bạn đang xem ở chế độ chỉ đọc");
+  await expect(page.getByRole("button", { name: "Cá nhân", exact: true })).toBeVisible();
+  expect(s.calls.filter(c => c.action === "record_agreement" || c.action === "withdraw_agreement")).toHaveLength(0);
+  expect(s.calls.filter(c => c.action === "get_agreement_status").length).toBe(3);
+});
+
+test("a status read that never answers ends in the same notice (no endless Đang xác minh…)", async ({ page }) => {
+  test.setTimeout(60000);
+  const s = fake({ active: true, status: "hang" });
+  await open(page, s);
+  await expect(page.getByRole("status").filter({ hasText: "Đang xác minh quyền giảng viên…" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Chưa kiểm tra được thỏa thuận hình ảnh" })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: "Chào bạn, hôm nay bạn muốn làm gì?" })).toBeVisible();
+});
+
+test("a server that does not know the action yet (older Edge) opens the workspace as before, without a notice", async ({ page }) => {
+  const s = fake({ active: true, status: "unsupported" });
+  await open(page, s);
+  await expect(page.getByRole("heading", { name: "Chào bạn, hôm nay bạn muốn làm gì?" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "thỏa thuận hình ảnh" })).toHaveCount(0);
+});
+
+test("an invitee whose first read fails sees the waiting card with Thử lại; retrying brings the agreement screen, and nothing is activated meanwhile", async ({ page }) => {
+  const s = fake({ status: "503" });
+  await open(page, s);
+  const waiting = page.getByRole("region", { name: "Lời mời đang chờ" });
+  await expect(waiting.getByRole("alert")).toContainText("Chưa đọc được thỏa thuận vì mạng hoặc máy chủ đang gián đoạn");
+  s.status = "drop";
+  await waiting.getByRole("button", { name: "Thử lại" }).click();
+  await expect(waiting.getByRole("alert")).toBeVisible();
+  await expect(waiting.getByRole("button", { name: "Thử lại" })).toBeVisible();
+  s.status = "";
+  await waiting.getByRole("button", { name: "Thử lại" }).click();
+  await expect(title(page)).toBeVisible();
+  expect(s.activated).toBe(false);
+  await boxA(page).check();
+  await agreeButton(page).click();
+  await expect(page.getByRole("heading", { name: "Chào bạn, hôm nay bạn muốn làm gì?" })).toBeVisible();
+  expect(s.activated).toBe(true);
+});
+
+test("Xem lại thỏa thuận on the waiting card: a failed read shows the error and Thử lại instead of nothing", async ({ page }) => {
+  const s = fake();
+  await open(page, s);
+  await later(page).click();
+  const waiting = page.getByRole("region", { name: "Lời mời đang chờ" });
+  s.status = "503";
+  await waiting.getByRole("button", { name: "Xem lại thỏa thuận" }).click();
+  await expect(waiting.getByRole("alert")).toContainText("Chưa có lựa chọn nào của bạn được ghi hay đổi");
+  s.status = "";
+  await waiting.getByRole("button", { name: "Thử lại" }).click();
+  await expect(title(page)).toBeVisible();
+});
+
+test("from the read-only banner a failed Xem lại thỏa thuận says so with Thử lại", async ({ page }) => {
+  const s = fake({ active: true });
+  await open(page, s);
+  await later(page).click();
+  const banner = page.getByRole("region", { name: "Thông báo về thỏa thuận hình ảnh" });
+  s.status = "503";
+  await banner.getByRole("button", { name: "Xem lại thỏa thuận" }).click();
+  const notice = page.getByRole("alert").filter({ hasText: "Chưa mở lại được thỏa thuận hình ảnh" });
+  await expect(notice).toBeVisible();
+  s.status = "";
+  await notice.getByRole("button", { name: "Thử lại" }).click();
+  await expect(title(page)).toBeVisible();
+});
+
+test("read-only controls keep their reason reachable: aria-disabled and aria-describedby, in the tab order, 44 px, and a click does nothing", async ({ page }) => {
+  const s = fake({ active: true });
+  await open(page, s);
+  await later(page).click();
+  await expect(page.getByRole("region", { name: "Thông báo về thỏa thuận hình ảnh" })).toBeVisible();
+  const start = page.getByRole("region", { name: "Bắt đầu" }).getByRole("button", { name: "Tạo bài", exact: true });
+  await expect(start).toHaveAttribute("aria-disabled", "true");
+  await expect(start).not.toHaveAttribute("disabled", /.*/);
+  await expect(start).toHaveAccessibleDescription("Mở lại khi bạn đồng ý phần A.");
+  await start.click({ force: true });
+  await expect(page.getByRole("form", { name: "Soạn bài video" })).toHaveCount(0);
+  expect((await start.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.getByRole("button", { name: "Khóa học của tôi", exact: true }).click();
+  const course = page.getByRole("button", { name: "Tạo khóa mới" });
+  await expect(course).toHaveAttribute("aria-disabled", "true");
+  await expect(course).toHaveAccessibleDescription("Mở lại khi bạn đồng ý phần A.");
+  await course.click({ force: true });
+  await expect(page.getByRole("heading", { name: "Khóa học của tôi" })).toBeVisible();
+  expect((await course.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });
