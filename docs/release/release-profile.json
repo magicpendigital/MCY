@@ -120,8 +120,8 @@
   "androidNextRelease": {
     "versionCode": 11,
     "versionName": "1.0.9",
-    "label": "RC2",
-    "source": "RC1 is ledger row 10 (1.0.8, published to Play Internal testing); RC2 is the next release (plans/active/2026-12-19-completion-plan-m1.md B14, ledger row 11). Owner asked 2026-12-20 to raise the planned versionCode so main passes tests/play-release-preconditions.test.mjs; this is a plan value only, nothing is built or uploaded.",
+    "label": "RC2 (next build after RC1; name 1.0.9 is a placeholder the Owner has not confirmed)",
+    "source": "RELEASE_LEDGER row 10 = RC1 (10 / 1.0.8, built 2026-12-21 from 5b52873); the next build must exceed it, so this moves to 11 (2026-12-21, test play-release-preconditions)",
     "note": "scripts/play-release.ps1 refuses -Build/-DryRun unless -VersionCode and -VersionName equal these values; change both here in a reviewed commit for the next release."
   }
 }
