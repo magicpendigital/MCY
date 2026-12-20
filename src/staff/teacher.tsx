@@ -285,6 +285,9 @@ export function TeacherWorkspace() {
   // Interface only: the server does not refuse composing or publishing yet (plan step 5 is separate).
   const readOnly = gate !== null && mustAsk(gate.state);
   const accessStateRef = useRef(accessState); accessStateRef.current = accessState;
+  // The workspace read waits for the agreement question; the load effect reads this ref so its dependency list stays [sessionUserId, mfaCleared, workspaceLoad].
+  const agreementReadyRef = useRef(false); agreementReadyRef.current = agreementReady;
+  useEffect(() => { if (agreementReady) setWorkspaceLoad(v => v + 1); }, [agreementReady]);
   useEffect(() => {
     setAgreementGate(null);
     setReviewing(false);
@@ -390,7 +393,8 @@ export function TeacherWorkspace() {
       setConflictDraftId(null);
       return;
     }
-    if (!mfaCleared || !agreementReady) { setAccessState("unknown"); return; }
+    if (!mfaCleared) { setAccessState("unknown"); return; }
+    if (!agreementReadyRef.current) { setAccessState("unknown"); return; }   // the agreement question comes after the second step and before any workspace read
     let active = true;
     setLoadingWorkspace(true);
     setSaving(false);
@@ -428,7 +432,7 @@ export function TeacherWorkspace() {
       }
     })();
     return () => { active = false; };
-  }, [sessionUserId, mfaCleared, agreementReady, workspaceLoad]);
+  }, [sessionUserId, mfaCleared, workspaceLoad]);
 
   const signIn = async (event: FormEvent) => {
     event.preventDefault();
@@ -567,7 +571,7 @@ export function TeacherWorkspace() {
     if (!sessionUserId) return;
     setAgreementGate({ userId: sessionUserId, phase: "done", state: next, deferred: false });
     setReviewing(false);
-    setWorkspaceLoad(v => v + 1);
+    if (accessStateRef.current !== "active") setWorkspaceLoad(v => v + 1);   // an invitee who had put it off (waiting card): try the invitation again now
   };
   const later = () => {
     if (reviewing) { setReviewing(false); return; }
@@ -607,7 +611,7 @@ export function TeacherWorkspace() {
     {backendConfigured && session && <Suspense fallback={mfaCleared ? null : <main className="teacher-main"><section className="teacher-state-card" role="status"><h2>Đang kiểm tra xác minh 2 bước…</h2></section></main>}><StaffMfaGate key={session.user.id} userId={session.user.id} email={session.user.email ?? null} fn="teacher-control-plane" onReady={onMfaReady} onSignOut={() => { void signOut(); }} /></Suspense>}
     {agreementAsk && gate?.state && <Suspense fallback={<main className="teacher-main"><section className="teacher-state-card" role="status"><h2>Đang mở thỏa thuận…</h2></section></main>}><TeacherAgreementScreen key={`ag-${session?.user.id}`} state={gate.state} source={gate.phase === "ask" || accessState !== "active" ? "first_screen" : "personal"} onAgreed={agreed} onLater={later} onState={agreementState} /></Suspense>}
     {backendConfigured && session && mfaCleared && gate?.phase !== "ask" && accessState === "waiting" && !agreementAsk && <AgreementWaitingCard onReview={() => { void reviewAgreement(); }} onSignOut={() => { void signOut(); }} />}
-    {backendConfigured && session && mfaCleared && gate?.phase !== "ask" && accessState !== "waiting" && <main className="teacher-main" hidden={agreementAsk}>
+    {backendConfigured && gate?.phase !== "ask" && accessState !== "waiting" && !agreementAsk && session && mfaCleared && <main className="teacher-main">
       <section className="teacher-intro teacher-workspace-intro teacher-intro-compact"><span className="teacher-kicker">KHÔNG GIAN SOẠN BÀI</span><h1>Bài học của bạn.</h1><div className="teacher-staging-badge"><i />MÔI TRƯỜNG STAGING · KHÔNG PHẢI PRODUCTION</div></section>
       <div className="teacher-layout"><div className="teacher-nav-wrap"><button type="button" className="teacher-menu-button" aria-expanded={menuOpen} aria-controls="teacher-sidebar" onClick={() => setMenuOpen(open => !open)}>Menu</button>
         <nav id="teacher-sidebar" className={menuOpen ? "teacher-sidebar is-open" : "teacher-sidebar"} aria-label="Chức năng giáo viên">{navItem("home", "Việc của tôi")}{navItem("lessons", "Bài video của tôi")}{navItem("courses", "Khóa học của tôi")}{navItem("readings", "Bài đọc của tôi")}{navItem("tracking", "Theo dõi")}{navItem("profile", "Hồ sơ của tôi")}{gate?.state?.required && navItem("personal", "Cá nhân")}<span className="teacher-sidebar-group" aria-hidden="true">Lớp trực tuyến</span>{navItem("live", "Đợt học của tôi")}{navItem("proposals", "Đề xuất lớp")}{accessState !== "denied" && navItem("notifications", <>Thông báo<Suspense fallback={null}><StaffNotifyCount key={session.user.id} userId={session.user.id} /></Suspense></>)}<span className="teacher-sidebar-group" aria-hidden="true">Trợ giúp</span>{navItem("guide", "Hướng dẫn")}<span className="teacher-sidebar-group" aria-hidden="true">Khác</span>{navItem("scripts", "Kịch bản nháp")}{navItem("review", "Duyệt nội dung được giao")}<span className="teacher-sidebar-group" aria-hidden="true">Tài khoản</span>{navItem("account", "Tài khoản")}</nav></div><div className="teacher-layout-main">
