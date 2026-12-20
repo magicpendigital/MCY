@@ -1,0 +1,164 @@
+TITLE: Một chút yoga
+
+META: null=
+viewport=width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content
+theme-color=#fffcf7
+description=Vạn chút an yên. Check-in, chọn một buổi tập nhẹ nhàng và ghi lại hành trình theo cách của bạn.
+
+=== LIVE welcome
+Một chút yoga
+
+Vạn chút an yên
+
+Khám phá cơ thể qua từng chuyển động
+Lắng nghe cơ thể, thấu hiểu chính mình
+Chọn lộ trình riêng, tập theo nhịp của bạn
+
+“An yên bắt đầu từ những điều nhỏ bé”
+
+Trải nghiệm thử
+Tạo tài khoản
+Đăng nhập
+Đăng nhập để lưu check-in và xem lại trong Hành trình
+
+=== LIVE home
+Một chút yoga
+MỖI BUỔI BẮT ĐẦU TỪ HÔM NAY
+Một chút thời gian cho chính mình.
+Chút trợ lý
+Gợi ý theo quy tắc · chưa dùng AI
+
+Chào bạn. Hôm nay bạn muốn tập gì?
+
+Cổ và vai
+4 bài · ~2 phút
+Lưng
+4 bài · ~2,5 phút
+Hông và chân
+3 bài · ~2 phút
+Toàn thân
+4 bài · ~2,5 phút
+
+Một chạm là bắt đầu. Gợi ý theo vùng bạn chọn, chưa phải chỉ định. Bạn dừng bất cứ lúc nào.
+
+Tôi đang đau hoặc khó chịu
+Một bài học miễn phí, do bạn tự chọn
+BẠN SẼ ĐI QUA
+01
+Chọn một vùng ở thẻ Chút
+02
+Tập theo nhịp của bạn, dừng lúc nào cũng được
+03
+Ghi nhận nếu bạn muốn
+Bắt đầu check-in
+
+Khi đăng nhập, hồ sơ, lựa chọn quyền và check-in đã đồng ý lưu sẽ được kết nối với tài khoản của bạn.
+
+Hôm nay
+Hành trình
+Khám phá
+Cá nhân
+
+=== LIVE profile
+Một chút yoga
+CÁ NHÂN · KHÁCH
+Bạn kiểm soát tài khoản và dữ liệu.
+
+Bạn có thể xem nội dung mà không cần tài khoản. Đăng nhập để lưu hồ sơ, lựa chọn quyền và check-in đã đồng ý.
+
+TÀI KHOẢN
+Lưu hành trình trên tài khoản của bạn
+
+Đăng nhập bằng email để đồng bộ hồ sơ, quyền dữ liệu và check-in có đồng ý.
+
+Tạo tài khoản hoặc đăng nhập
+HỒ SƠ VÀ QUYỀN DỮ LIỆU
+Thông tin cá nhân
+Tên tùy chọn · ngôn ngữ · hình minh họa
+Điều được nhớ
+Chưa có thông tin được nhớ
+Quyền riêng tư và đồng ý
+Mỗi mục đích, phiên bản và cách thay đổi
+Bảo mật tài khoản
+Email, phiên đăng nhập và xác minh lại
+TRỢ GIÚP VÀ YÊU CẦU
+Hướng dẫn và liên hệ
+Đọc hướng dẫn và cách liên hệ MCY
+Góp ý
+Báo lỗi, điều chưa hài lòng hoặc ý tưởng cho Owner
+Dùng thử sớm
+Đăng nhập để xem chương trình đang mở
+Xem lại màn chào
+Màn giới thiệu lúc mới mở ứng dụng
+
+Hồ sơ, lựa chọn quyền và check-in được lưu theo trạng thái tài khoản. Nếu một tính năng chưa có kết nối, ứng dụng sẽ nói rõ trước khi bạn gửi dữ liệu.
+
+Hôm nay
+Hành trình
+Khám phá
+Cá nhân
+
+=== LIVE privacy-panel
+Quyền riêng tư
+CÁ NHÂN · KHÁCH
+Bạn kiểm soát tài khoản và dữ liệu.
+
+Bạn có thể xem nội dung mà không cần tài khoản. Đăng nhập để lưu hồ sơ, lựa chọn quyền và check-in đã đồng ý.
+
+TÀI KHOẢN
+Lưu hành trình trên tài khoản của bạn
+
+Đăng nhập bằng email để đồng bộ hồ sơ, quyền dữ liệu và check-in có đồng ý.
+
+Tạo tài khoản hoặc đăng nhập
+HỒ SƠ VÀ QUYỀN DỮ LIỆU
+Thông tin cá nhân
+Tên tùy chọn · ngôn ngữ · hình minh họa
+Điều được nhớ
+Chưa có thông tin được nhớ
+Quyền riêng tư và đồng ý
+Mỗi mục đích, phiên bản và cách thay đổi
+Bảo mật tài khoản
+Email, phiên đăng nhập và xác minh lại
+TRỢ GIÚP VÀ YÊU CẦU
+Hướng dẫn và liên hệ
+Đọc hướng dẫn và cách liên hệ MCY
+Góp ý
+Báo lỗi, điều chưa hài lòng hoặc ý tưởng cho Owner
+Dùng thử sớm
+Đăng nhập để xem chương trình đang mở
+Xem lại màn chào
+Màn giới thiệu lúc mới mở ứng dụng
+
+Hồ sơ, lựa chọn quyền và check-in được lưu theo trạng thái tài khoản. Nếu một tính năng chưa có kết nối, ứng dụng sẽ nói rõ trước khi bạn gửi dữ liệu.
+
+QUYỀN RIÊNG TƯ
+Mỗi mục đích có phạm vi riêng.
+
+Các lựa chọn đã đăng nhập được ghi thành sự kiện vào sổ đồng ý. Đồng ý chia sẻ không tự cấp quyền xem dữ liệu cho giáo viên.
+
+BẮT BUỘC KHI ĐĂNG NHẬP
+Điều khoản dịch vụ
+
+Chưa ghi nhận đồng ý trong tài khoản. Nội dung sẽ được cập nhật khi chính sách chính thức được phê duyệt.
+
+Dùng check-in với trợ lý AI
+Trợ lý chỉ hoạt động khi máy chủ xác nhận sẵn sàng và bạn đồng ý riêng. AI nhận lựa chọn được xác nhận của lượt hiện tại; không gửi hội thoại trước đó, tên/email, ghi chú tự do hay feedback lịch sử. AI chỉ chọn nội dung đã duyệt, không tạo động tác hoặc chẩn đoán. Khi tắt, không gửi yêu cầu mô hình.
+Đồng ý
+Lưu phản hồi để dùng về sau
+Cho phép lưu check-in mới, các buổi tập và câu trả lời sau buổi vào tài khoản để xem lại trên máy khác. Ghi chú sau buổi chỉ giữ trong phiên.
+Tắt
+Đồng ý chia sẻ với giáo viên
+Chưa có lớp được kết nối nên chưa thể cấp đồng ý chia sẻ. Khi có người nhận, bạn sẽ chọn rõ phạm vi và thời hạn.
+Tắt
+Tin nội dung và marketing
+Tách khỏi thông báo dịch vụ và nhắc tập.
+Tắt
+Điều khoản, quyền riêng tư và AI: bản rà soát, chưa phải văn bản pháp lý cuối cùng
+Chưa có quyền giáo viên được cấp
+Chính sách quyền riêng tư (web)
+Điều khoản sử dụng (web)
+Mở cài đặt chia sẻ
+Xem phạm vi và trạng thái kết nối
+
+Hồ sơ và lựa chọn quyền được đồng bộ khi dịch vụ đã kết nối. Nếu một tính năng chưa sẵn sàng, ứng dụng sẽ thông báo rõ trước khi bạn sử dụng.

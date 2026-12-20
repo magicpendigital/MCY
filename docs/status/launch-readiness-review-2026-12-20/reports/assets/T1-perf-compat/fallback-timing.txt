@@ -1,0 +1,4 @@
+3g-400kbps-400ms 0 {"ctaMs":12058,"rootFirstChildMs":11506,"fallbackShownAtMs":null,"fallbackGoneAtMs":null}
+3g-400kbps-400ms 1 {"ctaMs":11995,"rootFirstChildMs":11396,"fallbackShownAtMs":null,"fallbackGoneAtMs":null}
+2g-ish-250kbps-600ms 0 {"ctaMs":18777,"rootFirstChildMs":15648,"fallbackShownAtMs":15648,"fallbackGoneAtMs":17995}
+2g-ish-250kbps-600ms 1 {"ctaMs":18718,"rootFirstChildMs":15203,"fallbackShownAtMs":15203,"fallbackGoneAtMs":17972}

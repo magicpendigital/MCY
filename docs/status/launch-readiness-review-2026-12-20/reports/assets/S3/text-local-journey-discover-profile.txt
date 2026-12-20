@@ -1,0 +1,119 @@
+=== journey-empty
+Một chút yoga
+Hành trình của bạn
+
+Nhìn lại cảm nhận qua từng lần ghi. Mỗi mốc là điều bạn đã chọn tại thời điểm đó.
+
+Tuần này chưa có buổi tập nào. Một chút là đủ.
+
+T2
+T3
+T4
+T5
+T6
+T7
+CN
+Chưa có bản ghi nào
+
+Bản ghi đầu tiên sẽ xuất hiện ở đây sau khi bạn hoàn tất một lần check-in.
+
+Ghi nhận cơ thể hôm nay
+Mỗi lần ghi là một mốc để bạn nhìn lại; bạn không cần ghi mỗi ngày.
+
+Ngày chưa ghi vẫn giữ nguyên khoảng trống. MCY không tự ước tính hoặc gọi đó là tiến bộ.
+
+Hôm nay
+Hành trình
+Khám phá
+Cá nhân
+--- aria/alt: Một chút yoga | Tuần này | Các ngày trong tuần, từ thứ Hai | Thứ Hai: không có buổi | Thứ Ba: không có buổi | Thứ Tư: không có buổi | Thứ Năm: không có buổi | Thứ Sáu: không có buổi | Thứ Bảy: không có buổi | Chủ nhật (hôm nay): không có buổi | Điều hướng chính | ALT:
+
+=== discover
+Một chút yoga
+KHÁM PHÁ
+Bài học yoga miễn phí
+
+Chọn một nhóm video từ kênh Một chút yoga. Mỗi bài được phát trong ứng dụng; bạn tự chọn thứ tự và nhịp tập phù hợp với mình.
+
+7 ngày làm quen
+
+Miễn phí · mỗi ngày hai bài ngắn · làm theo nhịp của bạn
+
+Bắt đầu ngày 1
+Xem cả chương trình
+Tìm nhanh một bài
+
+Chọn vùng và độ dài bạn muốn. Bài được xếp theo tên bài, không dựa trên check-in.
+
+Cổ và vai
+Lưng
+Hông và chân
+Toàn thân
+Tư thế
+Dưới 30 giây
+30 giây – 1 phút
+TỪ KÊNH MỘT CHÚT YOGA
+Chọn một nhóm để bắt đầu
+38 BÀI HỌC
+
+Mở một nhóm để xem danh sách bài, thời lượng và nội dung từng video.
+
+Cuộn xuống để xem thêm
+18
+Một chút chuyển động nhẹ
+18 bài học · Miễn phí
+Xem danh sách bài
+13
+Làm quen với các tư thế yoga
+13 bài học · Miễn phí
+Xem danh sách bài
+07
+Chuỗi tư thế cơ bản
+7 bài học · Miễn phí
+Xem danh sách bài
+
+Video chỉ kết nối với YouTube khi bạn nhấn Phát. Việc phát trong ứng dụng vẫn tuân theo chính sách quyền riêng tư của Google.
+
+Cách chọn bài học video
+Duyệt bài miễn phí và ghi lại cảm nhận
+Hôm nay
+Hành trình
+Khám phá
+Cá nhân
+--- aria/alt: Một chút yoga | Vùng cơ thể hoặc loại bài | Độ dài bài | Điều hướng chính | ALT:
+
+=== profile
+Một chút yoga
+CÁ NHÂN · KHÁCH
+Bạn kiểm soát tài khoản và dữ liệu.
+
+Bạn có thể xem nội dung mà không cần tài khoản. Đăng nhập để lưu hồ sơ, lựa chọn quyền và check-in đã đồng ý.
+
+TÀI KHOẢN
+Lưu hành trình trên tài khoản của bạn
+
+Đăng nhập bằng email để đồng bộ hồ sơ, quyền dữ liệu và check-in có đồng ý.
+
+Tạo tài khoản hoặc đăng nhập
+HỒ SƠ VÀ QUYỀN DỮ LIỆU
+Thông tin cá nhân
+Tên tùy chọn · ngôn ngữ · hình minh họa
+Điều được nhớ
+Chưa có thông tin được nhớ
+Quyền riêng tư và đồng ý
+Mỗi mục đích, phiên bản và cách thay đổi
+Bảo mật tài khoản
+Email, phiên đăng nhập và xác minh lại
+TRỢ GIÚP VÀ YÊU CẦU
+Hướng dẫn và liên hệ
+Đọc hướng dẫn và cách liên hệ MCY
+Xem lại màn chào
+Màn giới thiệu lúc mới mở ứng dụng
+
+Hồ sơ, lựa chọn quyền và check-in được lưu theo trạng thái tài khoản. Nếu một tính năng chưa có kết nối, ứng dụng sẽ nói rõ trước khi bạn gửi dữ liệu.
+
+Hôm nay
+Hành trình
+Khám phá
+Cá nhân
+--- aria/alt: Một chút yoga | Điều hướng chính | ALT:

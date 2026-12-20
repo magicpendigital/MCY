@@ -1,0 +1,10 @@
+completed	success	Docs: Owner 20/12 closes Play Q10 (separate test mailbox, Owner remov…	MCY quality baseline	main	push	50634126485	6m38s	2026-12-20T13:56:16Z
+completed	cancelled	Merge origin/main (parallel CI fix 5b52873): keep shared staffMfaOff …	MCY quality baseline	main	push	50633687451	4m48s	2026-12-20T13:51:45Z
+completed	success	Tests: answer staff_mfa_status in Owner-workspace mocks (CI red since…	MCY quality baseline	main	push	50632888327	5m58s	2026-12-20T13:44:00Z
+completed	failure	PLAN: Owner 20/12 answers on MFA open decisions; main pushed (a12b929)	MCY quality baseline	main	push	50627685190	6m31s	2026-12-20T12:53:14Z
+completed	failure	Merge B11-2 fixes: reset sweeps late enrolments, ends sessions always…	MCY quality baseline	main	push	50625505787	6m17s	2026-12-20T12:31:43Z
+completed	success	PLAN: record Owner decisions 19/12 (push main, MFA, B14, backup defer…	MCY quality baseline	main	push	50442901248	5m37s	2026-12-19T05:37:58Z
+completed	failure	Merge claude/owner-decisions-18-12b	MCY quality baseline	main	push	50283889313	10m46s	2026-12-18T11:15:59Z
+completed	failure	Merge claude/plan-measure-fix2	MCY quality baseline	main	push	50282103396	10m12s	2026-12-18T11:05:02Z
+
+{"protected":false}

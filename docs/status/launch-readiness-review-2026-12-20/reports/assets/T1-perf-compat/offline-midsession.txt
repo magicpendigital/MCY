@@ -1,0 +1,10 @@
+offline now
+Khám phá ["Chưa mở được phần này. Kết nối có thể chưa ổn định, hoặc trình duyệt / phiên bản iOS của bạn còn quá cũ so với phần này."]
+Hành trình ["Chưa mở được phần này. Kết nối có thể chưa ổn định, hoặc trình duyệt / phiên bản iOS của bạn còn quá cũ so với phần này."]
+Cá nhân ["Bạn kiểm soát tài khoản và dữ liệu."]
+Hôm nay ["Một chút thời gian cho chính mình.","Chút trợ lý"]
+reload err Error: page.reload: net::ERR_INTERNET_DISCONNECTED
+Call log:
+  - waiting for
+after offline reload: 
+LOG ["fail /assets/reading-learner-nNaWDDCy.css","fail /assets/DiscoverScreen-DdFiwX5o.js","fail /assets/SavedLessonsParts-BovHc-RC.js","fail /assets/readingLibraryApi-CmBKSo9R.js","fail /assets/JourneyScreen-sBNz3iyF.js","fail /"]

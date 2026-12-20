@@ -1,0 +1,38 @@
+[
+ {
+  "label": "unthrottled",
+  "run": 0,
+  "tButton": 354,
+  "fcp": 216,
+  "lcp": 416,
+  "dcl": 276,
+  "kb": 163
+ },
+ {
+  "label": "unthrottled",
+  "run": 1,
+  "tButton": 306,
+  "fcp": 148,
+  "lcp": 376,
+  "dcl": 232,
+  "kb": 163
+ },
+ {
+  "label": "4G-lite (1.6 Mbps, 150 ms RTT, CPU x4)",
+  "run": 0,
+  "tButton": 2670,
+  "fcp": 1056,
+  "lcp": 2916,
+  "dcl": 2262,
+  "kb": 163
+ },
+ {
+  "label": "4G-lite (1.6 Mbps, 150 ms RTT, CPU x4)",
+  "run": 1,
+  "tButton": 2680,
+  "fcp": 1064,
+  "lcp": 2880,
+  "dcl": 2251,
+  "kb": 163
+ }
+]

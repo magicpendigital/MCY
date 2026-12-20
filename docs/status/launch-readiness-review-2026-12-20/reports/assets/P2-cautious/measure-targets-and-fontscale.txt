@@ -1,0 +1,19 @@
+# Mục tiêu chạm < 44x44 (f=1) và phần tử bị cắt khi nhân cỡ chữ (s10.js; mô phỏng bằng JS, không phải cỡ chữ hệ điều hành thật)
+f=1 welcome: hOverflow=false small=3 clipped=0
+   small: ["VI / EN* 60x32","Tạo tài khoản 88x32","Đăng nhập 74x32"]
+f=1 home: hOverflow=false small=0 clipped=0
+   small: []
+f=1 pain: hOverflow=false small=1 clipped=0
+   small: ["Quay lại 43x43"]
+f=1.5 welcome: hOverflow=false small=3 clipped=1
+   clipped: ["mobile-scroll sw519 cw390"]
+f=1.5 home: hOverflow=false small=0 clipped=0
+   clipped: []
+f=1.5 pain: hOverflow=false small=1 clipped=0
+   clipped: []
+f=2 welcome: hOverflow=false small=3 clipped=1
+   clipped: ["mobile-scroll sw913 cw390"]
+f=2 home: hOverflow=false small=0 clipped=0
+   clipped: []
+f=2 pain: hOverflow=false small=1 clipped=0
+   clipped: []
