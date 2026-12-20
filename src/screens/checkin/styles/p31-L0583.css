@@ -32,3 +32,8 @@
 /* X0 (plan 2026-11-29): "Chỉ ghi lại" is the footer's secondary button; skipping is a link in the screen body. */
 .mcy-flow-footer.mcy-checkin-footer .mcy-checkin-footer-options button.mcy-checkin-save { grid-column: 1 / -1; border: 1px solid var(--color-border-strong); background: var(--color-canvas); text-decoration: none; }
 .mcy-checkin-skip { margin-top: 14px; }
+/* PL-01 (Owner-approved board 20/12/2026): the pain notice sits in the screen body, above the fixed footer. Plain flex, no :has()/dvh/container query. */
+.mcy-checkin-page .mcy-checkin-pain-notice { margin: 14px 0; }
+.mcy-checkin-page .mcy-checkin-pain-notice .mcy-checkin-pain-sentence { margin: 0 0 12px; }
+.mcy-checkin-page .mcy-checkin-pain-notice .mcy-chut-secondary { gap: 8px; }
+.mcy-checkin-page .mcy-checkin-pain-notice .mcy-chut-secondary svg { width: 18px; height: 18px; flex: none; }

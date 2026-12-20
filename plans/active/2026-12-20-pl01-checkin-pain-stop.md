@@ -92,8 +92,9 @@ Nguồn: F-P2-01 (S1, bằng chứng A+B, P2 tái hiện trên live và local; F
 - [x] Kế hoạch viết (20/12/2026)
 - [x] Owner duyệt kế hoạch (20/12/2026, chat)
 - [x] Bản vẽ canvas + rà soát đã đăng (20/12/2026): trang "Check-in · nhắc dừng khi đau (PL-01)", bảng `PL1-Check-in-nhac-dung` và `PL1-Danh-gia` ở https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg
-- [ ] Owner duyệt bản vẽ và 7 câu mặc định (chưa; không ghi thay Owner)
-- [ ] Spec Playwright (đỏ trước)
-- [ ] Mã thẻ + CSS; `check:quick` xanh
-- [ ] Rà soát độc lập; cổng R3 xanh
+- [x] Owner duyệt bản vẽ và 7 câu mặc định (20/12/2026, chat: "Duyệt bản vẽ PL-01 và 7 câu mặc định"). Lưu ý: bản vẽ ghi nút chính là "Tìm bài học ngắn", mã đang chạy ghi "Tìm bài phù hợp"; không đổi nhãn (việc PL-18 riêng).
+- [ ] Người duyệt chuyên môn (PLAN #21, hạn 27/12) đọc câu: CHƯA CHẠY; câu là chữ đã chốt, không đổi
+- [x] Spec Playwright `tests/checkin-pain-stop.spec.ts` viết trước, đỏ đúng lý do (5/6 không thấy thẻ), 20/12/2026
+- [x] Mã thẻ + CSS: `checkinPainNotice` (predicates.ts), `CheckinPainNotice.tsx`, nối ở `CheckinScreen.tsx`, 4 dòng CSS; `check:quick` PASS, spec mới 6/6 và 4 spec liên quan 11/11 PASS (Chromium cloud)
+- [x] Rà soát độc lập (agent Opus, chỉ đọc mã): không lỗi; 3 nit về spec và `role=status`, đã sửa 2 spec. `check:ios15` PASS (chỉ kiểm tĩnh). CHƯA CHẠY: iPhone iOS 15 thật, TalkBack/VoiceOver, người đọc thử
 - [ ] Cập nhật `PLAN.md`; Owner yêu cầu gộp `main`
