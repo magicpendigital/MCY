@@ -1,7 +1,7 @@
 import { useState } from "react";
 import "./my-classes.css";
 
-// NHÁP (draft copy, awaiting Owner sign-off; Owner decision 19/12: the server gate stays, only this client message is new).
+// Copy approved by the Owner on 20/12/2026 (chat). Owner decision 19/12: the server gate stays, only this client message is new.
 // Shown instead of "no classes" when the server says this staff account must finish two-step verification first.
 export const CLASS_TWO_STEP_TEXT = "Tài khoản này có quyền giảng viên hoặc Owner, nên cần xác minh hai bước trước khi xem dữ liệu lớp. Hãy mở trang quản lý để xác minh, rồi quay lại đây.";
 
