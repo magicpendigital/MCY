@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — PL-01: lời dừng khi check-in báo đau hoặc khó chịu
 
-Trạng thái: **chờ Owner duyệt kế hoạch** (20/12/2026). Chưa viết mã, chưa vẽ bản vẽ. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-20-pl01-checkin-pain-stop.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: **đã duyệt kế hoạch (Owner, chat 20/12/2026: "Duyệt kế hoạch")**; các mặc định ở mục 12 #2–#6 chưa được trả lời riêng nên bản vẽ dùng đúng các đề xuất đó và Owner xem lại khi duyệt bản vẽ. Chưa viết mã. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-20-pl01-checkin-pain-stop.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Khi người học ghi một vùng cơ thể ở mức "Đau nhức" (mã lưu `Nhiều`) hoặc chọn trạng thái chung "Khó chịu" ở check-in, app hiện một thẻ dừng **chữ cố định đã duyệt** và một nút tới màn "Tôi đang đau hoặc khó chịu", **trước** nút đi tới danh sách bài. Hiện nút chân trang chỉ `flow.push(routes.discover)` (`src/screens/checkin/CheckinFooter.tsx`), nên người báo đau đi thẳng tới "Xem bài: Cổ và vai" mà không có lời dừng.
@@ -90,8 +90,9 @@ Nguồn: F-P2-01 (S1, bằng chứng A+B, P2 tái hiện trên live và local; F
 
 ## Progress
 - [x] Kế hoạch viết (20/12/2026)
-- [ ] Owner duyệt kế hoạch
-- [ ] Bản vẽ canvas + rà soát; Owner duyệt bản vẽ và chữ
+- [x] Owner duyệt kế hoạch (20/12/2026, chat)
+- [x] Bản vẽ canvas + rà soát đã đăng (20/12/2026): trang "Check-in · nhắc dừng khi đau (PL-01)", bảng `PL1-Check-in-nhac-dung` và `PL1-Danh-gia` ở https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg
+- [ ] Owner duyệt bản vẽ và 7 câu mặc định (chưa; không ghi thay Owner)
 - [ ] Spec Playwright (đỏ trước)
 - [ ] Mã thẻ + CSS; `check:quick` xanh
 - [ ] Rà soát độc lập; cổng R3 xanh
