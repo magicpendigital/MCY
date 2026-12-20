@@ -109,6 +109,12 @@ test('log lines use roster names and Vietnam time; unknown ids stay anonymous', 
   assert.match(line('unknown'), / · chưa rõ kết quả, hãy kiểm tra lại thiết bị của người này$/);
   assert.match(line('started'), / · đang xử lý$/);
   assert.equal(readResetLog({}), null);
+  assert.equal(items[0].late_factors_removed, 0);
+  assert.equal(resetLogLine({ ...items[0], late_factors_removed: 2 }, name), '19/12/2026 14:05 · Owner đặt lại cho Giáo viên Ví dụ A · lý do: mất thiết bị · đã gỡ thêm 2 thiết bị đăng ký muộn');
+  assert.equal(resetLogLine({ ...items[0], late_factors_removed: 0 }, name), resetLogLine(items[0], name));
+  assert.match(resetLogLine({ ...items[0], status: 'partial', late_factors_removed: 1 }, name), / · chưa xong, đã gỡ một phần thiết bị · đã gỡ thêm 1 thiết bị đăng ký muộn$/);
+  assert.equal(readResetLog({ items: [{ id: 'x', reason: 'lost_device', status: 'completed', created_at: '2026-12-19T07:05:00Z', late_factors_removed: 'many' }] })[0].late_factors_removed, 0);
+  assert.equal(readResetLog({ items: [{ id: 'x', reason: 'lost_device', status: 'completed', created_at: '2026-12-19T07:05:00Z' }] })[0].late_factors_removed, 0);
   assert.equal(nextFactorName([]), 'Ứng dụng xác thực 1');
   assert.equal(nextFactorName(['Ứng dụng xác thực 1', null]), 'Ứng dụng xác thực 2');
 });

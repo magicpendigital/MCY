@@ -155,12 +155,13 @@ export function vnStamp(iso: unknown): string {
   return `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
 }
 
-export type ResetLogItem = { id: string; target_id: string | null; reason: string; status: string; created_at: string; finished_at: string | null };
+export type ResetLogItem = { id: string; target_id: string | null; reason: string; status: string; created_at: string; finished_at: string | null; late_factors_removed?: number };
 export function readResetLog(data: unknown): ResetLogItem[] | null {
   const items = (data as { items?: unknown } | null)?.items;
   if (!Array.isArray(items)) return null;
   return items.filter((item): item is ResetLogItem => !!item && typeof item === "object" && typeof (item as ResetLogItem).id === "string"
-    && typeof (item as ResetLogItem).reason === "string" && typeof (item as ResetLogItem).status === "string" && typeof (item as ResetLogItem).created_at === "string");
+    && typeof (item as ResetLogItem).reason === "string" && typeof (item as ResetLogItem).status === "string" && typeof (item as ResetLogItem).created_at === "string")
+    .map(item => ({ ...item, late_factors_removed: typeof item.late_factors_removed === "number" && item.late_factors_removed > 0 ? Math.floor(item.late_factors_removed) : 0 }));
 }
 
 /** One log line: "19/12/2026 14:05 · Owner đặt lại cho Giáo viên Ví dụ A · lý do: mất thiết bị". Names come from the roster only. */
@@ -169,7 +170,8 @@ export function resetLogLine(item: ResetLogItem, nameFor: (id: string | null) =>
   const state = item.status === "completed" ? "" : item.status === "failed" ? " · chưa xong"
     : item.status === "partial" ? " · chưa xong, đã gỡ một phần thiết bị"
     : item.status === "unknown" ? " · chưa rõ kết quả, hãy kiểm tra lại thiết bị của người này" : " · đang xử lý";
-  return `${vnStamp(item.created_at)} · Owner đặt lại cho ${nameFor(item.target_id)} · lý do: ${reason}${state}`;
+  const late = (item.late_factors_removed ?? 0) > 0 ? ` · đã gỡ thêm ${item.late_factors_removed} thiết bị đăng ký muộn` : "";
+  return `${vnStamp(item.created_at)} · Owner đặt lại cho ${nameFor(item.target_id)} · lý do: ${reason}${state}${late}`;
 }
 
 /** A name for the next authenticator ("Ứng dụng xác thực 2"), unique among the account's factor names. */

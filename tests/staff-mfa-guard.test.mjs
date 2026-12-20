@@ -282,7 +282,7 @@ test('staff_mfa_reset: Owner at aal2 only, never oneself, one audited begin/fini
   const begin = b.calls.filter(call => call.name === 'mcy_staff_mfa_reset_begin');
   const finish = b.calls.filter(call => call.name === 'mcy_staff_mfa_reset_finish');
   assert.deepEqual(begin.map(call => call.args), [{ p_actor_id: OWNER, p_target_id: TEACHER, p_reason: 'lost_device' }]);
-  assert.deepEqual(finish.map(call => [call.args.p_ok, call.args.p_factors_removed]), [[true, 1]]);
+  assert.deepEqual(finish.map(call => [call.args.p_ok, call.args.p_factors_removed, call.args.p_late_factors_removed]), [[true, 1, 0]]);
   assert.equal(JSON.stringify(b.calls).includes('target-factor-1'), false, 'no factor id is written to the log RPCs');
 });
 
@@ -393,7 +393,8 @@ test('round-2 finding 1: an authenticator enrolled while the reset ran is remove
   // The second finish repeats the identical outcome (the SQL treats it as success and ends the target's sessions again).
   const finishes = b.calls.filter(call => call.name === 'mcy_staff_mfa_reset_finish').map(call => call.args);
   assert.equal(finishes.length, 2);
-  assert.deepEqual(finishes[1], finishes[0]);
+  assert.deepEqual(finishes.map(args => args.p_late_factors_removed), [0, 1], 'the count of late authenticators removed is recorded by the second finish');
+  assert.deepEqual({ ...finishes[1], p_late_factors_removed: 0 }, finishes[0]);
   const order = b.calls.map(call => call.name).filter(name => name.startsWith('mcy_staff_mfa_reset'));
   assert.deepEqual(order, ['mcy_staff_mfa_reset_begin', 'mcy_staff_mfa_reset_finish', 'mcy_staff_mfa_reset_finish']);
   assert.equal(JSON.stringify(b.calls).includes('attacker-factor'), false, 'no factor id reaches the log RPCs');
