@@ -1,6 +1,6 @@
 # Thỏa thuận hình ảnh giảng viên — bản NHÁP 0.1 (chờ Owner duyệt chữ)
 
-Trạng thái: **NHÁP, chưa vào code, chưa vào app.** Soạn ngày 20/12/2026 theo yêu cầu của Owner (chat 20/12). Đây là chữ để duyệt, **không phải ý kiến pháp lý**: cần người có chuyên môn pháp lý đọc trước khi dùng thật. Mã phiên bản dự kiến: `teacher-media-0.1` (khi Owner duyệt chữ, ghi mã và mã băm văn bản vào đây; đổi chữ là đổi phiên bản).
+Trạng thái: **Owner duyệt chữ 0.1 trong chat 21/12/2026 ("Duyệt chữ nháp", trả lời câu hỏi duyệt chữ và việc phần B không bắt buộc); chưa vào code, chưa vào app.** Còn mở: màn hình chưa vẽ/duyệt trên bảng thiết kế; giảng viên đang hoạt động (mục 3.3); người đọc pháp lý (mục 3.4). Mã băm văn bản ghi khi đưa vào code. Soạn ngày 20/12/2026 theo yêu cầu của Owner (chat 20/12). Đây là chữ để duyệt, **không phải ý kiến pháp lý**: cần người có chuyên môn pháp lý đọc trước khi dùng thật. Mã phiên bản dự kiến: `teacher-media-0.1` (khi Owner duyệt chữ, ghi mã và mã băm văn bản vào đây; đổi chữ là đổi phiên bản).
 
 ## 1. Vì sao cần
 

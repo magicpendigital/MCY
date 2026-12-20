@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Thỏa thuận hình ảnh giảng viên khi kích hoạt lời mời
 
-Trạng thái: chờ duyệt (Owner duyệt chữ và thiết kế trước; chưa sửa code). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-20-teacher-media-agreement.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: chữ 0.1 và phần B không bắt buộc đã được Owner duyệt (chat 21/12/2026); chờ vẽ và duyệt màn hình trên bảng thiết kế, và quyết định về giảng viên đang hoạt động; chưa sửa code. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-20-teacher-media-agreement.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Khi giảng viên bấm lời mời qua email, đăng nhập và qua hai bước, hiện nay tài khoản được kích hoạt im lặng và không có bản ghi đồng ý cho Một chút yoga dùng hình ảnh (kiểm ngày 20/12/2026, từ mã nguồn). Thêm một màn đồng ý có phiên bản, ghi lại phía máy chủ, gồm phần A (hiện bài học và tên/ảnh/hình/giọng trong app cho học viên, bắt buộc để kích hoạt) và phần B (giới thiệu, truyền thông; không bắt buộc, rút riêng được). Nguồn: yêu cầu của Owner trong chat 20/12/2026 ("Cần có nội dung giảng viên đồng ý cho phép Một chút yoga sử dụng hình ảnh cho mục đích truyền thông và hiển thị khóa học tới học viên trên MCY"). Chữ đề xuất: [bản nháp](../../docs/release/drafts/teacher-media-agreement-0.1-draft.vi.md).
@@ -77,7 +77,7 @@ Xét: giao diện/trợ năng (màn đọc được, nút ≥44px, iOS 15), dữ
 - Áp migration, triển khai Edge, bật cờ: mỗi việc cần lệnh riêng của Owner.
 
 ## Progress
-- [ ] 1 Owner duyệt chữ và màn hình
+- [ ] 1 Owner duyệt chữ (xong 21/12) và màn hình (chưa)
 - [ ] 2 Migration và diễn tập
 - [ ] 3 Edge và hằng số
 - [ ] 4 Màn đồng ý
