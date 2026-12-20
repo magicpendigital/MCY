@@ -1,0 +1,14 @@
+# skipped 0
+# todo 0
+# duration_ms 75.304515
+
+quick suite
+PASS     1.7s  typecheck
+PASS     0.2s  check:runtime
+PASS     0.2s  check:plan
+PASS     0.3s  test:browser-compat
+PASS     0.2s  test:input-font-size
+PASS     0.2s  test:skills
+PASS     0.2s  test:agents-size
+
+All steps passed.

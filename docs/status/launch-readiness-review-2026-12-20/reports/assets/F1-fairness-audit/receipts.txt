@@ -1,0 +1,40 @@
+# F1 receipts, 20/12/2026 (UTC ~14:2x). Nguồn ghi rõ live/local/repo.
+## live HTTP status
+/ 200
+/staff.html 404
+/robots.txt 404
+/privacy.html 200
+/tap/co-vai 200
+## live root og: count = 0
+## live headers /
+cache-control: public, max-age=0, must-revalidate
+last-modified: Sun, 20 Dec 2026 13:56:34 GMT
+strict-transport-security: max-age=63072000
+## live image sizes
+/assets/welcome-portrait-512.webp 53060 B
+/assets/welcome-portrait-1024.webp 210456 B
+## live main chunk /assets/index-CHSXgwJb.js: br transfer 243061 B (gzip), raw 790943 B; cache: cache-control: public, max-age=0, must-revalidate
+## live privacy.html version line
+Phiên bản 0.7 · cập nhật 3/12/2026 · áp dụng cho ứng dụng web và Android “Một chút yoga”.
+privacy.html chứa 'Góp ý': 0
+## gh run list --branch main (GET)
+2026-12-20T13:56:16Z 5540e9b success
+2026-12-20T13:51:45Z e9865a9 cancelled
+2026-12-20T13:44:00Z 5b52873 success
+2026-12-20T12:53:14Z 8bf17f9 failure
+2026-12-20T12:31:43Z a12b929 failure
+2026-12-19T04:22:39Z 9a31199 success
+2026-12-18T11:15:59Z 6d28fd7 failure
+2026-12-18T11:05:02Z 08aa8fa failure
+## gh api branches/main (GET)
+{"protected":false}
+## gh api deployments (GET), 6 mới nhất
+2026-12-20T13:56:32Z 5540e9b Preview
+2026-12-20T13:51:58Z e9865a9 Preview
+2026-12-20T13:44:13Z 5b52873 Preview
+2026-12-20T12:53:29Z 8bf17f9 Preview
+2026-12-20T12:31:54Z a12b929 Preview
+2026-12-19T04:22:51Z 9a31199 Preview
+## repo: inventory.json durations
+n 38 min 17 max 64 median 35.0 total_min 22.8 captionsVerified_true 0
+## repo: font-size px declarations in src/**/*.css = 780

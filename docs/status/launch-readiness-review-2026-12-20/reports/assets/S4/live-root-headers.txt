@@ -1,0 +1,18 @@
+HTTP/1.1 200 Connection Established
+
+HTTP/2 200 
+accept-ranges: bytes
+access-control-allow-origin: *
+age: 93
+cache-control: public, max-age=0, must-revalidate
+content-disposition: inline
+content-type: text/html; charset=utf-8
+date: Sun, 20 Dec 2026 13:56:10 GMT
+etag: "7063c99ed89397442ae0aff8f1c88941"
+last-modified: Sun, 20 Dec 2026 13:54:36 GMT
+server: Vercel
+strict-transport-security: max-age=63072000
+x-vercel-cache: HIT
+x-vercel-id: cle1::h2tvt-1797774970469-3887736bd978
+content-length: 4155
+

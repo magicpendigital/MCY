@@ -1,0 +1,42 @@
+# Playwright 390x844 vi-VN isMobile+hasTouch, 20/12/2026
+live welcome has EN*: false | langtoggle count 0
+live welcome text: Một chút yoga Vạn chút an yên Khám phá cơ thể qua từng chuyển động Lắng nghe cơ thể, thấu hiểu chính mình Chọn lộ trình riêng, tập theo nhịp của bạn “An yên bắt đầu từ những điều nhỏ bé” Trải nghiệm thử Tạo tài khoản Đăng nhập Đăng nhập để lưu check-in và xem lại trong Hành trình
+live home: Một chút yoga MỖI BUỔI BẮT ĐẦU TỪ HÔM NAY Một chút thời gian cho chính mình. Chút trợ lý Gợi ý theo quy tắc · chưa dùng AI Chào bạn. Hôm nay bạn muốn tập gì? Cổ và vai 4 bài · ~2 phút Lưng 4 bài · ~2,5 phút Hông và chân 3 bài · ~2 phút Toàn thân 4 bài · ~2,5 phút Một chạm là bắt đầu. Gợi ý theo vùng bạn chọn, chưa phải chỉ định. Bạn dừng bất cứ lúc nào. Tôi đang đau hoặc khó chịu Một bài học miễn phí, do bạn tự chọn BẠN SẼ ĐI QUA 01 Chọn một vùng ở thẻ Chút 02 Tập theo nhịp của bạn, dừng lúc nào cũng được 03 Ghi nhận nếu bạn muốn Bắt đầu check-in Khi đăng nhập, hồ sơ, lựa chọn quyền và check-in đã đồng ý lưu sẽ được kết nối với tài khoản của bạn. Hôm nay Hành trình Khám phá Cá nhân
+live checkin link count 1
+live checkin: Check-in hôm nay MỖI BUỔI BẮT ĐẦU TỪ HÔM NAY Một chút thời gian cho chính mình. Chút trợ lý Gợi ý theo quy tắc · chưa dùng AI Chào bạn. Hôm nay bạn muốn tập gì? Cổ và vai 4 bài · ~2 phút Lưng 4 bài · ~2,5 phút Hông và chân 3 bài · ~2 phút Toàn thân 4 bài · ~2,5 phút Một chạm là bắt đầu. Gợi ý theo vùng bạn chọn, chưa phải chỉ định. Bạn dừng bất cứ lúc nào. Tôi đang đau hoặc khó chịu Một bài học miễn phí, do bạn tự chọn BẠN SẼ ĐI QUA 01 Chọn một vùng ở thẻ Chút 02 Tập theo nhịp của bạn, dừng lúc nào cũng được 03 Ghi nhận nếu bạn muốn Bắt đầu check-in Khi đăng nhập, hồ sơ, lựa chọn quyền và check-in đã đồng ý lưu sẽ được kết nối với tài khoản của bạn. Cảm nhận cơ thể Hôm nay, cơ thể bạn cảm th
+live after Khó chịu -> Tìm bài: Một chút yoga Cảm nhận cơ thể Hôm nay, cơ thể bạn cảm thấy thế nào? Chạm vào vùng bạn thấy căng, mỏi hoặc khó chịu. Bạn cũng có thể chọn tên vùng bên dưới. * Chọn điểm trên hình hoặc nhóm vùng tay chân bên dưới Thân mình 0 Tay 0 Chân 0 + + + + + + + Toàn thân nhìn từ phía sau · trái/phải theo bạn Đổi hình minh họa Hoặc chọn một vùng Cổ Chạm để ghi Vai Chạm để ghi Lưng trên Chạm để ghi Lưng dưới Chạm để ghi Mông Chạm để ghi Hoặc chọn trạng thái chung mô tả cả cơ thể: Bình thường Mệt Khó chịu Bỏ qua phần cảm nhận Đã chọn: Khó chịu. Bạn có thể đổi lại. Chỉ lưu trên máy này, không gửi đi đâu. Bạn có thể xóa trong Hành trình. Bỏ qua ghi nhận cơ thể Bạn chỉ cần chia sẻ điều mình thấy. Đây không phải đánh giá sức khỏe. KHÁM PHÁ Bài học yoga miễn phí Chọn một nhóm video từ kênh Một chút yoga. Mỗi bài được phát trong ứng dụng; bạn tự chọn thứ tự và nhịp tập phù hợp với mình. 7 ngày làm quen Miễn 
+live   contains dừng false
+live   contains Dừng false
+live   contains đau false
+live   contains y tế false
+live   contains chỉ định false
+live   contains Tôi đang đau false
+live profile: Một chút yoga Cảm nhận cơ thể Hôm nay, cơ thể bạn cảm thấy thế nào? Chạm vào vùng bạn thấy căng, mỏi hoặc khó chịu. Bạn cũng có thể chọn tên vùng bên dưới. * Chọn điểm trên hình hoặc nhóm vùng tay chân bên dưới Thân mình 0 Tay 0 Chân 0 + + + + + + + Toàn thân nhìn từ phía sau · trái/phải theo bạn Đổi hình minh họa Hoặc chọn một vùng Cổ Chạm để ghi Vai Chạm để ghi Lưng trên Chạm để ghi Lưng dưới Chạm để ghi Mông Chạm để ghi Hoặc chọn trạng thái chung mô tả cả cơ thể: Bình thường Mệt Khó chịu Bỏ qua phần cảm nhận Đã chọn: Khó chịu. Bạn có thể đổi lại. Chỉ lưu trên máy này, không gửi đi đâu. Bạn có thể xóa trong Hành trình. Bỏ qua ghi nhận cơ thể Bạn chỉ cần chia sẻ điều mình thấy. Đây không phải đánh giá sức khỏe. CÁ NHÂN · KHÁCH Bạn kiểm soát tài khoản và dữ liệu. Bạn có thể xem nội dung mà không cần tài khoản. Đăng nhập để lưu hồ sơ, lựa chọn quyền và check-in đã đồng ý. TÀI KHOẢN Lưu hành trình trên tài khoản của bạn Đăng nhập bằng email để đồng bộ hồ sơ, quyền dữ liệu và check-in có đồng ý. Tạo tài khoản hoặc đăng nhập HỒ SƠ VÀ QUYỀN DỮ LIỆU Thông tin cá nhân Tên tùy chọn · ngôn ngữ · hình minh họa Điều được nhớ Chưa có thông tin được nhớ Quyền riêng tư và đồng ý Mỗi mục đích, phiên bản và cách thay đổi Bảo mật tài khoản Email, phiên đăng nhập và xác minh lại TRỢ GIÚP VÀ YÊU CẦU Hướng dẫn và liên hệ Đọc hướng dẫn và cách liên hệ MCY Góp ý Báo lỗi, điều chưa hài lòng hoặc ý tưởng cho Owner Dùng thử sớm Đăng nhập để xem chương trình đang mở Xem lại màn chào Màn giới thiệu lúc
+live   profile contains AI false
+live   profile contains Góp ý true
+live   profile contains liên hệ true
+live   profile contains Liên hệ false
+live   profile contains Owner true
+live   profile contains Dùng thử sớm true
+live   profile contains Trợ lý false
+live   profile contains bản rà soát false
+live editor: Ghi nhận vùng cổ Ngay lúc này, vùng này khiến bạn cảm thấy thế nào? Bình thường Hơi mỏi Đau nhức Chưa rõ Ghi chú riêng vùng này không bắt buộc Lưu vùng này
+live editor after Đau nhức: Ghi nhận vùng cổ Ngay lúc này, vùng này khiến bạn cảm thấy thế nào? Bình thường Hơi mỏi Đau nhức Chưa rõ Ghi chú riêng vùng này không bắt buộc Lưu vùng này
+live finder: Tìm nhanh một bài Chọn vùng và độ dài bạn muốn. Bài được xếp theo tên bài, không dựa trên check-in. Bạn vừa ghi nhận vùng liên quan. Bạn muốn xem bài theo nhãn nào? Xem bài: Cổ và vai Cổ và vai Lưng Hông và chân Toàn thân Tư thế Dưới 30 giây 30 giây – 1 phút
+live checkin suggestion block count 1
+local welcome has EN*: true | langtoggle count 1
+local welcome text: Một chút yoga VI / EN* Vạn chút an yên Khám phá cơ thể qua từng chuyển động Lắng nghe cơ thể, thấu hiểu chính mình Chọn lộ trình riêng, tập theo nhịp của bạn “An yên bắt đầu từ những điều nhỏ bé” Trải nghiệm thử Tạo tài khoản Đăng nhập Đăng nhập để lưu check-in và xem lại trong Hành trình
+local   contains dừng false
+local   contains Dừng false
+local   contains đau false
+local   contains y tế false
+local   contains chỉ định false
+local   contains Tôi đang đau false
+local   profile contains AI false
+local   profile contains Góp ý false
+local   profile contains liên hệ true
+local   profile contains Liên hệ false
+local   profile contains Owner false
+local   profile contains Dùng thử sớm false
+local   profile contains Trợ lý false
+local   profile contains bản rà soát false

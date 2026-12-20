@@ -1,0 +1,44 @@
+{
+ "hosts_by_step": {
+  "load 127.0.0.1:5199": 224,
+  "guest 127.0.0.1:5199": 9,
+  "chut i.ytimg.com": 1,
+  "play www.youtube-nocookie.com": 1,
+  "play www.youtube.com": 1,
+  "play 127.0.0.1:5199": 231,
+  "discover 127.0.0.1:5199": 4
+ },
+ "external_requests": [
+  {
+   "step": "chut",
+   "host": "i.ytimg.com",
+   "method": "GET",
+   "path": "/vi/BSiC_g5FmRI/hqdefault.jpg",
+   "type": "image",
+   "referer": ""
+  },
+  {
+   "step": "play",
+   "host": "www.youtube-nocookie.com",
+   "method": "GET",
+   "path": "/embed/BSiC_g5FmRI?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1&enablejsapi=1&origin=http%3A%2F%2F127.0.0.1%3A5199",
+   "type": "document",
+   "referer": "http://127.0.0.1:5199/"
+  },
+  {
+   "step": "play",
+   "host": "www.youtube.com",
+   "method": "GET",
+   "path": "/iframe_api",
+   "type": "script",
+   "referer": "http://127.0.0.1:5199/"
+  }
+ ],
+ "non_get_requests": [],
+ "localStorage_after_guest_flow": {
+  "mcy.welcomeSeen.v1": "1",
+  "mcy.lessonMemory.v1": "{\"saved\":[],\"opened\":[{\"courseId\":\"gentle\",\"lessonId\":\"06\",\"at\":\"2026-12-20T13:58:06.256Z\"}],\"last\":{\"courseId\":\"gentle\",\"lessonId\":\"06\",\"at\":\"2026-12-20T13:58:06.256Z\"},\"progress\":{}}"
+ },
+ "sessionStorage": {},
+ "cookies": []
+}

@@ -14,11 +14,12 @@ import { BodyMap } from "../../app/body/BodyMap";
 import { BodyStylePicker } from "../../app/body/BodyStylePicker";
 import { RegionEditor } from "../../app/body/RegionEditor";
 import { useRoutes } from "../../app/navigation";
-import { showsGuestJournal } from "../../app/predicates";
+import { checkinPainNotice, showsGuestJournal } from "../../app/predicates";
 import { CHECKIN_SAVE_EVENT, SESSION_RESTORE_RETRY_EVENT } from "../../app/events";
 import { hasStoredAuthSession } from "../../backend/supabase";
 import { checkinInviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, updateChutMemory } from "../../chut/chutMemory";
 import { checkinCanSave } from "./checkinSave";
+import { CheckinPainNotice } from "./CheckinPainNotice";
 import { trackMeasure } from "../../measure/measure";
 
 // One screen for everyone: body areas or one overall state, then find lessons or save the check-in.
@@ -145,6 +146,7 @@ export function CheckinScreen() {
   // device save is not offered; the restore status and its retry are shown instead (same copy as the welcome screen).
   const restoringAccount = !state.signedIn && !showsGuestJournal(state, hasStoredAuthSession());
   const canSave = checkinCanSave(state);
+  const painNotice = checkinPainNotice(state);
   // "Chỉ ghi lại" sits in the footer; it asks this screen to save, so progress, errors and the invite stay here.
   const standaloneRef = useRef(standalone); standaloneRef.current = standalone;
   const pageRef = useRef<HTMLElement>(null);
@@ -170,8 +172,10 @@ export function CheckinScreen() {
       <div className="mcy-checkin-fields">
         <h2 className="mcy-inline-section-title">{msg(locale, "checkin.regions")}</h2>
         <div className="mcy-region-list" aria-label={locale === "en-US" ? "Choose a body area" : "Chọn vùng cơ thể"}>{BODY_REGION_GROUPS[regionGroup].map(region => { const items = state.preObservations.filter(entry => entry.region === region); const detail = items.length ? items.map(item => `${isPairedBodyRegion(region) && item.side !== "unspecified" ? `${sideLabel(locale, item.side)} · ` : ""}${item.status === "uncertain" ? msg(locale, "checkin.unsure") : bodyLevelLabel(locale, item.level ?? msg(locale, "checkin.notRecorded"))}`).join(" / ") : msg(locale, "checkin.tapToRecord"); return <button key={region} className={items.length ? "selected" : ""} onClick={() => openRegion(region)}><span>{regionLabel(locale, region)}</span><small>{detail}</small><ArrowRightIcon /></button>; })}</div>
+        {painNotice === "region" && <CheckinPainNotice />}
         <div className="mcy-body-status-actions"><p>{locale === "en-US" ? "Or choose one overall state describing the whole body:" : "Hoặc chọn trạng thái chung mô tả cả cơ thể:"}</p><div><Choice selected={state.bodyStatus === "none_now"} onClick={() => chooseStatus("none_now")}>{msg(locale, "checkin.noDiscomfort")}</Choice><Choice selected={state.bodyStatus === "tired"} onClick={() => chooseStatus("tired")}>{msg(locale, "checkin.tired")}</Choice><Choice selected={state.bodyStatus === "uncomfortable"} onClick={() => chooseStatus("uncomfortable")}>{msg(locale, "checkin.uncomfortable")}</Choice><Choice selected={state.bodyStatus === "skipped"} onClick={() => chooseStatus("skipped")}>{msg(locale, "checkin.skipBody")}</Choice></div></div>
         {statusDescription && <p className="mcy-status-caption">{statusDescription}</p>}
+        {painNotice === "status" && <CheckinPainNotice />}
         {canSave && <>
           {state.signedIn && state.pendingCheckinPayload && <p role="status">{locale === "en-US" ? "The previous save is unconfirmed. Retry that exact record first; edits remain in your draft." : "Lần lưu trước chưa được xác nhận. Hãy thử lại đúng bản ghi đó trước; phần sửa được giữ trong nháp."}</p>}
           {restoringAccount ? (state.backendStatus === "error"

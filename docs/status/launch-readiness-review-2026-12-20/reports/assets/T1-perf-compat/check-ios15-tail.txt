@@ -1,0 +1,25 @@
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 246.747841
+
+== Client bundle secret scan
+
+> yoga-mvp@0.1.0 check:bundle-secrets
+> node scripts/check-client-bundle-secrets.mjs
+
+Client bundle secret check passed (136 text files).
+
+check:ios15 PASSED (static checks only).
+Real iPhone on iOS 15 or an equivalent device: CHƯA CHẠY unless you ran the mcy-ios-compat checklist. Report it that way in the handoff.
+
+real	0m6.406s
+user	0m7.732s
+sys	0m1.309s
+EXIT=0

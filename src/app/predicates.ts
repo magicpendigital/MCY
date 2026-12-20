@@ -33,3 +33,11 @@ export function showsGuestJournal(state: Pick<DemoState, "signedIn" | "backendSt
   if (state.signedIn || state.backendStatus === "loading") return false;
   return !storedAuthSession || state.backendStatus === "ready";
 }
+// PL-01 (Owner-approved board 20/12/2026): the check-in shows the approved stop sentence when the learner picked "Đau nhức"
+// (stored level "Nhiều") on any area, or the overall state "Khó chịu". "Vừa" (an older record's "Mỏi khá nhiều"), "Nhẹ",
+// "Mệt" and the rest do not. It reads only what is on screen: nothing is stored, sent or counted. The result says where
+// the notice belongs: under the area list, or under the overall states.
+export function checkinPainNotice(state: Pick<DemoState, "bodyStatus" | "preObservations">): "region" | "status" | null {
+  if (state.preObservations.some(item => item.level === "Nhiều")) return "region";
+  return state.bodyStatus === "uncomfortable" ? "status" : null;
+}

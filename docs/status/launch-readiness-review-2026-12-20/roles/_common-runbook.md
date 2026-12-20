@@ -1,0 +1,15 @@
+# Sổ tay chạy chung cho mọi agent (đọc sau CHARTER.md)
+
+- **Bản dựng cục bộ (đang chạy, ĐỪNG tắt):** `http://127.0.0.1:5199/` (Vite dev, chế độ khách, không backend, nội dung dùng gói dự phòng đi kèm mã). Lần đầu mở có màn chào với nút "Trải nghiệm thử", "Tạo tài khoản", "Đăng nhập". Thanh điều hướng dưới `nav.mcy-bottom-nav` gồm 4 tab: Hôm nay · Hành trình · Khám phá · Hồ sơ.
+- **Playwright** đã cài sẵn: `const { chromium } = require('playwright')` chạy được từ thư mục bất kỳ; `chromium.launch()` không cần tuỳ chọn. Chạy tuần tự, đóng trình duyệt khi xong (máy chỉ 4 CPU, nhiều agent chạy cùng lúc). Viết script vào `/tmp/claude-0/s/326683297076/scratchpad/<ID>/` chứ không viết vào repo. Dùng `locale: 'vi-VN'`; điện thoại phổ biến: 390×844, 360×740; kiểm cả máy tính 1280×900 vì mạng xã hội mở link trên máy tính. Muốn mô phỏng điện thoại có sẵn thì dùng `playwright.devices['iPhone 13']`, `['Pixel 7']`. Ảnh chụp xem bằng công cụ Read.
+- **Ảnh dùng chung có sẵn:** `/home/user/MCY/test-results/uxaudit/` (màn chào, Hôm nay, Hành trình, Khám phá ở 390/360/1280).
+- **Mạng:** chỉ một số host được phép (npm, github, googleapis…); `x.com` và trang web thật có thể bị chặn. Nếu bị chặn **không đoán**, ghi `CHƯA CHẠY` kèm lý do. Video YouTube nhúng sẽ không tải được trong môi trường này: ghi nhận là giới hạn môi trường, không phải lỗi của app (nhưng ghi thêm điều người dùng sẽ thấy khi video không tải/ngoại tuyến, nếu quan sát được).
+- **Tài liệu gốc cần đọc tuỳ vai:** `AGENTS.md`, `PLAN.md`, `docs/product/PRODUCT_DECISIONS.md`, `brand/BRAND_GUIDELINES.md`, `design-system/DESIGN_SYSTEM.md`, `docs/quality/KNOWN_INCIDENTS.md`, `docs/release/RC1_SCOPE.vi.md`, `docs/release/PLAY_LISTING_PRODUCTION_1_0.vi.md`, `plans/backlog/product-ux-review-2026-11-29.md`, `plans/backlog/ux-audit-2026-11-18.md`, `plans/active/2026-12-17-master-roadmap-to-launch.md`, mã trong `src/screens/`, `src/app/`, `src/prototype.css`, `public/*.html`, `index.html`.
+- **Cấm:** sửa tệp ngoài `reports/<ID>.md` và `reports/assets/<ID>/`; `git commit/push/reset`; `npm install`; gọi Supabase/Vercel/Play bằng khoá; tắt máy chủ dev; đăng nhập tài khoản thật. Tài liệu đã nói rõ "đã chốt" không được đề xuất sửa trực tiếp, chỉ đề xuất để Owner xem xét.
+- **Việc kiểm tra "3 chạm":** đếm chạm từ màn chào → video bắt đầu phát; ghi từng chạm.
+- Kết thúc: trả về cho điều phối viên **đường dẫn báo cáo + 5 dòng tóm tắt** (không dán lại cả báo cáo).
+
+## Bổ sung (20/12, sau khi Owner duyệt mở host)
+- **Trang web thật được phép đọc:** `https://motchutyoga.magicpendigital.com/` (HTTP 200 lúc kiểm). **Chỉ đọc**: tải trang, chụp ảnh, xem mạng; không tạo tài khoản, không gửi form, không đăng nhập. Nếu cần so sánh với bản cục bộ, ghi rõ nguồn của từng quan sát ("local" hay "live"). Bản live có thể đã đồng bộ dữ liệu xuất bản thật (danh mục nội dung từ Supabase) nên có thể khác bản cục bộ.
+- Bài viết tham khảo của Greg Isenberg trên x.com **không tải được** (host bị chặn): đừng cố truy cập, không viện dẫn nội dung bài.
+- Máy chỉ có 4 CPU và khoảng 12 agent chạy song song: mở **một** trình duyệt tại một thời điểm, đóng ngay khi xong, tránh vòng lặp chờ dài.

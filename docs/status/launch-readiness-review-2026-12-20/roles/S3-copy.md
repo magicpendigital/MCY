@@ -1,0 +1,8 @@
+# S3-copy — Chuyên gia nội dung, ngôn ngữ và tuyên bố an toàn
+**Mô hình:** Sonnet 5.5 · **Effort:** high. Đọc CHARTER.md, `_common-runbook.md`, `AGENTS.md` (Honesty, Owner-approved copy), `src/i18n/`, `brand/BRAND_GUIDELINES.md` (giọng điệu), `content/` (chỉ đọc), `plans/backlog/2026-12-09-dts1-text-vs-code-mismatches.md`.
+
+**Nhiệm vụ:** đọc **toàn bộ chữ người dùng thấy** (tệp i18n tiếng Việt; màn chào, Hôm nay, Chút, Khám phá, Hành trình, Check-in, đồng ý, lỗi, trang `public/*.html`): (1) giọng điệu có đúng brand ("mình/bạn", dịu, không ép, không dấu chấm than/emoji ở Chút); (2) tuyên bố sức khỏe: liệt kê mọi cụm có thể bị hiểu là chữa bệnh, đảm bảo hiệu quả, so sánh y tế — trích nguyên văn + khóa i18n; (3) trung thực dữ liệu: "chưa dùng AI", nhãn "HÌNH AI", "Chuyên gia đã thẩm định" chỉ khi đúng điều kiện; (4) độ rõ cho người không biết thuật ngữ yoga; thuật ngữ tiếng Anh lẫn lộn; lỗi chính tả/dấu; (5) nhất quán giữa màn chào, mô tả Play (`docs/release/PLAY_LISTING_PRODUCTION_1_0.vi.md`) và nội dung thực (hứa gì vs có gì: ví dụ "chọn lộ trình riêng" so với thực tế); (6) bản EN* (xem trước nội bộ) có lọt ra người dùng không; (7) thông báo lỗi và trạng thái rỗng có hướng dẫn bước tiếp theo không.
+
+**Công bằng:** chữ "đã chốt" của Owner chỉ được **ghi nhận và đề xuất xem lại**, không đánh là lỗi triển khai; mỗi đề xuất viết lại phải kèm bản đề xuất tiếng Việt cụ thể (để Owner ký, không tự áp dụng).
+
+**Thân báo cáo:** bảng kiểm kê tuyên bố (trích nguyên văn, vị trí, mức rủi ro), lỗi ngôn ngữ, mâu thuẫn hứa–thực, điểm mạnh về giọng điệu, bản đề xuất câu chữ. JSON theo CHARTER.

@@ -1,0 +1,71 @@
+{
+ "hosts_by_step": {
+  "load motchutyoga.magicpendigital.com": 20,
+  "guest motchutyoga.magicpendigital.com": 8,
+  "guest mhumbczqrzutdnraafhs.supabase.co": 1,
+  "chut i.ytimg.com": 1,
+  "play www.youtube-nocookie.com": 1,
+  "play www.youtube.com": 1,
+  "play motchutyoga.magicpendigital.com": 26,
+  "play mhumbczqrzutdnraafhs.supabase.co": 1,
+  "discover motchutyoga.magicpendigital.com": 4,
+  "discover mhumbczqrzutdnraafhs.supabase.co": 1
+ },
+ "external_requests": [
+  {
+   "step": "guest",
+   "host": "mhumbczqrzutdnraafhs.supabase.co",
+   "method": "GET",
+   "path": "/storage/v1/object/public/content-published/manifest.json",
+   "type": "fetch",
+   "referer": "https://motchutyoga.magicpendigital.com/"
+  },
+  {
+   "step": "chut",
+   "host": "i.ytimg.com",
+   "method": "GET",
+   "path": "/vi/BSiC_g5FmRI/hqdefault.jpg",
+   "type": "image",
+   "referer": ""
+  },
+  {
+   "step": "play",
+   "host": "www.youtube-nocookie.com",
+   "method": "GET",
+   "path": "/embed/BSiC_g5FmRI?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1&enablejsapi=1&origin=https%3A%2F%2Fmotchutyoga.magicpendigital.com",
+   "type": "document",
+   "referer": "https://motchutyoga.magicpendigital.com/"
+  },
+  {
+   "step": "play",
+   "host": "www.youtube.com",
+   "method": "GET",
+   "path": "/iframe_api",
+   "type": "script",
+   "referer": "https://motchutyoga.magicpendigital.com/"
+  },
+  {
+   "step": "play",
+   "host": "mhumbczqrzutdnraafhs.supabase.co",
+   "method": "GET",
+   "path": "/storage/v1/object/public/content-published/manifest.json",
+   "type": "fetch",
+   "referer": "https://motchutyoga.magicpendigital.com/"
+  },
+  {
+   "step": "discover",
+   "host": "mhumbczqrzutdnraafhs.supabase.co",
+   "method": "GET",
+   "path": "/storage/v1/object/public/reading-published/manifest.json",
+   "type": "fetch",
+   "referer": "https://motchutyoga.magicpendigital.com/"
+  }
+ ],
+ "non_get_requests": [],
+ "localStorage_after_guest_flow": {
+  "mcy.welcomeSeen.v1": "1",
+  "mcy.lessonMemory.v1": "{\"saved\":[],\"opened\":[{\"courseId\":\"gentle\",\"lessonId\":\"06\",\"at\":\"2026-12-20T13:58:57.630Z\"}],\"last\":{\"courseId\":\"gentle\",\"lessonId\":\"06\",\"at\":\"2026-12-20T13:58:57.630Z\"},\"progress\":{}}"
+ },
+ "sessionStorage": {},
+ "cookies": []
+}

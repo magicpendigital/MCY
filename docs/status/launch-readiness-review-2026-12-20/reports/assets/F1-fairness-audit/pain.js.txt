@@ -1,0 +1,27 @@
+const { chromium } = require('playwright');
+const base = process.argv[2]; const tag = process.argv[3];
+const out = '/tmp/claude-0/s/326683297076/scratchpad/F1/out/';
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport:{width:390,height:844}, isMobile:true, hasTouch:true, locale:'vi-VN' });
+  const page = await ctx.newPage();
+  await page.goto(base, { waitUntil:'networkidle', timeout:60000 }).catch(()=>{});
+  await page.waitForTimeout(1200);
+  await page.getByRole('button', { name: 'Trải nghiệm thử' }).tap(); await page.waitForTimeout(1200);
+  await page.getByText('Bắt đầu check-in').first().tap(); await page.waitForTimeout(1200);
+  await page.locator('.mcy-region-list button', { hasText: 'Cổ' }).first().tap(); await page.waitForTimeout(1000);
+  const ed = (await page.locator('[role=dialog]').last().innerText().catch(()=>'')).replace(/\s+/g,' ');
+  console.log(tag,'editor:', ed.slice(0,500));
+  await page.getByRole('button', { name: 'Đau nhức' }).last().tap(); await page.waitForTimeout(500);
+  const ed2 = (await page.locator('[role=dialog]').last().innerText().catch(()=>'')).replace(/\s+/g,' ');
+  console.log(tag,'editor after Đau nhức:', ed2.slice(0,600));
+  await page.getByRole('button', { name: 'Lưu vùng này' }).tap(); await page.waitForTimeout(900);
+  await page.getByRole('button', { name: 'Tìm bài phù hợp' }).tap(); await page.waitForTimeout(1800);
+  const finder = (await page.locator('[data-testid=lesson-finder]').innerText()).replace(/\s+/g,' ');
+  console.log(tag,'finder:', finder.slice(0,400));
+  const sugg = await page.locator('[data-testid=finder-checkin-suggestion]').count();
+  console.log(tag,'checkin suggestion block count', sugg);
+  await page.locator('[data-testid=lesson-finder]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: out+tag+'-06-pain-finder.png' });
+  await browser.close();
+})();
