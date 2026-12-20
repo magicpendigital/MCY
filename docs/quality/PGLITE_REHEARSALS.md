@@ -62,6 +62,7 @@ Các tệp `tests/*-rehearsal.cjs` dựng chuỗi migration của staging trong 
 | `teacher-course-group-rehearsal.cjs` | FAIL | đỏ sẵn có (backlog 3/12) |
 | `teacher-course-guidance-rehearsal.cjs` | FAIL | đỏ sẵn có (backlog 3/12) |
 | `teacher-deletion-rehearsal.cjs` | PASS |  |
+| `teacher-media-agreement-rehearsal.cjs` | PASS 8/8 (21/12/2026) | Bản nháp migration cục bộ `20261221100000_teacher_media_agreement.sql` (thỏa thuận tư liệu giáo viên `teacher-media-0.1`), chưa áp lên staging; chạy lại sau khi đổi tên về phiên bản remote. Chuỗi: nền chung + các migration nội dung + `20261127031613_teacher_control_plane_rpcs.sql` (tạo hàm kích hoạt được vá) rồi bản nháp. Người dùng và mã băm đều giả. |
 | `teacher-portraits-rehearsal.cjs` | PASS |  |
 | `teacher-profile-rehearsal.cjs` | PASS |  |
 | `teacher-profile-save-send-rehearsal.cjs` | PASS |  |
