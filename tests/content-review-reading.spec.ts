@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { answerStaffMfaOff } from "./support/staffMfaOff";
 import { contentReviewCandidates } from "../supabase/functions/_shared/contentReviewCandidates";
 import { readingUnitCandidates } from "../supabase/functions/_shared/readingUnitCandidates";
 
@@ -20,7 +21,7 @@ const queue = (revisions: Record<string, { revision: number; decision: string }>
 async function setup(page: Page, review: (route: Route) => Promise<unknown>) {
   await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), auth);
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
-  await page.route(endpoint, route => route.request().postDataJSON().action === "read_ai" ? reply(route, 200, ownerPayload) : ["list_content", "read_tracking"].includes(route.request().postDataJSON().action) ? reply(route, 400, { error: "invalid_request" }) : review(route));   // W2: the page opens on Nội dung
+  await page.route(endpoint, route => answerStaffMfaOff(route, route.request().postDataJSON().action) ? undefined : route.request().postDataJSON().action === "read_ai" ? reply(route, 200, ownerPayload) : ["list_content", "read_tracking"].includes(route.request().postDataJSON().action) ? reply(route, 400, { error: "invalid_request" }) : review(route));   // W2: the page opens on Nội dung
   await page.goto("/?workspace=owner");
   await page.getByRole("button", { name: "Duyệt nội dung", exact: true }).click();
 }

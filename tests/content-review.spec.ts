@@ -1,4 +1,5 @@
 import {expect,test,type Page,type Route} from '@playwright/test';
+import {answerStaffMfaOff} from './support/staffMfaOff';
 import {contentReviewCandidates} from '../supabase/functions/_shared/contentReviewCandidates';
 const endpoint='https://mcy-playwright.invalid/functions/v1/owner-control-plane';
 const owner='22222222-2222-4222-8222-222222222222',other='77777777-7777-4777-8777-777777777777',teacher='44444444-4444-4444-8444-444444444444';
@@ -10,7 +11,7 @@ const reply=(route:Route,status:number,body:unknown)=>route.fulfill({status,cont
 async function setup(page:Page,review:(route:Route)=>Promise<unknown>) {
   await page.addInitScript(s=>localStorage.setItem('sb-mcy-playwright-auth-token',JSON.stringify(s)),auth());
   await page.route('https://*.supabase.co/**',route=>route.abort('blockedbyclient'));
-  await page.route(endpoint,route=>route.request().postDataJSON().action==='read_ai'?reply(route,200,ownerPayload):['list_content','read_tracking'].includes(route.request().postDataJSON().action)?reply(route,400,{error:'invalid_request'}):review(route));   // W2: the page opens on Nội dung
+  await page.route(endpoint,route=>answerStaffMfaOff(route,route.request().postDataJSON().action)?undefined:route.request().postDataJSON().action==='read_ai'?reply(route,200,ownerPayload):['list_content','read_tracking'].includes(route.request().postDataJSON().action)?reply(route,400,{error:'invalid_request'}):review(route));   // W2: the page opens on Nội dung
   await page.goto('/?workspace=owner');await page.getByRole('button',{name:'Duyệt nội dung',exact:true}).click();
 }
 async function fill(page:Page) {

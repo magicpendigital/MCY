@@ -6,6 +6,7 @@ import { containsDirectIdentifiers } from "../supabase/functions/_shared/aiPriva
 import { readOpenRouterModels } from "../supabase/functions/_shared/openRouter";
 import { readBoundedJson, RequestBodyTooLargeError } from "../supabase/functions/_shared/boundedRequest";
 import { makeState as makeAiOwnerState } from "./support/aiOwnerFake";
+import { answerStaffMfaOff, isStaffMfaRead } from "./support/staffMfaOff";
 import { MAX_HANDLED_NATIVE_AUTH_URLS, MAX_NATIVE_AUTH_CALLBACK_URL_LENGTH, nativeAuthCodeFromCallback, rememberNativeAuthUrl } from "../src/backend/nativeAuth";
 
 test("Supabase auth startup preserves native links, callbacks and existing sessions", () => {
@@ -871,11 +872,12 @@ test("Owner can save an AI-off configuration with an empty model while a model l
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
   page.on("request", request => {
     const requestUrl = new URL(request.url());
-    // W2: the Nội dung tab may read the content list before the AI tab is opened; only the AI calls are counted here.
-    if (requestUrl.hostname === "mcy-playwright.invalid" && !["list_content", "read_tracking"].includes((request.postDataJSON() as { action?: string } | null)?.action ?? "")) supabaseRequests.push(`${request.method()} ${requestUrl.pathname} ${(request.postDataJSON() as { action?: string } | null)?.action ?? ""}`);
+    // W2: the Nội dung tab may read the content list before the AI tab is opened; only the AI calls are counted here (B10: the MFA gate reads are not AI calls).
+    if (requestUrl.hostname === "mcy-playwright.invalid" && !["list_content", "read_tracking"].includes((request.postDataJSON() as { action?: string } | null)?.action ?? "") && !isStaffMfaRead((request.postDataJSON() as { action?: string } | null)?.action)) supabaseRequests.push(`${request.method()} ${requestUrl.pathname} ${(request.postDataJSON() as { action?: string } | null)?.action ?? ""}`);
   });
   await page.route("https://mcy-playwright.invalid/functions/v1/owner-control-plane", async route => {
     const body = route.request().postDataJSON() as { action?: string; provider?: string; config?: Record<string, unknown> };
+    if (answerStaffMfaOff(route, body.action)) return;   // B10: the gate asks first; a server with the switch off says "not required"
     if (body.action === "read_ai_budget") { await route.fulfill({ json: { budget: aiState.budget, providers: aiState.providers } }); return; }
     if (body.action === "read_ai_models") { const m = aiState.models[body.provider ?? ""]; await route.fulfill({ status: m?.status ?? 503, json: m?.body ?? { error: "models_unavailable" } }); return; }
     if (body.action === "read_ai") {
