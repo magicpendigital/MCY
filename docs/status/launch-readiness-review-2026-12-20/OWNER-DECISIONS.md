@@ -1,32 +1,34 @@
 # Ghi nhận trả lời Owner cho OD-01…OD-15 (20/12/2026)
 
-**Lời Owner (chat, 20/12/2026), nguyên văn:** "Theo phương án đề xuất của cả 15 câu từ OD-01 đến OD-15."
+**Lời Owner (chat, 20/12/2026):**
+1. "Theo phương án đề xuất của cả 15 câu từ OD-01 đến OD-15." → áp cho câu có phương án được PL1/F1 nêu rõ (OD-01, OD-02 mức, OD-11); OD-05 đã được Owner chọn từ trước.
+2. Điều phối viên nêu đề xuất cho 11 câu còn lại (OD-02 cơ chế, 03, 04, 06, 07, 08, 09, 10, 12, 13, 14, 15), kèm lý do và giới hạn. Owner trả lời: **"Ghi tất cả"**. Các dòng "ĐÃ GHI (Owner: Ghi tất cả)" dưới đây là bộ đề xuất đó, nguyên văn ý, không thêm điều kiện mới.
 
-**Cách đọc (điều phối viên, cơ học, không thêm ý kiến):** "Phương án đề xuất" chỉ được tính khi `reports/PL1-improvement-plan.md` mục 4b/4c hoặc F1 **nêu rõ** một phương án là đề xuất. PL1 ghi mục 4b là "không phân xử; trình bày phương án và đánh đổi", nên phần lớn câu **không có** phương án nào được gắn nhãn đề xuất. Với câu như vậy, không chọn thay Owner: ghi "CÒN MỞ".
+Ghi nhận này không phải hồ sơ duyệt chữ hay duyệt pháp lý. Chữ "đã chốt" (màn chào, nhãn Hôm nay, privacy) chỉ đổi khi Owner ký từng chữ; mọi lần đẩy lên live, bật cài đặt GitHub/Vercel/Supabase, nộp Play cần lệnh riêng của Owner trong từng việc.
 
-Ghi nhận này chỉ phản ánh lời Owner ở trên; đây không phải hồ sơ duyệt chữ hay duyệt pháp lý.
+| OD | Trạng thái | Quyết định ghi nhận |
+|---|---|---|
+| OD-01 | ĐÃ GHI (theo đề xuất F1) | **Giữ F-P2-01 ở S1.** PL-01 là điều kiện Bậc 1; K-web và K-and-closed vẫn "sẵn sàng có điều kiện". |
+| OD-02 | ĐÃ GHI | **Mức G5 = S1** (F1). **Cơ chế A:** branch protection cho `main`, check bắt buộc `verify` và `runtime`; C (miền theo nhánh `production`) làm ở giai đoạn Vercel Production (P2-4). Hệ quả cần làm khi bật: sửa dòng quy trình trong AGENTS.md (không đẩy thẳng vào `main` nữa, đi qua PR). Chưa bật. |
+| OD-03 | ĐÃ GHI (Ghi tất cả) | **G9 = S2.** Vẫn làm PL-06 bản giới hạn (chữ an toàn/pháp lý và nhãn điều hướng ≥ 12 px, vùng chạm lối tài khoản ≥ 44 px) **trước Bậc 2**. Cần bản vẽ đã duyệt trước khi sửa. |
+| OD-04 | ĐÃ GHI (Ghi tất cả) | **Đăng `privacy.html` 0.8 ngay** (có Góp ý, chưa có đo lường); khi đo lường mở thì ra 0.9. Owner ký chữ; đẩy lên live cần lệnh riêng. |
+| OD-05 | ĐÃ CÓ TRƯỚC | Chữ đồng ý đo lường **phương án A** (`measurement-review-0.2`), Owner chọn 20/12 (`docs/release/drafts/measurement-consent-copy-review.md` dòng 3; commit `f335b95`). |
+| OD-06 | ĐÃ GHI (Ghi tất cả) | **B cho Bậc 1** (văn bản chấp nhận rủi ro: ghi lại quyết định 19/12 hoãn Pro tới ≥ 1000 người dùng/ngày) và **A trước Bậc 2** (bản kết xuất logic + diễn tập khôi phục trước khi kêu gọi đăng ký). Không chọn C. Còn cần Owner xác nhận quy tắc B1 "không có bản sao dùng được thì không mở công khai" không chặn Bậc 1 (khách, dữ liệu cục bộ). |
+| OD-07 | ĐÃ GHI (Ghi tất cả) | **B cho Bậc 1–2** (văn bản chấp nhận rủi ro, đã đồng ý ở Owner Day #2). **Trước Bậc 3 (quảng cáo trả tiền): hỏi người có chuyên môn 3 câu**: Điều 41 NĐ 356/2025 có áp cho Magicpen Digital không; Luật Quảng cáo 75/2025 với người có ảnh hưởng; dữ liệu check-in có là dữ liệu nhạy cảm không. Đây không phải ý kiến pháp lý (mức C). |
+| OD-08 | ĐÃ GHI (Ghi tất cả) | **15 clip tối thiểu cho 1.0**, gồm mọi clip chương trình 7 ngày và Chút đang dùng; mở rộng lên 38 theo đợt duyệt sau. Gói dự phòng chỉ chứa clip đã duyệt. Việc xác nhận ai quay/quyền/phụ đề từng clip vẫn do Owner làm (PLAN #10d). Chưa kiểm 15 clip có phủ chương trình 7 ngày. |
+| OD-09 | ĐÃ GHI (Ghi tất cả) | **Mời tester ngay** (dặn đây là bản thử đầu). **PL-01 vào RC2, không làm chậm RC1**; PL-01 làm cho web trước. Chưa kiểm: đồng hồ 14 ngày Play tính theo bản nào; bản 1.0.7 có đường check-in đau không. |
+| OD-10 | ĐÃ GHI (Ghi tất cả) | **Lời hứa cụ thể đặt ở nội dung truyền thông và ảnh xem trước; chưa đổi màn chào "đã chốt".** Cân nhắc thêm một dòng phụ sau M1 khi có số đo. |
+| OD-11 | ĐÃ GHI (theo đề xuất PL1) | **PL-01, PL-06, PL-14, PL-15, PL-20, PL-21 coi là "sửa lỗi"** (sửa màn có sẵn, không thêm màn), không phải ngoại lệ đóng băng. Từng việc vẫn qua cổng thiết kế và Owner duyệt chữ. |
+| OD-12 | ĐÃ GHI (Ghi tất cả) | **Có** cam kết "bài đã miễn phí lúc ra mắt vẫn miễn phí" (viết rõ phạm vi) và **có** nêu tên người dạy khi họ đã đồng ý. **Chưa** công khai Shorts (giữ `PRODUCT_DECISIONS.md:6`), xem lại sau M1 với số đo. Cam kết ràng buộc M3 (trả phí): Owner cân nhắc khi viết chữ. |
+| OD-13 | ĐÃ GHI (Ghi tất cả) | **Bỏ "· chưa dùng AI", giữ "Gợi ý theo quy tắc"** ở Hôm nay. Thay quyết định `PRODUCT_DECISIONS.md:10`; chữ "đã chốt" nên chỉ đổi sau khi Owner ký chữ cụ thể. |
+| OD-14 | ĐÃ GHI (Ghi tất cả) | **Đổi tên mục thành "Lưu ý an toàn và lợi ích" ngay**; chưa mở sẵn. Chờ người duyệt chuyên môn (phiếu #21, hạn 27/12) quyết có mở sẵn ở khóa tư thế ngả sau không. |
+| OD-15 | ĐÃ GHI (Ghi tất cả) | **B12 phủ mọi bề mặt client mời dùng AI khi `AI_CLIENT_ENABLED=false`** (ẩn, cùng công tắc, không thêm màn), kể cả công tắc "Dùng check-in với trợ lý AI" ở `AccountDetailScreen.tsx:201` và bề mặt AI ở màn đồng ý/Quyền riêng tư. Chưa sửa mã. |
 
-| OD | Trạng thái | Phương án được ghi | Căn cứ |
-|---|---|---|---|
-| OD-01 | ĐÃ GHI | **Giữ F-P2-01 ở S1.** PL-01 là điều kiện Bậc 1; kênh vẫn "sẵn sàng có điều kiện". | PL1 4b: F1 áp định nghĩa S1 (có đường "Tôi đang đau" ở Hôm nay, chưa có bằng chứng hại) |
-| OD-02 | MỘT PHẦN | **Mức G5 = S1** (F1 đề xuất). **Cơ chế A/B/C/D: CÒN MỞ** (PL1 không đề xuất cơ chế). | PL1 4b OD-02 |
-| OD-03 | CÒN MỞ | — (F1: chưa phân xử được G9) | PL1 4b OD-03, 4c C2 |
-| OD-04 | CÒN MỞ | — | PL1 4b OD-04 |
-| OD-05 | ĐÃ CÓ TRƯỚC (đính chính 20/12) | **Phương án A** cho chữ đồng ý đo lường (`measurement-review-0.2`). Owner đã chọn trong chat 20/12, trước lời trả lời tổng; PL1 và PLAN.md:55 chưa cập nhật. Vẫn là chữ rà, không phải duyệt pháp lý. | `docs/release/drafts/measurement-consent-copy-review.md` dòng 3; commit `f335b95` |
-| OD-06 | CÒN MỞ | — (O1/T2 nêu A, F1 nêu C cho một finding; không có đề xuất chung) | PL-07, 4b OD-06 |
-| OD-07 | CÒN MỞ | — | PL-08, 4b OD-07 |
-| OD-08 | CÒN MỞ | — | PL1 4b OD-08 |
-| OD-09 | CÒN MỞ | — (4c C4: hai quan điểm trái chiều) | PL1 4b OD-09, 4c C4 |
-| OD-10 | CÒN MỞ | — (4c C3: P1/S3 trái với S4) | PL1 4b OD-10, 4c C3 |
-| OD-11 | ĐÃ GHI | **Coi PL-01, PL-06, PL-14, PL-15, PL-20, PL-21 là "sửa lỗi"** (sửa màn có sẵn, không thêm màn), không phải ngoại lệ đóng băng. Từng việc vẫn qua cổng thiết kế và Owner duyệt chữ. | PL1 4b OD-11 ("PL1 đề xuất coi là sửa lỗi") |
-| OD-12 | CÒN MỞ | — | PL1 4b OD-12 |
-| OD-13 | CÒN MỞ | — (hiện giữ theo `PRODUCT_DECISIONS.md:10`) | PL1 4b OD-13 |
-| OD-14 | CÒN MỞ | — | PL1 4b OD-14 |
-| OD-15 | CÒN MỞ | — (T2 cho rằng B12 có phủ; PL1 yêu cầu Owner xác nhận) | PL1 4b OD-15 |
+**Tóm tắt:** 15/15 câu có quyết định ghi nhận. Chưa thực hiện việc nào dưới đây; mỗi việc cần kế hoạch riêng, bản vẽ (nếu đổi màn) và lệnh của Owner:
+- Trước Bậc 1: PL-01 (web), PL-02 (privacy 0.8), PL-04 (branch protection + sửa AGENTS.md), PL-05 (15 clip), PL-11/PL-34 (chữ, nội dung truyền thông), OD-06 B (văn bản chấp nhận rủi ro).
+- Trước Bậc 2: PL-06 bản giới hạn, PL-07 A (kết xuất + diễn tập khôi phục), PL-03.
+- Trước Bậc 3: hỏi chuyên môn 3 câu (OD-07), PL-08.
 
-**Tóm tắt:** 3 câu đã có (OD-01, OD-05, OD-11), 1 câu một phần (OD-02), 11 câu còn mở vì không có phương án đề xuất để áp. (Bản đầu ghi 12 câu mở; OD-05 được đính chính sau khi đối chiếu `main`.)
-
-## Hệ quả của phần đã ghi
-- OD-01 = S1: theo ngưỡng khai báo trước, K-web và K-and-closed giữ "SẴN SÀNG CÓ ĐIỀU KIỆN"; điều kiện Bậc 1 gồm PL-01. Việc chưa kiểm còn lại: bản 1.0.7 của tester có đường check-in này không (PL1 mục 7 #1).
-- OD-11: PL-01 và các việc cùng loại không cần ngoại lệ đóng băng riêng. Chưa làm PL-01: cần bản vẽ đã duyệt trên canvas thiết kế và Owner duyệt chữ (AGENTS.md: cổng thiết kế, chữ "đã chốt").
-- OD-02 = S1: PL-04 (cổng CI) ở nhóm 1A (trước Bậc 1); chờ chọn cơ chế.
+## Hệ quả
+- OD-01 = S1: K-web và K-and-closed giữ "SẴN SÀNG CÓ ĐIỀU KIỆN". Còn chưa kiểm: bản 1.0.7 của tester có đường check-in đau (PL1 mục 7 #1).
+- PL-01 chưa làm: cần bản vẽ đã duyệt trên canvas thiết kế và Owner duyệt chữ (AGENTS.md: cổng thiết kế).
