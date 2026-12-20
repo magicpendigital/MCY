@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { getAccountBoundSupabaseClient, getSupabaseClient } from "../backend/supabase";
 import {
-  announceStaffMfa, classifyVerifyError, factorDay, gateStep, groupSecret, lostDeviceMessage, nextFactorName, normalizeCode,
-  readResetLog, readStaffMfaStatus, resetConfirmed, resetErrorMessage, resetLogLine, resetReasons, RESET_CONFIRM_WORD, STAFF_MFA_EVENT,
-  stepForCode, uiBackoffSeconds, verifiedTotpChoices, verifyMessages, vnStamp, WRONG_DEVICE_HINT, type FactorChoice, type GateStep, type ResetLogItem, type ResetReason, type StaffMfaCode,
-  type StaffMfaRole, type StaffMfaStatus, type VerifyProblem,
+  announceStaffMfa, classifyVerifyError, COMPROMISE_RESET_NOTE, DEVICE_LIST_CHANGED, DEVICE_LIST_FAILED, factorDay, gateStep, groupSecret,
+  lostDeviceMessage, nextFactorName, normalizeCode, pickFactor, readResetLog, readStaffMfaStatus, resetConfirmed, resetConsequence,
+  resetDoneMessage, resetErrorMessage, resetLogLine, resetReasons, RESET_CONFIRM_WORD, sameFactorIds, STAFF_MFA_EVENT, stepForCode,
+  uiBackoffSeconds, verifiedTotpChoices, verifyMessages, WRONG_DEVICE_HINT, type FactorChoice, type GateStep, type ResetLogItem,
+  type ResetReason, type StaffMfaCode, type StaffMfaRole, type StaffMfaStatus, type VerifyProblem,
 } from "./staffMfa";
 import "./staff-mfa.css";
 
@@ -61,9 +62,11 @@ function Steps({ at }: { at: 1 | 2 | 3 }) {
     <li key={label} aria-current={index + 1 === at ? "step" : undefined}><span aria-hidden="true">{index + 1}</span> {label}</li>)}</ol>;
 }
 
-function Problem({ problem, wait }: { problem: VerifyProblem | null; wait: number }) {
+/** The error of a code entry; `hint` (the wrong-device hint) is read out inside the same alert region (round-2 finding 5). */
+function Problem({ problem, wait, hint }: { problem: VerifyProblem | null; wait: number; hint?: string | null }) {
   if (!problem) return null;
   return <div className="smfa-alert" role="alert"><span aria-hidden="true">!</span><div><p>{verifyMessages[problem]}</p>
+    {hint && <p className="smfa-note">{hint}</p>}
     {problem === "locked" && <p className="smfa-note">Đây chỉ là tạm dừng để bảo vệ tài khoản; tài khoản không bị khóa.</p>}
     {wait > 0 && problem !== "locked" && <p className="smfa-note">Có thể nhập lại sau {wait} giây.</p>}</div></div>;
 }
@@ -239,33 +242,48 @@ function Challenge({ userId, email, onVerified, onLost, onSignOut }: { userId: s
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   // B11: with more than one verified authenticator the person chooses which one shows the code (a code from one never verifies
-  // against another); with one, nothing extra is shown. The list is read on open and again on submit.
+  // against another); with one, nothing extra is shown. The list is read on open and again on submit. Round-2 finding 5: until the
+  // list has been read the code is not sent (no guessing the oldest device), and a list that changed asks the person to choose again.
   const [choices, setChoices] = useState<FactorChoice[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [list, setList] = useState<"loading" | "ready" | "failed">("loading");
+  const [listRead, setListRead] = useState(0);
+  const [changed, setChanged] = useState(false);
   const attempts = useAttempts();
   useEffect(() => {
     let alive = true;
+    setList("loading");
     void (async () => {
       try {
         const listed = await (await sharedAuth(userId)).auth.mfa.listFactors();
+        if (listed.error) throw listed.error;
         const found = verifiedTotpChoices(listed.data?.all);
-        if (alive && !listed.error) { setChoices(found); setChosen(current => current ?? found[0]?.id ?? null); }
-      } catch { /* the submit reads the list again */ }
+        if (alive) { setChoices(found); setChosen(current => current ?? found[0]?.id ?? null); setList("ready"); }
+      } catch { if (alive) setList("failed"); }
     })();
     return () => { alive = false; };
-  }, [userId]);
+  }, [userId, listRead]);
   const verify = async (event: FormEvent) => {
     event.preventDefault();
-    if (code.length !== 6 || busy || attempts.wait > 0) return;
+    if (code.length !== 6 || busy || attempts.wait > 0 || list !== "ready") return;
     setBusy(true);
     try {
       const client = await sharedAuth(userId);
       const listed = await client.auth.mfa.listFactors();
+      if (listed.error) throw listed.error;
       const found = verifiedTotpChoices(listed.data?.all);
-      const factor = found.find(choice => choice.id === chosen) ?? found[0];
-      if (listed.error || !factor) throw listed.error ?? Object.assign(new Error("no_factor"), { status: 500 });
-      if (found.length !== choices.length) { setChoices(found); setChosen(factor.id); }
-      const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
+      if (!sameFactorIds(found, choices)) setChoices(found);
+      const picked = pickFactor(found, chosen);
+      if ("problem" in picked) {
+        if (picked.problem === "none") throw Object.assign(new Error("no_factor"), { status: 500 });
+        setChosen(null);
+        attempts.setProblem(null);
+        setChanged(true);
+        return;
+      }
+      if (picked.id !== chosen) setChosen(picked.id);
+      setChanged(false);
+      const { error } = await client.auth.mfa.challengeAndVerify({ factorId: picked.id, code });
       if (error) throw error;
       setCode("");
       attempts.reset();
@@ -277,6 +295,7 @@ function Challenge({ userId, email, onVerified, onLost, onSignOut }: { userId: s
   };
   const locked = attempts.problem === "locked";
   const several = choices.length > 1;
+  const notReady = list !== "ready";
   return <form className="smfa-card" aria-labelledby="smfa-challenge" onSubmit={event => { void verify(event); }}>
     <h2 id="smfa-challenge">Xác minh bước 2</h2>
     <p>Nhập mã 6 số từ ứng dụng xác thực của bạn để vào workspace.</p>
@@ -285,15 +304,17 @@ function Challenge({ userId, email, onVerified, onLost, onSignOut }: { userId: s
       <legend>Bạn lấy mã từ thiết bị nào?</legend>
       {choices.map(choice => <label key={choice.id}>
         <input type="radio" name="smfa-device" value={choice.id} checked={chosen === choice.id} disabled={busy || locked}
-          onChange={() => { setChosen(choice.id); attempts.setProblem(null); }} />
+          onChange={() => { setChosen(choice.id); attempts.setProblem(null); setChanged(false); }} />
         <span>{choice.label} · Thêm ngày {choice.day}</span>
       </label>)}
     </fieldset>}
     <CodeField label="Mã 6 số" value={code} onChange={setCode} disabled={busy || locked} />
-    <Problem problem={attempts.problem} wait={attempts.wait} />
-    {several && (attempts.problem === "wrong" || attempts.problem === "expired") && <p className="smfa-note">{WRONG_DEVICE_HINT}</p>}
+    {list === "failed" && <div className="smfa-alert" role="alert"><span aria-hidden="true">!</span><div><p>{DEVICE_LIST_FAILED}</p>
+      <button type="button" onClick={() => setListRead(v => v + 1)}>Đọc lại danh sách thiết bị</button></div></div>}
+    {changed && !attempts.problem && <div className="smfa-alert" role="alert"><span aria-hidden="true">!</span><div><p>{DEVICE_LIST_CHANGED}</p></div></div>}
+    <Problem problem={attempts.problem} wait={attempts.wait} hint={several && (attempts.problem === "wrong" || attempts.problem === "expired") ? WRONG_DEVICE_HINT : null} />
     <div className="smfa-actions">
-      <button className="smfa-primary" disabled={busy || code.length !== 6 || attempts.wait > 0 || locked}>{busy ? "Đang kiểm tra…" : attempts.problem === "wrong" || attempts.problem === "network" ? "Thử lại" : "Xác minh"}</button>
+      <button className="smfa-primary" disabled={busy || notReady || code.length !== 6 || attempts.wait > 0 || locked}>{busy ? "Đang kiểm tra…" : attempts.problem === "wrong" || attempts.problem === "network" ? "Thử lại" : "Xác minh"}</button>
       <button type="button" className="smfa-quiet" onClick={onLost}>Mất thiết bị hoặc không có mã?</button>
       <button type="button" className="smfa-quiet" onClick={onSignOut}>Đăng xuất</button>
     </div>
@@ -480,16 +501,20 @@ export function StaffMfaResetDialog({ userId, targetId, targetName, who = "teach
     setBusy(true); setResult(null);
     const answer = await ownerCall(userId, { action: "staff_mfa_reset", target_id: targetId, reason });
     setBusy(false);
-    const reset = answer.data?.reset as { finished_at?: unknown } | undefined;
-    if (reset) { setResult({ ok: true, text: `Đã đặt lại. Đã ghi nhật ký lúc ${vnStamp(reset.finished_at)}.` }); setTyped(""); onDone?.(); }
+    const reset = answer.data?.reset as { finished_at?: unknown; late_factors_removed?: unknown } | undefined;
+    if (reset) {
+      const late = typeof reset.late_factors_removed === "number" ? reset.late_factors_removed : 0;
+      setResult({ ok: true, text: resetDoneMessage(reset.finished_at, late) }); setTyped(""); onDone?.();
+    }
     else setResult({ ok: false, text: resetErrorMessage(answer.code) });
   };
   return <form className="smfa-inline" role="dialog" aria-labelledby="smfa-reset" onSubmit={event => { void submit(event); }}>
     <h3 id="smfa-reset">Đặt lại xác minh 2 bước cho {targetName}?</h3>
-    <p>{who === "owner" ? "Owner này" : "Giáo viên này"} sẽ bị đăng xuất khỏi mọi thiết bị và phải thiết lập lại thiết bị xác thực ở lần đăng nhập sau. Chỉ làm khi bạn đã xác nhận đúng người ngoài ứng dụng. Việc này được ghi vào nhật ký.</p>
+    <p>{resetConsequence(who)} Chỉ làm khi bạn đã xác nhận đúng người ngoài ứng dụng. Việc này được ghi vào nhật ký.</p>
     <fieldset className="smfa-reasons"><legend>Lý do</legend>
       {resetReasons.map(r => <label key={r.id}><input type="radio" name={`smfa-reason-${targetId}`} value={r.id} checked={reason === r.id} onChange={() => setReason(r.id)} /> {r.label}</label>)}
     </fieldset>
+    {reason === "suspected_compromise" && <p className="smfa-warning"><span aria-hidden="true">!</span> {COMPROMISE_RESET_NOTE}</p>}
     <label className="smfa-field">Gõ {RESET_CONFIRM_WORD} để xác nhận
       <input type="text" autoComplete="off" spellCheck={false} value={typed} onChange={event => setTyped(event.target.value)} /></label>
     {result && <p className={result.ok ? "smfa-success" : "smfa-alert"} role={result.ok ? "status" : "alert"}><span aria-hidden="true">{result.ok ? "✓" : "!"}</span> {result.text}</p>}

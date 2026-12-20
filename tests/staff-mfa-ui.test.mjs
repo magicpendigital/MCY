@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
-  announceStaffMfa, classifyVerifyError, factorDay, gateStep, groupSecret, isStaffMfaCode, lostDeviceMessage, nextFactorName,
-  normalizeCode, readResetLog, readStaffMfaStatus, resetConfirmed, resetErrorMessage, resetLogLine, resetReasons, STAFF_MFA_EVENT,
-  stepForCode, uiBackoffSeconds, verifiedTotpChoices, verifyMessages, vnStamp, WRONG_DEVICE_HINT,
+  announceStaffMfa, classifyVerifyError, COMPROMISE_RESET_NOTE, DEVICE_LIST_CHANGED, DEVICE_LIST_FAILED, factorDay, gateStep, groupSecret,
+  isStaffMfaCode, lostDeviceMessage, nextFactorName, normalizeCode, pickFactor, readResetLog, readStaffMfaStatus, resetConfirmed,
+  resetConsequence, resetDoneMessage, resetErrorMessage, resetLogLine, resetReasons, sameFactorIds, STAFF_MFA_EVENT, stepForCode,
+  uiBackoffSeconds, verifiedTotpChoices, verifyMessages, vnStamp, WRONG_DEVICE_HINT,
 } from '../src/staff/staffMfa.ts';
 
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -181,4 +182,54 @@ test('the MFA stylesheet keeps iOS 15 and the 375px column', async () => {
   assert.match(css, /\.smfa-page \{[^}]*max-width: 440px/);
   assert.match(css, /min-height: 44px/);
   assert.match(css, /\.smfa-field input \{[^}]*font-size: 16px/);
+});
+
+test('round-2 finding 5: the device used for a code is the one chosen, or the only one; a changed list asks again, never the oldest', () => {
+  const a = { id: 'f-a', label: 'Ứng dụng xác thực 1', day: '19/12/2026' };
+  const b = { id: 'f-b', label: 'Ứng dụng xác thực 2', day: '19/12/2026' };
+  const c = { id: 'f-c', label: 'Ứng dụng xác thực 3', day: '20/12/2026' };
+  assert.deepEqual(pickFactor([a, b], 'f-b'), { id: 'f-b' });
+  assert.deepEqual(pickFactor([a], null), { id: 'f-a' }, 'one device: nothing to choose');
+  assert.deepEqual(pickFactor([a], 'f-b'), { id: 'f-a' }, 'the chosen one was removed and only one is left: that one shows the code');
+  assert.deepEqual(pickFactor([a, c], 'f-b'), { problem: 'choose' }, 'same count, different devices: ask, do not use the oldest');
+  assert.deepEqual(pickFactor([a, b], null), { problem: 'choose' }, 'several devices and none chosen (the list read failed on open)');
+  assert.deepEqual(pickFactor([], 'f-a'), { problem: 'none' });
+  assert.equal(sameFactorIds([a, b], [a, b]), true);
+  assert.equal(sameFactorIds([a, b], [a, c]), false, 'ids, not counts');
+  assert.equal(sameFactorIds([a, b], [b, a]), true, 'order does not matter');
+  assert.equal(sameFactorIds([a], [a, b]), false);
+  assert.match(DEVICE_LIST_FAILED, /Chưa đọc được danh sách thiết bị/);
+  assert.match(DEVICE_LIST_CHANGED, /chọn/);
+});
+
+test('round-2 findings 1 and 4: reset copy is honest about what a reset does and does not end', () => {
+  for (const who of ['teacher', 'owner']) {
+    const text = resetConsequence(who);
+    assert.doesNotMatch(text, /đăng xuất khỏi mọi thiết bị/, 'existing access tokens live until they expire');
+    assert.match(text, /bị chặn trong workspace ngay/);
+    assert.match(text, /khoảng 1 giờ/);
+    assert.match(text, /thiết lập lại thiết bị xác thực/);
+  }
+  assert.match(resetConsequence('owner'), /^Owner này/);
+  assert.match(resetConsequence('teacher'), /^Giáo viên này/);
+  // Suspected compromise: the reset alone does not remove someone who knows the password or reads the mailbox.
+  assert.match(COMPROMISE_RESET_NOTE, /mật khẩu/);
+  assert.match(COMPROMISE_RESET_NOTE, /email/);
+  assert.match(COMPROMISE_RESET_NOTE, /chưa chặn được/);
+  assert.match(resetErrorMessage('staff_mfa_reset_unchecked'), /đặt lại thêm một lần/);
+  assert.doesNotMatch(resetErrorMessage('staff_mfa_reset_in_progress'), /hai phút/, 'the stale rule now waits seven minutes');
+  assert.equal(resetDoneMessage('2026-12-19T07:05:00Z', 0), 'Đã đặt lại. Đã ghi nhật ký lúc 19/12/2026 14:05.');
+  assert.match(resetDoneMessage('2026-12-19T07:05:00Z', 1), /thiết bị mới được thêm trong lúc đặt lại/);
+  assert.match(resetDoneMessage('2026-12-19T07:05:00Z', 1), /mật khẩu/);
+});
+
+test('round-2 finding 5: the device chooser blocks a submit it cannot place and keeps the wrong-device hint inside the alert', async () => {
+  const gate = await read('src/staff/StaffMfaGate.tsx');
+  assert.doesNotMatch(gate, /found\.find\(choice => choice\.id === chosen\) \?\? found\[0\]/, 'no silent fall back to the oldest device');
+  assert.doesNotMatch(gate, /found\.length !== choices\.length/, 're-sync compares ids, not counts');
+  assert.match(gate, /pickFactor\(/);
+  assert.match(gate, /sameFactorIds\(/);
+  assert.match(gate, /<Problem problem=\{attempts\.problem\} wait=\{attempts\.wait\} hint=/, 'the hint is passed into the alert region');
+  assert.match(gate, /COMPROMISE_RESET_NOTE/);
+  assert.match(gate, /resetConsequence\(who\)/);
 });
