@@ -17,7 +17,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261110175347_content_snapshot_screens.sql', '20261127031613_teacher_control_plane_rpcs.sql'];
 const candidate = '20261221100000_teacher_media_agreement.sql'; // local draft, not applied
 const V1 = 'teacher-media-0.1';
-const PUBLIC_FNS = ['mcy_teacher_agreement_list', 'mcy_teacher_agreement_record', 'mcy_teacher_agreement_status'];
+const PUBLIC_FNS = ['mcy_teacher_agreement_invite_notice', 'mcy_teacher_agreement_list', 'mcy_teacher_agreement_record', 'mcy_teacher_agreement_status'];
 const PRIVATE_FNS = ['mcy_teacher_agreement_actor', 'mcy_teacher_agreement_after_withdraw_a', 'mcy_teacher_agreement_blocks_activation',
   'mcy_teacher_agreement_current_guard', 'mcy_teacher_agreement_no_truncate', 'mcy_teacher_agreement_required',
   'mcy_teacher_agreement_row_guard', 'mcy_teacher_agreement_state', 'mcy_teacher_agreement_version_guard'];
@@ -68,8 +68,11 @@ async function fixture() {
 }
 
 const svc = async (db, sql, args = []) => { await db.exec('set role service_role;'); try { return (await db.query(sql, args)).rows[0].v; } finally { await db.exec('reset role;'); } };
-const record = (db, actor, hash, event, a, b, source = 'personal', request = crypto.randomUUID(), version = V1) =>
-  svc(db, 'select public.mcy_teacher_agreement_record($1::uuid,$2,$3,$4,$5,$6,$7,$8::uuid) as v', [actor, hash, event, version, a, b, source, request]);
+// The text hash the screen of this build showed (the shared contract's constant); the version 0.1 text hash.
+const TEXT_HASH = 'b6b1331f07432234cc115fbfeb38d93149b55288f6f0ad5ee4600d4111cc02d7';
+const record = (db, actor, hash, event, a, b, source = 'personal', request = crypto.randomUUID(), version = V1, textHash = TEXT_HASH) =>
+  svc(db, 'select public.mcy_teacher_agreement_record($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9::uuid) as v', [actor, hash, event, version, textHash, a, b, source, request]);
+const notice = (db, actor) => svc(db, 'select public.mcy_teacher_agreement_invite_notice($1::uuid) as v', [actor]);
 const status = (db, actor, hash = null) => svc(db, 'select public.mcy_teacher_agreement_status($1::uuid,$2) as v', [actor, hash]);
 const list = (db, actor) => svc(db, 'select public.mcy_teacher_agreement_list($1::uuid) as v', [actor]);
 const accept = (db, actor, hash) => svc(db, 'select public.mcy_teacher_accept_own_invite($1::uuid,$2,$3) as v', [actor, hash, NAME]);
@@ -79,7 +82,7 @@ const sendInvite = async (db, hash, key) => {
   return r.invite_id;
 };
 const flag = (db, on) => db.query(`update private.feature_flags set enabled=$1 where flag_key='teacher_media_agreement_required'`, [on]);
-const rows = (db, user) => db.query('select event_kind, part_a, part_b, version_id, source from private.mcy_teacher_agreements where user_id=$1 order by seq', [user]).then(r => r.rows);
+const rows = (db, user) => db.query('select event_kind, part_a, part_b, version_id, text_hash, current_version_id, source from private.mcy_teacher_agreements where user_id=$1 order by seq', [user]).then(r => r.rows);
 const refused = (fn, code, message) => assert.rejects(fn, e => e.code === code && (!message || e.message === message));
 
 test('the candidate adds three private tables and service-only RPCs, and widens nothing else', async () => {
@@ -129,14 +132,15 @@ test('the candidate adds three private tables and service-only RPCs, and widens 
       await denied(() => db.query('select * from private.mcy_teacher_agreements'), '42501');
       await denied(() => db.query('truncate private.mcy_teacher_agreements'), '42501');
       await denied(() => db.query('select public.mcy_teacher_agreement_status($1::uuid,null)', [T]), '42501');
-      await denied(() => db.query('select public.mcy_teacher_agreement_record($1::uuid,null,$2,$3,true,false,$4,$5::uuid)', [T, 'agree', V1, 'personal', req(1)]), '42501');
+      await denied(() => db.query('select public.mcy_teacher_agreement_record($1::uuid,null,$2,$3,$4,true,false,$5,$6::uuid)', [T, 'agree', V1, TEXT_HASH, 'personal', req(1)]), '42501');
+      await denied(() => db.query('select public.mcy_teacher_agreement_invite_notice($1::uuid)', [O]), '42501');
     } finally { await db.exec('reset role;'); }
     await db.exec('set role anon;');
     try { await denied(() => db.query('select public.mcy_teacher_agreement_list($1::uuid)', [O]), '42501'); } finally { await db.exec('reset role;'); }
     await db.exec('set role service_role;');
     try {
       await denied(() => db.query('select private.mcy_teacher_agreement_state($1::uuid)', [T]), '42501');
-      await denied(() => db.query('insert into private.mcy_teacher_agreements(user_id,version_id,text_hash,part_a,part_b,event_kind,source,request_id) values($1,$2,$3,true,false,$4,$5,$6)',
+      await denied(() => db.query('insert into private.mcy_teacher_agreements(user_id,version_id,text_hash,current_version_id,part_a,part_b,event_kind,source,request_id) values($1,$2,$3,$2,true,false,$4,$5,$6)',
         [T, V1, hex('1'), 'agree', 'personal', req(2)]), '42501');
     } finally { await db.exec('reset role;'); }
   } finally { await db.close(); }
@@ -151,6 +155,7 @@ test('the stored text and its server-computed hash are exactly the shared contra
     assert.equal(v.body, canonical);
     assert.equal(v.text_hash, crypto.createHash('sha256').update(canonical, 'utf8').digest('hex'));
     assert.equal(v.text_hash, c.TEACHER_MEDIA_AGREEMENT_TEXT_HASH);
+    assert.equal(TEXT_HASH, c.TEACHER_MEDIA_AGREEMENT_TEXT_HASH, 'the rehearsal sends the build hash');
     assert.equal(c.TEACHER_MEDIA_AGREEMENT_VERSION, V1);
     assert.equal((await one(db, 'select version_id from private.mcy_teacher_agreement_current')).version_id, V1);
     // A version never changes, is never deleted, and its hash cannot be supplied by the writer.
@@ -254,35 +259,150 @@ test('teacher: agree, add B, refuse dropping B by agreeing, withdraw B, withdraw
     assert.equal(audits.length, 6);
     for (const a of audits) {
       assert.match(a.action, /^teacher\.media_agreement\.(agree|withdraw)$/);
-      assert.deepEqual(a.metadata, { role: 'teacher', scope_type: 'global', version: V1 });
+      assert.deepEqual(a.metadata, { role: 'teacher', scope_type: 'global', version: V1, current_version: V1 });
       assert.doesNotMatch(JSON.stringify(a), /example\.test|Fictional|Một chút/);
     }
   } finally { await db.close(); }
 });
 
-test('a stale client version is PT409 agreement_version_stale; a new text makes a teacher needs_reagree and blocks activation', async () => {
+test('agree: another version is PT409 agreement_version_stale, another text hash PT409 agreement_text_changed; a new text makes needs_reagree and blocks activation', async () => {
   const { db } = await fixture();
   try {
     await refused(() => record(db, T, null, 'agree', true, false, 'personal', crypto.randomUUID(), 'teacher-media-0.9'), 'PT409', 'agreement_version_stale');
+    // Same version id, another text (a build whose text drifted from the database): refused before any row is written.
+    await refused(() => record(db, T, null, 'agree', true, false, 'personal', crypto.randomUUID(), V1, hex('9')), 'PT409', 'agreement_text_changed');
+    for (const bad of [null, 'B6B1', 'x'.repeat(64)]) {
+      await refused(() => record(db, T, null, 'agree', true, false, 'personal', crypto.randomUUID(), V1, bad), '22023');
+    }
+    assert.equal((await rows(db, T)).length, 0, 'nothing was written by a refused agreement');
     await record(db, T, null, 'agree', true, true, 'personal');
     await sendInvite(db, H.I, req(40));
     await record(db, I, H.I, 'agree', true, false, 'first_screen');
     const body = (await one(db, `select body from private.mcy_teacher_agreement_versions where version_id=$1`, [V1])).body;
     await db.query(`insert into private.mcy_teacher_agreement_versions(version_id,body,text_hash) values('teacher-media-0.2',$1,$2)`, [body + '\n- Fictional new term.', hex('0')]);
     await db.query(`update private.mcy_teacher_agreement_current set version_id='teacher-media-0.2', updated_at=now()`);
+    const hash2 = (await one(db, `select text_hash from private.mcy_teacher_agreement_versions where version_id='teacher-media-0.2'`)).text_hash;
     const s = await status(db, T);
     assert.deepEqual([s.status, s.part_a, s.part_b, s.agreed_version, s.current_version], ['needs_reagree', true, true, V1, 'teacher-media-0.2']);
     await refused(() => record(db, T, null, 'agree', true, true, 'personal', crypto.randomUUID(), V1), 'PT409', 'agreement_version_stale');
-    await refused(() => record(db, T, null, 'withdraw', false, true, 'personal', crypto.randomUUID(), V1), 'PT409', 'agreement_version_stale');
+    await refused(() => record(db, T, null, 'agree', true, true, 'personal', crypto.randomUUID(), 'teacher-media-0.2', TEXT_HASH), 'PT409', 'agreement_text_changed');
     await flag(db, true);
     await refused(() => accept(db, I, H.I), 'PT409', 'teacher_media_agreement_required');
-    await record(db, I, H.I, 'agree', true, false, 'first_screen', crypto.randomUUID(), 'teacher-media-0.2');
+    await record(db, I, H.I, 'agree', true, false, 'first_screen', crypto.randomUUID(), 'teacher-media-0.2', hash2);
     assert.deepEqual(await accept(db, I, H.I), { status: 'active', role: 'teacher' });
     // Re-agreeing to the new text with part A only is allowed (B of the old text does not carry over).
-    const r = await record(db, T, null, 'agree', true, false, 'personal', crypto.randomUUID(), 'teacher-media-0.2');
+    const r = await record(db, T, null, 'agree', true, false, 'personal', crypto.randomUUID(), 'teacher-media-0.2', hash2);
     assert.deepEqual([r.changed, r.agreement.status, r.agreement.part_b], [true, 'agreed_a', false]);
-    const row = await one(db, `select text_hash from private.mcy_teacher_agreements where user_id=$1 order by seq desc limit 1`, [T]);
-    assert.equal(row.text_hash, (await one(db, `select text_hash from private.mcy_teacher_agreement_versions where version_id='teacher-media-0.2'`)).text_hash, 'server hash');
+    const row = (await rows(db, T)).at(-1);
+    assert.deepEqual([row.version_id, row.text_hash, row.current_version_id], ['teacher-media-0.2', hash2, 'teacher-media-0.2'], 'server hash');
+  } finally { await db.close(); }
+});
+
+test('withdraw never depends on the build text, and its row names what was agreed plus the version current at withdrawal', async () => {
+  const { db } = await fixture();
+  try {
+    await record(db, T, null, 'agree', true, true, 'personal');
+    const body = (await one(db, `select body from private.mcy_teacher_agreement_versions where version_id=$1`, [V1])).body;
+    await db.query(`insert into private.mcy_teacher_agreement_versions(version_id,body,text_hash) values('teacher-media-0.2',$1,$2)`, [body + '\n- Fictional new term.', hex('0')]);
+    await db.query(`update private.mcy_teacher_agreement_current set version_id='teacher-media-0.2', updated_at=now()`);
+    // The screen still shows 0.1 (an old build) or sends no / a wrong hash: withdrawal works anyway.
+    let r = await record(db, T, null, 'withdraw', false, true, 'personal', req(60), V1, null);
+    assert.deepEqual([r.changed, r.agreement.status, r.agreement.part_a, r.agreement.part_b], [true, 'needs_reagree', true, false]);
+    r = await record(db, T, null, 'withdraw', true, true, 'personal', req(61), 'teacher-media-0.9', hex('9'));
+    assert.deepEqual([r.changed, r.agreement.status, r.agreement.part_a, r.agreement.part_b], [true, 'withdrawn_a', false, false]);
+    const [agreed, withdrawB, withdrawA] = await rows(db, T);
+    assert.deepEqual([agreed.event_kind, agreed.version_id, agreed.text_hash, agreed.current_version_id], ['agree', V1, TEXT_HASH, V1]);
+    for (const w of [withdrawB, withdrawA]) {
+      assert.deepEqual([w.event_kind, w.version_id, w.text_hash, w.current_version_id], ['withdraw', V1, TEXT_HASH, 'teacher-media-0.2'],
+        'a withdrawal names the version and hash agreed to, and the current version separately');
+    }
+    const audits = (await db.query(`select action, metadata from private.audit_events where object_table='mcy_teacher_agreements' and action like '%withdraw' order by created_at`)).rows;
+    assert.deepEqual(audits.map(a => a.metadata), [
+      { role: 'teacher', scope_type: 'global', version: V1, current_version: 'teacher-media-0.2' },
+      { role: 'teacher', scope_type: 'global', version: V1, current_version: 'teacher-media-0.2' }]);
+    // An agree row can never claim a current version other than its own.
+    await denied(() => db.query(`insert into private.mcy_teacher_agreements(user_id,version_id,text_hash,current_version_id,part_a,part_b,event_kind,source,request_id)
+      values($1,$2,$3,'teacher-media-0.2',true,false,'agree','personal',$4)`, [T, V1, TEXT_HASH, req(62)]), '23514');
+  } finally { await db.close(); }
+});
+
+test('lock order: record and activation of the same user take only that auth.users row, first; never an advisory lock', async () => {
+  // PGlite is one backend with one connection, so two transactions cannot run at the same time here. This case therefore checks
+  // (1) statically, in the installed function bodies, that the only per-user lock both writers take is the user's auth.users row and
+  // that it is each one's FIRST lock (accept: FOR UPDATE, then the invitation row; record: FOR NO KEY UPDATE, then reads and
+  // inserts only), that no advisory lock is left anywhere, and that the activation check answers before anything else when the
+  // switch is OFF; (2) at run time, that neither call leaves an advisory lock in pg_locks; and (3) both interleavings in sequence
+  // (withdraw then activate, activate then withdraw) end in success or a PT409 business refusal, never 40P01 or 40001. FOR UPDATE and
+  // FOR NO KEY UPDATE conflict, so on real Postgres the second caller waits for the first to commit on that one row; with a single
+  // lock acquired first by both, no wait-for cycle (deadlock) is possible. A real two-connection run stays a staging check.
+  const { db } = await fixture();
+  try {
+    const def = async sig => (await one(db, `select pg_get_functiondef($1::regprocedure) d`, [sig])).d;
+    const acceptDef = await def('public.mcy_teacher_accept_own_invite(uuid,text,text)');
+    const rec = await def('public.mcy_teacher_agreement_record(uuid,text,text,text,text,boolean,boolean,text,uuid)');
+    const blocks = await def('private.mcy_teacher_agreement_blocks_activation(uuid)');
+    const lockPattern = /\bfor\s+(update|no\s+key\s+update|share|key\s+share)\b|pg_advisory|lock\s+table/gi;
+    const locks = d => [...d.matchAll(lockPattern)].map(m => ({ at: m.index, text: m[0].toLowerCase().replace(/\s+/g, ' ') }));
+    const acceptLocks = locks(acceptDef);
+    assert.deepEqual(acceptLocks.map(l => l.text), ['for update', 'for update'], 'accept: auth.users row, then the invitation row');
+    const acceptFirstTable = acceptDef.search(/\bfrom\s+(private|public|auth)\./);
+    assert.equal(acceptDef.slice(acceptFirstTable, acceptLocks[0].at).trim().startsWith('from auth.users u where u.id = p_actor_id'), true,
+      'accept: auth.users is the first row it touches and locks');
+    assert.ok(acceptDef.indexOf('private.workspace_invites', acceptDef.indexOf('from auth.users')) > acceptLocks[0].at);
+    assert.ok(acceptDef.indexOf('mcy_teacher_agreement_blocks_activation') > acceptLocks[1].at, 'the agreement check runs after both locks');
+    const recLocks = locks(rec);
+    assert.deepEqual(recLocks.map(l => l.text), ['for no key update'], 'record: one lock only');
+    const firstTable = rec.search(/\bfrom\s+(private|public|auth)\./);
+    assert.equal(rec.slice(firstTable, recLocks[0].at).trim().startsWith('from auth.users u where u.id = p_actor_id'), true, 'record: auth.users is the first row it touches');
+    assert.ok(rec.indexOf('mcy_teacher_agreement_actor') > recLocks[0].at, 'record: identity is resolved after the lock');
+    assert.deepEqual(locks(blocks), [], 'the activation check takes no lock of its own');
+    const body = blocks.slice(blocks.indexOf('begin'));
+    assert.match(body, /^begin\s+if not private\.mcy_teacher_agreement_required\(\) then return false; end if;/, 'switch OFF answers first');
+    const helpers = (await db.query(`select p.proname, pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname in ('public','private') and p.proname like 'mcy_teacher_agreement%'`)).rows;
+    for (const h of helpers) assert.doesNotMatch(h.d, /pg_advisory/, `${h.proname}: no advisory lock`);
+    assert.doesNotMatch(acceptDef, /pg_advisory/);
+    for (const h of helpers.filter(x => !/record|list|invite_notice/.test(x.proname))) {
+      assert.deepEqual(locks(h.d).map(l => l.text), [], `${h.proname}: takes no row lock`);
+    }
+
+    // Run time: inside one transaction, neither writer holds an advisory lock.
+    await sendInvite(db, H.I, req(70));
+    await flag(db, true);
+    await db.exec('begin; set local role service_role;');
+    try {
+      await db.query('select public.mcy_teacher_agreement_record($1::uuid,$2,$3,$4,$5,true,false,$6,$7::uuid)', [I, H.I, 'agree', V1, TEXT_HASH, 'first_screen', req(71)]);
+      await db.query('select public.mcy_teacher_accept_own_invite($1::uuid,$2,$3)', [I, H.I, NAME]);
+      await db.exec('reset role;');
+      assert.equal((await one(db, `select count(*)::int c from pg_locks where locktype='advisory' and pid=pg_backend_pid()`)).c, 0);
+    } finally { await db.exec('rollback;'); }
+
+    // Both interleavings, in sequence: only success or PT409, never 40P01/40001.
+    const outcome = fn => fn().then(() => 'ok', e => { assert.ok(!['40P01', '40001'].includes(e.code), `unexpected ${e.code}`); return `${e.code}:${e.message}`; });
+    assert.equal(await outcome(() => accept(db, I, H.I)), 'PT409:teacher_media_agreement_required', 'flag ON, no part A');
+    assert.equal(await outcome(() => record(db, I, H.I, 'agree', true, false, 'first_screen', req(72))), 'ok');
+    assert.equal(await outcome(() => record(db, I, H.I, 'withdraw', true, true, 'first_screen', req(73))), 'ok');
+    assert.equal(await outcome(() => accept(db, I, H.I)), 'PT409:teacher_media_agreement_required', 'withdrawn before activation');
+    assert.equal(await outcome(() => record(db, I, H.I, 'agree', true, false, 'first_screen', req(74))), 'ok');
+    assert.equal(await outcome(() => accept(db, I, H.I)), 'ok');
+    assert.equal(await outcome(() => record(db, I, null, 'withdraw', true, true, 'personal', req(75))), 'ok', 'withdraw after activation');
+  } finally { await db.close(); }
+});
+
+test('switch OFF: the activation check reads nothing but the switch; the invite email notice follows the switch, Owner only', async () => {
+  const { db } = await fixture();
+  try {
+    assert.equal(await notice(db, O), false, 'OFF: no line in the invitation email');
+    await flag(db, true);
+    assert.equal(await notice(db, O), true, 'ON: the approved line is included');
+    for (const actor of [T, L, X, I, null]) await refused(() => notice(db, actor), '42501');
+    // OFF must not even need the agreement tables: with the current pointer unreadable, OFF still answers false and activation works.
+    await flag(db, false);
+    await sendInvite(db, H.I, req(80));
+    await db.exec(`alter table private.mcy_teacher_agreement_current rename to mcy_teacher_agreement_current_hidden;`);
+    try {
+      assert.deepEqual(await accept(db, I, H.I), { status: 'active', role: 'teacher' });
+    } finally { await db.exec(`alter table private.mcy_teacher_agreement_current_hidden rename to mcy_teacher_agreement_current;`); }
   } finally { await db.close(); }
 });
 
