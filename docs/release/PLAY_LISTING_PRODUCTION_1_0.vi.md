@@ -413,9 +413,9 @@ Liên hệ: magicpendigital@gmail.com
 
 (Email liên hệ là địa chỉ công khai đã có trên các trang public; không thêm địa chỉ nào khác.)
 
-### 8.2 Q3 — Owner trả lời 20/12/2026 (chat): đã trả lời, còn một điều kiện
+### 8.2 Q3 — Owner trả lời 20/12/2026 (chat); kiểm mã nguồn: chưa có bằng chứng đồng ý
 
-**Owner 20/12/2026 (chat):** trong video và ảnh chỉ có giảng viên xuất hiện; giảng viên đã đồng ý khi đăng ký tài khoản giảng viên trên MCA. **Điều kiện còn lại (Claude chưa xem được):** điều khoản/biểu mẫu đăng ký giảng viên phải nói rõ phạm vi cho phép dùng hình ảnh và giọng của họ **làm ảnh cửa hàng công khai**, không chỉ để đăng trong app hay trên YouTube. Owner kiểm đoạn chữ đó trước khi chụp ảnh cửa hàng có người; nếu chưa nói rõ thì áp quy tắc bên dưới (chỉ chụp cảnh không có người, hoặc xin giảng viên một dòng xác nhận). Danh sách bên dưới giữ lại để đối chiếu:
+**Owner 20/12/2026 (chat):** trong video và ảnh chỉ có giảng viên xuất hiện; giảng viên đã đồng ý khi đăng ký tài khoản giảng viên trên MCA. **Kiểm mã nguồn 20/12/2026: KHÔNG có bản ghi đồng ý nào của giảng viên cho việc dùng hình ảnh/giọng/tên, kể cả làm ảnh cửa hàng.** Lời mời chỉ kích hoạt im lặng sau khi đăng nhập; chỉ có đồng ý riêng cho ảnh chân dung (trang giảng viên) và chứng chỉ. Vì vậy **chưa dùng hình người làm ảnh cửa hàng Play** cho đến khi có thỏa thuận mới ([bản nháp](drafts/teacher-media-agreement-0.1-draft.vi.md), [kế hoạch](../../plans/active/2026-12-20-teacher-media-agreement.md)) hoặc văn bản đồng ý riêng của giảng viên. Ảnh cửa hàng: chỉ cảnh không có người. Danh sách bên dưới giữ lại để đối chiếu:
 
 1. **Ai xuất hiện** trong từng clip/ảnh định dùng cho ảnh chụp màn hình: Owner, GV1, người mẫu khác, hay người do AI tạo (loại theo Q4). Liệt kê theo từng clip (tên clip/mã trong app, tên người).
 2. **Có đồng ý bằng văn bản** của từng người đó cho phép dùng hình ảnh/giọng làm **ảnh cửa hàng công khai** hay không: ngày, phạm vi, nơi lưu bản đồng ý (đường dẫn hoặc "giữ ở Owner"). Đồng ý cho đăng trên kênh YouTube không tự động là đồng ý dùng làm ảnh cửa hàng Play.
