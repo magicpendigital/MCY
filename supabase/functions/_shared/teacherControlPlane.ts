@@ -430,6 +430,14 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
             if (marked.error || marked.data !== true) return json(503, { error: "invitation_delivery_unconfirmed" });
             return json(200, { status: "existing_account" });
           }
+          // The approved agreement line (Owner Q9) goes in only while the server switch is ON; any failed read leaves it out.
+          let agreementNotice = false;
+          try {
+            const notice = await server.rpc("mcy_teacher_agreement_invite_notice", { p_actor_id: actorId });
+            agreementNotice = !notice.error && notice.data === true;
+          } catch {
+            agreementNotice = false;
+          }
           const send = (dependencies.emailSender ?? createResendSender)(resendKey);
           let accepted = false;
           try {
@@ -437,8 +445,8 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
               from,
               to: email,
               subject: TEACHER_INVITE_EMAIL_SUBJECT,
-              html: teacherInviteEmailHtml(),
-              text: teacherInviteEmailText(),
+              html: teacherInviteEmailHtml({ agreementNotice }),
+              text: teacherInviteEmailText({ agreementNotice }),
               idempotencyKey: `mcy-teacher-invite-${inviteId}`,
             });
           } catch {
