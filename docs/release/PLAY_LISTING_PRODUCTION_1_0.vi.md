@@ -413,9 +413,9 @@ Liên hệ: magicpendigital@gmail.com
 
 (Email liên hệ là địa chỉ công khai đã có trên các trang public; không thêm địa chỉ nào khác.)
 
-### 8.2 Q3 — dữ kiện Owner phải cung cấp (MỞ)
+### 8.2 Q3 — Owner trả lời 20/12/2026 (chat): đã trả lời, còn một điều kiện
 
-Claude không biết và không được đoán các điều dưới đây; chưa có thì chưa chụp ảnh cửa hàng có người:
+**Owner 20/12/2026 (chat):** trong video và ảnh chỉ có giảng viên xuất hiện; giảng viên đã đồng ý khi đăng ký tài khoản giảng viên trên MCA. **Điều kiện còn lại (Claude chưa xem được):** điều khoản/biểu mẫu đăng ký giảng viên phải nói rõ phạm vi cho phép dùng hình ảnh và giọng của họ **làm ảnh cửa hàng công khai**, không chỉ để đăng trong app hay trên YouTube. Owner kiểm đoạn chữ đó trước khi chụp ảnh cửa hàng có người; nếu chưa nói rõ thì áp quy tắc bên dưới (chỉ chụp cảnh không có người, hoặc xin giảng viên một dòng xác nhận). Danh sách bên dưới giữ lại để đối chiếu:
 
 1. **Ai xuất hiện** trong từng clip/ảnh định dùng cho ảnh chụp màn hình: Owner, GV1, người mẫu khác, hay người do AI tạo (loại theo Q4). Liệt kê theo từng clip (tên clip/mã trong app, tên người).
 2. **Có đồng ý bằng văn bản** của từng người đó cho phép dùng hình ảnh/giọng làm **ảnh cửa hàng công khai** hay không: ngày, phạm vi, nơi lưu bản đồng ý (đường dẫn hoặc "giữ ở Owner"). Đồng ý cho đăng trên kênh YouTube không tự động là đồng ý dùng làm ảnh cửa hàng Play.
@@ -423,9 +423,9 @@ Claude không biết và không được đoán các điều dưới đây; chư
 
 **Quy tắc ghi nhận (theo đề xuất): ảnh chụp màn hình cho cửa hàng chỉ dùng những clip có văn bản cho phép.** Clip nào chưa có thì chụp cảnh không có người (màn Hôm nay, 7 ngày làm quen, Check-in, Hành trình, Chia sẻ). Liên quan: [MIN_15_CLIPS_OWNER_TASKS.vi.md](MIN_15_CLIPS_OWNER_TASKS.vi.md).
 
-### 8.3 Q10 — dữ kiện cần quyết trước 31/12 (MỞ)
+### 8.3 Q10 — Owner trả lời 20/12/2026 (chat): Owner tự tạo; còn chọn hộp thư
 
-Cần Owner nói rõ ba điều, rồi Claude mới ghi vào [REVIEWER_ACCOUNT.vi.md](REVIEWER_ACCOUNT.vi.md) và gói nộp:
+**Owner 20/12/2026 (chat):** Owner tự tạo lại tài khoản thử cho người duyệt; Owner hỏi nên dùng hộp thư của email thử hay email liên hệ. **Đề xuất: dùng hộp thư email thử riêng (Owner đã có một địa chỉ riêng cho việc này, địa chỉ KHÔNG ghi vào repo công khai), không dùng email liên hệ công khai `magicpendigital@gmail.com`**, vì email liên hệ nhận thư người dùng thật và đang hiện công khai (trang chính sách, Play); lẫn mã đăng nhập của người duyệt vào đó làm rối và tăng rủi ro lộ. Chờ Owner gật đề xuất này (một câu). Phần 3 dưới đây (ai đổi/xóa mật khẩu và khi nào) vẫn cần Owner nói. Claude sẽ ghi vào [REVIEWER_ACCOUNT.vi.md](REVIEWER_ACCOUNT.vi.md) và gói nộp:
 
 1. **Ai tạo lại** tài khoản thử cho người xét duyệt Play trên backend Production sau khi quyết B1/B2 (Owner tự làm trong Supabase Dashboard, hay giao người khác; Claude không tạo tài khoản và không giữ mật khẩu).
 2. **Hộp thư Magicpen nào** dùng cho tài khoản đó (một hộp riêng cho người xét duyệt; không dùng email người dùng thật, không ghi địa chỉ vào chat hay repo nếu là email cá nhân).
