@@ -64,7 +64,7 @@ export type TeacherAgreementSource = typeof TEACHER_AGREEMENT_SOURCES[number];
 /** Error names the Edge answers for the agreement actions (and accept_invite), by HTTP status. */
 export const TEACHER_AGREEMENT_ERRORS = {
   invalid: ["invalid_agreement"],
-  forbidden: ["workspace_access_required"],
+  forbidden: ["workspace_access_required", "owner_access_required"],
   conflict: ["agreement_version_stale", "agreement_withdraw_required", "media_agreement_required"],
   unavailable: ["agreement_text_unavailable", "teacher_service_unavailable"],
 } as const;

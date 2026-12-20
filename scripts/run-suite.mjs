@@ -67,6 +67,7 @@ export const suites = {
     "test:owner-conflict-migration-contract",
     "test:teacher-control-plane",
     "test:staff-mfa",
+    "test:teacher-media-agreement",
     "test:teacher-migration-contract",
     "test:guest-journal",
     "test:chut",
