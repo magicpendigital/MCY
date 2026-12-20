@@ -93,6 +93,9 @@ Thêm vào chỗ này một câu trung thực về giới hạn kiểm soát (Ow
 ---
 
 ## Danh sách câu hỏi Owner phải trả lời trước khi chép vào `privacy.html`
+
+Owner 20/12/2026 (chat): đồng ý thêm Góp ý vào 0.8 theo đề xuất (giữ 1.000 ký tự, 12 tháng, khách gửi được); đây vẫn chỉ là bản nháp, chưa sửa `public/privacy.html`.
+
 - **A1.** Ngày chốt 0.8, và bản đo lường vào RC2 hay 1.0? (Nếu đo lường chưa có trong bản phát hành thì **không** đưa mục 4 vào trang.)
 - **A2.** Có giữ con số cụ thể (200/60 bài, 1.000 ký tự, 12 tháng) trên trang công khai không?
 - **A3.** Góp ý của khách: chấp nhận "không xóa riêng được, tự xóa sau 12 tháng", hay muốn có đường yêu cầu xóa qua email?
