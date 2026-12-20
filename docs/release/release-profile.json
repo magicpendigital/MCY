@@ -118,10 +118,10 @@
   ],
   "validationResultType": "EvidenceBundleValidation",
   "androidNextRelease": {
-    "versionCode": 10,
-    "versionName": "1.0.8",
-    "label": "RC1",
-    "source": "docs/release/RC1_SCOPE.vi.md section 1 (proposal) and PLAN.md section 3 row 10a (Owner approved running -Build for RC1 with 10 / 1.0.8 on 2026-12-18)",
+    "versionCode": 11,
+    "versionName": "1.0.9",
+    "label": "RC2 (next build after RC1; name 1.0.9 is a placeholder the Owner has not confirmed)",
+    "source": "RELEASE_LEDGER row 10 = RC1 (10 / 1.0.8, built 2026-12-21 from 5b52873); the next build must exceed it, so this moves to 11 (2026-12-21, test play-release-preconditions)",
     "note": "scripts/play-release.ps1 refuses -Build/-DryRun unless -VersionCode and -VersionName equal these values; change both here in a reviewed commit for the next release."
   }
 }
