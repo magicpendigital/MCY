@@ -78,8 +78,8 @@ Xét: giao diện/trợ năng (màn đọc được, nút ≥44px, iOS 15), dữ
 
 ## Progress
 - [x] 1 Owner duyệt chữ (xong 21/12) và màn hình (xong 21/12, mục 13)
-- [ ] 2 Migration và diễn tập
-- [ ] 3 Edge và hằng số
+- [x] 2 Migration và diễn tập (21/12, bản nháp cục bộ `20261221100000_teacher_media_agreement.sql`, CHƯA áp; PGlite PASS 8/8)
+- [x] 3 Edge và hằng số (21/12, `_shared/teacherMediaAgreement.ts` + `teacherMediaAgreementContract.ts`, CHƯA triển khai; API ở mục 14)
 - [ ] 4 Màn đồng ý
 - [ ] 5 Email và panel
 - [ ] 6 Kiểm và đánh giá
@@ -98,3 +98,22 @@ Owner viết: "Duyệt thiết kế", rồi trả lời 9 câu cuối bảng TM7
 | 8 | Người đọc pháp lý | "Tôi đã duyệt nội dung phần rút lại và quyền tác giả" | Owner tự duyệt chữ phần rút lại và quyền tác giả; đây không phải ý kiến pháp lý của người có chuyên môn |
 | 9 | Dòng thêm trong email mời | "Được" | Dòng "Trước bước 3, trang giảng viên sẽ hỏi bạn có đồng ý cho Một chút yoga dùng hình ảnh của bạn hay không. Bạn đọc và chọn trên trang đó; thư này không hỏi và không cần bạn trả lời." |
 Chưa được phép (mỗi việc cần lệnh riêng của Owner): áp migration, triển khai Edge, bật cờ, sửa `privacy.html`/`terms.html`/`delete-account.html`, đẩy lên `origin/main`.
+
+## 14. API (cho người làm màn hình, bước 4-5)
+Tất cả đi qua Edge `teacher-control-plane` (POST, `Authorization: Bearer <token người dùng>`, thân JSON có `action`). Thứ tự kiểm giữ như cũ: token, cổng dự án + `MCY_TEACHER_API_ENABLED`, rồi cổng MFA B10 (`aal2` cho Owner/giảng viên khi cờ MFA bật; người được mời chưa có vai nên đi qua, như `accept_invite`). Mã email do Edge tính từ token đã xác minh, không bao giờ lấy từ thân yêu cầu. Hằng số dùng chung: `supabase/functions/_shared/teacherMediaAgreementContract.ts` (client nhập thẳng file này, như `teacherPortraitContract`): `TEACHER_MEDIA_AGREEMENT_VERSION` = `teacher-media-0.1`, `TEACHER_MEDIA_AGREEMENT_TEXT` (chữ đã duyệt, đúng từng chữ mục 2 bản nháp), `TEACHER_MEDIA_AGREEMENT_TEXT_HASH`, `isTeacherAgreementState`, `isTeacherAgreementList`.
+
+**Trạng thái** (`agreement`): `{ status, part_a, part_b, agreed_version, current_version, current_text_hash, required, last_event_at }`. `status` là một trong: `agreed_a_b` (đồng ý A+B), `agreed_a` (chỉ A), `none` (chưa chọn lần nào), `withdrawn_a` (đã rút A, nên cũng không còn B), `needs_reagree` (đã đồng ý một bản chữ cũ; phải đồng ý lại bản hiện tại). `required` = công tắc `teacher_media_agreement_required` đang bật.
+
+| action | Thân yêu cầu | Trả về 200 | Ai dùng |
+|---|---|---|---|
+| `get_agreement_status` | `{}` | `{ agreement }` | giảng viên đang hoạt động, người được mời (lời mời đã gửi, chưa hết hạn, đúng email) |
+| `record_agreement` | `{ version_id, part_a: true, part_b: boolean, source: "first_screen" \| "personal", request_id: uuid }` | `{ changed, agreement }` | như trên; người được mời chỉ dùng `source: "first_screen"`. Nút "Đồng ý phần B" = gửi lại với `part_b: true` |
+| `withdraw_agreement` | `{ version_id, part: "a" \| "b", source, request_id }` | `{ changed, agreement }` | như trên; `part: "a"` rút cả A và B (Owner câu 4) |
+| `list_agreement_status` | `{}` | `{ agreements: { current_version, current_text_hash, required, teachers: [{ user_id, active, status, part_a, part_b, agreed_version, last_event_at }] } }` | chỉ Owner; không có tên/email, màn hình ghép `user_id` với danh sách giảng viên sẵn có |
+| `accept_invite` (cũ) | như cũ | như cũ | thêm lỗi `409 media_agreement_required` khi công tắc bật mà chưa đồng ý phần A bản hiện tại |
+
+- `request_id`: tạo một uuid cho mỗi lần bấm, gửi lại đúng uuid đó khi thử lại; trùng thì không ghi thêm dòng (`changed: false`). Chọn lại đúng điều đang có cũng trả `changed: false`.
+- Bỏ B khi đang có B phải đi qua `withdraw_agreement` `part: "b"`; gửi `record_agreement` với `part_b: false` lúc đang có B bị từ chối `409 agreement_withdraw_required`.
+- Mã lỗi: `400 invalid_agreement` (thân sai); `403 workspace_access_required` (không phải giảng viên/người được mời hợp lệ) hoặc `403 owner_access_required` (danh sách, không phải Owner); `403 mfa_required` / `mfa_enrollment_required` (cổng B10); `409 agreement_version_stale` (màn hình hiện bản chữ khác bản hiện tại: tải lại chữ rồi hỏi lại); `409 agreement_withdraw_required`; `409 media_agreement_required` (chỉ ở `accept_invite`); `503 agreement_text_unavailable` (chữ trong cơ sở dữ liệu khác chữ của bản build này: không hiện nút đồng ý); `503 teacher_service_unavailable`.
+- Máy chủ chưa làm: chặn soạn/đăng bài khi thiếu phần A (bước 4 phía giao diện; phía máy chủ chưa chặn), và **ẩn bài đã xuất bản khi rút A** (câu 4 còn mở; `private.mcy_teacher_agreement_after_withdraw_a` là chỗ móc, hiện không làm gì).
+- Bật công tắc: một lệnh `update private.feature_flags set enabled = true where flag_key = 'teacher_media_agreement_required'` do Owner ra lệnh riêng, sau khi migration đã áp và màn đồng ý đã có.

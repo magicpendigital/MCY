@@ -1,5 +1,6 @@
 import { projectGateOpen } from "./projectGate.ts";
 import { handleStaffMfaBeforeGate, requireStaffAal2, type StaffMfaFactor } from "./staffMfaGuard.ts";
+import { handleTeacherAgreementAction, isMediaAgreementRequired } from "./teacherMediaAgreement.ts";
 import {
   createResendSender,
   TEACHER_INVITE_EMAIL_SUBJECT,
@@ -277,6 +278,16 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
       const mfaGate = await requireStaffAal2(mfaContext);
       if (mfaGate) return json(mfaGate.status, mfaGate.body);
 
+      // Teacher media agreement (teacherMediaAgreement.ts): after the MFA gate like every other action.
+      const agreement = await handleTeacherAgreementAction(body.action, body, {
+        actorId,
+        email: normalizeEmail(authData.user.email),
+        env: dependencies.env,
+        hashInviteEmail: dependencies.hashInviteEmail,
+        rpc: (name, args) => server.rpc(name, args),
+      });
+      if (agreement) return json(agreement.status, agreement.body);
+
       if (body.action === "list_drafts") {
         const { data, error } = await server.rpc("mcy_teacher_list_own_drafts", { p_actor_id: actorId });
         if (error) return mapRpcFailure(error);
@@ -327,6 +338,7 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
           p_email_hash: emailHash,
           p_public_name: displayName,
         });
+        if (isMediaAgreementRequired(error)) return json(409, { error: "media_agreement_required" });
         if (error) return mapRpcFailure(error);
         if (!isRecord(data) || data.status !== "active") return json(403, { error: "workspace_access_required" });
         return json(200, { status: "active" });
