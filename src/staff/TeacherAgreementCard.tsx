@@ -17,7 +17,7 @@ const FAILED = "Chưa ghi được lựa chọn của bạn. Hãy thử lại sa
 
 const FOCUSABLE = "button:not([disabled]), input:not([disabled]), a[href], [tabindex=\"0\"]";
 
-/** A modal without <dialog>.showModal or inert (iOS 15.0-15.3): focus starts on the safe control, Tab stays inside, Escape cancels. */
+/** A modal without the native dialog element or the inert-attribute trick (iOS 15.0-15.3): focus starts on the safe control, Tab stays inside, Escape cancels. */
 function Dialog({ titleId, title, onCancel, locked, children }: { titleId: string; title: string; onCancel: () => void; locked: boolean; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const cancel = useRef(onCancel); cancel.current = onCancel;
