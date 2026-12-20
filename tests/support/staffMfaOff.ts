@@ -6,7 +6,8 @@ import type { Route } from "@playwright/test";
 
 // `get_agreement_status` (teacher media agreement, 21/12) is the same kind of read: the teacher workspace asks it after the second step,
 // and a server with the agreement switch OFF answers `required: false`, so the workspace opens exactly as before.
-export const STAFF_MFA_READ_ACTIONS = ["staff_mfa_status", "staff_mfa_reset_log", "get_agreement_status"] as const;
+// `list_agreement_status` is the Owner roster's read of the same switch (board TM5).
+export const STAFF_MFA_READ_ACTIONS = ["staff_mfa_status", "staff_mfa_reset_log", "get_agreement_status", "list_agreement_status"] as const;
 
 /** True for the two read-only MFA actions a staff workspace sends on its own (never a write). */
 export function isStaffMfaRead(action: unknown): boolean {
@@ -29,6 +30,10 @@ export function staffMfaOffBody(action: unknown, role: "owner" | "teacher" = "ow
   if (action === "staff_mfa_status") return staffMfaOffStatus(role);
   if (action === "staff_mfa_reset_log") return { items: [] };
   if (action === "get_agreement_status") return { agreement: agreementOffState() };
+  if (action === "list_agreement_status") {
+    const { current_version, current_text_hash } = agreementOffState();
+    return { agreements: { current_version, current_text_hash, required: false, teachers: [] } };
+  }
   return null;
 }
 
