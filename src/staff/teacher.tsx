@@ -9,8 +9,8 @@ import "./teacher.css";
 import { TeacherCollaborationPanel } from "./TeacherCollaborationPanel";
 import { clearLocalForUser } from "./localDraft";
 import { announceStaffMfa, isStaffMfaCode } from "./staffMfa";
-import { getAgreementStatus, mustAsk, type TeacherAgreementState } from "./teacherAgreementApi";
-import { AgreementReadOnlyBanner, AgreementWaitingCard } from "./TeacherAgreementNotices";
+import { agreementReadIsQuiet, getAgreementStatus, mustAsk, type TeacherAgreementState } from "./teacherAgreementApi";
+import { AgreementProblemNotice, AgreementReadOnlyBanner, AgreementWaitingCard } from "./TeacherAgreementNotices";
 const ContentReviewPanel = lazy(() => import("./ContentReviewPanel"));
 const TeacherContentPanel = lazy(() => import("./TeacherContentPanel"));
 const TeacherGuide = lazy(() => import("./TeacherGuide").then(m => ({ default: m.TeacherGuide })));
@@ -279,6 +279,11 @@ export function TeacherWorkspace() {
   // Agreement gate (Owner Q3: the screen comes back at every sign-in, after the second step, until the teacher chooses).
   const [agreementGate, setAgreementGate] = useState<AgreementGate | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  // The agreement could not be read ("read": the first read at sign-in) or reopened ("review": Xem lại thỏa thuận). Shown with a Thử lại button;
+  // a read is repeated, never a write, so a retry cannot record anything twice.
+  const [agreementProblem, setAgreementProblem] = useState<"" | "read" | "review">("");
+  const [agreementChecking, setAgreementChecking] = useState(false);
+  const agreementCheckingRef = useRef(false);
   const gate = agreementGate && agreementGate.userId === sessionUserId ? agreementGate : null;
   const agreementReady = mfaCleared && gate !== null && gate.phase === "done";
   const agreementAsk = mfaCleared && gate !== null && gate.state !== null && (gate.phase === "ask" || reviewing);
@@ -291,13 +296,17 @@ export function TeacherWorkspace() {
   useEffect(() => {
     setAgreementGate(null);
     setReviewing(false);
+    setAgreementProblem("");
     if (!sessionUserId || !mfaCleared) return;
     let active = true;
     void (async () => {
       const result = await getAgreementStatus();
       if (!active) return;
-      // A failed or unreadable answer (flag off on an older server, offline) lets the workspace open: the server still decides.
+      // An answer that says "not required" (switch off) or a server that does not know the action yet lets the workspace open as before: the
+      // server still decides. Any other failure (no network, timeout, 503) also lets it open, but never silently: the notice says the
+      // agreement could not be checked and offers Thử lại.
       const state = result.ok ? result.value : null;
+      setAgreementProblem(!result.ok && !agreementReadIsQuiet(result.failure) ? "read" : "");
       setAgreementGate({ userId: sessionUserId, phase: mustAsk(state) ? "ask" : "done", state, deferred: false });
     })();
     return () => { active = false; };
@@ -562,14 +571,35 @@ export function TeacherWorkspace() {
     : current);
 
   // Open the full-page agreement again ("Xem lại thỏa thuận"), with the state the server holds now.
+  // A failed read does not open an empty page: it says so and keeps the button as "Thử lại".
   const reviewAgreement = useCallback(async () => {
+    if (agreementCheckingRef.current) return;
+    agreementCheckingRef.current = true; setAgreementChecking(true);
     const fresh = await getAgreementStatus();
-    setAgreementGate(current => current && fresh.ok ? { ...current, state: fresh.value } : current);
+    agreementCheckingRef.current = false; setAgreementChecking(false);
+    if (!fresh.ok) { setAgreementProblem("review"); return; }
+    setAgreementProblem("");
+    setAgreementGate(current => current ? { ...current, state: fresh.value } : current);
     setReviewing(true);
   }, []);
+  // "Thử lại" after the first read failed: read again. A first-time ask replaces a waiting card at once; for an active teacher it shows the
+  // read-only banner instead of pulling the page away from what they may be typing.
+  const retryAgreementRead = useCallback(async () => {
+    if (agreementCheckingRef.current) return;
+    agreementCheckingRef.current = true; setAgreementChecking(true);
+    const fresh = await getAgreementStatus();
+    agreementCheckingRef.current = false; setAgreementChecking(false);
+    if (!fresh.ok) { if (agreementReadIsQuiet(fresh.failure)) setAgreementProblem(""); return; }
+    setAgreementProblem("");
+    const ask = mustAsk(fresh.value) && accessStateRef.current !== "active";
+    setAgreementGate(current => current ? { ...current, state: fresh.value, phase: ask ? "ask" : "done" } : current);
+    if (!ask && accessStateRef.current !== "active") setWorkspaceLoad(v => v + 1);
+  }, []);
+  const agreementRetry = agreementProblem === "read" ? retryAgreementRead : reviewAgreement;
   const agreed = (next: TeacherAgreementState) => {
     if (!sessionUserId) return;
     setAgreementGate({ userId: sessionUserId, phase: "done", state: next, deferred: false });
+    setAgreementProblem("");
     setReviewing(false);
     if (accessStateRef.current !== "active") setWorkspaceLoad(v => v + 1);   // an invitee who had put it off (waiting card): try the invitation again now
   };
@@ -610,11 +640,12 @@ export function TeacherWorkspace() {
 
     {backendConfigured && session && <Suspense fallback={mfaCleared ? null : <main className="teacher-main"><section className="teacher-state-card" role="status"><h2>Đang kiểm tra xác minh 2 bước…</h2></section></main>}><StaffMfaGate key={session.user.id} userId={session.user.id} email={session.user.email ?? null} fn="teacher-control-plane" onReady={onMfaReady} onSignOut={() => { void signOut(); }} /></Suspense>}
     {agreementAsk && gate?.state && <Suspense fallback={<main className="teacher-main"><section className="teacher-state-card" role="status"><h2>Đang mở thỏa thuận…</h2></section></main>}><TeacherAgreementScreen key={`ag-${session?.user.id}`} state={gate.state} source={gate.phase === "ask" || accessState !== "active" ? "first_screen" : "personal"} onAgreed={agreed} onLater={later} onState={agreementState} /></Suspense>}
-    {backendConfigured && session && mfaCleared && gate?.phase !== "ask" && accessState === "waiting" && !agreementAsk && <AgreementWaitingCard onReview={() => { void reviewAgreement(); }} onSignOut={() => { void signOut(); }} />}
+    {backendConfigured && session && mfaCleared && gate?.phase !== "ask" && accessState === "waiting" && !agreementAsk && <AgreementWaitingCard onReview={() => { void agreementRetry(); }} onSignOut={() => { void signOut(); }} problem={agreementProblem !== ""} busy={agreementChecking} />}
     {backendConfigured && gate?.phase !== "ask" && accessState !== "waiting" && !agreementAsk && session && mfaCleared && <main className="teacher-main">
       <section className="teacher-intro teacher-workspace-intro teacher-intro-compact"><span className="teacher-kicker">KHÔNG GIAN SOẠN BÀI</span><h1>Bài học của bạn.</h1><div className="teacher-staging-badge"><i />MÔI TRƯỜNG STAGING · KHÔNG PHẢI PRODUCTION</div></section>
       <div className="teacher-layout"><div className="teacher-nav-wrap"><button type="button" className="teacher-menu-button" aria-expanded={menuOpen} aria-controls="teacher-sidebar" onClick={() => setMenuOpen(open => !open)}>Menu</button>
         <nav id="teacher-sidebar" className={menuOpen ? "teacher-sidebar is-open" : "teacher-sidebar"} aria-label="Chức năng giáo viên">{navItem("home", "Việc của tôi")}{navItem("lessons", "Bài video của tôi")}{navItem("courses", "Khóa học của tôi")}{navItem("readings", "Bài đọc của tôi")}{navItem("tracking", "Theo dõi")}{navItem("profile", "Hồ sơ của tôi")}{gate?.state?.required && navItem("personal", "Cá nhân")}<span className="teacher-sidebar-group" aria-hidden="true">Lớp trực tuyến</span>{navItem("live", "Đợt học của tôi")}{navItem("proposals", "Đề xuất lớp")}{accessState !== "denied" && navItem("notifications", <>Thông báo<Suspense fallback={null}><StaffNotifyCount key={session.user.id} userId={session.user.id} /></Suspense></>)}<span className="teacher-sidebar-group" aria-hidden="true">Trợ giúp</span>{navItem("guide", "Hướng dẫn")}<span className="teacher-sidebar-group" aria-hidden="true">Khác</span>{navItem("scripts", "Kịch bản nháp")}{navItem("review", "Duyệt nội dung được giao")}<span className="teacher-sidebar-group" aria-hidden="true">Tài khoản</span>{navItem("account", "Tài khoản")}</nav></div><div className="teacher-layout-main">
+      {agreementProblem !== "" && <AgreementProblemNotice kind={agreementProblem} busy={agreementChecking} onRetry={() => { void agreementRetry(); }} />}
       {readOnly && accessState === "active" && <AgreementReadOnlyBanner onReview={() => { void reviewAgreement(); }} />}
       <div hidden={!panelView}>{loadingWorkspace || accessState === "unknown" ? <section className="teacher-state-card" role="status"><h2>Đang xác minh quyền giảng viên…</h2></section> : accessState === "denied" ? <section className="teacher-state-card"><span className="teacher-kicker">QUYỀN TRUY CẬP</span><h2>Chưa có lời mời giáo viên.</h2><p>{error}</p><p>Email đã xác minh không tự cấp quyền giáo viên. Nếu bạn nghĩ đây là nhầm lẫn, hãy liên hệ Owner qua kênh hỗ trợ đã được xác nhận.</p></section> : <Suspense fallback={<p role="status">Đang mở bài video của tôi…</p>}><TeacherContentPanel key={session.user.id} userId={session.user.id} view={panelView ?? "lessons"} onView={go} readOnly={readOnly && accessState === "active"} /></Suspense>}</div>
       {section === "account" && <Suspense fallback={<p role="status">Đang mở tài khoản…</p>}><StaffMfaDevices key={`mfa-${session.user.id}`} userId={session.user.id} fn="teacher-control-plane" /><TeacherAccountPanel key={session.user.id} userId={session.user.id} wasPending={deletionPending.current} onSignOut={() => { void signOut(); }} onOpenLive={() => go("live")} onDeleted={onAccountDeleted} onPending={onDeletionPending} /></Suspense>}

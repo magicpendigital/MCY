@@ -3,7 +3,8 @@ import {
   isTeacherAgreementList, isTeacherAgreementState,
   type TeacherAgreementListRow, type TeacherAgreementSource, type TeacherAgreementState,
 } from "../../supabase/functions/_shared/teacherMediaAgreementContract";
-import { announceStaffMfa } from "./staffMfa";
+import { timeoutSignal } from "../compat";
+import { announceStaffMfa, isStaffMfaCode } from "./staffMfa";
 
 // Teacher media agreement (plan plans/active/2026-12-20-teacher-media-agreement.md, section 14; screens approved by the Owner on the
 // design canvas boards TM1-TM7). The four Edge actions of `teacher-control-plane`. Every answer is checked against the shared contract
@@ -15,12 +16,15 @@ export type { TeacherAgreementState, TeacherAgreementListRow, TeacherAgreementSo
 export type AgreementFailure = { code: string; network: boolean };
 export type AgreementResult<T> = { ok: true; value: T } | { ok: false; failure: AgreementFailure };
 
-async function call(body: Record<string, unknown>, accountId?: string): Promise<AgreementResult<Record<string, unknown>>> {
+async function call(body: Record<string, unknown>, accountId?: string, timeoutMs?: number): Promise<AgreementResult<Record<string, unknown>>> {
   if (!backendConfigured) return { ok: false, failure: { code: "teacher_workspace_unavailable", network: false } };
+  // Reads carry a deadline so a page never waits for ever (iOS 15: the compat helper, never AbortSignal.timeout). Writes carry none: a write that
+  // was sent may already be recorded, and the same request id is what makes sending it again safe.
+  const deadline = timeoutMs ? timeoutSignal(timeoutMs) : null;
   try {
     const client = accountId ? await getAccountBoundSupabaseClient(accountId) : await getSupabaseClient();
     if (!client) return { ok: false, failure: { code: "teacher_workspace_unavailable", network: false } };
-    const { data, error } = await client.functions.invoke("teacher-control-plane", { body });
+    const { data, error } = await client.functions.invoke("teacher-control-plane", deadline ? { body, signal: deadline.signal } : { body });
     if (error) {
       const context = (error as { context?: unknown }).context;
       if (!(context instanceof Response)) return { ok: false, failure: { code: "teacher_service_unavailable", network: true } };
@@ -36,13 +40,26 @@ async function call(body: Record<string, unknown>, accountId?: string): Promise<
     return { ok: true, value: data as Record<string, unknown> };
   } catch {
     return { ok: false, failure: { code: "teacher_service_unavailable", network: true } };
+  } finally {
+    deadline?.clear();
   }
+}
+
+/** The status read gives up after this long (the abort cuts the request; the race below also covers a hang before the request starts). */
+export const AGREEMENT_STATUS_TIMEOUT_MS = 8000;
+
+function withDeadline<T>(work: Promise<T>, ms: number, onTimeout: T): Promise<T> {
+  return new Promise<T>(resolve => {
+    const timer = setTimeout(() => resolve(onTimeout), ms);
+    work.then(value => { clearTimeout(timer); resolve(value); }, () => { clearTimeout(timer); resolve(onTimeout); });
+  });
 }
 
 const unavailable = (): AgreementResult<never> => ({ ok: false, failure: { code: "teacher_service_unavailable", network: false } });
 
 export async function getAgreementStatus(): Promise<AgreementResult<TeacherAgreementState>> {
-  const result = await call({ action: "get_agreement_status" });
+  const result = await withDeadline(call({ action: "get_agreement_status" }, undefined, AGREEMENT_STATUS_TIMEOUT_MS), AGREEMENT_STATUS_TIMEOUT_MS + 500,
+    { ok: false, failure: { code: "teacher_service_unavailable", network: true } } as AgreementResult<Record<string, unknown>>);
   if (!result.ok) return result;
   return isTeacherAgreementState(result.value.agreement) ? { ok: true, value: result.value.agreement } : unavailable();
 }
@@ -69,6 +86,14 @@ export async function listAgreementStatus(ownerId: string): Promise<AgreementRes
   if (!result.ok) return result;
   return isTeacherAgreementList(result.value.agreements) ? { ok: true, value: result.value.agreements } : unavailable();
 }
+
+/**
+ * A failed status read that is NOT a reason to warn the teacher: a server that does not know the action yet (the switch is off or the Edge is older),
+ * no workspace access (the workspace says so itself), no backend, or the second-step gate (it asks for its own code). Anything else (no network, a
+ * timeout, 503, an unreadable answer) leaves "is part A held?" unknown, and the page says so instead of opening as if nothing happened.
+ */
+export const agreementReadIsQuiet = (failure: AgreementFailure): boolean =>
+  failure.code === "unsupported_action" || failure.code === "workspace_access_required" || failure.code === "teacher_workspace_unavailable" || isStaffMfaCode(failure.code);
 
 /** Part A held for the current text: what lifts the read-only mode. */
 export const holdsPartA = (state: TeacherAgreementState | null): boolean => !!state && (state.status === "agreed_a" || state.status === "agreed_a_b");
