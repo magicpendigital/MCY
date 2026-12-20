@@ -51,7 +51,7 @@ export default function TeacherAgreementScreen({ state, source, onAgreed, onLate
     if (!live.current) return;
     if (result.ok) { pending.current = null; onAgreed(result.value.agreement); return; }
     const { code, network } = result.failure;
-    if (code === "agreement_version_stale" || code === "agreement_withdraw_required") {
+    if (code === "agreement_version_stale" || code === "agreement_text_changed" || code === "agreement_withdraw_required") {
       pending.current = null;
       setA(false); setB(false);
       setPhase("stale");

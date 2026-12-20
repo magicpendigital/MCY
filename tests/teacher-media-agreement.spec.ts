@@ -22,14 +22,16 @@ type Fake = {
   /** What get_agreement_status does instead of answering: 503, a dropped connection, a request that never ends, or an older server that does not know the action. */
   status: "" | "503" | "drop" | "hang" | "unsupported";
   /** What the next record/withdraw does instead of working: a stale answer, the text mismatch, or a lost connection (before or after the write). */
-  next: "" | "stale" | "unavailable" | "drop_before" | "drop_after"; delayMs: number;
+  next: "" | "stale" | "text_changed" | "unavailable" | "drop_before" | "drop_after"; delayMs: number;
+  /** The text hash the server holds when it differs from this build's (a withdraw still works then; only agreeing is refused). */
+  hash: string;
   seen: Set<string>; calls: Record<string, any>[]; activated: boolean;
 };
-const fake = (over: Partial<Fake> = {}): Fake => ({ required: true, active: false, a: false, b: false, written: false, at: null, version: VERSION, old: false, status: "", next: "", delayMs: 0, seen: new Set(), calls: [], activated: false, ...over });
+const fake = (over: Partial<Fake> = {}): Fake => ({ required: true, active: false, a: false, b: false, written: false, at: null, version: VERSION, old: false, status: "", hash: HASH, next: "", delayMs: 0, seen: new Set(), calls: [], activated: false, ...over });
 
 function stateOf(s: Fake) {
   const status = !s.written ? "none" : !s.a ? "withdrawn_a" : s.old ? "needs_reagree" : s.b ? "agreed_a_b" : "agreed_a";
-  return { status, part_a: s.a, part_b: s.b, agreed_version: s.a ? (s.old ? "teacher-media-0.1" : VERSION) : null, current_version: s.version, current_text_hash: HASH, required: s.required, last_event_at: s.at };
+  return { status, part_a: s.a, part_b: s.b, agreed_version: s.a ? (s.old ? "teacher-media-0.1" : VERSION) : null, current_version: s.version, current_text_hash: s.hash, required: s.required, last_event_at: s.at };
 }
 
 async function open(page: Page, s: Fake, viewport?: { width: number; height: number }) {
@@ -64,8 +66,10 @@ async function open(page: Page, s: Fake, viewport?: { width: number; height: num
       const failure = s.next; s.next = "";
       if (failure === "drop_before") return route.abort("failed");
       if (failure === "stale") { s.version = "teacher-media-0.2"; return reply(route, 409, { error: "agreement_version_stale" }); }
+      if (failure === "text_changed") { s.hash = "0".repeat(64); return reply(route, 409, { error: "agreement_text_changed" }); }
       if (failure === "unavailable") return reply(route, 503, { error: "agreement_text_unavailable" });
       if (body.version_id !== s.version) return reply(route, 409, { error: "agreement_version_stale" });
+      if (body.action === "record_agreement" && s.hash !== HASH) return reply(route, 409, { error: "agreement_text_changed" });
       let changed = false;
       if (!s.seen.has(body.request_id)) {
         s.seen.add(body.request_id);
@@ -502,4 +506,40 @@ test("read-only controls keep their reason reachable: aria-disabled and aria-des
   await course.click({ force: true });
   await expect(page.getByRole("heading", { name: "Khóa học của tôi" })).toBeVisible();
   expect((await course.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test("409 agreement_text_changed is handled like a stale text: the choices clear, the text is read again and no consent button is offered for text this page does not hold", async ({ page }) => {
+  const s = fake({ next: "text_changed" });
+  await open(page, s);
+  await boxA(page).check(); await boxB(page).check();
+  await agreeButton(page).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Thỏa thuận vừa được cập nhật nên lựa chọn của bạn chưa được ghi." })).toBeVisible();
+  expect(s.calls.filter(c => c.action === "get_agreement_status").length).toBeGreaterThanOrEqual(2);
+  await expect(page.getByRole("alert").filter({ hasText: "Chưa hiện được văn bản thỏa thuận mới nhất" })).toBeVisible();
+  await expect(agreeButton(page)).toHaveCount(0);
+  await expect(later(page)).toBeEnabled();
+  expect(s.activated).toBe(false);
+  expect(s.a).toBe(false);
+});
+
+test("Cá nhân: agreeing to B on changed text is refused with the stale notice, but a withdraw answers 200 with the different stored text and the card takes it", async ({ page }) => {
+  const s = fake({ active: true, a: true, written: true, at: "2026-12-20T05:00:00Z", next: "text_changed" });
+  await open(page, s);
+  await page.getByRole("button", { name: "Cá nhân", exact: true }).click();
+  const card = page.getByRole("region", { name: "Thỏa thuận hình ảnh", exact: true });
+  await card.getByRole("button", { name: "Đồng ý phần B" }).click();
+  const ask = page.getByRole("dialog", { name: "Đồng ý phần B?" });
+  await ask.getByRole("checkbox").check();
+  await ask.getByRole("button", { name: "Đồng ý phần B" }).click();
+  await expect(ask.getByRole("alert")).toContainText("Thỏa thuận vừa được cập nhật nên lựa chọn của bạn chưa được ghi.");
+  expect(s.b).toBe(false);
+  await ask.getByRole("button", { name: "Hủy" }).click();
+  await expect(card.getByRole("button", { name: "Đồng ý phần B" })).toHaveCount(0);   // the page does not hold the server's text: no B offered
+  await card.getByRole("button", { name: "Rút phần A" }).click();
+  await page.getByRole("dialog", { name: "Rút phần A?" }).getByRole("button", { name: "Rút phần A" }).click();
+  await expect(card.getByRole("status")).toContainText("Đã ghi việc rút phần A ngày 21/12/2026.");   // 200, no error shown
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(card).toContainText("Đã rút");
+  expect(s.a).toBe(false);
+  await expect(page.getByRole("region", { name: "Thông báo về thỏa thuận hình ảnh" })).toContainText("Bạn đang xem ở chế độ chỉ đọc");
 });

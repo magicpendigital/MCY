@@ -97,7 +97,7 @@ export default function TeacherAgreementCard({ state, onState, onReview }: {
       return;
     }
     const { code, network } = result.failure;
-    if (code === "agreement_version_stale" || code === "agreement_withdraw_required") {
+    if (code === "agreement_version_stale" || code === "agreement_text_changed" || code === "agreement_withdraw_required") {
       pending.current = null; setProblem("stale"); setAgreeB(false);
       const fresh = await getAgreementStatus();
       if (live.current && fresh.ok) onState(fresh.value);
