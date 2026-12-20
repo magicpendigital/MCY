@@ -13,7 +13,7 @@ import { ReadingEditor, type ReadingChoice } from "./ReadingEditor";
 import { ReadingUnitPreview } from "./ReadingUnitPreview";
 import type { ReadingUnitContent } from "../../supabase/functions/_shared/readingUnitCandidates";
 import { readLocal, removeLocal } from "./localDraft";
-import { READ_ONLY_REASON } from "./TeacherAgreementNotices";
+import { ReadOnlyReason, readOnlyProps } from "./TeacherAgreementNotices";
 import "./owner.css";
 import "./teacher-wave-a.css";
 
@@ -294,9 +294,9 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
 
   const detail = version && <article className="owner-hub-detail" aria-label={`${isCourse ? "Khóa" : isReading ? "Bài đọc" : "Bài"} · ${version.title}`}>
     <div className="owner-hub-detail-head"><div><h3>{version.title}</h3><p>Phiên bản {version.seq}/{version.latest_seq} · {statusLabel({ status: version.status, review: version.review as Row["review"] })}</p></div>
-      {version.seq === version.latest_seq && <button type="button" disabled={busy || readOnly} onClick={() => edit(version)}>Sửa (phiên bản mới)</button>}
-      {version.status === "draft" && version.seq === version.latest_seq && <button type="button" className="owner-primary" disabled={busy || stale || readOnly} onClick={() => void submitOnly()}>Gửi duyệt</button>}</div>
-    {readOnly && <small className="tma-why" role="note">{READ_ONLY_REASON}</small>}
+      {version.seq === version.latest_seq && <button type="button" disabled={busy} {...readOnlyProps(readOnly, "tma-why-detail")} onClick={() => edit(version)}>Sửa (phiên bản mới)</button>}
+      {version.status === "draft" && version.seq === version.latest_seq && <button type="button" className="owner-primary" disabled={busy || stale} {...readOnlyProps(readOnly, "tma-why-detail")} onClick={() => void submitOnly()}>Gửi duyệt</button>}</div>
+    {readOnly && <ReadOnlyReason id="tma-why-detail" />}
     <div className="owner-detail-tabs" role="group" aria-label="Xem">
       <button type="button" aria-pressed={tab === "content"} onClick={() => setTab("content")}>Nội dung</button>
       <button type="button" aria-pressed={tab === "tracking"} onClick={() => setTab("tracking")}>Theo dõi</button></div>
@@ -314,7 +314,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
         : <><p className="owner-hub-note">{String(version.payload.durationLabel ?? "")} · YouTube {String(version.payload.youtubeId ?? "")}</p>
           <LessonLabelsSummary payload={version.payload} audience="teacher" />
           <p className="owner-hub-note">Bài chỉ tới học viên khi nằm trong một khóa đã được Owner duyệt và bật hiển thị.{" "}
-            <button type="button" disabled={busy || stale || readOnly} onClick={() => { startCourse([version.item_id]); onView("courses"); }}>Tạo khóa với bài này</button></p></>}
+            <button type="button" disabled={busy || stale} {...readOnlyProps(readOnly, "tma-why-detail")} onClick={() => { if (readOnly) return; startCourse([version.item_id]); onView("courses"); }}>Tạo khóa với bài này</button></p></>}
       <section aria-label="Ghi chú của Owner"><h4>Ghi chú của Owner</h4>
         {notes.length === 0 ? <p className="owner-hub-note">Owner chưa có ghi chú cho bài này.</p> : <ul>{notes.map((n, i) => <li key={i}><strong>Phiên bản {n.seq}:</strong> {n.note}</li>)}</ul>}</section>
     </>}
@@ -333,7 +333,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     if (!d || (name === "lesson" ? lessonWork : courseWork)) return null;
     return <div className="tw-todo-item tw-local-card" data-testid={`local-${name}`}><span className="tw-state is-local">Làm dở</span>
       <span><b>{name === "lesson" ? "Bạn đang làm dở một bài video" : "Bạn đang làm dở một khóa"}{d.form.title.trim() ? `: “${d.form.title.trim()}”` : ""}</b><span>Lưu trên máy này, chưa gửi máy chủ. Bắt đầu cái mới sẽ thay phần dở này.</span></span>
-      <span className="tw-todo-actions"><button type="button" className="tw-button" disabled={readOnly} onClick={name === "lesson" ? resumeLesson : resumeCourse}>Làm tiếp</button>
+      <span className="tw-todo-actions"><button type="button" className="tw-button" {...readOnlyProps(readOnly, "tma-why-heading")} onClick={name === "lesson" ? resumeLesson : resumeCourse}>Làm tiếp</button>
         <button type="button" className="tw-button tw-quiet" onClick={() => dropLocal(name)}>{name === "lesson" ? "Bỏ bài dở" : "Bỏ khóa dở"}</button></span></div>;
   };
   return <section className="owner-panel owner-teacher-content" aria-label={heading}>
@@ -344,10 +344,10 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
       onResumeLesson={resumeLesson} onResumeCourse={resumeCourse} onDropLocal={dropLocal} readOnly={readOnly} />}
     {view === "lessons" && <div className="owner-panel-heading"><div><h2>Bài video của tôi</h2>
       <p>Bạn soạn và gửi bài cho Owner duyệt. Owner quyết định bài có hiện trong ứng dụng hay không. Bạn chỉ thấy bài của chính mình.</p></div>
-      <button type="button" className="owner-primary" disabled={busy || readOnly} onClick={startLesson}>Soạn bài mới</button>{readOnly && <small className="tma-why" role="note">{READ_ONLY_REASON}</small>}</div>}
+      <button type="button" className="owner-primary" disabled={busy} {...readOnlyProps(readOnly, "tma-why-heading")} onClick={startLesson}>Soạn bài mới</button>{readOnly && <ReadOnlyReason id="tma-why-heading" />}</div>}
     {view === "courses" && <div className="owner-panel-heading"><div><h2>Khóa học của tôi</h2>
       <p>Gom các bài video của bạn thành một khóa miễn phí, theo thứ tự học. Khóa và từng bài trong khóa đều cần Owner duyệt và bật hiển thị; học viên chỉ thấy những bài đã duyệt.</p></div>
-      <button type="button" className="owner-primary" disabled={busy || readOnly || lessons.length === 0} onClick={() => startCourse([])}>Tạo khóa mới</button>{readOnly && <small className="tma-why" role="note">{READ_ONLY_REASON}</small>}</div>}
+      <button type="button" className="owner-primary" disabled={busy || (!readOnly && lessons.length === 0)} {...readOnlyProps(readOnly, "tma-why-heading")} onClick={() => startCourse([])}>Tạo khóa mới</button>{readOnly && <ReadOnlyReason id="tma-why-heading" />}</div>}
     {view === "readings" && <div className="owner-panel-heading"><div><h2>Bài đọc của tôi</h2>
       <p>Các bài đọc do bạn phụ trách. Bạn sửa chữ và thứ tự các bước, rồi gửi Owner duyệt. Bản đã duyệt đang hiện vẫn giữ nguyên cho tới khi Owner duyệt và bật bản mới. Bạn không tạo bài đọc mới ở đây.</p></div></div>}
     {view === "tracking" && <div className="owner-panel-heading"><div><h2>Theo dõi</h2>

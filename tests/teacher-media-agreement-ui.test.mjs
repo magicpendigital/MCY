@@ -63,3 +63,29 @@ test("a write carries a request id made by the compat helper, never a raw random
   assert.match(read("src/staff/TeacherAgreementScreen.tsx"), /newId\(\)/);
   assert.match(read("src/staff/TeacherAgreementCard.tsx"), /newId\(\)/);
 });
+
+test("a control switched off by the read-only mode never uses the native disabled attribute, so its reason stays reachable", () => {
+  for (const file of ["src/staff/TeacherContentPanel.tsx", "src/staff/TeacherHome.tsx"]) {
+    const source = read(file);
+    assert.ok(!/(?<![-\w])disabled=\{(?:readOnly\b|[^}]*\|\|\s*readOnly\b)/.test(source), `${file}: use readOnlyProps (aria-disabled + aria-describedby), not disabled={... readOnly}`);
+    assert.match(source, /readOnlyProps\(readOnly, (?:"tma-why-|WHY)/);
+  }
+  const notices = read("src/staff/TeacherAgreementNotices.tsx");
+  assert.match(notices, /"aria-disabled": "true", "aria-describedby": reasonId/);
+});
+
+test("the status read has a deadline from the compat helper and the page shows a retry notice for a failed read", () => {
+  const api = read("src/staff/teacherAgreementApi.ts");
+  assert.match(api, /timeoutSignal\(/);
+  assert.match(api, /AGREEMENT_STATUS_TIMEOUT_MS/);
+  const page = read("src/staff/teacher.tsx");
+  assert.match(page, /AgreementProblemNotice/);
+  assert.match(page, /agreementReadIsQuiet/);
+});
+
+test("the withdraw-A copy promises nothing the server does not do yet", () => {
+  const card = read("src/staff/TeacherAgreementCard.tsx");
+  assert.ok(!card.includes("sẽ được gỡ khỏi ứng dụng"));
+  assert.ok(!card.includes("chưa soạn hoặc xuất bản được"));
+  assert.ok(!card.includes("Bạn chưa soạn hoặc xuất bản"));
+});
