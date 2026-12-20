@@ -12,7 +12,7 @@ Ghi nhận này chỉ phản ánh lời Owner ở trên; đây không phải h�
 | OD-02 | MỘT PHẦN | **Mức G5 = S1** (F1 đề xuất). **Cơ chế A/B/C/D: CÒN MỞ** (PL1 không đề xuất cơ chế). | PL1 4b OD-02 |
 | OD-03 | CÒN MỞ | — (F1: chưa phân xử được G9) | PL1 4b OD-03, 4c C2 |
 | OD-04 | CÒN MỞ | — | PL1 4b OD-04 |
-| OD-05 | CÒN MỞ | — (PL1: không có dữ liệu để so A với B) | PL1 4b OD-05 |
+| OD-05 | ĐÃ CÓ TRƯỚC (đính chính 20/12) | **Phương án A** cho chữ đồng ý đo lường (`measurement-review-0.2`). Owner đã chọn trong chat 20/12, trước lời trả lời tổng; PL1 và PLAN.md:55 chưa cập nhật. Vẫn là chữ rà, không phải duyệt pháp lý. | `docs/release/drafts/measurement-consent-copy-review.md` dòng 3; commit `f335b95` |
 | OD-06 | CÒN MỞ | — (O1/T2 nêu A, F1 nêu C cho một finding; không có đề xuất chung) | PL-07, 4b OD-06 |
 | OD-07 | CÒN MỞ | — | PL-08, 4b OD-07 |
 | OD-08 | CÒN MỞ | — | PL1 4b OD-08 |
@@ -24,7 +24,7 @@ Ghi nhận này chỉ phản ánh lời Owner ở trên; đây không phải h�
 | OD-14 | CÒN MỞ | — | PL1 4b OD-14 |
 | OD-15 | CÒN MỞ | — (T2 cho rằng B12 có phủ; PL1 yêu cầu Owner xác nhận) | PL1 4b OD-15 |
 
-**Tóm tắt:** 2 câu ghi đủ (OD-01, OD-11), 1 câu ghi một phần (OD-02), 12 câu còn mở vì không có phương án đề xuất để áp.
+**Tóm tắt:** 3 câu đã có (OD-01, OD-05, OD-11), 1 câu một phần (OD-02), 11 câu còn mở vì không có phương án đề xuất để áp. (Bản đầu ghi 12 câu mở; OD-05 được đính chính sau khi đối chiếu `main`.)
 
 ## Hệ quả của phần đã ghi
 - OD-01 = S1: theo ngưỡng khai báo trước, K-web và K-and-closed giữ "SẴN SÀNG CÓ ĐIỀU KIỆN"; điều kiện Bậc 1 gồm PL-01. Việc chưa kiểm còn lại: bản 1.0.7 của tester có đường check-in này không (PL1 mục 7 #1).
