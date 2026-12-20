@@ -456,7 +456,7 @@ test('compat: the strict id helper refuses without crypto; newId for other calle
 
 test('copy honesty: server-off says nothing is stored and the app asks once a day; one copy version is sent', async () => {
   const copy = await import('../src/i18n/measure.ts');
-  assert.equal(copy.MEASURE_COPY_VERSION, 'measurement-review-0.1');
+  assert.equal(copy.MEASURE_COPY_VERSION, 'measurement-review-0.2');
   assert.equal(MEASURE_CONSENT_VERSION_CURRENT, copy.MEASURE_COPY_VERSION);
   assert.match(copy.viMeasure['measure.serverOff'], /không lưu/);
   assert.match(copy.viMeasure['measure.serverOff'], /mỗi ngày/i);
@@ -467,6 +467,75 @@ test('copy honesty: server-off says nothing is stored and the app asks once a da
   // "Nothing has been sent from this device" only where nothing ever was: never asked or declined, never after turning off.
   assert.match(row, /view\.consent === "unasked" \|\| view\.consent === "declined"/);
   assert.match(row, /measure\.off\.bodyAfter/);
+});
+
+test('consent copy 0.2 is Phương án A of the review draft, word for word (Owner 20/12)', async () => {
+  const { viMeasure, MEASURE_SHEET_ITEMS } = await import('../src/i18n/measure.ts');
+  const draft = await readFile(new URL('../docs/release/drafts/measurement-consent-copy-review.md', import.meta.url), 'utf8');
+  assert.match(draft, /Owner 20\/12 \(chat\): chọn Phương án A/);
+  const block = draft.slice(draft.indexOf('### Phương án A'), draft.indexOf('### Phương án B'));
+  const lines = block.split(/\r?\n/).filter(line => line.startsWith('> ')).map(line => line.slice(2).replace(/\*\*/g, '').trim()).filter(Boolean);
+  const v = viMeasure;
+  const expected = [
+    v['measure.sheet.title'],
+    v['measure.sheet.intro'],
+    ...MEASURE_SHEET_ITEMS.map(key => `• ${v[key]}`),
+    `${v['measure.sheet.notLead']} ${v['measure.sheet.notRest']}`,
+    v['measure.sheet.code'],
+    `${v['measure.sheet.offLead']} ${v['measure.sheet.offPath']}${v['measure.sheet.offRest']}`,
+    `[${v['measure.sheet.agree']}] [${v['measure.sheet.decline']}]`,
+    `${v['measure.sheet.moreLead']} ${v['measure.sheet.moreLink']}`,
+  ];
+  assert.deepEqual(lines, expected);
+  assert.equal(MEASURE_SHEET_ITEMS.length, 5);
+  // The path named in the copy is the real screen: the Profile tab "Cá nhân" and the privacy screen header "Quyền riêng tư".
+  const journey = await import('../src/i18n/journey.ts');
+  const prototype = await readFile(new URL('../src/Prototype.tsx', import.meta.url), 'utf8');
+  const [tab, screen] = v['measure.sheet.offPath'].split(' → ');
+  assert.equal(tab, journey.viJourney['journey.nav.profile']);
+  assert.match(prototype, new RegExp(`privacy: \\{ id: "privacy", header: \\(\\) => <Header title="${screen}"`));
+  // The sheet renders only i18n keys (no literal words), one element per key, so the spec can compare text to source.
+  const sheet = await readFile(new URL('../src/measure/MeasureConsentSheet.tsx', import.meta.url), 'utf8');
+  for (const key of Object.keys(v).filter(key => key.startsWith('measure.sheet.') && !key.startsWith('measure.sheet.item.') && key !== 'measure.sheet.title')) {
+    assert.match(sheet, new RegExp(`data-copy="${key.replace(/\./g, '\\.')}"`), key);
+  }
+  assert.match(sheet, /<ul[^>]*>[\s\S]*MEASURE_SHEET_ITEMS\.map[\s\S]*<li /);
+  assert.doesNotMatch(sheet.slice(sheet.indexOf('return <')), /[àáảãạăâđèéẻẽẹêìíỉĩịòóỏõọôơùúủũụưỳýỷỹỵ]/i, 'no Vietnamese words hard-coded in the sheet markup');
+  assert.doesNotMatch(Object.values(v).join(' '), /ẩn danh tuyệt đối|không thể truy ngược|[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
+});
+
+test('the copy version matches what the Edge and SQL accept, and nothing there pins another version', async () => {
+  const { MEASURE_CONSENT_VERSION } = await import('../supabase/functions/_shared/measureContract.ts');
+  assert.match(MEASURE_CONSENT_VERSION_CURRENT, MEASURE_CONSENT_VERSION, 'the Edge contract accepts the version');
+  const sql = await readFile(new URL('../supabase/migrations/20261218090000_anonymous_measurement.sql', import.meta.url), 'utf8');
+  const check = sql.match(/consent_version text not null check \(consent_version ~ '([^']+)'\)/);
+  assert.ok(check, 'the SQL install table checks the version shape');
+  assert.match(MEASURE_CONSENT_VERSION_CURRENT, new RegExp(check[1]), 'the SQL check accepts the version');
+  // Accepted versions are the Owner's list in private.mcy_measure_config (empty by default); no file pins a version.
+  assert.match(sql, /accepted_consent_versions text\[\] not null default '\{\}'/);
+  const edgeFiles = ['measureContract.ts', 'measureSubmit.ts', 'measureOwner.ts'];
+  for (const file of edgeFiles) {
+    const source = await readFile(new URL(`../supabase/functions/_shared/${file}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /measurement-review-\d/, file);
+  }
+  assert.doesNotMatch(sql, /measurement-review-\d/);
+  const rehearsal = await readFile(new URL('./measure-rehearsal.cjs', import.meta.url), 'utf8');
+  assert.match(rehearsal, new RegExp(`const VERSION = '${MEASURE_CONSENT_VERSION_CURRENT.replace(/\./g, '\\.')}'`), 'the PGlite rehearsal uses the current version');
+});
+
+test('a device that agreed to the old 0.1 text is paused, sends no events, and can still turn off and delete', async () => {
+  const id = uuid();
+  const storage = memoryStorage({ [MEASURE_STORAGE_KEY]: JSON.stringify({ consent: 'granted', installId: id, consentVersion: 'measurement-review-0.1', installDay: '2027-01-01', queue: [] }) });
+  const { client, edge } = make({ storage });
+  assert.equal(client.view().status, 'paused');
+  assert.equal(client.track('checkin_open'), false);
+  await client.appOpen();
+  assert.equal(edge.bodies.filter(body => body.action === 'events').length, 0, 'no events under the old text');
+  assert.equal(await client.optOut(), 'done');
+  const forget = edge.bodies.filter(body => body.action === 'forget');
+  assert.deepEqual(forget, [{ v: 1, action: 'forget', install_id: id }], 'forget carries no consent version');
+  assert.ok(parseMeasureRequest(forget[0]));
+  assert.equal(stored(storage).installId, null);
 });
 
 test('stored state out of shape falls back to "never asked" with nothing kept', () => {

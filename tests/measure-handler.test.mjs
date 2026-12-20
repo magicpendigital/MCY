@@ -13,7 +13,7 @@ import { readBoundedJson, RequestBodyTimeoutError, RequestBodyTooLargeError } fr
 const APP = 'https://motchutyoga.magicpendigital.com';
 const INSTALL = '3f2b8c1e-5a4d-4e7f-9b10-6c2d8e4a1f07';
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const base = (events, extra = {}) => ({ v: 1, action: 'events', install_id: INSTALL, consent_version: 'measurement-review-0.1', platform: 'android', app_version: '1.0.8', events, ...extra });
+const base = (events, extra = {}) => ({ v: 1, action: 'events', install_id: INSTALL, consent_version: 'measurement-review-0.2', platform: 'android', app_version: '1.0.8', events, ...extra });
 const ok = { data: { collecting: true, accepted: 2, duplicates: 0 }, error: null };
 
 function harness(rpcResult) {
@@ -89,7 +89,7 @@ test('shape: every attribute outside the list is refused, whole request, before 
     base(good, { platform: 'windows' }), base(good, { app_version: '1.0' }), base(good, { app_version: '1.0.8-beta' }), base(good, { app_version: 'x'.repeat(30) }),
     base(good, { install_id: 'abc' }), base(good, { install_id: INSTALL.toUpperCase() }), base(good, { consent_version: 'Ok' }), base(good, { consent_version: 'a b c' }),
     { ...base(good), v: 2 }, { ...base(good), action: 'delete' },
-    { v: 1, action: 'forget', install_id: INSTALL, consent_version: 'measurement-review-0.1' }, { v: 1, action: 'forget' },
+    { v: 1, action: 'forget', install_id: INSTALL, consent_version: 'measurement-review-0.2' }, { v: 1, action: 'forget' },
     { v: 1, action: 'events', install_id: INSTALL }, [], null, 'x', 7,
   ];
   for (const body of cases) {
@@ -110,7 +110,7 @@ test('a valid request calls the service-only RPC once with exactly the closed fi
   const r = await h.run();
   assert.deepEqual([r.status, r.body], [200, { ok: true, collecting: true, accepted: 1, duplicates: 1 }]);
   assert.deepEqual(h.calls, [{ name: 'mcy_measure_ingest', args: {
-    p_install_id: INSTALL, p_consent_version: 'measurement-review-0.1', p_platform: 'android', p_app_version: '1.0.8',
+    p_install_id: INSTALL, p_consent_version: 'measurement-review-0.2', p_platform: 'android', p_app_version: '1.0.8',
     p_events: [{ id: uuid(1), name: 'app_open' }, { id: uuid(2), name: 'lesson_start', source: 'chut' }],
   } }]);
   assert.equal(r.headers.get('access-control-allow-origin'), APP);
