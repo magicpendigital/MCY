@@ -125,3 +125,6 @@
 .tma-badge.is-none { background: var(--color-surface-disabled); color: #46564b; }
 .tma-badge.is-out { background: #f3dfd7; color: #6f3426; }
 .tma-badge.is-old { background: #f6efe2; color: #4d3a22; }
+
+/* Review-only buttons keep a 44 px touch target even where the base button style is shorter (found 43 px on main after merge). */
+.teacher-shell.teacher-shell button[aria-disabled="true"] { min-height: 44px; }
