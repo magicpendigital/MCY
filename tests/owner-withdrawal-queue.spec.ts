@@ -279,7 +279,7 @@ for (const code of ["409", "404"] as const) test(`TM9 state G: a ${code} (change
   const before = s.reads.filter(a => a === "list_withdrawal_cases").length;
   await alert.getByRole("button", { name: "Tải lại trang" }).click();
   await expect(alert).toHaveCount(0);
-  expect(s.reads.filter(a => a === "list_withdrawal_cases").length).toBeGreaterThan(before);
+  await expect.poll(() => s.reads.filter(a => a === "list_withdrawal_cases").length).toBeGreaterThan(before);
 });
 
 test("TM9 states E and F: a failed save keeps the reason and resends the same request id; offline disables Gỡ and Giữ", async ({ page }) => {
