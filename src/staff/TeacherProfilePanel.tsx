@@ -9,6 +9,8 @@ import { readPublicItems } from "../../supabase/functions/_shared/teacherCertifi
 import type { PublishedCertificate, PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
 import TeacherPageChecklist, { validPageStatus, type TeacherPageStatus } from "./TeacherPageChecklist";
 const TeacherPagePreview = lazy(() => import("./TeacherPagePreview"));
+import { ReadOnlyNote, ReadOnlyReason, READ_ONLY_REASON, readOnlyProps } from "./TeacherAgreementNotices";
+import { announceAgreementRequired } from "./teacherAgreementApi";
 import "./owner.css";
 import "./teacher-wave-a.css";
 
@@ -33,6 +35,8 @@ const errorText: Record<string, string> = {
   profile_conflict: "Hồ sơ vừa được lưu ở nơi khác. Trang đã tải lại bản mới nhất; hãy kiểm tra rồi lưu lại.",
   invalid_profile: "Có ô chưa hợp lệ. Kiểm tra các ô được đánh dấu.",
   active_teacher_required: "Tài khoản này chưa có quyền giảng viên đang hiệu lực.",
+  // TM10: the server's agreement guard refused the save; the form keeps what was typed.
+  media_agreement_required: READ_ONLY_REASON,
 };
 const day = (iso: string | null) => { if (!iso) return ""; const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(d); };
 // What the server did after saving (fix B5). Every answer says the draft is saved; only "sent" reaches the Owner as a new version.
@@ -95,7 +99,9 @@ export function completeness(profile: TeacherProfile, portrait: string, shownCer
   return { done: rows.filter(r => r.ok).length, total: rows.length, rows };
 }
 
-export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId: string; onOpenCourses?: () => void }) {
+// `readOnly` (TM10 N13, Owner 21/12): part A is not held. The fields stay readable and focusable (readOnly, not disabled); saving is off with the reason.
+const WHY = "tma-why-profile";
+export default function TeacherProfilePanel({ userId, onOpenCourses, readOnly = false }: { userId: string; onOpenCourses?: () => void; readOnly?: boolean }) {
   const [model, setModel] = useState<ReadModel | null>(null);
   const [loadFailed, setLoadFailed] = useState("");
   const [form, setForm] = useState<Form>(() => toForm(emptyProfile()));
@@ -121,6 +127,7 @@ export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId:
         let code = "";
         const response = (failure as { context?: unknown }).context;
         if (response instanceof Response) { try { code = (await response.clone().json()).error ?? ""; } catch { /* unknown */ } }
+        announceAgreementRequired(code);
         return { data: null, code };
       }
       return { data: data && typeof data === "object" ? data as Record<string, unknown> : null, code: "" };
@@ -138,8 +145,10 @@ export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId:
   }, [invoke]);
   useEffect(() => { setModel(null); void load(); }, [load]);
 
-  const edit = (patch: Partial<Form>) => { setForm(f => ({ ...f, ...patch })); setDirty(true); setNotice(""); };
+  const edit = (patch: Partial<Form>) => {
+    if (readOnly) return; setForm(f => ({ ...f, ...patch })); setDirty(true); setNotice(""); };
   const toggle = (key: "languages" | "expertise", id: string) => {
+    if (readOnly) return;
     setForm(f => ({ ...f, [key]: f[key].includes(id) ? f[key].filter(x => x !== id) : f[key].concat(id) }));
     setDirty(true); setNotice("");
   };
@@ -165,7 +174,7 @@ export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId:
 
   // Saves, and sends when complete, in one call. A failed save keeps the text in the form and says so under the button.
   const onSave = async () => {
-    if (busy) return;
+    if (busy || readOnly) return;
     const { profile, problems: found } = fromForm(form);
     setProblems(found); setError(""); setNotice("");
     if (Object.keys(found).length > 0 || !validProfile(profile, false)) { setError("Có ô chưa hợp lệ. Kiểm tra các ô được đánh dấu."); return; }
@@ -194,6 +203,7 @@ export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId:
 
   return <section className="owner-panel teacher-profile" aria-label="Hồ sơ của tôi">
     <div className="owner-panel-heading"><div><span className="owner-kicker">HỒ SƠ CỦA TÔI</span><h2>Học viên thấy gì về bạn</h2></div></div>
+    {readOnly && <ReadOnlyNote page="profile" />}
 
     <TeacherPageChecklist status={status} failed={statusFailed} onRetry={() => void loadStatus()} onOpenCourses={onOpenCourses} audience="teacher" />
     <div className="tpp-meter" data-testid="profile-completeness">
@@ -214,8 +224,8 @@ export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId:
         <label htmlFor={id}>{f.label}{(f.id === "displayName" || f.id === "tagline") ? " *" : ""}</label>
         <span className="tw-hint" id={`${id}-hint`}>{f.hint}</span>
         {f.multiline
-          ? <textarea id={id} aria-describedby={`${id}-hint`} rows={f.id === "story" ? 6 : 3} maxLength={textLimits[f.id]} disabled={busy} value={value} onChange={e => edit({ [f.id]: e.target.value } as Partial<Form>)} />
-          : <input id={id} aria-describedby={`${id}-hint`} maxLength={textLimits[f.id]} disabled={busy} value={value} onChange={e => edit({ [f.id]: e.target.value } as Partial<Form>)} />}
+          ? <textarea id={id} aria-describedby={`${id}-hint`} rows={f.id === "story" ? 6 : 3} maxLength={textLimits[f.id]} disabled={busy} readOnly={readOnly} value={value} onChange={e => edit({ [f.id]: e.target.value } as Partial<Form>)} />
+          : <input id={id} aria-describedby={`${id}-hint`} maxLength={textLimits[f.id]} disabled={busy} readOnly={readOnly} value={value} onChange={e => edit({ [f.id]: e.target.value } as Partial<Form>)} />}
         <span className="tw-hint tw-small">{value.length}/{textLimits[f.id]}</span>
         {problems[f.id] && <span className="owner-error" role="alert">{problems[f.id]}</span>}
       </div>;
@@ -225,26 +235,26 @@ export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId:
       <span className="tw-label-row"><b>Chuyên môn</b></span>
       <span className="tw-hint">Chọn những gì bạn dạy. Danh sách do Owner chốt.</span>
       <div className="tw-chips" role="group" aria-label="Chuyên môn">{expertiseOptions.map(o =>
-        <button key={o.id} type="button" aria-pressed={form.expertise.includes(o.id)} disabled={busy} onClick={() => toggle("expertise", o.id)}>{o.label}</button>)}</div>
+        <button key={o.id} type="button" aria-pressed={form.expertise.includes(o.id)} disabled={busy} {...readOnlyProps(readOnly, WHY)} onClick={() => toggle("expertise", o.id)}>{o.label}</button>)}</div>
     </div>
     <div className="tw-field teacher-profile-field">
       <span className="tw-label-row"><b>Ngôn ngữ dạy *</b></span>
       <div className="tw-chips" role="group" aria-label="Ngôn ngữ dạy">{languageOptions.map(o =>
-        <button key={o.id} type="button" aria-pressed={form.languages.includes(o.id)} disabled={busy} onClick={() => toggle("languages", o.id)}>{o.label}</button>)}</div>
+        <button key={o.id} type="button" aria-pressed={form.languages.includes(o.id)} disabled={busy} {...readOnlyProps(readOnly, WHY)} onClick={() => toggle("languages", o.id)}>{o.label}</button>)}</div>
     </div>
     <div className="tw-row">
       <div className="tw-field teacher-profile-field"><label htmlFor="profile-years">Số năm dạy</label>
-        <input id="profile-years" className="tw-input-short" inputMode="numeric" disabled={busy} value={form.yearsTeaching} onChange={e => edit({ yearsTeaching: e.target.value })} />
+        <input id="profile-years" className="tw-input-short" inputMode="numeric" disabled={busy} readOnly={readOnly} value={form.yearsTeaching} onChange={e => edit({ yearsTeaching: e.target.value })} />
         {problems.yearsTeaching && <span className="owner-error" role="alert">{problems.yearsTeaching}</span>}</div>
       <div className="tw-field teacher-profile-field"><label htmlFor="profile-video">Video giới thiệu (YouTube, không bắt buộc)</label>
-        <input id="profile-video" disabled={busy} value={form.introVideo} placeholder="https://www.youtube.com/watch?v=…" onChange={e => edit({ introVideo: e.target.value })} />
+        <input id="profile-video" disabled={busy} readOnly={readOnly} value={form.introVideo} placeholder="https://www.youtube.com/watch?v=…" onChange={e => edit({ introVideo: e.target.value })} />
         {problems.introVideo && <span className="owner-error" role="alert">{problems.introVideo}</span>}</div>
     </div>
     <div className="tw-field teacher-profile-field">
       <span className="tw-label-row"><b>Liên kết (tối đa {maxSocialLinks})</b></span>
       <span className="tw-hint">Trang cá nhân, kênh YouTube hoặc studio của bạn. Chỉ liên kết https://.</span>
       {Array.from({ length: maxSocialLinks }, (_, i) => <span key={i} className="tw-field">
-        <input aria-label={`Liên kết ${i + 1}`} disabled={busy} maxLength={200} value={form.socialLinks[i] ?? ""}
+        <input aria-label={`Liên kết ${i + 1}`} disabled={busy} readOnly={readOnly} maxLength={200} value={form.socialLinks[i] ?? ""}
           onChange={e => { const links = form.socialLinks.slice(); while (links.length <= i) links.push(""); links[i] = e.target.value; edit({ socialLinks: links }); }} />
         {problems[`social${i}`] && <span className="owner-error" role="alert">{problems[`social${i}`]}</span>}
       </span>)}
@@ -253,7 +263,8 @@ export default function TeacherProfilePanel({ userId, onOpenCourses }: { userId:
     {flagged.length > 0 && <p className="tw-note" data-testid="profile-reminder">Hồ sơ có từ dễ hiểu thành lời hứa chữa trị: <b>{flagged.join(", ")}</b>. MCY không hứa chữa bệnh; Owner sẽ được nhắc xem kỹ các từ này.</p>}
     <div className="teacher-profile-actions">
       <span className="tw-hint">Lưu xong, hồ sơ tự đến Owner. Học viên vẫn thấy bản đã duyệt cho tới khi Owner duyệt bản mới. Sửa tiếp thì bản đang chờ được thay bằng bản mới nhất.</span>
-      <button type="button" className="owner-primary" disabled={busy} onClick={() => void onSave()}>{busy ? "Đang lưu…" : "Lưu hồ sơ"}</button>
+      <button type="button" className="owner-primary" disabled={busy} {...readOnlyProps(readOnly, WHY)} onClick={() => void onSave()}>{busy ? "Đang lưu…" : "Lưu hồ sơ"}</button>
+      {readOnly && <ReadOnlyReason id={WHY} />}
     </div>
     {error && <p className="owner-error" role="alert">{error}</p>}
     {notice && <p className="owner-success" role="status">{notice}</p>}

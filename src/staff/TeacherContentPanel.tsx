@@ -13,7 +13,8 @@ import { ReadingEditor, type ReadingChoice } from "./ReadingEditor";
 import { ReadingUnitPreview } from "./ReadingUnitPreview";
 import type { ReadingUnitContent } from "../../supabase/functions/_shared/readingUnitCandidates";
 import { readLocal, removeLocal } from "./localDraft";
-import { ReadOnlyReason, readOnlyProps } from "./TeacherAgreementNotices";
+import { READ_ONLY_REASON, ReadOnlyReason, readOnlyProps } from "./TeacherAgreementNotices";
+import { announceAgreementRequired } from "./teacherAgreementApi";
 import "./owner.css";
 import "./teacher-wave-a.css";
 
@@ -40,6 +41,8 @@ const errorText: Record<string, string> = {
   course_input: "Khóa cần tên, mô tả và ít nhất một bài video của bạn.",
   content_item_not_found: "Không tìm thấy bài này.",
   youtube_input: "Chưa nhận ra video YouTube. Dán link của video (ví dụ youtube.com/watch?v=… hoặc youtu.be/…) hoặc mã 11 ký tự.",
+  // TM10: the server's agreement guard refused the write; nothing was saved and what was typed stays in the editor.
+  media_agreement_required: READ_ONLY_REASON,
 };
 // W1 / T1 (Owner 28/11): the server's tracking answer for the teacher's own items. Never names the reviewer.
 type Track = { item_id: string; kind: string; shown_seq: number | null; on_app: boolean; history: { event: "submit" | "review"; seq: number | null; at: string; decision?: string }[]; courses: { item_id: string; title: string | null; own: boolean; shown: boolean }[] };
@@ -51,8 +54,8 @@ const decisionText: Record<string, string> = { approved: "đã duyệt", changes
 export type TeacherView = "home" | "lessons" | "courses" | "readings" | "tracking";
 const statusLabel = (r: { status: Row["status"]; review: { decision: string } }) => r.status === "draft" ? "Nháp, chưa gửi" : r.review.decision === "approved" ? "Đã được Owner duyệt" : r.review.decision === "changes_requested" ? "Cần chỉnh sửa" : r.review.decision === "withdrawn" ? "Kết quả duyệt đã rút" : "Đã gửi, chờ Owner duyệt";
 
-// `readOnly` (board TM3, Owner 21/12): the teacher has not agreed to part A of the image agreement. Interface only: creating, editing, sending
-// and resuming are switched off here with the reason shown; what is already published is untouched and the server does not enforce it yet.
+// `readOnly` (board TM3, Owner 21/12): the teacher has not agreed to part A of the image agreement. Creating, editing, sending and resuming
+// are switched off here with the reason shown; the server guard refuses the same writes (409 media_agreement_required, mapped to the reason).
 export default function TeacherContentPanel({ userId, view = "lessons", onView = () => undefined, readOnly = false }: { userId: string; view?: TeacherView; onView?: (view: TeacherView | "guide") => void; readOnly?: boolean }) {
   const [tracking, setTracking] = useState<Map<string, Track> | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -93,6 +96,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
         const response = (failure as { context?: unknown }).context;
         if (response instanceof Response) { try { code = (await response.clone().json()).error ?? ""; } catch { /* unknown */ } }
         if (!valid()) return null;
+        announceAgreementRequired(code);
         if (errorText[code]) { setError(errorText[code]); if (code === "content_conflict") setStale(true); return null; }
         if (write) setStale(true);
         setError(write ? "Chưa xác định thao tác đã được lưu hay chưa. Tải lại để đối chiếu; không tự gửi lại." : "Chưa đọc được dữ liệu từ máy chủ. Thử tải lại.");

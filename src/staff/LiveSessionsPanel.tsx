@@ -6,6 +6,7 @@ import {
   sessionTime, teacherCanChange, toVnInput, validateSessionForm, within24h,
   type LiveCohort, type LiveSession, type SessionFormErrors, type SessionMode, type SessionReasonId, type StaffRole,
 } from "./liveClassesStaff";
+import { ReadOnlyReason, readOnlyProps } from "./TeacherAgreementNotices";
 
 // LC0 sessions of one cohort, shared by the Owner tab and the teacher section (boards LC0 teacher 12, LC0 Owner). The server
 // re-checks the role, the cohort, the revision and the 24-hour rule; hiding a button here is only the second layer.
@@ -48,14 +49,17 @@ export function useLiveRunner(invoke: Invoke, role: StaffRole, signal: (s: Panel
 
 type SessionDialog = { kind: "add" } | { kind: "move" | "link" | "cancel" | "held"; session: LiveSession };
 
-export default function LiveSessions({ cohort, role, busy, run, now }: {
-  cohort: LiveCohort; role: StaffRole; busy: boolean; now: number;
+// `readOnly` (TM10 N14, Owner 21/12): the teacher has not agreed to part A, so adding, moving and linking (live_session_save, refused by
+// the server guard too) are off with the reason; cancelling and marking held stay open so learners are never left without notice.
+const WHY = "tma-why-live";
+export default function LiveSessions({ cohort, role, busy, run, now, readOnly = false }: {
+  cohort: LiveCohort; role: StaffRole; busy: boolean; now: number; readOnly?: boolean;
   run: (body: Record<string, unknown>, scope: RunScope, okText: (data: Record<string, unknown>) => string | null) => Promise<RunOutcome>;
 }) {
   const [dialog, setDialog] = useState<SessionDialog | null>(null);
   const [error, setError] = useState("");
   const closed = cohortClosed(cohort);
-  const open = (d: SessionDialog) => { setError(""); setDialog(d); };
+  const open = (d: SessionDialog) => { if (readOnly && (d.kind === "add" || d.kind === "move" || d.kind === "link")) return; setError(""); setDialog(d); };
   const close = () => { if (!busy) { setDialog(null); setError(""); } };
   const submit = async (body: Record<string, unknown>, okText: (data: Record<string, unknown>) => string | null) => {
     setError("");
@@ -67,7 +71,8 @@ export default function LiveSessions({ cohort, role, busy, run, now }: {
   return <div className="lco-sessions">
     {role === "teacher" && <p className="eao-muted">Thêm, dời hoặc hủy buổi cần báo trước ít nhất 24 giờ. Buổi bắt đầu trong vòng 24 giờ tới: liên hệ quản trị viên.</p>}
     {role === "owner" && <p className="eao-muted">Owner đổi được cả buổi sát giờ; nhật ký ghi là báo muộn khi còn dưới 24 giờ.</p>}
-    {!closed && <div className="eao-actions"><button type="button" disabled={busy} onClick={() => open({ kind: "add" })}>Thêm buổi</button></div>}
+    {!closed && <div className="eao-actions"><button type="button" disabled={busy} {...readOnlyProps(readOnly, WHY)} onClick={() => open({ kind: "add" })}>Thêm buổi</button></div>}
+    {readOnly && <ReadOnlyReason id={WHY} />}
     {cohort.sessions.length === 0 ? <p className="eao-muted">Đợt này chưa có buổi nào.</p>
       : <table className="eao-table"><caption className="eao-sr">Buổi học của đợt</caption>
         <thead><tr><th scope="col">Buổi</th><th scope="col">Thời gian</th><th scope="col">Trạng thái</th><th scope="col">Việc</th></tr></thead>
@@ -83,10 +88,10 @@ export default function LiveSessions({ cohort, role, busy, run, now }: {
               {s.status_reason && <span className="lco-small">Lý do: {s.status_reason}</span>}
               <span className="lco-small">{s.has_link ? "Có link phòng học" : "Chưa có link phòng học"}</span></td>
             <td data-label="Việc">{live ? <span className="eao-row-actions">
-              {change && <button type="button" disabled={busy} onClick={() => open({ kind: "move", session: s })}>Dời giờ</button>}
+              {change && <button type="button" disabled={busy} {...readOnlyProps(readOnly, WHY)} onClick={() => open({ kind: "move", session: s })}>Dời giờ</button>}
               {change && <button type="button" className="ai-btn-danger" disabled={busy} onClick={() => open({ kind: "cancel", session: s })}>Hủy buổi</button>}
               {canMarkHeld(s, now) && <button type="button" disabled={busy} onClick={() => open({ kind: "held", session: s })}>Đánh dấu đã học</button>}
-              <button type="button" disabled={busy} onClick={() => open({ kind: "link", session: s })}>{s.has_link ? "Sửa link" : "Thêm link"}</button>
+              <button type="button" disabled={busy} {...readOnlyProps(readOnly, WHY)} onClick={() => open({ kind: "link", session: s })}>{s.has_link ? "Sửa link" : "Thêm link"}</button>
               {role === "teacher" && late && <span className="lco-row-note">{COPY.notice24Row}</span>}
             </span> : null}</td>
           </tr>;

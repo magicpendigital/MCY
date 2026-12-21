@@ -11,6 +11,7 @@ import {
   LIVE_PROPOSAL_LIMITS, type LiveProposal, type LiveProposalDeclineCode, type LiveProposalKind, type LiveProposalStatus,
 } from "../../supabase/functions/_shared/liveProposalsContract.ts";
 import { COPY as LIVE_COPY } from "./liveClassesStaff.ts";
+import { READ_ONLY_REASON } from "./teacherAgreementCopy.ts";
 import { fromVnInput, toVnInput, vnDay, vnDayTime } from "./earlyAccessOwner.ts";
 
 export { LIVE_PROPOSAL_DECLINE_CODES, LIVE_PROPOSAL_LIMITS, toVnInput, vnDay, vnDayTime };
@@ -349,6 +350,8 @@ export function proposalErrorView(code: string, ctx: { online: boolean; role: "o
     invalid_request: LIVE_COPY.invalid,
     // 503: the database did not answer a write (a read shows the load error with "Thử lại" instead).
     live_unavailable: LIVE_COPY.saveFailed,
+    // TM10: the server's agreement guard refused the save; the dialog keeps what was typed.
+    media_agreement_required: READ_ONLY_REASON,
   };
   if (map[code]) return { ...base, message: map[code] };
   if (code === "network") return { ...base, message: ctx.online ? LIVE_COPY.saveFailedNetwork : LIVE_COPY.offline };
