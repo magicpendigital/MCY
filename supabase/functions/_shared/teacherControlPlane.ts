@@ -1,6 +1,6 @@
 import { projectGateOpen } from "./projectGate.ts";
 import { handleStaffMfaBeforeGate, requireStaffAal2, type StaffMfaFactor } from "./staffMfaGuard.ts";
-import { handleTeacherAgreementAction, isMediaAgreementRequired } from "./teacherMediaAgreement.ts";
+import { handleTeacherAgreementAction, isMediaAgreementRequired, MEDIA_AGREEMENT_REQUIRED_BODY, mediaAgreementGuardEnabled, mediaAgreementTarget, requireMediaAgreement } from "./teacherMediaAgreement.ts";
 import {
   createResendSender,
   TEACHER_INVITE_EMAIL_SUBJECT,
@@ -313,6 +313,12 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
       if (body.action === "save_draft") {
         const draft = safeDraft(body.draft);
         if (!draft) return json(400, { error: "invalid_draft" });
+        // Media agreement write guard (teacherMediaAgreement.ts): Edge variable unset = no call; database switch OFF answers 'off'.
+        const guard = mediaAgreementGuardEnabled(dependencies.env)
+          ? await requireMediaAgreement(mediaAgreementTarget("save_draft", body)!, actorId, (name, args) => server.rpc(name, args))
+          : "ok";
+        if (guard === "required") return json(409, { ...MEDIA_AGREEMENT_REQUIRED_BODY });
+        if (guard === "unavailable") return json(503, { error: "teacher_service_unavailable" });
         const { data, error } = await server.rpc("mcy_teacher_save_own_draft", {
           p_actor_id: actorId,
           p_draft: draft,
