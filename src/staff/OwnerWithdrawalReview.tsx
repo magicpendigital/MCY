@@ -63,8 +63,6 @@ export default function OwnerWithdrawalReview({ userId, loading, failed, item: c
   const field = useRef<HTMLTextAreaElement>(null);
   const caseRef = useRef(current); caseRef.current = current;
   useEffect(() => { title.current?.focus(); }, []);
-  // A fresh read after "Tải lại trang" ends state G.
-  useEffect(() => { if (!loading) setChanged(false); }, [loading]);
 
   const back = <button type="button" className="tma-btn is-sm" onClick={onBack}>← {OWX.back}</button>;
   const header = (extra?: ReactNode) => <div className="owx-review-head">
@@ -205,7 +203,7 @@ export default function OwnerWithdrawalReview({ userId, loading, failed, item: c
         setOffline(false); onReload();
       }}>{OWX.retry}</button></div>}
     {changed && <div className="owner-error owx-retry" role="alert"><span>{OWX.changed}</span>
-      <button type="button" className="tma-btn is-sm" onClick={onReload}>{OWX.reloadPage}</button></div>}
+      <button type="button" className="tma-btn is-sm" onClick={() => { setChanged(false); onReload(); }}>{OWX.reloadPage}</button></div>}
     {done && <div className="owx-state" role="status"><b>{done.title}</b><p>{done.text}</p>{back}</div>}
     <ul className="owx-items">{items.map(card)}</ul>
     {draft && confirmItem && <Dialog titleId="owx-confirm-title" title={draft.decision === "remove" ? OWX.removeTitle : OWX.keepTitle}
