@@ -123,7 +123,17 @@ Tất cả đi qua Edge `teacher-control-plane` (POST, `Authorization: Bearer <t
 - Bật công tắc: một lệnh `update private.feature_flags set enabled = true where flag_key = 'teacher_media_agreement_required'` do Owner ra lệnh riêng, sau khi migration đã áp và màn đồng ý đã có.
 
 ## 15. Việc còn mở sau Q4 (21/12/2026)
-- Q4 đã chốt: Owner duyệt từng việc gỡ bài khi giảng viên rút phần A. Hiện chưa có mã: hook `private.mcy_teacher_agreement_after_withdraw_a` rỗng; Owner chỉ thấy huy hiệu "Đã rút phần A" và nhật ký.
-- Cần làm (chờ Owner duyệt cách làm): báo cho Owner khi có người rút A; một chỗ để Owner xem bài đã xuất bản của giảng viên đó và chọn gỡ/giữ, dùng lại công cụ ẩn/chuyển nội dung đã có ở LC3d nếu được; chữ hộp rút A và banner chỉ đọc nói đúng "Owner sẽ xem và quyết việc gỡ" thay vì hứa tự động gỡ hay hứa giữ nguyên. Mọi chữ đã duyệt chỉ đổi khi Owner đồng ý.
-- Còn chưa quyết (Owner chưa trả lời): người đã thôi dạy có tự rút đồng ý được không (đề xuất: có); khóa "Hồ sơ của tôi" khi thiếu phần A (đề xuất: có); máy chủ từ chối soạn/đăng khi thiếu phần A (chưa có bước trong mục 8).
-- Chưa bật công tắc cho tới khi các mục trên xong.
+Quyết định của Owner (chat, 21/12/2026):
+- Q4: Owner duyệt từng việc gỡ bài khi giảng viên rút phần A (không tự gỡ).
+- Người đã thôi dạy (hoặc công tắc đã tắt) mà có bản ghi đồng ý thì vẫn tự rút đồng ý được trong app.
+- "Hồ sơ của tôi", lớp trực tiếp và đề xuất lớp cũng chỉ đọc khi thiếu phần A.
+- Bản kế tiếp là RC2 = 1.0.9 / versionCode 11.
+- Owner cho phép push, áp migration, triển khai Edge, bật công tắc và sửa trang công khai. Điều kiện của tôi: chỉ bật công tắc khi các việc dưới đây xong và đã kiểm; không bật khi giao diện còn hứa điều máy chủ chưa làm.
+
+Việc cần làm (mỗi việc có mã + test; phần Owner thấy được cần bản thiết kế được duyệt trên canvas, bảng TM8):
+1. Thiết kế (canvas TM8): thông báo cho Owner khi có người rút A; chỗ Owner xem bài đã xuất bản của người đó và chọn gỡ/giữ từng bài; đường rút đồng ý cho người đã thôi dạy; chữ hộp rút A và banner chỉ đọc nói đúng "Owner sẽ xem và quyết việc gỡ bài".
+2. Máy chủ từ chối soạn, gửi duyệt và xuất bản khi thiếu phần A (công tắc bật), cho cả "Hồ sơ của tôi", lớp trực tiếp, đề xuất lớp.
+3. Hook rút phần A: ghi việc chờ Owner (không tự gỡ).
+4. Người có bản ghi đồng ý được đọc và rút đồng ý dù đã thôi dạy hoặc công tắc tắt.
+5. Giao diện theo bản thiết kế TM8; sửa chữ hộp rút A và banner khớp Q4 (chữ đã duyệt chỉ đổi khi Owner đồng ý bản mới).
+6. Áp migration lên staging và triển khai Edge theo skill mcy-supabase-rollout, kiểm quyền hiệu lực, thử hai kết nối đồng thời; rồi mới bật công tắc ở staging.
