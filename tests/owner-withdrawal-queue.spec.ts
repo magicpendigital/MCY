@@ -31,7 +31,7 @@ type Case = { case_id: string; teacher_user_id: string; withdrawn_at: string; st
 type Fake = {
   cases: Case[];
   /** What the next decide does instead of working: a 409, a 503, or a dropped connection before the server saw it. */
-  next: "" | "409" | "503" | "drop";
+  next: "" | "409" | "404" | "503" | "drop";
   /** What withdrawal_summary does: answer, 500, or an older server that does not know the action. */
   summary: "" | "500" | "unsupported";
   decides: Record<string, any>[]; reads: string[];
@@ -43,7 +43,7 @@ const lesson = (id: string, title: string, state: Item["state"] = "waiting", rea
 const baseCases = (): Case[] => [
   { case_id: "c1", teacher_user_id: T1, withdrawn_at: WITHDRAWN, status: "pending", reagreed_at: null, items: [
     lesson("L1", "Thở chậm buổi sáng"),
-    { item_id: "LC1", kind: "live_class", title: "Lớp trực tiếp mẫu", state: "waiting", decided_at: null, reason: null },
+    { item_id: "6a0c1f52-1111-4111-8111-000000000001", kind: "live_class", title: "Lớp trực tiếp mẫu", state: "waiting", decided_at: null, reason: null },
   ] },
   { case_id: "c2", teacher_user_id: T3, withdrawn_at: HANDLED_AT, status: "handled", reagreed_at: null, items: [
     lesson("L2", "Giãn vai mẫu", "removed", "Bài có hình giảng viên."), lesson("L3", "Ngồi thiền mẫu", "kept", "Chỉ có giọng đọc của MCY."),
@@ -83,18 +83,20 @@ async function open(page: Page, s: Fake, viewport?: { width: number; height: num
       if (s.next === "drop") { s.next = ""; return route.abort("connectionreset"); }
       if (s.next === "503") { s.next = ""; return reply(route, 503, { error: "owner_service_unavailable" }); }
       if (s.next === "409") { s.next = ""; return reply(route, 409, { error: "withdrawal_item_changed" }); }
+      if (s.next === "404") { s.next = ""; return reply(route, 404, { error: "withdrawal_item_not_found" }); }
       const replay = s.seen.get(body.request_id);
-      if (replay) return reply(route, 200, { item: replay });
+      if (replay) return reply(route, 200, { item: replay, changed: false });
       const c = s.cases.filter(x => x.case_id === body.case_id)[0];
       const item = c?.items.filter(i => i.item_id === body.item_id)[0];
-      if (!c || !item || item.state !== body.expected_state) return reply(route, 409, { error: "withdrawal_item_changed" });
-      if (item.kind !== "lesson" && body.decision === "remove") return reply(route, 400, { error: "invalid_request" });
+      if (!c || !item) return reply(route, 404, { error: "withdrawal_item_not_found" });
+      if (item.state !== body.expected_state) return reply(route, 409, { error: "withdrawal_item_changed" });
+      if (item.kind !== "lesson" && body.decision === "remove") return reply(route, 400, { error: "withdrawal_decision_not_allowed" });
       const reason = String(body.reason ?? "");
-      if (reason.trim().length < 1 || reason.length > 500) return reply(route, 400, { error: "invalid_request" });
+      if (reason.trim().length < 1 || reason.length > 500) return reply(route, 400, { error: "invalid_withdrawal_request" });
       item.state = body.decision === "remove" ? "removed" : "kept"; item.decided_at = "2026-12-21T05:00:00Z"; item.reason = reason;
       if (c.items.every(i => i.state !== "waiting")) c.status = "handled";
       s.seen.set(body.request_id, { ...item });
-      return reply(route, 200, { item: { ...item } });
+      return reply(route, 200, { item: { ...item }, changed: true, ...(item.state === "removed" ? { snapshotSynced: true } : {}) });
     }
     return reply(route, 400, { error: "unsupported_action" });
   });
@@ -262,8 +264,8 @@ test("TM9: keep shows the ⚑ pháp lý box; deciding the last lesson shows stat
   await expect(tabs(page).getByRole("button", { name: "Giảng viên", exact: true })).toBeVisible();
 });
 
-test("TM9 state G: a 409 withdrawal_item_changed writes nothing and asks to reload; Tải lại trang reads again", async ({ page }) => {
-  const s = fake({ next: "409" });
+for (const code of ["409", "404"] as const) test(`TM9 state G: a ${code} (changed or no longer in the case) writes nothing and asks to reload; Tải lại trang reads again`, async ({ page }) => {
+  const s = fake({ next: code });
   await open(page, s);
   await openReview(page);
   const l1 = card(page, "Thở chậm buổi sáng");

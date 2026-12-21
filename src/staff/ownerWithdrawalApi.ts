@@ -65,13 +65,18 @@ export async function listWithdrawalCases(ownerId: string, filter: WithdrawalFil
 export type DecideInput = { caseId: string; itemId: string; decision: WithdrawalDecision; reason: string; expectedState: WithdrawalItemState; requestId: string };
 export type DecideOutcome = { kind: "ok"; item: WithdrawalItem } | { kind: "changed" } | { kind: "failed"; network: boolean };
 
-/** One decision. `409 withdrawal_item_changed` (PT409 on the server) means nothing was written and the screen must read again. */
+/** Answers that mean the screen is out of date: nothing was written and the screen must read again (state G).
+ *  `409 withdrawal_item_changed` (PT409) and `404 withdrawal_item_not_found` (the item is no longer in that case). */
+const STALE_CODES = new Set(["withdrawal_item_changed", "withdrawal_item_not_found"]);
+
+/** One decision. The server answers `{ item, changed, snapshotSynced? }`; only `item` is used. `400 invalid_withdrawal_request`,
+ *  `400 withdrawal_decision_not_allowed`, `403 owner_access_required` and 503 are state E (nothing written, try again). */
 export async function decideWithdrawalItem(ownerId: string, input: DecideInput): Promise<DecideOutcome> {
   const result = await call(ownerId, {
     action: "decide_withdrawal_item", case_id: input.caseId, item_id: input.itemId, decision: input.decision,
     reason: input.reason.trim(), expected_state: input.expectedState, request_id: input.requestId,
   }, { read: false, announce: true });
-  if (!result.ok) return result.failure.code === "withdrawal_item_changed" ? { kind: "changed" } : { kind: "failed", network: result.failure.network };
+  if (!result.ok) return STALE_CODES.has(result.failure.code) ? { kind: "changed" } : { kind: "failed", network: result.failure.network };
   const item = result.value.item;
   return isWithdrawalItem(item) && item.item_id === input.itemId ? { kind: "ok", item } : { kind: "failed", network: false };
 }

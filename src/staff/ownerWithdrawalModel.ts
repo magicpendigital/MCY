@@ -106,7 +106,8 @@ export function latestCaseFor(cases: readonly WithdrawalCase[], teacherId: strin
 }
 
 /** The reason as it will be sent: trimmed; valid from 1 to 500 characters (counted as the person sees them). */
-export const reasonLength = (text: string): number => Array.from(text.trim()).length;
+// Counted the way the server counts (JavaScript length of the trimmed text), so the counter never lets through what the Edge refuses.
+export const reasonLength = (text: string): number => text.trim().length;
 export const reasonValid = (text: string): boolean => { const n = reasonLength(text); return n >= 1 && n <= REASON_MAX; };
 
 /** Live classes and class proposals only take "keep" (plan section 16; closing or approving them stays with the old buttons). */

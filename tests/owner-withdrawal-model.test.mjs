@@ -67,7 +67,10 @@ test("reason: trimmed, 1 to 500 characters as the person sees them", () => {
   assert.equal(reasonLength(" Giữ "), 3);
   assert.equal(reasonValid("a".repeat(500)), true);
   assert.equal(reasonValid("a".repeat(501)), false);
-  assert.equal(reasonLength("🙂".repeat(500)), 500, "a character outside the basic plane counts once");
+  // The server counts JavaScript length (backend plan section 17, adjustment 5): an emoji counts twice, so the screen never lets through what the Edge refuses.
+  assert.equal(reasonLength("🙂".repeat(250)), 500);
+  assert.equal(reasonValid("🙂".repeat(250)), true);
+  assert.equal(reasonValid("🙂".repeat(251)), false);
 });
 
 test("decisions: live classes and proposals only keep; Q4 change boxes; a case turns handled when nothing waits", () => {
