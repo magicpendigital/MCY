@@ -89,6 +89,7 @@ export const suites = {
     "test:invite-prompt",
     "test:programme",
     "test:play-release",
+    "test:legal-pages",
     "test:release-evidence",
   ],
 };

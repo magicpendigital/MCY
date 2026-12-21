@@ -123,6 +123,7 @@
     "test:feedback": "node --test tests/feedback-handler.test.mjs",
     "test:measure": "node --test tests/measure-handler.test.mjs",
     "test:play-release": "node --test tests/play-release-preconditions.test.mjs",
+    "test:legal-pages": "node --test tests/legal-pages.test.mjs",
     "test:release-evidence": "node --test scripts/release-evidence.test.mjs",
     "test:measure-client": "node --test tests/measure-client.test.mjs",
     "test:measure-owner": "node --test tests/measure-owner-handler.test.mjs",

@@ -8,7 +8,7 @@ Rule summary lives in [AGENTS.md](../../AGENTS.md) ("Branches and outside action
 
 | Branch | Role | Rule |
 |---|---|---|
-| `main` | Single source of truth, builds Vercel Preview | Receives every finished task by `merge --no-ff`. Push only on the Owner's request. |
+| `main` | Single source of truth, builds Vercel Preview | Protected since 2026-12-20 (PL-04): receives every finished task through a pull request (merge commit) with `verify` and `runtime (1/4)`…`(4/4)` green; no direct push, admins included. Merge on the Owner's request. |
 | `production` | Parked Vercel Production branch (= old prototype) | Never push. |
 | `origin/codex-mcy-p1-preview` | Frozen history, fully inside `main` | Never push. Local copy deleted. |
 | `claude/*`, `codex/*`, `mca/*` | One task each, short-lived | Delete after merge. |
@@ -30,9 +30,9 @@ Never reset or overwrite a worktree that has uncommitted changes you did not mak
 
 1. Gates for the risk tier pass (`npm run check:quick` at least; see the review matrix).
 2. `PLAN.md` updated in the same branch.
-3. Commit on the task branch, then from the checkout that has `main`: `git merge --no-ff <branch>`.
-4. Re-run `npm run check:quick` on `main`.
-5. Close out (below). Push only if the Owner asked in this task.
+3. Commit on the task branch, push it, open a PR into `main` and wait for the five required checks (names must match `quality.yml` job names exactly; renaming a job without updating the protection rule blocks every PR). Merge with a merge commit.
+4. After the merge, `git fetch` and re-run `npm run check:quick` on `main`.
+5. Close out (below). Merging the PR needs the Owner's request in this task.
 
 ## Close-out (free space)
 
