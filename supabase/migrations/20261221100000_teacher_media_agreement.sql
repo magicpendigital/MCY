@@ -35,9 +35,15 @@
 --     (this switch still OFF: one extra read, same replies), and only then turn the switch on.
 --   * Former teachers (Owner 21/12): a confirmed user with at least one agreement row may read their state and withdraw (source
 --     'personal') after their role ended, whatever the switch; that grants nothing else, and only teachers and invitees may agree.
---   * NOT BUILT here (Owner Q4 decided 21/12: the Owner reviews each removal; nothing is hidden automatically): the Owner's removal
---     queue. private.mcy_teacher_agreement_after_withdraw_a is the hook the later reviewed migration replaces (contract in plan
---     section 14); today it does nothing, so published lessons stay visible after a withdrawal until the Owner removes them.
+--   * The Owner's review queue after a part-A withdrawal (Owner Q4 decided 21/12 and boards TM8-TM11 approved 21/12, plan sections
+--     16-17): nothing is hidden automatically. private.mcy_teacher_agreement_after_withdraw_a (same transaction as the withdrawal,
+--     never raises) opens ONE case per withdrawal with one item per lesson of that teacher learners can see now, per live class with
+--     enrolled learners and per pending class proposal, all 'waiting'. The Owner decides each item with a mandatory reason
+--     (public.mcy_teacher_agreement_withdrawal_decide): 'remove' hides a lesson through the LC3 hide path
+--     (private.mcy_td_hide_items) in the same transaction; 'keep' only records; live classes and proposals take 'keep' only (their
+--     own reviewed flows end them). Decisions are append-only (a changed mind is a new row with its own reason). A re-agreement to
+--     part A marks the open case handled (reagreed_at) and changes no item. Reads: the Owner's list and counts (with reasons) and
+--     the teacher's own items (results only, never the reasons), also for a former teacher holding agreement rows.
 
 -- 0. Preconditions: nothing of this exists yet, and the function to patch is the one 20261127031613 created.
 do $pre$
@@ -55,6 +61,17 @@ begin
   end if;
   if pg_catalog.to_regclass('private.mcy_content_items') is null then
     raise exception 'teacher_agreement_drift: private.mcy_content_items is missing' using errcode = '55000';
+  end if;
+  -- The removal queue reads the live classes, enrolments and proposals, and hides through the LC3 hide path.
+  if pg_catalog.to_regclass('private.mcy_live_cohorts') is null or pg_catalog.to_regclass('private.mcy_entitlements') is null
+     or pg_catalog.to_regclass('private.mcy_live_cohort_proposals') is null
+     or pg_catalog.to_regprocedure('private.mcy_td_hide_items(uuid,text[])') is null
+     or pg_catalog.to_regprocedure('private.mcy_content_effective(text,text)') is null
+     or pg_catalog.to_regprocedure('private.mcy_content_review_actor(uuid)') is null then
+    raise exception 'teacher_agreement_drift: the live class, proposal or LC3 hide objects are missing' using errcode = '55000';
+  end if;
+  if pg_catalog.to_regclass('private.mcy_teacher_agreement_withdrawal_cases') is not null then
+    raise exception 'teacher_agreement_drift: the withdrawal queue already exists' using errcode = '55000';
   end if;
 end
 $pre$;
@@ -102,6 +119,58 @@ revoke all on table private.mcy_teacher_agreement_versions, private.mcy_teacher_
 revoke all on sequence private.mcy_teacher_agreements_seq_seq from public, anon, authenticated, service_role;
 comment on table private.mcy_teacher_agreements is 'Append-only teacher media agreement events (agree/withdraw, parts A/B, version, server text hash, source). Never a name, an email or the text itself.';
 
+-- The Owner's review queue after a part-A withdrawal. A case is never deleted (except with its account) and only ever gains its
+-- re-agreement mark; an item never changes; a decision row never changes. Item state = its latest decision (none = waiting).
+create table private.mcy_teacher_agreement_withdrawal_cases (
+  id uuid primary key default gen_random_uuid(),
+  teacher_id uuid not null references auth.users(id) on delete cascade,
+  agreement_id uuid not null unique references private.mcy_teacher_agreements(id) on delete cascade,
+  created_at timestamptz not null default pg_catalog.clock_timestamp(),
+  reagreed_at timestamptz,
+  reagree_agreement_id uuid references private.mcy_teacher_agreements(id) on delete cascade,
+  constraint mcy_teacher_agreement_withdrawal_cases_reagree check ((reagreed_at is null) = (reagree_agreement_id is null))
+);
+create index mcy_teacher_agreement_withdrawal_cases_teacher_idx on private.mcy_teacher_agreement_withdrawal_cases (teacher_id, created_at);
+-- At most one case per teacher that no re-agreement has closed yet.
+create unique index mcy_teacher_agreement_withdrawal_cases_open_idx on private.mcy_teacher_agreement_withdrawal_cases (teacher_id)
+  where reagreed_at is null;
+
+create table private.mcy_teacher_agreement_withdrawal_items (
+  case_id uuid not null references private.mcy_teacher_agreement_withdrawal_cases(id) on delete cascade,
+  -- A content item id for a lesson, the cohort id for a live class, the proposal id for a proposal (all match this pattern).
+  item_id text not null check (item_id ~ '^[a-z0-9_-]{1,80}$'),
+  kind text not null check (kind in ('lesson', 'live_class', 'proposal')),
+  -- The title learners saw when the case opened (copied, so the Owner's list still reads after a later edit or deletion).
+  title text not null check (pg_catalog.char_length(title) between 1 and 200),
+  ord integer not null check (ord >= 1),
+  primary key (case_id, item_id)
+);
+
+create table private.mcy_teacher_agreement_withdrawal_decisions (
+  id uuid primary key default gen_random_uuid(),
+  seq bigint generated always as identity unique,
+  case_id uuid not null,
+  item_id text not null,
+  decision text not null check (decision in ('remove', 'keep')),
+  -- The Owner's reason (1-500 characters, not blank). Shown to the Owner only, never to the teacher, never audited.
+  reason text not null check (pg_catalog.char_length(reason) between 1 and 500 and pg_catalog.btrim(reason) <> ''),
+  previous_state text not null check (previous_state in ('waiting', 'removed', 'kept')),
+  hidden integer not null check (hidden >= 0),
+  actor_id uuid not null,
+  request_id uuid not null unique,
+  created_at timestamptz not null default pg_catalog.clock_timestamp(),
+  foreign key (case_id, item_id) references private.mcy_teacher_agreement_withdrawal_items(case_id, item_id) on delete cascade
+);
+create index mcy_teacher_agreement_withdrawal_decisions_item_idx on private.mcy_teacher_agreement_withdrawal_decisions (case_id, item_id, seq);
+
+alter table private.mcy_teacher_agreement_withdrawal_cases enable row level security;
+alter table private.mcy_teacher_agreement_withdrawal_items enable row level security;
+alter table private.mcy_teacher_agreement_withdrawal_decisions enable row level security;
+revoke all on table private.mcy_teacher_agreement_withdrawal_cases, private.mcy_teacher_agreement_withdrawal_items,
+  private.mcy_teacher_agreement_withdrawal_decisions from public, anon, authenticated, service_role;
+revoke all on sequence private.mcy_teacher_agreement_withdrawal_decisions_seq_seq from public, anon, authenticated, service_role;
+comment on table private.mcy_teacher_agreement_withdrawal_decisions is 'Append-only Owner decisions on the review queue after a teacher withdrew media agreement part A (remove/keep, reason, request id).';
+
 -- 2. Guards.
 create function private.mcy_teacher_agreement_no_truncate() returns trigger language plpgsql set search_path = '' as $$
 begin
@@ -142,6 +211,40 @@ begin
 end $$;
 create trigger mcy_teacher_agreement_current_guard before delete on private.mcy_teacher_agreement_current
   for each row execute function private.mcy_teacher_agreement_current_guard();
+
+-- Queue rows: a case only gains its re-agreement mark (once); items and decisions never change. A row is deleted only by the
+-- account deletion cascade (the teacher's account, then its case, then its items and decisions, are already gone).
+create function private.mcy_teacher_agreement_withdrawal_guard() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if tg_table_name = 'mcy_teacher_agreement_withdrawal_cases' then
+    if tg_op = 'UPDATE' and old.reagreed_at is null and new.reagreed_at is not null and new.reagree_agreement_id is not null
+       and new.id = old.id and new.teacher_id = old.teacher_id and new.agreement_id = old.agreement_id
+       and new.created_at = old.created_at then
+      return new;
+    end if;
+    if tg_op = 'DELETE' and not exists (select 1 from auth.users u where u.id = old.teacher_id) then return old; end if;
+  elsif tg_table_name = 'mcy_teacher_agreement_withdrawal_items' then
+    if tg_op = 'DELETE' and not exists (select 1 from private.mcy_teacher_agreement_withdrawal_cases c where c.id = old.case_id) then
+      return old;
+    end if;
+  elsif tg_op = 'DELETE' and not exists (select 1 from private.mcy_teacher_agreement_withdrawal_items i
+      where i.case_id = old.case_id and i.item_id = old.item_id) then
+    return old;
+  end if;
+  raise exception using errcode = '42501', message = 'teacher_agreement_append_only';
+end $$;
+create trigger mcy_teacher_agreement_withdrawal_cases_guard before update or delete on private.mcy_teacher_agreement_withdrawal_cases
+  for each row execute function private.mcy_teacher_agreement_withdrawal_guard();
+create trigger mcy_teacher_agreement_withdrawal_items_guard before update or delete on private.mcy_teacher_agreement_withdrawal_items
+  for each row execute function private.mcy_teacher_agreement_withdrawal_guard();
+create trigger mcy_teacher_agreement_withdrawal_decisions_guard before update or delete on private.mcy_teacher_agreement_withdrawal_decisions
+  for each row execute function private.mcy_teacher_agreement_withdrawal_guard();
+create trigger mcy_teacher_agreement_withdrawal_cases_no_truncate before truncate on private.mcy_teacher_agreement_withdrawal_cases
+  for each statement execute function private.mcy_teacher_agreement_no_truncate();
+create trigger mcy_teacher_agreement_withdrawal_items_no_truncate before truncate on private.mcy_teacher_agreement_withdrawal_items
+  for each statement execute function private.mcy_teacher_agreement_no_truncate();
+create trigger mcy_teacher_agreement_withdrawal_decisions_no_truncate before truncate on private.mcy_teacher_agreement_withdrawal_decisions
+  for each statement execute function private.mcy_teacher_agreement_no_truncate();
 
 -- 3. Version 0.1 (Owner approved the text on 21/12/2026) and the switch, OFF.
 insert into private.mcy_teacher_agreement_versions (version_id, body, text_hash) values ('teacher-media-0.1', $agreement$Cho phép Một chút yoga dùng hình ảnh của bạn
@@ -263,16 +366,114 @@ begin
   raise exception using errcode = '42501', message = 'teacher_agreement_access_required';
 end $$;
 
--- Owner Q4 (decided 21/12/2026): when part A is withdrawn the Owner reviews each removal of the teacher's published content; nothing
--- is hidden automatically. The review queue is a later reviewed migration, which replaces only this body (contract in plan section
--- 14). Inputs: p_user = the teacher whose part A was withdrawn; p_agreement_id = the id of the withdraw row just written. It runs in
--- the same transaction as mcy_teacher_agreement_record, after that row and its audit event, while the caller holds p_user's auth.users
--- row FOR NO KEY UPDATE; it is called for every part-A withdrawal (teacher, invitee or former teacher, switch ON or OFF). It must not
--- raise for a business reason (that would roll the withdrawal back) and must take no lock that could wait on another user's row.
+-- One queue item as JSON. p_owner true adds decided_at and the reason (the Owner's view); the teacher's view never carries them.
+create function private.mcy_teacher_agreement_withdrawal_item(p_case uuid, p_item text, p_owner boolean) returns jsonb
+language sql stable set search_path = '' as $$
+  select pg_catalog.jsonb_build_object('item_id', i.item_id, 'kind', i.kind, 'title', i.title,
+      'state', coalesce(case d.decision when 'remove' then 'removed' when 'keep' then 'kept' end, 'waiting'))
+    || case when p_owner then pg_catalog.jsonb_build_object('decided_at', d.created_at, 'reason', d.reason) else '{}'::jsonb end
+  from private.mcy_teacher_agreement_withdrawal_items i
+  left join lateral (select x.decision, x.created_at, x.reason from private.mcy_teacher_agreement_withdrawal_decisions x
+    where x.case_id = i.case_id and x.item_id = i.item_id order by x.seq desc limit 1) d on true
+  where i.case_id = p_case and i.item_id = p_item
+$$;
+
+-- 'pending' while no re-agreement closed the case and at least one item has no decision yet; else 'handled'.
+create function private.mcy_teacher_agreement_withdrawal_case_status(p_case uuid) returns text
+language sql stable set search_path = '' as $$
+  select case
+    when c.reagreed_at is not null then 'handled'
+    when exists (select 1 from private.mcy_teacher_agreement_withdrawal_items i where i.case_id = c.id
+        and not exists (select 1 from private.mcy_teacher_agreement_withdrawal_decisions d where d.case_id = i.case_id and d.item_id = i.item_id))
+      then 'pending'
+    else 'handled' end
+  from private.mcy_teacher_agreement_withdrawal_cases c where c.id = p_case
+$$;
+
+-- Owner Q4 (decided 21/12/2026), boards TM8-TM11 (approved 21/12): when part A is withdrawn the Owner reviews each item of the
+-- teacher's that learners can see; nothing is hidden here. Inputs: p_user = the teacher whose part A was withdrawn; p_agreement_id
+-- = the id of the withdraw row just written. It runs in the same transaction as mcy_teacher_agreement_record, after that row and its
+-- audit event, while the caller holds p_user's auth.users row FOR NO KEY UPDATE; it is called for every part-A withdrawal (teacher,
+-- invitee or former teacher, switch ON or OFF). It only reads and inserts its own new rows: it takes no row lock and no advisory
+-- lock, so it never waits on another user's row (the foreign keys of its inserts lock only p_user's own rows, already held).
+-- It never raises: the withdrawal must always be written, so any failure here is caught, the queue rows of this call are rolled
+-- back to the inner savepoint, and one audit event with outcome 'failure' (its SQLSTATE only) says the case is missing.
+-- Idempotent: while a case of p_user is not closed by a re-agreement, no second case opens (a withdrawal of A needs A held, which
+-- needs a re-agreement, which closes the case, so this is a safety net).
+-- Items: (1) 'lesson': each video lesson, course group or reading unit the teacher authors with a version learners see now
+-- (private.mcy_content_effective), titled by the newest such version; (2) 'live_class': each open or running class they teach with
+-- at least one active enrolment; (3) 'proposal': each of their pending class proposals.
 create function private.mcy_teacher_agreement_after_withdraw_a(p_user uuid, p_agreement_id uuid) returns void
 language plpgsql set search_path = '' as $$
+declare
+  v_case uuid;
+  v_lessons integer := 0;
+  v_classes integer := 0;
+  v_proposals integer := 0;
 begin
-  return;
+  begin
+    if exists (select 1 from private.mcy_teacher_agreement_withdrawal_cases c where c.teacher_id = p_user and c.reagreed_at is null) then
+      return;
+    end if;
+    insert into private.mcy_teacher_agreement_withdrawal_cases (teacher_id, agreement_id) values (p_user, p_agreement_id)
+    returning id into v_case;
+    with lessons as (
+      select i.item_id,
+        (select v.title from private.mcy_content_versions v where v.item_id = i.item_id
+          and private.mcy_content_effective(v.item_id, v.content_hash) order by v.seq desc limit 1) as title
+      from private.mcy_content_items i
+      where i.author_kind = 'teacher' and i.author_id = p_user and i.kind in ('video_lesson', 'course_group', 'reading_unit')),
+    classes as (
+      select c.id::text as item_id, c.title, c.created_at from private.mcy_live_cohorts c
+      where c.teacher_id = p_user and c.status in ('open', 'active')
+        and exists (select 1 from private.mcy_entitlements e where e.subject_kind = 'cohort' and e.cohort_id = c.id and e.status = 'active'
+          and (e.valid_until is null or e.valid_until > pg_catalog.now()))),
+    proposals as (
+      select p.id::text as item_id, p.title, p.created_at from private.mcy_live_cohort_proposals p
+      where p.teacher_id = p_user and p.status = 'pending'),
+    all_items as (
+      select l.item_id, 'lesson' as kind, l.title, 1 as grp, null::timestamptz as at from lessons l where l.title is not null
+      union all select c.item_id, 'live_class', c.title, 2, c.created_at from classes c
+      union all select p.item_id, 'proposal', p.title, 3, p.created_at from proposals p),
+    ins as (
+      insert into private.mcy_teacher_agreement_withdrawal_items (case_id, item_id, kind, title, ord)
+      select v_case, a.item_id, a.kind, pg_catalog.left(pg_catalog.btrim(a.title), 200),
+        (pg_catalog.row_number() over (order by a.grp, a.at, a.title, a.item_id))::integer
+      from all_items a
+      returning kind)
+    select count(*) filter (where kind = 'lesson'), count(*) filter (where kind = 'live_class'), count(*) filter (where kind = 'proposal')
+    into v_lessons, v_classes, v_proposals from ins;
+    insert into private.audit_events (actor_id, actor_type, action, object_schema, object_table, object_id, outcome, metadata)
+    values (p_user, 'user', 'teacher.media_agreement.withdrawal_case', 'private', 'mcy_teacher_agreement_withdrawal_cases', v_case,
+      'success', pg_catalog.jsonb_build_object('lessons', v_lessons, 'live_classes', v_classes, 'proposals', v_proposals));
+  exception when others then
+    begin
+      insert into private.audit_events (actor_id, actor_type, action, object_schema, object_table, object_id, outcome, metadata)
+      values (p_user, 'system', 'teacher.media_agreement.withdrawal_case', 'private', 'mcy_teacher_agreements', p_agreement_id,
+        'failure', pg_catalog.jsonb_build_object('sqlstate', sqlstate));
+    exception when others then
+      null;
+    end;
+  end;
+end $$;
+
+-- A re-agreement to part A (any agree row) closes the teacher's open case: reagreed_at is set, no item and no decision changes, and
+-- nothing that was removed comes back (the Owner shows it again through the usual reviewed visibility switch). Same transaction and
+-- same per-user lock as the agree row; it updates only p_user's own case rows.
+create function private.mcy_teacher_agreement_after_agree(p_user uuid, p_agreement_id uuid) returns void
+language plpgsql set search_path = '' as $$
+declare
+  v_case uuid;
+begin
+  update private.mcy_teacher_agreement_withdrawal_cases c
+  set reagreed_at = pg_catalog.clock_timestamp(), reagree_agreement_id = p_agreement_id
+  where c.teacher_id = p_user and c.reagreed_at is null
+  returning c.id into v_case;
+  if v_case is not null then
+    insert into private.audit_events (actor_id, actor_type, action, object_schema, object_table, object_id, outcome, metadata)
+    values (p_user, 'user', 'teacher.media_agreement.withdrawal_case_reagreed', 'private', 'mcy_teacher_agreement_withdrawal_cases',
+      v_case, 'success', '{}'::jsonb);
+  end if;
 end $$;
 
 -- Used by the patched mcy_teacher_accept_own_invite. Switch OFF: answers false before reading or locking anything else, so the
@@ -388,6 +589,8 @@ begin
     pg_catalog.jsonb_build_object('role', v_role, 'scope_type', 'global', 'version', v_row_version, 'current_version', v_current));
   if p_event = 'withdraw' and v_write_a then
     perform private.mcy_teacher_agreement_after_withdraw_a(p_actor_id, v_id);
+  elsif p_event = 'agree' then
+    perform private.mcy_teacher_agreement_after_agree(p_actor_id, v_id);
   end if;
   return pg_catalog.jsonb_build_object('changed', true, 'agreement', private.mcy_teacher_agreement_state(p_actor_id));
 end $$;
@@ -483,19 +686,158 @@ begin
   return 'agreed';
 end $$;
 
+-- The Owner's review queue (plan section 16). Owner only (private.mcy_content_review_actor; everyone else 42501).
+-- List: the cases of one filter ('pending' or 'handled'), newest first (at most 200), each with all its items in order, every item
+-- with its state, the time of its latest decision and that decision's reason; plus the pending counts of the summary.
+create function public.mcy_teacher_agreement_withdrawal_summary(p_actor_id uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if private.mcy_content_review_actor(p_actor_id) is distinct from 'owner' then
+    raise exception using errcode = '42501', message = 'owner_access_required';
+  end if;
+  return (select pg_catalog.jsonb_build_object('pending_cases', count(*)::integer,
+      'pending_items', coalesce(sum((select count(*) from private.mcy_teacher_agreement_withdrawal_items i where i.case_id = c.id
+        and not exists (select 1 from private.mcy_teacher_agreement_withdrawal_decisions d where d.case_id = i.case_id and d.item_id = i.item_id))), 0)::integer)
+    from private.mcy_teacher_agreement_withdrawal_cases c
+    where private.mcy_teacher_agreement_withdrawal_case_status(c.id) = 'pending');
+end $$;
+
+create function public.mcy_teacher_agreement_withdrawal_list(p_actor_id uuid, p_filter text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_cases jsonb;
+begin
+  if private.mcy_content_review_actor(p_actor_id) is distinct from 'owner' then
+    raise exception using errcode = '42501', message = 'owner_access_required';
+  end if;
+  if p_filter is null or p_filter not in ('pending', 'handled') then
+    raise exception using errcode = '22023', message = 'invalid_withdrawal_request';
+  end if;
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('case_id', c.id, 'teacher_user_id', c.teacher_id,
+      'withdrawn_at', c.created_at, 'status', c.status, 'reagreed_at', c.reagreed_at,
+      'items', coalesce((select pg_catalog.jsonb_agg(private.mcy_teacher_agreement_withdrawal_item(i.case_id, i.item_id, true) order by i.ord)
+        from private.mcy_teacher_agreement_withdrawal_items i where i.case_id = c.id), '[]'::jsonb)) order by c.created_at desc, c.id), '[]'::jsonb)
+  into v_cases
+  from (select c0.*, private.mcy_teacher_agreement_withdrawal_case_status(c0.id) as status
+        from private.mcy_teacher_agreement_withdrawal_cases c0
+        where private.mcy_teacher_agreement_withdrawal_case_status(c0.id) = p_filter
+        order by c0.created_at desc, c0.id limit 200) c;
+  return pg_catalog.jsonb_build_object('cases', v_cases) || public.mcy_teacher_agreement_withdrawal_summary(p_actor_id);
+end $$;
+
+-- One Owner decision on one item. p_decision 'remove' (lessons only) hides the lesson for learners through the LC3 hide path in this
+-- transaction (Editor's choice entry dropped, a display event written; the Edge then republishes the learner snapshot); 'keep' only
+-- records. p_reason is required (1-500 characters, not blank). p_expected_state is the state the Owner's screen showed: any other
+-- current state is PT409 withdrawal_item_changed (nothing written). Deciding what the item already is writes nothing (changed false).
+-- Both remove -> keep and keep -> remove are allowed, each as a new row with its own reason; keep after remove does NOT show the lesson
+-- again (the Owner uses the usual reviewed visibility switch). A repeated p_request_id answers the item without a second row; the same
+-- request id for another item or decision is 22023. Lock order: for 'remove', the display-config advisory lock and then the item's
+-- content lock (the order of public.mcy_teacher_content_hide and the LC3 execute), then the queue item row FOR UPDATE, so two
+-- decisions on one item run one after the other. Answer: {changed, replayed, hidden, item} (item with decided_at and reason).
+create function public.mcy_teacher_agreement_withdrawal_decide(p_actor_id uuid, p_case_id uuid, p_item_id text, p_decision text,
+  p_reason text, p_expected_state text, p_request_id uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_kind text;
+  v_state text;
+  v_prior record;
+  v_hidden integer := 0;
+  v_id uuid;
+begin
+  if private.mcy_content_review_actor(p_actor_id) is distinct from 'owner' then
+    raise exception using errcode = '42501', message = 'owner_access_required';
+  end if;
+  if p_case_id is null or p_item_id is null or p_item_id !~ '^[a-z0-9_-]{1,80}$' or p_decision is null
+     or p_decision not in ('remove', 'keep') or p_reason is null or pg_catalog.char_length(p_reason) not between 1 and 500
+     or pg_catalog.btrim(p_reason) = '' or p_expected_state is null or p_expected_state not in ('waiting', 'removed', 'kept')
+     or p_request_id is null then
+    raise exception using errcode = '22023', message = 'invalid_withdrawal_request';
+  end if;
+  if p_decision = 'remove' then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-display-config', 0));
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-content-item:' || p_item_id, 0));
+  end if;
+  select i.kind into v_kind from private.mcy_teacher_agreement_withdrawal_items i
+  where i.case_id = p_case_id and i.item_id = p_item_id for update;
+  if v_kind is null then
+    raise exception using errcode = 'PT404', message = 'withdrawal_item_not_found';
+  end if;
+  -- Re-checked after the wait: the Owner may have lost the role meanwhile.
+  if private.mcy_content_review_actor(p_actor_id) is distinct from 'owner' then
+    raise exception using errcode = '42501', message = 'owner_access_required';
+  end if;
+  select d.case_id, d.item_id, d.decision into v_prior from private.mcy_teacher_agreement_withdrawal_decisions d
+  where d.request_id = p_request_id;
+  if found then
+    if v_prior.case_id <> p_case_id or v_prior.item_id <> p_item_id or v_prior.decision <> p_decision then
+      raise exception using errcode = '22023', message = 'invalid_withdrawal_request';
+    end if;
+    return pg_catalog.jsonb_build_object('changed', false, 'replayed', true, 'hidden', 0,
+      'item', private.mcy_teacher_agreement_withdrawal_item(p_case_id, p_item_id, true));
+  end if;
+  if p_decision = 'remove' and v_kind <> 'lesson' then
+    raise exception using errcode = '22023', message = 'withdrawal_decision_not_allowed';
+  end if;
+  v_state := private.mcy_teacher_agreement_withdrawal_item(p_case_id, p_item_id, false) ->> 'state';
+  if v_state <> p_expected_state then
+    raise exception using errcode = 'PT409', message = 'withdrawal_item_changed';
+  end if;
+  if (p_decision = 'remove' and v_state = 'removed') or (p_decision = 'keep' and v_state = 'kept') then
+    return pg_catalog.jsonb_build_object('changed', false, 'replayed', false, 'hidden', 0,
+      'item', private.mcy_teacher_agreement_withdrawal_item(p_case_id, p_item_id, true));
+  end if;
+  if p_decision = 'remove' then
+    v_hidden := private.mcy_td_hide_items(p_actor_id, array[p_item_id]);
+  end if;
+  insert into private.mcy_teacher_agreement_withdrawal_decisions (case_id, item_id, decision, reason, previous_state, hidden, actor_id,
+    request_id)
+  values (p_case_id, p_item_id, p_decision, p_reason, v_state, v_hidden, p_actor_id, p_request_id)
+  returning id into v_id;
+  insert into private.audit_events (actor_id, actor_type, action, object_schema, object_table, object_id, outcome, request_id, metadata)
+  values (p_actor_id, 'user', 'teacher.media_agreement.withdrawal_decision', 'private', 'mcy_teacher_agreement_withdrawal_decisions',
+    v_id, 'success', p_request_id::text, pg_catalog.jsonb_build_object('case_id', p_case_id, 'kind', v_kind, 'decision', p_decision,
+      'previous_state', v_state, 'hidden', v_hidden));
+  return pg_catalog.jsonb_build_object('changed', true, 'replayed', false, 'hidden', v_hidden,
+    'item', private.mcy_teacher_agreement_withdrawal_item(p_case_id, p_item_id, true));
+end $$;
+
+-- The teacher's own items (board TM10): each item of their cases once (the newest case wins), with its state only; never the
+-- Owner's reason or the decision time. An active teacher, an invitee or a former teacher holding agreement rows
+-- (private.mcy_teacher_agreement_actor; everyone else 42501). At most 500 items.
+create function public.mcy_teacher_agreement_withdrawal_mine(p_actor_id uuid, p_email_hash text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.mcy_teacher_agreement_actor(p_actor_id, p_email_hash);
+  return pg_catalog.jsonb_build_object('items', coalesce((select pg_catalog.jsonb_agg(x.j order by x.created_at desc, x.ord) from (
+      select distinct on (i.item_id) private.mcy_teacher_agreement_withdrawal_item(i.case_id, i.item_id, false) as j, c.created_at, i.ord
+      from private.mcy_teacher_agreement_withdrawal_items i
+      join private.mcy_teacher_agreement_withdrawal_cases c on c.id = i.case_id
+      where c.teacher_id = p_actor_id
+      order by i.item_id, c.created_at desc
+      limit 500) x), '[]'::jsonb));
+end $$;
+
 revoke all on function private.mcy_teacher_agreement_no_truncate(), private.mcy_teacher_agreement_row_guard(),
   private.mcy_teacher_agreement_version_guard(), private.mcy_teacher_agreement_current_guard(),
   private.mcy_teacher_agreement_required(), private.mcy_teacher_agreement_state(uuid), private.mcy_teacher_agreement_actor(uuid, text),
   private.mcy_teacher_agreement_after_withdraw_a(uuid, uuid), private.mcy_teacher_agreement_blocks_activation(uuid),
-  private.mcy_teacher_agreement_is_teacher(uuid), private.mcy_teacher_agreement_is_owner(uuid)
+  private.mcy_teacher_agreement_is_teacher(uuid), private.mcy_teacher_agreement_is_owner(uuid),
+  private.mcy_teacher_agreement_withdrawal_guard(), private.mcy_teacher_agreement_withdrawal_item(uuid, text, boolean),
+  private.mcy_teacher_agreement_withdrawal_case_status(uuid), private.mcy_teacher_agreement_after_agree(uuid, uuid)
   from public, anon, authenticated, service_role;
 revoke all on function public.mcy_teacher_agreement_record(uuid, text, text, text, text, boolean, boolean, text, uuid),
   public.mcy_teacher_agreement_status(uuid, text), public.mcy_teacher_agreement_list(uuid),
-  public.mcy_teacher_agreement_invite_notice(uuid), public.mcy_teacher_agreement_require(uuid, uuid, text)
+  public.mcy_teacher_agreement_invite_notice(uuid), public.mcy_teacher_agreement_require(uuid, uuid, text),
+  public.mcy_teacher_agreement_withdrawal_summary(uuid), public.mcy_teacher_agreement_withdrawal_list(uuid, text),
+  public.mcy_teacher_agreement_withdrawal_decide(uuid, uuid, text, text, text, text, uuid),
+  public.mcy_teacher_agreement_withdrawal_mine(uuid, text)
   from public, anon, authenticated;
 grant execute on function public.mcy_teacher_agreement_record(uuid, text, text, text, text, boolean, boolean, text, uuid),
   public.mcy_teacher_agreement_status(uuid, text), public.mcy_teacher_agreement_list(uuid),
-  public.mcy_teacher_agreement_invite_notice(uuid), public.mcy_teacher_agreement_require(uuid, uuid, text)
+  public.mcy_teacher_agreement_invite_notice(uuid), public.mcy_teacher_agreement_require(uuid, uuid, text),
+  public.mcy_teacher_agreement_withdrawal_summary(uuid), public.mcy_teacher_agreement_withdrawal_list(uuid, text),
+  public.mcy_teacher_agreement_withdrawal_decide(uuid, uuid, text, text, text, text, uuid),
+  public.mcy_teacher_agreement_withdrawal_mine(uuid, text)
   to service_role;
 
 -- 6. Patch mcy_teacher_accept_own_invite in place (drift guard): one check right before a NEW activation consumes the invitation.
