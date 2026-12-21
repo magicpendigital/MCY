@@ -14,7 +14,8 @@
 --   * private.feature_flags 'teacher_media_agreement_required' (default OFF): when ON, mcy_teacher_accept_own_invite refuses a NEW
 --     activation (PT409 teacher_media_agreement_required) until the invitee agreed to part A of the current version. OFF keeps the old
 --     activation exactly. Turning it on is an Owner decision and a separate reviewed write; nothing here turns it on.
---   * public.mcy_teacher_agreement_record / _status (teacher or invitee), public.mcy_teacher_agreement_list and
+--   * public.mcy_teacher_agreement_record / _status (teacher or invitee; a former teacher with rows may read and withdraw),
+--     public.mcy_teacher_agreement_require (the write guard), public.mcy_teacher_agreement_list and
 --     public.mcy_teacher_agreement_invite_notice (Owner): security definer, empty search_path, EXECUTE for service_role only, the actor
 --     re-checked inside, an idempotent request id, PT409 agreement_version_stale when an agreement names another version and PT409
 --     agreement_text_changed when it names another text hash (a withdrawal never depends on either), never 40001/40P01 (INC-002),
@@ -23,9 +24,18 @@
 --     before it. mcy_teacher_accept_own_invite already takes it FOR UPDATE as its first lock (then the invitation row);
 --     mcy_teacher_agreement_record takes it FOR NO KEY UPDATE as its first lock (then only reads and inserts). Both modes conflict,
 --     so a record and an activation of the same user run one after the other and can never wait on each other in a cycle.
---   * NOT BUILT (Owner Q4 still open: automatic hiding or Owner-reviewed hiding): hiding a teacher's published lessons when part A is
---     withdrawn. private.mcy_teacher_agreement_after_withdraw_a is the hook a later migration replaces; today it does nothing, so
---     published lessons stay visible after a withdrawal.
+--   * Write guard (Owner 21/12, plan section 15): public.mcy_teacher_agreement_require is the ONE server check every Edge write path
+--     that creates or publishes content carrying a teacher's name, likeness or voice calls before its own RPC (one shared helper in
+--     supabase/functions/_shared/teacherMediaAgreement.ts; list and reasons in plan section 14). Switch OFF: its first statement
+--     answers 'off' before it reads anything else or takes any lock. Switch ON: PT409 media_agreement_required unless the teacher
+--     concerned holds part A of the current version. It is enforced at the Edge, not inside each write RPC, because those RPCs are
+--     spread over about nine applied migrations (several redefined more than once) and are EXECUTE service_role only, so the Edge is
+--     their only caller; one guard there covers every path without text-patching each of them.
+--   * Former teachers (Owner 21/12): a confirmed user with at least one agreement row may read their state and withdraw (source
+--     'personal') after their role ended, whatever the switch; that grants nothing else, and only teachers and invitees may agree.
+--   * NOT BUILT here (Owner Q4 decided 21/12: the Owner reviews each removal; nothing is hidden automatically): the Owner's removal
+--     queue. private.mcy_teacher_agreement_after_withdraw_a is the hook the later reviewed migration replaces (contract in plan
+--     section 14); today it does nothing, so published lessons stay visible after a withdrawal until the Owner removes them.
 
 -- 0. Preconditions: nothing of this exists yet, and the function to patch is the one 20261127031613 created.
 do $pre$
@@ -40,6 +50,9 @@ begin
   end if;
   if pg_catalog.to_regprocedure('public.mcy_teacher_accept_own_invite(uuid,text,text)') is null then
     raise exception 'teacher_agreement_drift: mcy_teacher_accept_own_invite is missing' using errcode = '55000';
+  end if;
+  if pg_catalog.to_regclass('private.mcy_content_items') is null then
+    raise exception 'teacher_agreement_drift: private.mcy_content_items is missing' using errcode = '55000';
   end if;
 end
 $pre$;
@@ -206,20 +219,34 @@ begin
     'last_event_at', v_last);
 end $$;
 
--- Who may record or read an agreement: an active global teacher, or (before activation) the holder of a confirmed account with a
--- delivered, unexpired, unaccepted teacher invitation for the same email hash (the Edge computes it from the verified token, as for
--- accept_invite). Everyone else, the Owner included, is refused with 42501. Takes no lock itself: the writer
--- (mcy_teacher_agreement_record) has already locked this auth.users row as its first lock; the status read needs no lock.
+-- Whether a user is an active global teacher now (role assignment in force and public.teachers.active). Reads only, takes no lock.
+create function private.mcy_teacher_agreement_is_teacher(p_user uuid) returns boolean language sql stable set search_path = '' as $$
+  select exists (select 1 from private.role_assignments r where r.user_id = p_user and r.role = 'teacher' and r.scope_type = 'global'
+        and r.status = 'active' and r.starts_at <= pg_catalog.clock_timestamp()
+        and (r.ends_at is null or r.ends_at > pg_catalog.clock_timestamp()))
+     and exists (select 1 from public.teachers t where t.user_id = p_user and t.active)
+$$;
+
+-- Whether a user is the Owner now (active global owner assignment in force). Reads only, takes no lock.
+create function private.mcy_teacher_agreement_is_owner(p_user uuid) returns boolean language sql stable set search_path = '' as $$
+  select exists (select 1 from private.role_assignments r where r.user_id = p_user and r.role = 'owner' and r.scope_type = 'global'
+        and r.status = 'active' and r.starts_at <= pg_catalog.clock_timestamp()
+        and (r.ends_at is null or r.ends_at > pg_catalog.clock_timestamp()))
+$$;
+
+-- Who may record or read an agreement, in this order: 'teacher' (an active global teacher); 'invitee' (before activation, a confirmed
+-- account with a delivered, unexpired, unaccepted teacher invitation for the same email hash, which the Edge computes from the
+-- verified token as for accept_invite; never the Owner); 'holder' (Owner 21/12: any other confirmed account with at least one
+-- agreement row, e.g. a former teacher, so they can still read and withdraw what they agreed to; mcy_teacher_agreement_record refuses
+-- a holder's agreement). Everyone else is refused with 42501. Takes no lock itself: the writer (mcy_teacher_agreement_record) has
+-- already locked this auth.users row as its first lock; the status read needs no lock.
 create function private.mcy_teacher_agreement_actor(p_actor uuid, p_email_hash text) returns text
 language plpgsql set search_path = '' as $$
 begin
   if p_actor is null then raise exception using errcode = '42501', message = 'teacher_agreement_access_required'; end if;
   perform 1 from auth.users u where u.id = p_actor and u.email_confirmed_at is not null;
   if not found then raise exception using errcode = '42501', message = 'teacher_agreement_access_required'; end if;
-  if exists (select 1 from private.role_assignments r where r.user_id = p_actor and r.role = 'teacher' and r.scope_type = 'global'
-        and r.status = 'active' and r.starts_at <= pg_catalog.clock_timestamp()
-        and (r.ends_at is null or r.ends_at > pg_catalog.clock_timestamp()))
-     and exists (select 1 from public.teachers t where t.user_id = p_actor and t.active) then
+  if private.mcy_teacher_agreement_is_teacher(p_actor) then
     return 'teacher';
   end if;
   if p_email_hash is not null and p_email_hash ~ '^[0-9a-f]{64}$'
@@ -228,12 +255,18 @@ begin
         and i.scope_type = 'global' and i.accepted_at is null and i.expires_at > pg_catalog.now() and i.delivery_state = 'sent') then
     return 'invitee';
   end if;
+  if exists (select 1 from private.mcy_teacher_agreements a where a.user_id = p_actor) then
+    return 'holder';
+  end if;
   raise exception using errcode = '42501', message = 'teacher_agreement_access_required';
 end $$;
 
--- TODO (Owner Q4, open): hide the teacher's published lessons from learners when part A is withdrawn, automatically or after an
--- Owner review. Not decided, so this hook does nothing; a later reviewed migration replaces its body. Called inside the same
--- transaction, after the withdraw row and its audit event are written.
+-- Owner Q4 (decided 21/12/2026): when part A is withdrawn the Owner reviews each removal of the teacher's published content; nothing
+-- is hidden automatically. The review queue is a later reviewed migration, which replaces only this body (contract in plan section
+-- 14). Inputs: p_user = the teacher whose part A was withdrawn; p_agreement_id = the id of the withdraw row just written. It runs in
+-- the same transaction as mcy_teacher_agreement_record, after that row and its audit event, while the caller holds p_user's auth.users
+-- row FOR NO KEY UPDATE; it is called for every part-A withdrawal (teacher, invitee or former teacher, switch ON or OFF). It must not
+-- raise for a business reason (that would roll the withdrawal back) and must take no lock that could wait on another user's row.
 create function private.mcy_teacher_agreement_after_withdraw_a(p_user uuid, p_agreement_id uuid) returns void
 language plpgsql set search_path = '' as $$
 begin
@@ -286,6 +319,13 @@ begin
   perform 1 from auth.users u where u.id = p_actor_id for no key update;
   v_role := private.mcy_teacher_agreement_actor(p_actor_id, p_email_hash);
   if v_role = 'invitee' and p_source <> 'first_screen' then
+    raise exception using errcode = '22023', message = 'invalid_teacher_agreement';
+  end if;
+  -- A former teacher (or anyone else holding rows without a teacher role or invitation) may only withdraw, from "Cá nhân".
+  if v_role = 'holder' and p_event = 'agree' then
+    raise exception using errcode = '42501', message = 'teacher_agreement_access_required';
+  end if;
+  if v_role = 'holder' and p_source <> 'personal' then
     raise exception using errcode = '22023', message = 'invalid_teacher_agreement';
   end if;
   if exists (select 1 from private.mcy_teacher_agreements a where a.user_id = p_actor_id and a.request_id = p_request_id) then
@@ -350,7 +390,7 @@ begin
   return pg_catalog.jsonb_build_object('changed', true, 'agreement', private.mcy_teacher_agreement_state(p_actor_id));
 end $$;
 
--- The caller's own state (teacher or invitee).
+-- The caller's own state (teacher, invitee, or a former teacher holding agreement rows).
 create function public.mcy_teacher_agreement_status(p_actor_id uuid, p_email_hash text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -401,18 +441,59 @@ begin
   return private.mcy_teacher_agreement_required();
 end $$;
 
+-- The write guard (Owner 21/12, plan sections 14-15). The Edge calls it once, after the B10 MFA gate and before the action's own RPC,
+-- for every write that creates or publishes content carrying a teacher's name, likeness or voice. Answers:
+--   'off'             the switch is OFF: the FIRST statement, before any other read, any validation or any lock, so OFF is the old
+--                     behaviour exactly (the Edge then runs the action unchanged);
+--   'not_applicable'  ON, but no teacher is concerned (an Owner write of MCY content, or a caller who is neither Owner nor teacher;
+--                     the action's own RPC still decides who may act);
+--   'agreed'          ON and the teacher concerned holds part A of the current version;
+--   PT409 media_agreement_required  ON and they do not (status none, withdrawn_a or needs_reagree).
+-- The teacher concerned: for the Owner, the author of p_item_id when that item is a teacher's (publishing a lesson), else p_subject_id
+-- (approving or publishing that teacher's profile or portrait); for an active teacher, always themselves (p_subject_id and p_item_id
+-- are ignored, so a teacher can never ask about someone else). Reads only and takes no lock: the switch, the role rows, the item row
+-- and the agreement rows. A withdrawal that commits between this answer and the action's own transaction is not seen by that one
+-- write (separate transactions at the Edge); the next guarded write is refused. Owner-reviewed removal handles what was published.
+create function public.mcy_teacher_agreement_require(p_actor_id uuid, p_subject_id uuid, p_item_id text) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_subject uuid;
+begin
+  if not private.mcy_teacher_agreement_required() then return 'off'; end if;
+  if p_actor_id is null then raise exception using errcode = '42501', message = 'teacher_agreement_access_required'; end if;
+  if private.mcy_teacher_agreement_is_owner(p_actor_id) then
+    if p_item_id is not null then
+      if p_item_id !~ '^[a-z0-9_-]{1,80}$' then
+        raise exception using errcode = '22023', message = 'invalid_teacher_agreement';
+      end if;
+      select case when i.author_kind = 'teacher' then i.author_id end into v_subject
+      from private.mcy_content_items i where i.item_id = p_item_id;
+    else
+      v_subject := p_subject_id;
+    end if;
+  elsif private.mcy_teacher_agreement_is_teacher(p_actor_id) then
+    v_subject := p_actor_id;
+  end if;
+  if v_subject is null then return 'not_applicable'; end if;
+  if (private.mcy_teacher_agreement_state(v_subject) ->> 'status') not in ('agreed_a', 'agreed_a_b') then
+    raise exception using errcode = 'PT409', message = 'media_agreement_required';
+  end if;
+  return 'agreed';
+end $$;
+
 revoke all on function private.mcy_teacher_agreement_no_truncate(), private.mcy_teacher_agreement_row_guard(),
   private.mcy_teacher_agreement_version_guard(), private.mcy_teacher_agreement_current_guard(),
   private.mcy_teacher_agreement_required(), private.mcy_teacher_agreement_state(uuid), private.mcy_teacher_agreement_actor(uuid, text),
-  private.mcy_teacher_agreement_after_withdraw_a(uuid, uuid), private.mcy_teacher_agreement_blocks_activation(uuid)
+  private.mcy_teacher_agreement_after_withdraw_a(uuid, uuid), private.mcy_teacher_agreement_blocks_activation(uuid),
+  private.mcy_teacher_agreement_is_teacher(uuid), private.mcy_teacher_agreement_is_owner(uuid)
   from public, anon, authenticated, service_role;
 revoke all on function public.mcy_teacher_agreement_record(uuid, text, text, text, text, boolean, boolean, text, uuid),
   public.mcy_teacher_agreement_status(uuid, text), public.mcy_teacher_agreement_list(uuid),
-  public.mcy_teacher_agreement_invite_notice(uuid)
+  public.mcy_teacher_agreement_invite_notice(uuid), public.mcy_teacher_agreement_require(uuid, uuid, text)
   from public, anon, authenticated;
 grant execute on function public.mcy_teacher_agreement_record(uuid, text, text, text, text, boolean, boolean, text, uuid),
   public.mcy_teacher_agreement_status(uuid, text), public.mcy_teacher_agreement_list(uuid),
-  public.mcy_teacher_agreement_invite_notice(uuid)
+  public.mcy_teacher_agreement_invite_notice(uuid), public.mcy_teacher_agreement_require(uuid, uuid, text)
   to service_role;
 
 -- 6. Patch mcy_teacher_accept_own_invite in place (drift guard): one check right before a NEW activation consumes the invitation.

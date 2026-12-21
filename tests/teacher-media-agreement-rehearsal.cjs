@@ -5,7 +5,10 @@
 // included); the stored text and its server-computed hash equal the shared contract; the activation switch OFF keeps the old
 // behaviour and ON refuses a new activation without part A of the current version; every actor (invitee, teacher, Owner, learner,
 // stranger, wrong address); agree / withdraw / withdraw A takes B / no-op / replay / stale version / text change; append-only rows
-// and the account-deletion cascade; the Owner list; the audit carries role, scope and version only; the drift guard.
+// and the account-deletion cascade; the Owner list; the audit carries role, scope and version only; the drift guard; the write
+// guard mcy_teacher_agreement_require (OFF answers first and locks nothing; ON per subject: teacher self, Owner on a teacher's item
+// or profile, MCY content, learner, former teacher); a former teacher reads and withdraws but cannot agree; the withdraw-A hook's
+// inputs (teacher id, withdraw row id) inside the same transaction.
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
 const { test } = require('node:test');
 const crypto = require('node:crypto');
@@ -17,9 +20,11 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261110175347_content_snapshot_screens.sql', '20261127031613_teacher_control_plane_rpcs.sql'];
 const candidate = '20261221100000_teacher_media_agreement.sql'; // local draft, not applied
 const V1 = 'teacher-media-0.1';
-const PUBLIC_FNS = ['mcy_teacher_agreement_invite_notice', 'mcy_teacher_agreement_list', 'mcy_teacher_agreement_record', 'mcy_teacher_agreement_status'];
+const PUBLIC_FNS = ['mcy_teacher_agreement_invite_notice', 'mcy_teacher_agreement_list', 'mcy_teacher_agreement_record', 'mcy_teacher_agreement_require',
+  'mcy_teacher_agreement_status'];
 const PRIVATE_FNS = ['mcy_teacher_agreement_actor', 'mcy_teacher_agreement_after_withdraw_a', 'mcy_teacher_agreement_blocks_activation',
-  'mcy_teacher_agreement_current_guard', 'mcy_teacher_agreement_no_truncate', 'mcy_teacher_agreement_required',
+  'mcy_teacher_agreement_current_guard', 'mcy_teacher_agreement_is_owner', 'mcy_teacher_agreement_is_teacher',
+  'mcy_teacher_agreement_no_truncate', 'mcy_teacher_agreement_required',
   'mcy_teacher_agreement_row_guard', 'mcy_teacher_agreement_state', 'mcy_teacher_agreement_version_guard'];
 const TABLES = ['mcy_teacher_agreement_current', 'mcy_teacher_agreement_versions', 'mcy_teacher_agreements'];
 
@@ -81,6 +86,7 @@ const sendInvite = async (db, hash, key) => {
   assert.equal(await svc(db, 'select public.mcy_teacher_invite_mark_delivered($1::uuid,$2::uuid) as v', [O, r.invite_id]), true);
   return r.invite_id;
 };
+const guard = (db, actor, subject = null, item = null) => svc(db, 'select public.mcy_teacher_agreement_require($1::uuid,$2::uuid,$3) as v', [actor, subject, item]);
 const flag = (db, on) => db.query(`update private.feature_flags set enabled=$1 where flag_key='teacher_media_agreement_required'`, [on]);
 const rows = (db, user) => db.query('select event_kind, part_a, part_b, version_id, text_hash, current_version_id, source from private.mcy_teacher_agreements where user_id=$1 order by seq', [user]).then(r => r.rows);
 const refused = (fn, code, message) => assert.rejects(fn, e => e.code === code && (!message || e.message === message));
@@ -134,6 +140,7 @@ test('the candidate adds three private tables and service-only RPCs, and widens 
       await denied(() => db.query('select public.mcy_teacher_agreement_status($1::uuid,null)', [T]), '42501');
       await denied(() => db.query('select public.mcy_teacher_agreement_record($1::uuid,null,$2,$3,$4,true,false,$5,$6::uuid)', [T, 'agree', V1, TEXT_HASH, 'personal', req(1)]), '42501');
       await denied(() => db.query('select public.mcy_teacher_agreement_invite_notice($1::uuid)', [O]), '42501');
+      await denied(() => db.query('select public.mcy_teacher_agreement_require($1::uuid,null,null)', [T]), '42501');
     } finally { await db.exec('reset role;'); }
     await db.exec('set role anon;');
     try { await denied(() => db.query('select public.mcy_teacher_agreement_list($1::uuid)', [O]), '42501'); } finally { await db.exec('reset role;'); }
@@ -446,4 +453,188 @@ test('the drift guard refuses an activation function that is not the expected on
   try {
     await assert.rejects(() => db2.exec(read(candidate)), e => e.code === '55000');
   } finally { await db2.close(); }
+});
+
+// ---- Owner decisions 21/12 (plan section 15): the write guard, former teachers, the withdraw-A hook contract. ----
+
+const item = (db, itemId, authorKind, authorId) => db.query(
+  `insert into private.mcy_content_items(item_id,kind,author_kind,author_id,created_by) values($1,'video_lesson',$2,$3,$4)`,
+  [itemId, authorKind, authorId, O]);
+// The locks this backend holds inside the open transaction, minus its own transaction id and the pg_locks / catalog reads.
+const heldLocks = db => db.query(`select locktype, mode, coalesce(relation::regclass::text, '') as rel from pg_locks
+  where pid = pg_backend_pid() and locktype not in ('virtualxid', 'transactionid')
+    and (relation is null or relation not in (select c.oid from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'pg_catalog'))
+  order by 1, 2, 3`).then(r => r.rows);
+
+test('write guard, switch OFF: the first statement answers off; it reads nothing else, validates nothing and locks no row', async () => {
+  const { db } = await fixture();
+  try {
+    const def = (await one(db, `select pg_get_functiondef('public.mcy_teacher_agreement_require(uuid,uuid,text)'::regprocedure) d`)).d;
+    assert.match(def.slice(def.indexOf('begin')), /^begin\s+if not private\.mcy_teacher_agreement_required\(\) then return 'off'; end if;/,
+      'OFF is the first statement');
+    assert.match(def, /SECURITY DEFINER/);
+    assert.doesNotMatch(def, /\bfor\s+(update|no\s+key\s+update|share|key\s+share)\b|pg_advisory|lock\s+table/i, 'never a row, table or advisory lock');
+    // OFF answers for every caller and every argument, even a null actor and a malformed item id, and even when the agreement and
+    // content tables cannot be read: it needs nothing but the switch.
+    for (const [actor, subject, itemId] of [[T, null, null], [O, T, null], [O, null, 'Not A Valid Id!'], [L, T, 'x'], [null, null, null]]) {
+      assert.equal(await guard(db, actor, subject, itemId), 'off');
+    }
+    await db.exec(`alter table private.mcy_teacher_agreements rename to mcy_teacher_agreements_hidden;
+      alter table private.mcy_content_items rename to mcy_content_items_hidden;`);
+    try {
+      assert.equal(await guard(db, T), 'off');
+      assert.equal(await guard(db, O, null, 'any-item'), 'off');
+    } finally {
+      await db.exec(`alter table private.mcy_teacher_agreements_hidden rename to mcy_teacher_agreements;
+        alter table private.mcy_content_items_hidden rename to mcy_content_items;`);
+    }
+    // Run time: inside one transaction the OFF answer leaves no row, tuple or advisory lock, and its only relation lock is the
+    // AccessShareLock of reading the switch row.
+    await db.exec('begin; set local role service_role;');
+    try {
+      assert.equal((await db.query(`select public.mcy_teacher_agreement_require($1::uuid,null,null) v`, [T])).rows[0].v, 'off');
+      await db.exec('reset role;');
+      const held = await heldLocks(db);
+      assert.deepEqual(held.filter(l => l.locktype !== 'relation' || l.mode !== 'AccessShareLock'), [], 'no lock beyond reading');
+      assert.deepEqual([...new Set(held.map(l => l.rel.replace(/_pkey$|_flag_key_key$/, '')))].filter(r => r !== 'pg_locks'), ['private.feature_flags'],
+        'OFF reads the switch row only');
+    } finally { await db.exec('rollback;'); }
+    // A teacher write with the switch OFF is allowed whatever the agreement state (old behaviour).
+    await record(db, T, null, 'agree', true, false, 'personal');
+    await record(db, T, null, 'withdraw', true, true, 'personal');
+    assert.equal(await guard(db, T), 'off');
+  } finally { await db.close(); }
+});
+
+test('write guard, switch ON: the teacher concerned needs part A of the current version (self, Owner on a teacher item or profile)', async () => {
+  const { db } = await fixture();
+  try {
+    await item(db, 'teacher-lesson-1', 'teacher', T);
+    await item(db, 'mcy-lesson-1', 'mcy', null);
+    await flag(db, true);
+    // An active teacher writing their own content: refused until part A is held; the subject and item a teacher sends are ignored.
+    await refused(() => guard(db, T), 'PT409', 'media_agreement_required');
+    await refused(() => guard(db, T, O, 'mcy-lesson-1'), 'PT409', 'media_agreement_required');
+    // The Owner publishing that teacher's lesson, or approving / publishing that teacher's profile or portrait: refused too.
+    await refused(() => guard(db, O, null, 'teacher-lesson-1'), 'PT409', 'media_agreement_required');
+    await refused(() => guard(db, O, T, null), 'PT409', 'media_agreement_required');
+    // Nothing concerns a teacher: MCY content, an unknown item, the Owner's own write, a learner or a stranger (their own RPC decides).
+    assert.equal(await guard(db, O, null, 'mcy-lesson-1'), 'not_applicable');
+    assert.equal(await guard(db, O, null, 'no-such-item'), 'not_applicable');
+    assert.equal(await guard(db, O), 'not_applicable');
+    assert.equal(await guard(db, L, T, 'teacher-lesson-1'), 'not_applicable', 'a non-teacher cannot ask about a teacher');
+    assert.equal(await guard(db, X), 'not_applicable');
+    await refused(() => guard(db, O, null, 'Bad Id'), '22023', 'invalid_teacher_agreement');
+    await refused(() => guard(db, null), '42501', 'teacher_agreement_access_required');
+    // Part A agreed: allowed everywhere; part B is not needed; withdrawing B only keeps it allowed.
+    await record(db, T, null, 'agree', true, true, 'personal');
+    assert.equal(await guard(db, T), 'agreed');
+    assert.equal(await guard(db, O, null, 'teacher-lesson-1'), 'agreed');
+    assert.equal(await guard(db, O, T), 'agreed');
+    await record(db, T, null, 'withdraw', false, true, 'personal');
+    assert.equal(await guard(db, T), 'agreed', 'part B is optional');
+    // Part A withdrawn: refused again on every path; reads and withdrawals keep working.
+    await record(db, T, null, 'withdraw', true, true, 'personal');
+    for (const args of [[T], [O, null, 'teacher-lesson-1'], [O, T]]) await refused(() => guard(db, ...args), 'PT409', 'media_agreement_required');
+    assert.equal((await status(db, T)).status, 'withdrawn_a');
+    // A new text: the old agreement is needs_reagree, which is refused until the teacher agrees to the new version.
+    await record(db, T, null, 'agree', true, false, 'personal');
+    const body = (await one(db, `select body from private.mcy_teacher_agreement_versions where version_id=$1`, [V1])).body;
+    await db.query(`insert into private.mcy_teacher_agreement_versions(version_id,body,text_hash) values('teacher-media-0.2',$1,$2)`, [body + '\n- Fictional new term.', hex('0')]);
+    await db.query(`update private.mcy_teacher_agreement_current set version_id='teacher-media-0.2', updated_at=now()`);
+    await refused(() => guard(db, T), 'PT409', 'media_agreement_required');
+    // The guard writes nothing.
+    assert.equal((await one(db, `select count(*)::int c from private.audit_events where action like 'teacher.media_agreement.%'`)).c, 4);
+    // A former teacher (role ended) is no longer a teacher for the guard: their own writes are refused by their own RPCs, not here.
+    await db.query(`update private.role_assignments set status='revoked', revoked_at=now() where user_id=$1 and role='teacher'`, [T]);
+    await db.query(`update public.teachers set active=false where user_id=$1`, [T]);
+    assert.equal(await guard(db, T), 'not_applicable');
+    await refused(() => guard(db, O, null, 'teacher-lesson-1'), 'PT409', 'media_agreement_required', 'the Owner still cannot publish their lesson');
+    // Switch back OFF: everything answers off again.
+    await flag(db, false);
+    for (const args of [[T], [O, null, 'teacher-lesson-1'], [O, T]]) assert.equal(await guard(db, ...args), 'off');
+  } finally { await db.close(); }
+});
+
+test('former teacher: reads and withdraws after the role ended, whatever the switch; cannot agree; a non-holder is refused', async () => {
+  const { db } = await fixture();
+  try {
+    await record(db, T, null, 'agree', true, true, 'personal');
+    await db.query(`update private.role_assignments set status='revoked', revoked_at=now() where user_id=$1 and role='teacher'`, [T]);
+    await db.query(`update public.teachers set active=false where user_id=$1`, [T]);
+    for (const on of [false, true]) {
+      await flag(db, on);
+      const s = await status(db, T);
+      assert.deepEqual([s.status, s.part_a, s.part_b, s.required], ['agreed_a_b', true, true, on], `status, switch ${on ? 'ON' : 'OFF'}`);
+    }
+    // Agreeing again is a teacher's or an invitee's act, never a former teacher's; withdrawing is only from "Cá nhân".
+    await refused(() => record(db, T, null, 'agree', true, true, 'personal'), '42501', 'teacher_agreement_access_required');
+    await refused(() => record(db, T, null, 'withdraw', false, true, 'first_screen'), '22023');
+    let r = await record(db, T, null, 'withdraw', false, true, 'personal', req(90));
+    assert.deepEqual([r.changed, r.agreement.status], [true, 'agreed_a']);
+    r = await record(db, T, null, 'withdraw', false, true, 'personal', req(90));
+    assert.equal(r.changed, false, 'replay');
+    await flag(db, false);
+    r = await record(db, T, null, 'withdraw', true, true, 'personal', req(91));
+    assert.deepEqual([r.changed, r.agreement.status, r.agreement.part_a, r.agreement.part_b], [true, 'withdrawn_a', false, false]);
+    const audits = (await db.query(`select metadata from private.audit_events where object_table='mcy_teacher_agreements' and action like '%withdraw' order by created_at`)).rows;
+    assert.deepEqual(audits.map(a => a.metadata.role), ['holder', 'holder']);
+    // Status stays readable after everything is withdrawn (they still hold rows); it grants no other power.
+    assert.equal((await status(db, T)).status, 'withdrawn_a');
+    await refused(() => list(db, T), '42501');
+    await refused(() => notice(db, T), '42501');
+    // An invitee who agreed and whose invitation then expired is a holder too: may withdraw from "Cá nhân", not agree.
+    await sendInvite(db, H.I, req(92));
+    await record(db, I, H.I, 'agree', true, false, 'first_screen');
+    await db.query(`update private.workspace_invites set expires_at=now()-interval '1 minute' where email_hash=$1`, [H.I]);
+    await refused(() => record(db, I, H.I, 'agree', true, false, 'first_screen'), '42501');
+    r = await record(db, I, H.I, 'withdraw', true, true, 'personal');
+    assert.equal(r.agreement.status, 'withdrawn_a');
+    // No row, no power: a learner, a stranger, the Owner and an unconfirmed holder are refused, switch ON or OFF.
+    for (const on of [false, true]) {
+      await flag(db, on);
+      for (const actor of [L, X, O]) {
+        await refused(() => status(db, actor), '42501', 'teacher_agreement_access_required');
+        await refused(() => record(db, actor, null, 'withdraw', true, true, 'personal'), '42501', 'teacher_agreement_access_required');
+      }
+    }
+    await db.query('update auth.users set email_confirmed_at=null where id=$1', [T]);
+    await refused(() => status(db, T), '42501');
+  } finally { await db.close(); }
+});
+
+test('the withdraw-A hook receives the teacher id and the withdraw row id inside the same transaction, for every holder', async () => {
+  const { db } = await fixture();
+  try {
+    // Stand in for the later Owner-review migration: the hook records its inputs and whether the withdraw row is visible to it.
+    await db.exec(`create table public.hook_probe(user_id uuid, agreement_id uuid, row_kind text, audit int);
+      create or replace function private.mcy_teacher_agreement_after_withdraw_a(p_user uuid, p_agreement_id uuid) returns void
+      language plpgsql set search_path = '' as $h$
+      begin
+        insert into public.hook_probe select p_user, p_agreement_id,
+          (select a.event_kind || ':' || a.part_a || ':' || a.part_b from private.mcy_teacher_agreements a where a.id = p_agreement_id and a.user_id = p_user),
+          (select count(*)::int from private.audit_events e where e.object_id = p_agreement_id);
+      end $h$;`);
+    await record(db, T, null, 'agree', true, true, 'personal');
+    await record(db, T, null, 'withdraw', false, true, 'personal');
+    assert.equal((await one(db, 'select count(*)::int c from public.hook_probe')).c, 0, 'withdrawing B only does not call it');
+    await record(db, T, null, 'withdraw', true, true, 'personal');
+    const withdrawA = (await one(db, `select id from private.mcy_teacher_agreements where user_id=$1 and event_kind='withdraw' and part_a order by seq desc limit 1`, [T])).id;
+    assert.deepEqual((await db.query('select * from public.hook_probe')).rows, [{ user_id: T, agreement_id: withdrawA, row_kind: 'withdraw:true:true', audit: 1 }]);
+    // A no-op withdrawal writes no row and does not call it; a former teacher's withdrawal (switch ON) does.
+    await record(db, T, null, 'withdraw', true, true, 'personal');
+    await record(db, T, null, 'agree', true, false, 'personal');
+    await db.query(`update private.role_assignments set status='revoked', revoked_at=now() where user_id=$1 and role='teacher'`, [T]);
+    await flag(db, true);
+    await record(db, T, null, 'withdraw', true, true, 'personal');
+    assert.equal((await one(db, 'select count(*)::int c from public.hook_probe where user_id=$1', [T])).c, 2);
+    // If the hook fails, the withdrawal rolls back with it (one transaction): the hook must therefore never raise for a business reason.
+    await db.exec(`create or replace function private.mcy_teacher_agreement_after_withdraw_a(p_user uuid, p_agreement_id uuid) returns void
+      language plpgsql set search_path = '' as $h$ begin raise exception using errcode = 'P0001', message = 'probe_failure'; end $h$;`);
+    await sendInvite(db, H.I, req(95));
+    await record(db, I, H.I, 'agree', true, false, 'first_screen');
+    const before = (await rows(db, I)).length;
+    await refused(() => record(db, I, H.I, 'withdraw', true, true, 'first_screen'), 'P0001', 'probe_failure');
+    assert.equal((await rows(db, I)).length, before, 'nothing written');
+  } finally { await db.close(); }
 });
