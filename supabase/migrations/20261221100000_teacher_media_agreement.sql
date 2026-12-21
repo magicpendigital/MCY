@@ -31,6 +31,8 @@
 --     concerned holds part A of the current version. It is enforced at the Edge, not inside each write RPC, because those RPCs are
 --     spread over about nine applied migrations (several redefined more than once) and are EXECUTE service_role only, so the Edge is
 --     their only caller; one guard there covers every path without text-patching each of them.
+--     The Edge asks it only when MCY_TEACHER_MEDIA_AGREEMENT_GUARD_ENABLED is "true": apply this, deploy the Edge, set that variable
+--     (this switch still OFF: one extra read, same replies), and only then turn the switch on.
 --   * Former teachers (Owner 21/12): a confirmed user with at least one agreement row may read their state and withdraw (source
 --     'personal') after their role ended, whatever the switch; that grants nothing else, and only teachers and invitees may agree.
 --   * NOT BUILT here (Owner Q4 decided 21/12: the Owner reviews each removal; nothing is hidden automatically): the Owner's removal
