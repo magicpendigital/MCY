@@ -140,3 +140,27 @@ Việc cần làm (mỗi việc có mã + test; phần Owner thấy được c�
 4. Người có bản ghi đồng ý được đọc và rút đồng ý dù đã thôi dạy hoặc công tắc tắt. **Xong cục bộ 21/12** (vai `holder`, mục 14).
 5. Giao diện theo bản thiết kế TM8; sửa chữ hộp rút A và banner khớp Q4 (chữ đã duyệt chỉ đổi khi Owner đồng ý bản mới).
 6. Áp migration lên staging và triển khai Edge theo skill mcy-supabase-rollout, kiểm quyền hiệu lực, thử hai kết nối đồng thời; rồi mới bật công tắc ở staging.
+
+## 16. Owner duyệt TM8–TM11 (chat 21/12/2026)
+Owner viết: "Duyệt theo đề xuất" cho câu hỏi: "Bạn duyệt thiết kế TM8–TM11 và công tắc Edge thứ hai theo các đáp án khuyên chứ?". Nghĩa là: (a) duyệt bốn bảng TM8, TM9, TM10, TM11 trên canvas như đã vẽ; (b) duyệt cả 13 đáp án khuyên của TM11; (c) duyệt biến Edge thứ hai `MCY_TEACHER_MEDIA_AGREEMENT_GUARD_ENABLED`. Câu mới của bảng (N1–N16, nhãn trạng thái, "Thỏa thuận hình ảnh của bạn") được duyệt đúng chữ trên canvas.
+| Câu TM11 | Điều được duyệt |
+|---|---|
+| 1 | Không sửa chữ đã duyệt của bản 0.1 (câu hộp nâu "gỡ khỏi trang web…"); nhờ người có chuyên môn đọc cùng N1 và hộp 9.11 trước khi triển khai thật (Owner đã tự duyệt chữ rút lại và quyền tác giả ở mục 13) |
+| 2 | Giảng viên thấy kết quả từng bài (chờ / đã gỡ / vẫn hiện), không thấy lý do của Owner |
+| 3 | Bài chưa quyết vẫn hiện; Owner tự đặt hạn; app chỉ hiện "chờ N ngày" và nhắc ở chuông; không tự gỡ, không tự giữ |
+| 4 | Cho "Đổi quyết định", ghi thành dòng mới có lý do; từ đã gỡ sang giữ dùng lại hộp ⚑ |
+| 5 | Báo cho Owner chỉ trong app ở bản đầu, chưa gửi email |
+| 6 | Lớp trực tiếp đã có học viên ghi danh và đề xuất lớp đang chờ giữ nguyên, Owner quyết từng cái; không tự đóng, không mở lớp mới |
+| 7 | Email "ngừng hoạt động" thêm dòng N16 chỉ về trang đăng nhập; không có nút rút trong email |
+| 8 | Chỉ rút B: ghi lại và hiện huy hiệu có ngày; Owner tự dò ảnh quảng bá bằng tay ở bản đầu |
+| 9 | Chưa có quyết định hàng loạt ở bản đầu |
+| 10 | Giảng viên đồng ý lại phần A khi còn bài chờ: việc chuyển sang "Đã xử lý"; bài đã gỡ vẫn gỡ tới khi Owner đổi |
+| 11 | Giảng viên xóa tài khoản sau khi rút A: theo hàng đợi xóa LC3b, không gộp |
+| 12 | Email hỗ trợ: một địa chỉ chung Owner đặt khi làm mã; repo giữ "[email hỗ trợ]" |
+| 13 | Người có chuyên môn đọc dòng "Rút lại", dòng bản quyền và hộp 9.11 trước khi triển khai thật |
+Công tắc Edge thứ hai được duyệt; thứ tự triển khai giữ như mục 14.
+Việc còn lại (mục 15 mục 3, 5, 6) giao: (A) backend: hook rút A ghi hàng đợi, quyết định từng bài, đọc cho Owner và giảng viên, email N16, migration sửa tại chỗ (chưa áp); (B) giao diện giảng viên theo TM10 + xử lý `409 media_agreement_required`; (C) giao diện Owner theo TM8–TM9. Hợp đồng API dưới đây ràng buộc cả ba; người làm A ghi lại điều chỉnh (nếu có) ở mục 17 và báo.
+**Hợp đồng API hàng đợi (A viết, B/C dùng):**
+- Edge `owner-control-plane` (chỉ Owner, qua cổng MFA như cũ): `list_withdrawal_cases` `{ filter: "pending"|"handled" }` → `{ cases: [{ case_id, teacher_user_id, withdrawn_at, status: "pending"|"handled", reagreed_at|null, items: [{ item_id, kind: "lesson"|"live_class"|"proposal", title, state: "waiting"|"removed"|"kept", decided_at|null, reason|null }] }], pending_cases, pending_items }`; `withdrawal_summary` `{}` → `{ pending_cases, pending_items }` (cho số trên menu, dải việc, chuông); `decide_withdrawal_item` `{ case_id, item_id, decision: "remove"|"keep", reason (1–500 ký tự, bắt buộc), expected_state: "waiting"|"removed"|"kept", request_id }` → `{ item }`. `remove` ẩn bài khỏi học viên bằng cùng đường ẩn LC3d trong cùng giao dịch; `keep` chỉ ghi. `expected_state` khác trạng thái thật: `409 withdrawal_item_changed` (PT409). Lớp trực tiếp và đề xuất chỉ được ghi `keep`/ghi nhận; việc đóng hay duyệt vẫn dùng nút cũ.
+- Edge `teacher-control-plane` (giảng viên đang hoạt động và người đã thôi dạy `holder`): `list_my_withdrawal_items` `{}` → `{ items: [{ item_id, kind, title, state }] }` (không có lý do).
+- Mọi bảng mới nằm ở schema `private`, RLS bật, chỉ `service_role`, hàm security definer `search_path` rỗng, PT409 cho xung đột nghiệp vụ.
