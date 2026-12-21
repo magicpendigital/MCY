@@ -256,7 +256,7 @@ test("closed capability preserves manual entry and never exposes a sample as rev
   await learner(page, async () => { throw new Error("Unexpected model request"); }, false);
   await page.goto("/?mode=web"); await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Tìm bài phù hợp", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xem bài học", exact: true })).toBeVisible();
 });
 
 test("multimodal draft is readable on narrow web, preserves image ratio and pauses audio between sections", async ({ page }) => {
@@ -316,12 +316,12 @@ test("the AI practice path is not offered when the check-in reports tiredness or
   for (const label of ["Mệt", "Khó chịu"]) {
     await status.getByRole("button", { name: label, exact: true }).click();
     await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Tìm bài phù hợp" })).toBeVisible();   // manual browsing stays
+    await expect(page.getByRole("button", { name: "Xem bài học" })).toBeVisible();   // manual browsing stays
   }
   await status.getByRole("button", { name: "Bình thường", exact: true }).click();
   // B12: with the AI client off (Release 1.0) the AI path is never offered, whatever the server says.
   if (AI_CLIENT_ENABLED) await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toBeVisible();
-  else { await expect(page.getByRole("button", { name: "Tìm bài phù hợp" })).toBeVisible(); await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toHaveCount(0); }
+  else { await expect(page.getByRole("button", { name: "Xem bài học" })).toBeVisible(); await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toHaveCount(0); }
 });
 
 // U4 (plans/done/2026-12-06-ai-u4-client-layer2.md, board AI11): the client asks for layer 2 ("reviewed-practice-2") and

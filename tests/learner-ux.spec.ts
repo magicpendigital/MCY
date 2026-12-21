@@ -305,7 +305,7 @@ for (const device of ["iphone", "pixel-10"] as const) {
     const checkinScroll = page.locator("[data-testid=flow-current] .mobile-scroll");
     await checkinScroll.evaluate((element) => element.scrollTo({ top: element.scrollHeight, behavior: "instant" }));
     // A guest has no second step: the primary action stays reachable from the bottom of the body map.
-    await expect(page.getByRole("button", { name: "Tìm bài phù hợp" })).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Xem bài học" })).toBeInViewport();
     await expect(page.locator(".mcy-step-count")).not.toContainText("Bước");
     await checkinScroll.evaluate((element) => element.scrollTo({ top: 0, behavior: "instant" }));
     await expect(page.locator(".mcy-region-list button.selected")).toContainText("Cổ");
@@ -387,7 +387,7 @@ test("learner-facing MVP surfaces do not expose preview or mock copy", async ({ 
   await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
   await expect(learnerSurface).not.toContainText(forbiddenCopy);
-  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+  await page.getByRole("button", { name: "Xem bài học" }).click();
   await expect(learnerSurface).not.toContainText(forbiddenCopy);
   await expect(page.getByTestId("free-course-catalog")).toBeVisible();
 });
@@ -433,7 +433,7 @@ test("critical lesson art loads promptly while secondary images stay deferred", 
   }
   await page.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+  await page.getByRole("button", { name: "Xem bài học" }).click();
   await page.locator(".mcy-bottom-nav button").first().click();
   await expect(page.getByRole("heading", { name: "Một chút thời gian cho chính mình." })).toBeVisible();
   const homePhoto = page.locator("[data-testid='flow-current'] .mcy-home-photo img");
@@ -458,7 +458,7 @@ test("responsive WebP candidates select higher-resolution assets on high-density
     await expect.poll(() => bodyMap.evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
     expect(await bodyMap.evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/body-map-feminine-full-1024\.webp$/);
 
-    await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+    await page.getByRole("button", { name: "Xem bài học" }).click();
     await page.locator(".mcy-bottom-nav button").first().click();
     const homePhoto = page.locator("[data-testid='flow-current'] .mcy-home-photo img");
     await homePhoto.scrollIntoViewIfNeeded();
@@ -494,7 +494,7 @@ test("guest can browse free lessons without an account and retains check-in choi
   const returnedCheckin = page.locator("[data-testid='flow-current'] .mcy-checkin-page");
   await expect(returnedCheckin.locator(".mcy-region-list button.selected")).toContainText("Cổ");
 
-  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+  await page.getByRole("button", { name: "Xem bài học" }).click();
   await expect(page.getByTestId("free-course-catalog")).toBeVisible();
   // The finder offers the matching label as a shortcut the learner can take or ignore; nothing is filtered for them.
   await expect(page.getByTestId("finder-checkin-suggestion")).toContainText("Xem bài: Cổ và vai");
@@ -583,7 +583,7 @@ test("profile hides rows for features that do not work yet (K0 HV-09)", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?mode=web");
   await openGuestCheckin(page);
-  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+  await page.getByRole("button", { name: "Xem bài học" }).click();
   await expect(page.locator(".mcy-course-card")).toHaveCount(3);
 
   await page.getByRole("button", { name: "Cá nhân" }).click();
@@ -600,7 +600,7 @@ test("profile shows the actual time zone and clearly labels the development-only
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?mode=web");
   await openGuestCheckin(page);
-  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+  await page.getByRole("button", { name: "Xem bài học" }).click();
   await page.getByRole("button", { name: "Cá nhân" }).click();
   const profile = page.getByTestId("flow-current").last();
   await expect(profile.locator(".mcy-profile-card .mcy-tag")).toHaveText("TÀI KHOẢN");
@@ -624,7 +624,7 @@ test("help center opens topic-specific answers and states that AI inference is o
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?mode=web");
   await openGuestCheckin(page);
-  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+  await page.getByRole("button", { name: "Xem bài học" }).click();
   await page.getByRole("button", { name: "Cá nhân" }).click();
   await page.getByRole("button", { name: "Hướng dẫn và liên hệ" }).click();
   await expect(page.getByTestId("flow-current").last().locator(".mcy-account-detail > .mcy-eyebrow")).toHaveText("HỖ TRỢ");
@@ -930,7 +930,7 @@ test("English learner flow follows check-in, practice and honest reflection on m
     await expect(page.locator(".mcy-welcome-top > p")).toHaveText("A little more peace");
     await expect(page.getByText("ENGLISH PREVIEW · SOME SCREENS REMAIN IN VIETNAMESE")).toBeVisible();
     await openGuestCheckin(page, true, "en-US");
-    await tapVisible(page.getByRole("button", { name: "Find a suitable lesson" }));
+    await tapVisible(page.getByRole("button", { name: "Browse lessons" }));
     const activeScreen = page.locator('[data-testid="flow-current"]').last();
     await expect(activeScreen.getByTestId("free-course-catalog")).toBeVisible();
     await tapVisible(activeScreen.getByTestId("free-course-catalog").getByRole("button", { name: /Một chút chuyển động nhẹ/ }));
@@ -1419,7 +1419,7 @@ test("signed-in check-in is one screen and an account never sees the device's gu
   await expect(page.getByRole("button", { name: "Tiếp: năng lượng và thời gian" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "5 phút" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Hôm nay bạn muốn dành bao lâu để chăm sóc cơ thể?" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Tìm bài phù hợp", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xem bài học", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toHaveCount(0);
   await page.locator(".mcy-body-status-actions").getByRole("button", { name: "Mệt", exact: true }).click();
   // Account save, not the device journal: the save link shows, with no guest note, account offer or restore card.
@@ -1501,7 +1501,7 @@ test("short portrait keeps welcome, lesson and reflection actions inside the vie
     await welcomeAction.tap();
     await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).tap();
 
-    await page.getByRole("button", { name: "Tìm bài phù hợp" }).tap();
+    await page.getByRole("button", { name: "Xem bài học" }).tap();
     await expect(page.getByTestId("free-course-catalog")).toBeVisible();
     await page.getByRole("button", { name: /Một chút chuyển động nhẹ/ }).tap();
     await expect.poll(() => page.locator('.flow-screen[data-flow-current="true"]').evaluate(screen => Math.round(screen.getBoundingClientRect().left - screen.parentElement!.getBoundingClientRect().left))).toBe(0);
@@ -1588,7 +1588,7 @@ test("bottom navigation has an opaque surface and readable muted labels", async 
   await page.goto("/?mode=web");
   await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
-  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+  await page.getByRole("button", { name: "Xem bài học" }).click();
 
   const inactiveItems = page.locator(".mcy-bottom-nav button:not([aria-current='page'])");
   await expect(inactiveItems).toHaveCount(3);

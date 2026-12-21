@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PlayIcon } from "@radix-ui/react-icons";
+import { ArrowRightIcon, PlayIcon } from "@radix-ui/react-icons";
 import { BottomSheet, MobileScroll, useFlow } from "../../mobile";
 import { useRoutes } from "../../app/navigation";
 import { Header } from "../../app/ui/Header";
@@ -126,6 +126,17 @@ export function ChutSequenceScreen() {
   };
   const finishRef = useRef(finish);
   finishRef.current = finish;
+
+  // F-P2-09 (board approved by the Owner 21/12/2026): a way to the approved pain screen while a sequence plays. Replacing this
+  // screen removes it from the flow, so the video stops (unmount stops the tracker and clears the countdown) and nothing is
+  // recorded and no reflection is asked, as for a stop before the first clip ends. Back then goes to the screen before the sequence.
+  const toPain = () => {
+    if (finished.current) return;
+    finished.current = true;
+    player.current?.stop();
+    setCountdown(null);
+    flow.replace(routes.chutPain);
+  };
 
   const advance = () => {
     const { index: current, clips: list, apiUnavailable: noSignal } = latest.current;
@@ -261,6 +272,7 @@ export function ChutSequenceScreen() {
         {showDoneButton && <button type="button" className="mcy-chut-primary" onClick={done}>Xong chuỗi</button>}
         <button type="button" className="mcy-chut-secondary" onClick={() => finish(true)}>Dừng chuỗi</button>
       </div>
+      <button type="button" className="mcy-chut-pain-link" data-testid="chut-sequence-pain" onClick={toPain}>Tôi đang đau hoặc khó chịu<ArrowRightIcon aria-hidden="true" /></button>
       <div className="mcy-chut-toggle">
         <button type="button" role="switch" aria-checked={autoAdvance} aria-describedby="chut-toggle-help" onClick={toggleAutoAdvance}><span className="mcy-chut-toggle-copy"><strong>Tự chuyển sang bài tiếp</strong><small>Mỗi lần chuyển có 3 giây để bạn dừng.</small></span><span className="mcy-chut-switch" aria-hidden="true"><span /></span></button>
         <p id="chut-toggle-help">Tắt thì Chút chờ bạn bấm “Bài tiếp”. Lựa chọn này chỉ lưu trên máy này.</p>

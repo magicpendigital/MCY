@@ -96,6 +96,8 @@ test("a guest starts day 1 from Khám phá, watches both clips, and Hôm nay the
   await expect(sequence.getByTestId("chut-progress")).toContainText("Bài 1 trên 2");
   await expect(sequence.getByTestId("chut-sequence-reason")).toContainText("7 ngày làm quen: Ngày 1, cổ và vai.");
   await expect(sequence.getByRole("button", { name: "Đổi vùng" })).toHaveCount(0);
+  // PL-18 / F-P2-09: the programme day has the same way to the pain screen as an area's sequence.
+  await expect(sequence.getByRole("button", { name: "Tôi đang đau hoặc khó chịu" })).toBeVisible();
   await expect(sequence.getByRole("heading", { name: "SẮP TỚI" })).toBeVisible();
   await expect(sequence.locator(".mcy-chut-upcoming li")).toHaveCount(1);
   // Nothing is recorded just by opening the day.
