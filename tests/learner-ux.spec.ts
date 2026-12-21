@@ -522,7 +522,7 @@ test("free-course screens load only when a learner opens their routes", async ({
   expect(detailModuleRequests).toBe(0);
 
   const firstCourseCard = page.getByRole("button", { name: /Một chút chuyển động nhẹ/ });
-  await expect(firstCourseCard).toContainText("18 bài học");
+  await expect(firstCourseCard).toContainText("14 bài học");   // PL-05: the bundled fallback holds 15 clips, 14 in this group
   await expect(firstCourseCard).toContainText("Miễn phí");
   await expect(firstCourseCard).toContainText("Xem danh sách bài");
   await expect(page.locator(".mcy-course-section .mcy-info-note")).toContainText("Video chỉ kết nối với YouTube khi bạn nhấn Phát");
@@ -584,7 +584,7 @@ test("profile hides rows for features that do not work yet (K0 HV-09)", async ({
   await page.goto("/?mode=web");
   await openGuestCheckin(page);
   await page.getByRole("button", { name: "Xem bài học" }).click();
-  await expect(page.locator(".mcy-course-card")).toHaveCount(3);
+  await expect(page.locator(".mcy-course-card")).toHaveCount(2);   // PL-05: the fallback has two groups (gentle, and Bò mèo)
 
   await page.getByRole("button", { name: "Cá nhân" }).click();
   const profile = page.getByTestId("flow-current").last();
@@ -990,17 +990,17 @@ test("English learner flow follows check-in, practice and honest reflection on m
     await tapVisible(enInfoSheet.getByRole("button", { name: "Close" }));
     await expect(enInfoSheet).toHaveCount(0);
     await expect(page.locator("iframe")).toHaveCount(0);
-    await expect(activeScreen.locator('.mcy-course-lesson')).toHaveCount(18);
+    await expect(activeScreen.locator('.mcy-course-lesson')).toHaveCount(14);   // PL-05: 14 of the 15 fallback clips are in this group
     const lessonNavigation = activeScreen.getByTestId("course-lesson-navigation");
-    await expect(lessonNavigation).toContainText("Selected video 1 of 18");
+    await expect(lessonNavigation).toContainText("Selected video 1 of 14");
     await expect(lessonNavigation.getByRole("button", { name: "Previous video" })).toBeDisabled();
     await expect(lessonNavigation.getByRole("button", { name: "Next video" })).toBeEnabled();
     await tapVisible(lessonNavigation.getByRole("button", { name: "Next video" }));
-    await expect(lessonNavigation).toContainText("Selected video 2 of 18");
+    await expect(lessonNavigation).toContainText("Selected video 2 of 14");
     await expect(activeScreen.locator('.mcy-course-lesson').nth(1)).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("iframe")).toHaveCount(0);
     await tapVisible(lessonNavigation.getByRole("button", { name: "Previous video" }));
-    await expect(lessonNavigation).toContainText("Selected video 1 of 18");
+    await expect(lessonNavigation).toContainText("Selected video 1 of 14");
     await expect(activeScreen.locator('.mcy-course-lesson').nth(0)).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("iframe")).toHaveCount(0);
     await tapVisible(activeScreen.locator('.mcy-course-play'));
@@ -1011,33 +1011,34 @@ test("English learner flow follows check-in, practice and honest reflection on m
     expect(firstVideoBox).not.toBeNull();
     expect(firstVideoBox!.height).toBeGreaterThan(firstVideoBox!.width);
     await tapVisible(activeScreen.getByRole("button", { name: /09 · Giãn cơ nhẹ/ }));
-    await expect(activeScreen.locator('.mcy-course-lesson').nth(8)).toHaveAttribute("aria-pressed", "true");
+    await expect(activeScreen.locator('.mcy-course-lesson').nth(6)).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("iframe")).toHaveCount(0);
     await tapVisible(activeScreen.locator('.mcy-course-play'));
     await expect(page.locator('iframe[src*="youtube-nocookie.com/embed/Ie55V8b4sD4"]')).toHaveCount(1);
     await tapVisible(page.getByRole("button", { name: "Back" }));
-    await tapVisible(activeScreen.getByTestId("free-course-catalog").getByRole("button", { name: /Làm quen với các tư thế yoga/ }));
-    const poseLessons = activeScreen.locator('.mcy-course-lesson');
+    // PL-05 (OD-08): the bundled fallback no longer lists the pose library (only Bò mèo of it); navigation limits are checked on the 14-clip group.
+    await expect(activeScreen.getByTestId("free-course-catalog").getByRole("button", { name: /Làm quen với các tư thế yoga/ })).toHaveCount(0);
+    await tapVisible(activeScreen.getByTestId("free-course-catalog").getByRole("button", { name: /Một chút chuyển động nhẹ/ }));
+    const gentleLessons = activeScreen.locator('.mcy-course-lesson');
     // Owner decision 2026-11-02: lessons no longer show caption (subtitle) information.
     await expect(activeScreen.locator('.mcy-course-caption-note')).toHaveCount(0);
-    await expect(poseLessons.nth(0)).toContainText("Quỳ gối ngả sau");
-    await expect(poseLessons.nth(2)).toContainText("Rắn hổ mang");
-    await tapVisible(poseLessons.nth(12));
-    const poseNavigation = activeScreen.getByTestId("course-lesson-navigation");
-    await expect(poseNavigation).toContainText("Selected video 13 of 13");
-    await expect(poseNavigation.getByRole("button", { name: "Next video" })).toBeDisabled();
-    await tapVisible(poseLessons.nth(0));
-    await expect(poseNavigation).toContainText("Selected video 1 of 13");
-    await expect(poseNavigation.getByRole("button", { name: "Previous video" })).toBeDisabled();
+    await expect(gentleLessons.nth(0)).toContainText("01 · Thư giãn nhẹ");
+    await expect(gentleLessons.nth(2)).toContainText("04 · Chuyển động lưng dưới");
+    await tapVisible(gentleLessons.nth(13));
+    const gentleNavigation = activeScreen.getByTestId("course-lesson-navigation");
+    await expect(gentleNavigation).toContainText("Selected video 14 of 14");
+    await expect(gentleNavigation.getByRole("button", { name: "Next video" })).toBeDisabled();
+    await tapVisible(gentleLessons.nth(0));
+    await expect(gentleNavigation).toContainText("Selected video 1 of 14");
+    await expect(gentleNavigation.getByRole("button", { name: "Previous video" })).toBeDisabled();
     await tapVisible(activeScreen.locator('.mcy-course-play'));
-    await expect(page.locator('iframe[src*="youtube-nocookie.com/embed/McOZ1FW5jBM"]')).toHaveCount(1);
+    await expect(page.locator('iframe[src*="youtube-nocookie.com/embed/yKm7aOAWn-k"]')).toHaveCount(1);
     await tapVisible(page.getByRole("button", { name: "Back" }));
-    await tapVisible(activeScreen.getByTestId("free-course-catalog").getByRole("button", { name: /Làm quen với các tư thế yoga/ }));
-    const reloadedPoseLessons = activeScreen.locator('.mcy-course-lesson');
-    await tapVisible(reloadedPoseLessons.nth(2));
+    await tapVisible(activeScreen.getByTestId("free-course-catalog").getByRole("button", { name: /Một chút chuyển động nhẹ/ }));
+    await tapVisible(activeScreen.locator('.mcy-course-lesson').nth(2));
     await expect(activeScreen.locator('.mcy-course-caption-note')).toHaveCount(0);
     await tapVisible(activeScreen.locator('.mcy-course-play'));
-    await expect(page.locator('iframe[src*="youtube-nocookie.com/embed/KtMlgK2cjsU"]')).toHaveCount(1);
+    await expect(page.locator('iframe[src*="youtube-nocookie.com/embed/lJkD5OsUs4E"]')).toHaveCount(1);
   } finally {
     await page.close();
   }
@@ -1055,7 +1056,7 @@ test("free course detail stacks media and lesson copy on mobile, then uses colum
   // X0: skipping the body check-in is a link in the screen body, no longer a footer button.
   await page.locator(".mcy-checkin-skip").click();
   await expect(page.getByTestId("free-course-catalog")).toBeVisible();
-  await expect(page.locator(".mcy-course-card")).toHaveCount(3);
+  await expect(page.locator(".mcy-course-card")).toHaveCount(2);   // PL-05: the fallback has two groups
   const catalogReadability = await page.evaluate(() => {
     const score = (selector: string) => {
       const element = document.querySelector(selector)!;

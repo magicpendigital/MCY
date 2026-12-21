@@ -182,7 +182,8 @@ export function loadCatalog(refresh = false): Promise<Catalog> {
     // Screen texts come from the same file and follow the same fallback: no usable snapshot means every text is the app's own.
     if (manifest && manifest.groups.length > 0) { setScreenOverrides(manifest.screens ?? {}); return catalogFromManifest(manifest); }
     setScreenOverrides({});
-    return { courses: bundled.FREE_COURSES, source: "bundled", display: bundledDisplay, teachers: noTeachers };
+    // PL-05 (OD-08): the fallback holds only the 15 minimum clips, never the whole bundled source.
+    return { courses: (await import("./bundledApproved")).approvedBundle(bundled.FREE_COURSES), source: "bundled", display: bundledDisplay, teachers: noTeachers };
   })();
   catalogRead = request;
   // A failed bundled import must not be cached: the next visit can retry.
