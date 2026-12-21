@@ -66,9 +66,19 @@ test("the migration keeps the agreed boundaries", () => {
   assert.match(migration, /revoke all on table private\.mcy_teacher_agreement_versions, private\.mcy_teacher_agreement_current, private\.mcy_teacher_agreements\s+from public, anon, authenticated, service_role;/);
   assert.match(migration, /errcode = 'PT409', message = 'agreement_version_stale'/);
   assert.match(migration, /errcode = 'PT409', message = 'agreement_text_changed'/);
-  assert.doesNotMatch(migration, /pg_advisory/, "one per-user lock: the auth.users row, no advisory lock");
+  // One per-user lock (the auth.users row) for every agreement writer. The only advisory locks are the Owner's 'remove' decision,
+  // which hides through the LC3 path and so takes its locks in its order (display config, then the item), and nothing else.
+  const decide = migration.match(/create function public\.mcy_teacher_agreement_withdrawal_decide\([\s\S]*?\nend \$\$;/);
+  assert.ok(decide, "the decide function exists");
+  assert.doesNotMatch(migration.replace(decide[0], ""), /pg_advisory/, "no advisory lock outside the Owner's decision");
+  assert.deepEqual([...decide[0].matchAll(/pg_advisory_xact_lock\(pg_catalog\.hashtextextended\('([a-z-]+)/g)].map(m => m[1]),
+    ["mcy-display-config", "mcy-content-item"], "the LC3 lock order");
   assert.match(migration, /values \('teacher_media_agreement_required',[\s\S]*?false\);/, "switch ships OFF");
-  assert.match(migration, /mcy_teacher_agreement_after_withdraw_a[\s\S]*?begin\s+return;\s+end/, "lesson hiding is a documented no-op hook");
+  // The withdraw hook only opens a review case: it hides nothing and never raises (its own failures are caught and audited).
+  const hook = migration.match(/create function private\.mcy_teacher_agreement_after_withdraw_a\([\s\S]*?\nend \$\$;/);
+  assert.ok(hook, "the hook exists");
+  assert.doesNotMatch(hook[0], /mcy_td_hide_items|raise exception/, "the hook hides nothing and raises nothing");
+  assert.match(hook[0], /exception when others then/, "the hook's own failures are swallowed");
   assert.doesNotMatch(migration, /errcode = '(40001|40P01)'/);
   assert.doesNotMatch(migration, /@(?!example\.test)[a-z0-9-]+\.[a-z]/i, "no real address");
   for (const fn of ["mcy_teacher_agreement_record", "mcy_teacher_agreement_status", "mcy_teacher_agreement_list", "mcy_teacher_agreement_invite_notice"]) {

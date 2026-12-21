@@ -27,6 +27,14 @@ const STEPS = [
  */
 export const TEACHER_INVITE_AGREEMENT_LINE = "Trước bước 3, trang giảng viên sẽ hỏi bạn có đồng ý cho Một chút yoga dùng hình ảnh của bạn hay không. Bạn đọc và chọn trên trang đó; thư này không hỏi và không cần bạn trả lời.";
 
+/**
+ * Line N16 (board TM11, Owner question Q7, approved 21/12/2026), word for word with the teacher page address filled in: a teacher who
+ * stops working with MCY can still read and withdraw the media agreement by signing in. Text only, never a withdraw button or link
+ * that acts. No "ngừng hoạt động" (deactivation) email exists today, so nothing sends this line yet; it is kept here, tested, for the
+ * day that email is built (plan section 17).
+ */
+export const TEACHER_DEACTIVATED_AGREEMENT_LINE = `Bạn vẫn xem và rút đồng ý thỏa thuận hình ảnh bằng cách đăng nhập tại ${TEACHER_WORKSPACE_URL}.`;
+
 export type TeacherInviteEmailOptions = { agreementNotice?: boolean };
 
 export function teacherInviteEmailText(options: TeacherInviteEmailOptions = {}): string {

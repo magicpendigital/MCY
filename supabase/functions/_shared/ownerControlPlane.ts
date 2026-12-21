@@ -15,6 +15,7 @@ import { handleLiveStaff } from "./liveClasses.ts";
 import { handleLiveProposalsStaff } from "./liveProposals.ts";
 import { handleNotificationsStaff } from "./notifications.ts";
 import { handleTeacherDeletionStaff } from "./teacherDeletion.ts";
+import { handleWithdrawalQueueOwner } from "./teacherWithdrawalQueue.ts";
 import { handleFeedbackOwner } from "./feedbackOwner.ts";
 import { handleEarlyAccessOwner } from "./earlyAccessOwner.ts";
 import { handleOwnerContactCopyLog } from "./ownerContactCopyLog.ts";
@@ -169,6 +170,11 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       // execute, content transfer and intake switch; off unless MCY_LIVE_TEACHER_DELETION_ENABLED and the LC0 switch are "true".
       const teacherDeletion = await handleTeacherDeletionStaff(payload, identity.user.id, server, dependencies.env);
       if (teacherDeletion) return reply(teacherDeletion);
+
+      // Media agreement review queue (draft migration 20261221100000, not applied; plan sections 16-17): Owner only, re-checked inside
+      // every RPC; no Edge switch of its own (the queue stays empty until the migration is applied and a teacher withdraws part A).
+      const withdrawalQueue = await handleWithdrawalQueueOwner(payload, identity.user.id, server);
+      if (withdrawalQueue) return reply(withdrawalQueue);
 
       // E4 user feedback inbox (draft migration 20261208172917, not applied): Owner only, re-checked inside the RPCs.
       const feedback = await handleFeedbackOwner(payload, identity.user.id, server);
