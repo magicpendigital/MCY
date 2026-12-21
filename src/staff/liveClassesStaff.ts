@@ -6,6 +6,7 @@
 
 import { newId } from "../compat/index.ts";
 import { fromVnInput, toVnInput, vnDay, vnDayTime, vnFull } from "./earlyAccessOwner.ts";
+import { READ_ONLY_REASON } from "./teacherAgreementCopy.ts";
 
 export { fromVnInput, toVnInput, vnDay, vnDayTime, vnFull };
 
@@ -564,6 +565,8 @@ export function liveErrorView(code: string, ctx: { online: boolean; role: StaffR
     paid_sessions_required: COPY.paidRequired,
     auto_max_days_too_short: COPY.autoTooShort,
     invalid_request: COPY.invalid,
+    // TM10: the server's agreement guard refused the save; the dialog keeps what was typed.
+    media_agreement_required: READ_ONLY_REASON,
   };
   if (map[code]) return { ...base, message: map[code] };
   if (code === "network") return { ...base, message: ctx.online ? COPY.saveFailedNetwork : COPY.offline };

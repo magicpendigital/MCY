@@ -9,8 +9,8 @@ import "./teacher.css";
 import { TeacherCollaborationPanel } from "./TeacherCollaborationPanel";
 import { clearLocalForUser } from "./localDraft";
 import { announceStaffMfa, isStaffMfaCode } from "./staffMfa";
-import { agreementReadIsQuiet, getAgreementStatus, mustAsk, type TeacherAgreementState } from "./teacherAgreementApi";
-import { AgreementProblemNotice, AgreementReadOnlyBanner, AgreementWaitingCard } from "./TeacherAgreementNotices";
+import { AGREEMENT_REQUIRED_CODE, AGREEMENT_REQUIRED_EVENT, agreementReadIsQuiet, announceAgreementRequired, getAgreementStatus, mustAsk, type TeacherAgreementState } from "./teacherAgreementApi";
+import { AgreementProblemNotice, AgreementReadOnlyBanner, AgreementWaitingCard, READ_ONLY_REASON } from "./TeacherAgreementNotices";
 const ContentReviewPanel = lazy(() => import("./ContentReviewPanel"));
 const TeacherContentPanel = lazy(() => import("./TeacherContentPanel"));
 const TeacherGuide = lazy(() => import("./TeacherGuide").then(m => ({ default: m.TeacherGuide })));
@@ -34,9 +34,12 @@ const StaffMfaDevices = lazy(() => import("./StaffMfaGate").then(m => ({ default
 // and "Cá nhân" with the agreement card. Both load only when needed. Shown only when the server says the agreement is required.
 const TeacherAgreementScreen = lazy(() => import("./TeacherAgreementScreen"));
 const TeacherAgreementCard = lazy(() => import("./TeacherAgreementCard"));
+const TeacherAgreementHolder = lazy(() => import("./TeacherAgreementHolder"));
+const TeacherWithdrawalList = lazy(() => import("./TeacherWithdrawalList"));
 
 /** Where the agreement stands for the signed-in account: asked now, or settled (agreed, not required, unknown, or put off with "Để sau"). */
-type AgreementGate = { userId: string; phase: "ask" | "done"; state: TeacherAgreementState | null; deferred: boolean };
+// "holder" (TM10): a former teacher who still has an agreement record; the server lets them read and withdraw only.
+type AgreementGate = { userId: string; phase: "ask" | "done" | "holder"; state: TeacherAgreementState | null; deferred: boolean };
 
 type DraftSummary = {
   session_id: string;
@@ -138,9 +141,25 @@ async function invokeTeacher<T>(body: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
-function messageFor(error: unknown): string {
+/**
+ * Before asking an account with an agreement record to agree, find out whether it is still a teacher or an invitee. A former teacher with no
+ * invitation (the server's "holder") is refused by both reads with workspace_access_required; the server would refuse their "Đồng ý", so they get
+ * the holder page instead. Any other answer (a teacher, an invitee, a failure) keeps the question as before.
+ */
+async function isAgreementHolder(): Promise<boolean> {
+  try { await invokeTeacher({ action: "list_drafts" }); return false; } catch (cause) {
+    if (!(cause instanceof TeacherWorkspaceError) || cause.code !== "workspace_access_required") return false;
+  }
+  try { await invokeTeacher({ action: "accept_invite" }); return false; } catch (cause) {
+    return cause instanceof TeacherWorkspaceError && cause.code === "workspace_access_required";
+  }
+}
+
+function messageFor(error: unknown, write = false): string {
   const code = error instanceof TeacherWorkspaceError ? error.code : "teacher_service_unavailable";
   if (isStaffMfaCode(code)) return "Phiên này chưa xác minh bước 2. Hãy nhập mã để tiếp tục.";
+  // A write refused by the agreement guard (TM10): the approved read-only reason, never a generic error; what was typed stays on screen.
+  if (code === AGREEMENT_REQUIRED_CODE && write) return READ_ONLY_REASON;
   if (code === "media_agreement_required") return "Tài khoản này chưa đồng ý phần A của thỏa thuận hình ảnh nên lời mời chưa được kích hoạt.";
   if (code === "workspace_access_required") return "Tài khoản này chưa có lời mời giáo viên đang hiệu lực. Đăng nhập không tự cấp quyền soạn bài.";
   if (code === "account_profile_required") return "Hãy hoàn thiện tên hiển thị trong hồ sơ tài khoản rồi thử mở workspace lại.";
@@ -287,8 +306,9 @@ export function TeacherWorkspace() {
   const gate = agreementGate && agreementGate.userId === sessionUserId ? agreementGate : null;
   const agreementReady = mfaCleared && gate !== null && gate.phase === "done";
   const agreementAsk = mfaCleared && gate !== null && gate.state !== null && (gate.phase === "ask" || reviewing);
-  // Interface only: the server does not refuse composing or publishing yet (plan step 5 is separate).
+  // The page mirrors the server guard (plan section 14): writes are refused with 409 media_agreement_required while part A is not held.
   const readOnly = gate !== null && mustAsk(gate.state);
+  const withdrawnA = readOnly && gate?.state?.status === "withdrawn_a";
   const accessStateRef = useRef(accessState); accessStateRef.current = accessState;
   // The workspace read waits for the agreement question; the load effect reads this ref so its dependency list stays [sessionUserId, mfaCleared, workspaceLoad].
   const agreementReadyRef = useRef(false); agreementReadyRef.current = agreementReady;
@@ -306,11 +326,29 @@ export function TeacherWorkspace() {
       // server still decides. Any other failure (no network, timeout, 503) also lets it open, but never silently: the notice says the
       // agreement could not be checked and offers Thử lại.
       const state = result.ok ? result.value : null;
+      let phase: AgreementGate["phase"] = mustAsk(state) ? "ask" : "done";
+      if (phase === "ask" && state && state.status !== "none" && await isAgreementHolder()) phase = "holder";
+      if (!active) return;
       setAgreementProblem(!result.ok && !agreementReadIsQuiet(result.failure) ? "read" : "");
-      setAgreementGate({ userId: sessionUserId, phase: mustAsk(state) ? "ask" : "done", state, deferred: false });
+      setAgreementGate({ userId: sessionUserId, phase, state, deferred: false });
     })();
     return () => { active = false; };
   }, [sessionUserId, mfaCleared]);
+  // A write was refused by the agreement guard (409 media_agreement_required, announced by every writer): the page read an older state, so
+  // read it again; the banner and the read-only controls follow the fresh answer. Only the state changes, never the phase: the teacher keeps
+  // the page and whatever they typed.
+  useEffect(() => {
+    if (!sessionUserId) return;
+    let active = true;
+    const onRequired = () => {
+      void getAgreementStatus().then(fresh => {
+        if (!active || !fresh.ok) return;
+        setAgreementGate(current => current && current.userId === sessionUserId ? { ...current, state: fresh.value } : current);
+      });
+    };
+    window.addEventListener(AGREEMENT_REQUIRED_EVENT, onRequired);
+    return () => { active = false; window.removeEventListener(AGREEMENT_REQUIRED_EVENT, onRequired); };
+  }, [sessionUserId]);
   const onMfaReady = useCallback(() => {
     setMfaClearedFor(sessionUserId);
     // A refusal while opening (an invitation accepted just now, then the switch asked for set-up): open the workspace again.
@@ -522,7 +560,8 @@ export function TeacherWorkspace() {
       setNotice("Bản nháp riêng đã được lưu. Bài chưa xuất hiện trong thư viện học viên và chưa có chức năng publish.");
     } catch (cause) {
       if (isCurrentRequest()) {
-        setError(messageFor(cause));
+        setError(messageFor(cause, true));
+        if (cause instanceof TeacherWorkspaceError) announceAgreementRequired(cause.code);
         if (cause instanceof TeacherWorkspaceError && cause.code === "workspace_conflict" && form.sessionId) setConflictDraftId(form.sessionId);
       }
     } finally {
@@ -608,6 +647,10 @@ export function TeacherWorkspace() {
     setAgreementGate(current => current ? { ...current, phase: "done", deferred: true } : current);
   };
   const agreementState = (next: TeacherAgreementState) => setAgreementGate(current => current ? { ...current, state: next } : current);
+  // TM10 holder page: the probe found a former teacher, or the workspace refused an account that still has an agreement record (part A
+  // held, so no question was asked). An account with no record keeps the "no invitation" card.
+  const holderView = !!session && mfaCleared && !!gate?.state && gate.state.status !== "none" && !reviewing
+    && (gate.phase === "holder" || (gate.phase === "done" && accessState === "denied"));
   const panelView = section === "home" || section === "lessons" || section === "courses" || section === "readings" || section === "tracking" ? section : null;
   const go = (id: typeof section) => { setSection(id); setMenuOpen(false); };
   const onDeletionPending = useCallback((pending: boolean) => { deletionPending.current = pending; }, []);
@@ -640,21 +683,23 @@ export function TeacherWorkspace() {
 
     {backendConfigured && session && <Suspense fallback={mfaCleared ? null : <main className="teacher-main"><section className="teacher-state-card" role="status"><h2>Đang kiểm tra xác minh 2 bước…</h2></section></main>}><StaffMfaGate key={session.user.id} userId={session.user.id} email={session.user.email ?? null} fn="teacher-control-plane" onReady={onMfaReady} onSignOut={() => { void signOut(); }} /></Suspense>}
     {agreementAsk && gate?.state && <Suspense fallback={<main className="teacher-main"><section className="teacher-state-card" role="status"><h2>Đang mở thỏa thuận…</h2></section></main>}><TeacherAgreementScreen key={`ag-${session?.user.id}`} state={gate.state} source={gate.phase === "ask" || accessState !== "active" ? "first_screen" : "personal"} onAgreed={agreed} onLater={later} onState={agreementState} /></Suspense>}
-    {backendConfigured && session && mfaCleared && gate?.phase !== "ask" && accessState === "waiting" && !agreementAsk && <AgreementWaitingCard onReview={() => { void agreementRetry(); }} onSignOut={() => { void signOut(); }} problem={agreementProblem !== ""} busy={agreementChecking} />}
-    {backendConfigured && gate?.phase !== "ask" && accessState !== "waiting" && !agreementAsk && session && mfaCleared && <main className="teacher-main">
+    {backendConfigured && holderView && gate?.state && <Suspense fallback={<main className="teacher-main"><section className="teacher-state-card" role="status"><h2>Đang mở thỏa thuận…</h2></section></main>}><TeacherAgreementHolder key={`h-${session?.user.id}`} state={gate.state} onState={agreementState} onSignOut={() => { void signOut(); }} /></Suspense>}
+    {backendConfigured && session && mfaCleared && !holderView && gate?.phase !== "ask" && gate?.phase !== "holder" && accessState === "waiting" && !agreementAsk && <AgreementWaitingCard onReview={() => { void agreementRetry(); }} onSignOut={() => { void signOut(); }} problem={agreementProblem !== ""} busy={agreementChecking} />}
+    {backendConfigured && !holderView && gate?.phase !== "ask" && gate?.phase !== "holder" && accessState !== "waiting" && !agreementAsk && session && mfaCleared && <main className="teacher-main">
       <section className="teacher-intro teacher-workspace-intro teacher-intro-compact"><span className="teacher-kicker">KHÔNG GIAN SOẠN BÀI</span><h1>Bài học của bạn.</h1><div className="teacher-staging-badge"><i />MÔI TRƯỜNG STAGING · KHÔNG PHẢI PRODUCTION</div></section>
       <div className="teacher-layout"><div className="teacher-nav-wrap"><button type="button" className="teacher-menu-button" aria-expanded={menuOpen} aria-controls="teacher-sidebar" onClick={() => setMenuOpen(open => !open)}>Menu</button>
         <nav id="teacher-sidebar" className={menuOpen ? "teacher-sidebar is-open" : "teacher-sidebar"} aria-label="Chức năng giáo viên">{navItem("home", "Việc của tôi")}{navItem("lessons", "Bài video của tôi")}{navItem("courses", "Khóa học của tôi")}{navItem("readings", "Bài đọc của tôi")}{navItem("tracking", "Theo dõi")}{navItem("profile", "Hồ sơ của tôi")}{gate?.state?.required && navItem("personal", "Cá nhân")}<span className="teacher-sidebar-group" aria-hidden="true">Lớp trực tuyến</span>{navItem("live", "Đợt học của tôi")}{navItem("proposals", "Đề xuất lớp")}{accessState !== "denied" && navItem("notifications", <>Thông báo<Suspense fallback={null}><StaffNotifyCount key={session.user.id} userId={session.user.id} /></Suspense></>)}<span className="teacher-sidebar-group" aria-hidden="true">Trợ giúp</span>{navItem("guide", "Hướng dẫn")}<span className="teacher-sidebar-group" aria-hidden="true">Khác</span>{navItem("scripts", "Kịch bản nháp")}{navItem("review", "Duyệt nội dung được giao")}<span className="teacher-sidebar-group" aria-hidden="true">Tài khoản</span>{navItem("account", "Tài khoản")}</nav></div><div className="teacher-layout-main">
       {agreementProblem !== "" && <AgreementProblemNotice kind={agreementProblem} busy={agreementChecking} onRetry={() => { void agreementRetry(); }} />}
-      {readOnly && accessState === "active" && <AgreementReadOnlyBanner onReview={() => { void reviewAgreement(); }} />}
+      {readOnly && accessState === "active" && <AgreementReadOnlyBanner withdrawn={withdrawnA} onReview={() => { void reviewAgreement(); }} />}
+      {withdrawnA && accessState === "active" && section === "home" && gate?.state && <Suspense fallback={null}><TeacherWithdrawalList key={`wl-${session.user.id}`} state={gate.state} onOpen={go} /></Suspense>}
       <div hidden={!panelView}>{loadingWorkspace || accessState === "unknown" ? <section className="teacher-state-card" role="status"><h2>Đang xác minh quyền giảng viên…</h2></section> : accessState === "denied" ? <section className="teacher-state-card"><span className="teacher-kicker">QUYỀN TRUY CẬP</span><h2>Chưa có lời mời giáo viên.</h2><p>{error}</p><p>Email đã xác minh không tự cấp quyền giáo viên. Nếu bạn nghĩ đây là nhầm lẫn, hãy liên hệ Owner qua kênh hỗ trợ đã được xác nhận.</p></section> : <Suspense fallback={<p role="status">Đang mở bài video của tôi…</p>}><TeacherContentPanel key={session.user.id} userId={session.user.id} view={panelView ?? "lessons"} onView={go} readOnly={readOnly && accessState === "active"} /></Suspense>}</div>
       {section === "account" && <Suspense fallback={<p role="status">Đang mở tài khoản…</p>}><StaffMfaDevices key={`mfa-${session.user.id}`} userId={session.user.id} fn="teacher-control-plane" /><TeacherAccountPanel key={session.user.id} userId={session.user.id} wasPending={deletionPending.current} onSignOut={() => { void signOut(); }} onOpenLive={() => go("live")} onDeleted={onAccountDeleted} onPending={onDeletionPending} /></Suspense>}
       {section === "personal" && gate?.state && <Suspense fallback={<p role="status">Đang mở phần cá nhân…</p>}><TeacherAgreementCard key={`pc-${session.user.id}`} state={gate.state} onState={agreementState} onReview={() => { void reviewAgreement(); }} /></Suspense>}
       {section === "guide" && <Suspense fallback={<p role="status">Đang mở hướng dẫn…</p>}><TeacherGuide /></Suspense>}
-      {section === "live" && <Suspense fallback={<p role="status">Đang mở đợt học…</p>}><LiveClassesTeacherPanel key={session.user.id} userId={session.user.id} /></Suspense>}
-      {section === "proposals" && <Suspense fallback={<p role="status">Đang mở đề xuất lớp…{/* NHÁP */}</p>}><LiveProposalsTeacherPanel key={session.user.id} userId={session.user.id} onOpenCohorts={() => go("live")} /></Suspense>}
+      {section === "live" && <Suspense fallback={<p role="status">Đang mở đợt học…</p>}><LiveClassesTeacherPanel key={session.user.id} userId={session.user.id} readOnly={readOnly && accessState === "active"} /></Suspense>}
+      {section === "proposals" && <Suspense fallback={<p role="status">Đang mở đề xuất lớp…{/* NHÁP */}</p>}><LiveProposalsTeacherPanel key={session.user.id} userId={session.user.id} onOpenCohorts={() => go("live")} readOnly={readOnly && accessState === "active"} /></Suspense>}
       {section === "notifications" && accessState !== "denied" && <Suspense fallback={<p role="status">Đang mở thông báo…</p>}><StaffNotificationsPanel key={session.user.id} userId={session.user.id} role="teacher" onOpenLive={() => go("live")} /></Suspense>}
-      {section === "profile" && (accessState === "denied" ? <section className="teacher-state-card"><span className="teacher-kicker">QUYỀN TRUY CẬP</span><h2>Chưa có lời mời giáo viên.</h2></section> : <Suspense fallback={<p role="status">Đang mở hồ sơ…</p>}><TeacherProfilePanel key={session.user.id} userId={session.user.id} onOpenCourses={() => go("courses")} /><TeacherPortrait key={`p-${session.user.id}`} userId={session.user.id} /><TeacherCertificates key={`c-${session.user.id}`} userId={session.user.id} /></Suspense>)}
+      {section === "profile" && (accessState === "denied" ? <section className="teacher-state-card"><span className="teacher-kicker">QUYỀN TRUY CẬP</span><h2>Chưa có lời mời giáo viên.</h2></section> : <Suspense fallback={<p role="status">Đang mở hồ sơ…</p>}><TeacherProfilePanel key={session.user.id} userId={session.user.id} onOpenCourses={() => go("courses")} readOnly={readOnly && accessState === "active"} /><TeacherPortrait key={`p-${session.user.id}`} userId={session.user.id} readOnly={readOnly && accessState === "active"} /><TeacherCertificates key={`c-${session.user.id}`} userId={session.user.id} readOnly={readOnly && accessState === "active"} /></Suspense>)}
       {section === "review" ? <><Suspense fallback={null}><TeacherSharedPanel key={session.user.id} userId={session.user.id} /></Suspense><Suspense fallback={<p role="status">Đang mở phiếu duyệt…</p>}><ContentReviewPanel key={session.user.id} userId={session.user.id} /></Suspense></> : section === "scripts" ? <>
       <p className="teacher-privacy-note" data-testid="script-draft-note">Kịch bản nháp (các đoạn có mốc giờ, lời dẫn, lưu ý dừng lại) chỉ lưu riêng cho bạn: chưa gắn với video, chưa gửi Owner duyệt và chưa hiện với học viên. Để đưa bài lên ứng dụng, dùng thẻ “Bài video của tôi”.</p>
       <TeacherCollaborationPanel userId={session.user.id} onReadyChange={setCollaborationReadyUserId} />

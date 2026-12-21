@@ -181,3 +181,15 @@ Mã: migration nháp `20261221100000_teacher_media_agreement.sql` (sửa tại c
   7. Diễn tập PGlite chuyển sang chuỗi LC3 (cần bảng lớp, ghi danh, đề xuất); vì bảng mới tham chiếu bảng thỏa thuận, `truncate` thường bảng thỏa thuận giờ báo `0A000`, `truncate … cascade` vẫn `42501`.
 - **Email N16 (Q7):** hằng `TEACHER_DEACTIVATED_AGREEMENT_LINE` trong `teacherInviteEmail.ts`, đúng chữ đã duyệt với địa chỉ trang giảng viên, chỉ là chữ, không có nút. **Hôm nay MCY chưa có email "ngừng hoạt động" nào**, nên dòng này chưa được gửi; khi làm email đó thì dùng hằng này (cần Owner duyệt email mới theo cổng thiết kế).
 - **Chưa chạy:** hai kết nối thật đồng thời (Postgres thật), áp lên staging, `deno check`, triển khai Edge. Thứ tự triển khai giữ như mục 14; migration vẫn là một tệp, đổi tên theo phiên bản remote khi áp.
+
+## 18. Ghi chú thực hiện TM10–TM11 (21/12/2026)
+
+### B (giao diện giảng viên)
+- Trạng thái: đã làm trên nhánh `worktree-agent-ad14e8b0fda99eec5` (chỉ local, chưa gộp `main`, chưa đẩy). Chữ chép từ bảng TM10/TM11 trên canvas.
+- Hộp "Rút phần A?": N1 thay câu đầu; câu đã duyệt "Bạn chưa soạn hoặc xuất bản được cho đến khi đồng ý lại. Rút phần A cũng là rút phần B." quay lại (máy chủ đã chặn thật); khung nâu đã duyệt giữ nguyên chữ (TM11 câu 1: người rà pháp lý đọc lại cùng N1). Nút xác nhận đổi sang kiểu nguy hiểm như bảng.
+- Sau khi rút: dòng N11 trong thẻ, dải N2 (không còn "vẫn giữ nguyên"), danh sách từng mục ở "Việc của tôi" qua `list_my_withdrawal_items` (N3/N3b, chip "Chờ Owner xem"/"Đã gỡ khỏi học viên"/"Vẫn hiện cho học viên", "Xem" mở trang, "Sửa" tắt kèm lý do; không hiện lý do của Owner; đọc lỗi thì chỉ hiện N11).
+- Trang "Thỏa thuận hình ảnh của bạn" cho người đã thôi dạy (holder): N8, N9, chip N12 kèm ngày, rút A/B, toàn văn, "[email hỗ trợ]", "Đăng xuất"; không menu dạy, không nút "Đồng ý". Nhận biết holder: có bản ghi thỏa thuận và cả `list_drafts` lẫn `accept_invite` trả `403 workspace_access_required` (người được mời vẫn được hỏi đồng ý như cũ; tài khoản không có bản ghi vẫn thấy thẻ "Chưa có lời mời").
+- Chỉ đọc khi thiếu phần A: Hồ sơ (N13, ô chỉ đọc, "Lưu hồ sơ" tắt; ảnh chân dung và "Thêm chứng chỉ" tắt, xóa vẫn được), Đợt học (N14; tắt Thêm buổi, Dời giờ, Thêm/Sửa link; Hủy buổi và Đánh dấu đã học vẫn mở), Đề xuất lớp (N15; tắt Đề xuất mới, Sửa, Đề xuất lại; Rút đề xuất vẫn mở).
+- `409 media_agreement_required` trên mọi lệnh ghi của giảng viên hiện đúng lý do đã duyệt "Mở lại khi bạn đồng ý phần A.", giữ chữ đã gõ, rồi đọc lại trạng thái để trang chuyển sang chỉ đọc.
+- Điểm bảng chưa nói, đã chọn: nhãn loại "Lớp trực tuyến"/"Đề xuất lớp" lấy theo tên menu; N3 đếm mọi mục là "bài"; luôn dùng N8 (trạng thái không có vai trò nên chưa phân biệt N10); chip N12 dùng `last_event_at` (một ngày cho cả hai phần). Cần Owner xác nhận.
+- Kiểm: xem báo cáo bàn giao của B (Playwright fixture, `npm run test:unit`, `check:quick`, `check:ios15` tĩnh). CHƯA CHẠY: iPhone iOS 15 thật, TalkBack, Supabase thật.

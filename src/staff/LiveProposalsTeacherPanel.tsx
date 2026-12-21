@@ -7,6 +7,7 @@ import {
   proposalFormFrom, proposalKey, proposalOkText, proposalSaveBody, quotaState, readProposalAnswer, readTeacherProposals, teacherRowLine, validateProposalForm, vnDayTime,
   withdrawBody, type LiveProposal, type LiveProposalKind, type ProposalCourse, type ProposalFormErrors, type ProposalFormInput, type TeacherProposalsRead,
 } from "./liveProposalsStaff";
+import { ReadOnlyNote, ReadOnlyReason, readOnlyProps } from "./TeacherAgreementNotices";
 import "./owner.css";
 import "./owner-ai.css";
 import "./owner-early-access.css";
@@ -23,7 +24,10 @@ type ReadState = { kind: "loading" } | { kind: "forbidden"; text: string } | { k
 type Dialog = { kind: "new"; from: LiveProposal | null } | { kind: "edit"; proposal: LiveProposal } | { kind: "withdraw"; proposal: LiveProposal };
 const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
 
-export default function LiveProposalsTeacherPanel({ userId, onOpenCohorts }: { userId: string; onOpenCohorts?: () => void }) {
+// `readOnly` (TM10 N15, Owner 21/12): part A is not held, so new proposals, edits and re-proposals are off with the reason (the server
+// guard refuses live_proposal_save too); withdrawing a waiting proposal and viewing stay open.
+const WHY = "tma-why-proposals";
+export default function LiveProposalsTeacherPanel({ userId, onOpenCohorts, readOnly = false }: { userId: string; onOpenCohorts?: () => void; readOnly?: boolean }) {
   const { invoke } = useControlPlane(userId);
   const [state, setState] = useState<ReadState>({ kind: "loading" });
   const [reload, setReload] = useState(0);
@@ -58,6 +62,7 @@ export default function LiveProposalsTeacherPanel({ userId, onOpenCohorts }: { u
   const quota = read ? quotaState(read.limits) : null;
 
   const openDialog = (d: Dialog) => {
+    if (readOnly && d.kind !== "withdraw") return;
     setDialogError("");
     if (d.kind === "new") key.current = proposalKey();
     setDialog(d);
@@ -96,8 +101,10 @@ export default function LiveProposalsTeacherPanel({ userId, onOpenCohorts }: { u
       <div className="eao-actions">
         <button type="button" disabled={state.kind === "loading" || busy} onClick={() => { setNotice(null); setReload(v => v + 1); }}>Tải lại</button>
         {read && <button type="button" className="owner-primary" disabled={busy || !canCreate(quota) || read.courses.length === 0}
-          onClick={() => openDialog({ kind: "new", from: null })}>Đề xuất lớp mới</button>}
+          {...readOnlyProps(readOnly, WHY)} onClick={() => openDialog({ kind: "new", from: null })}>Đề xuất lớp mới</button>}
       </div></div>
+    {readOnly && <ReadOnlyNote page="proposals" />}
+    {readOnly && read && <ReadOnlyReason id={WHY} />}
 
     {notice && <p className={notice.tone === "ok" ? "eao-note is-ok" : "eao-note is-conflict"} role="status">{notice.text}</p>}
     {state.kind === "loading" && <p role="status" className="eao-muted">{LIVE_COPY.loading}</p>}
@@ -120,11 +127,11 @@ export default function LiveProposalsTeacherPanel({ userId, onOpenCohorts }: { u
               {p.status === "declined" && <span className="lco-small">{declineLine(p.decline_reason_code)}</span>}</td>
             <td><div className="eao-actions">
               {p.status === "pending" && <>
-                <button type="button" disabled={busy || !canEdit(quota)} aria-label={`Sửa đề xuất ${p.title}` /* NHÁP */} onClick={() => openDialog({ kind: "edit", proposal: p })}>Sửa</button>
+                <button type="button" disabled={busy || !canEdit(quota)} {...readOnlyProps(readOnly, WHY)} aria-label={`Sửa đề xuất ${p.title}` /* NHÁP */} onClick={() => openDialog({ kind: "edit", proposal: p })}>Sửa</button>
                 <button type="button" className="ai-btn-danger" disabled={busy} aria-label={`Rút đề xuất ${p.title}` /* NHÁP */} onClick={() => openDialog({ kind: "withdraw", proposal: p })}>Rút đề xuất</button></>}
               {p.status === "opened" && onOpenCohorts && <button type="button" disabled={busy} onClick={onOpenCohorts}>Xem đợt học</button>}
               {(p.status === "declined" || p.status === "withdrawn") && <button type="button" disabled={busy || !canCreate(quota) || read.courses.length === 0}
-                aria-label={`Đề xuất lại ${p.title}` /* NHÁP */} onClick={() => openDialog({ kind: "new", from: p })}>Đề xuất lại</button>}
+                {...readOnlyProps(readOnly, WHY)} aria-label={`Đề xuất lại ${p.title}` /* NHÁP */} onClick={() => openDialog({ kind: "new", from: p })}>Đề xuất lại</button>}
             </div></td>
           </tr>)}</tbody>
         </table>}

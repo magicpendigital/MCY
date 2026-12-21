@@ -77,7 +77,7 @@
 .tma-prow-main { flex: 1 1 320px; min-width: 0; }
 .tma-prow h3 { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
 .tma-prow p { margin: 0; color: var(--color-text-muted); font-size: 13px; line-height: 1.5; }
-.tma-state { display: inline-block; margin-bottom: 4px; padding: 3px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 700; }
+.tma-state { display: inline-block; margin-bottom: 4px; padding: 3px 10px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 700; }
 .tma-state.is-yes { background: var(--color-sage-soft); color: var(--color-forest-dark); }
 .tma-state.is-no { background: var(--color-surface-disabled); color: #46564b; }
 .tma-state.is-old { background: var(--color-terracotta-soft); color: #6f3426; }
@@ -128,3 +128,30 @@
 
 /* Review-only buttons keep a 44 px touch target even where the base button style is shorter (found 43 px on main after merge). */
 .teacher-shell.teacher-shell button[aria-disabled="true"] { min-height: 44px; }
+
+/* TM10 read-only notes (N13 profile, N14 live classes, N15 proposals): plain text, no colour alone. */
+.tma-ronote { margin: 10px 0 14px; padding: 12px 14px; border-left: 4px solid var(--color-border-strong); border-radius: 0 var(--radius-control) var(--radius-control) 0; background: var(--color-sage-soft); color: var(--color-forest-dark); font-size: 14px; line-height: 1.55; }
+
+/* TM10 per-lesson outcome list after part A is withdrawn (N3/N3b). The chip carries the word; tone is extra. */
+.tma-wl { margin: 0 0 18px; padding: 18px; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface-raised); }
+.tma-wl-list { margin: 0; padding: 0; list-style: none; }
+.tma-wl-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; padding: 14px 0; border-top: 1px solid var(--color-border); }
+.tma-wl-main { flex: 1 1 260px; min-width: 0; }
+.tma-wl-title { display: block; margin: 0 0 2px; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.tma-wl-kind { display: block; margin: 0 0 6px; color: var(--color-text-muted); font-size: 13px; line-height: 1.4; }
+.tma-wl-act { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.tma-wl-act .tma-why { flex-basis: 100%; }
+.tma-chip { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 10px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 700; }
+.tma-chip.is-review { background: #f6efe2; color: #4d3a22; }
+.tma-chip.is-off { background: var(--color-surface-disabled); color: #46564b; }
+.tma-chip.is-live { background: var(--color-sage-soft); color: var(--color-forest-dark); }
+
+/* TM10 holder page: a former teacher sees only the image agreement and "Đăng xuất". */
+.tma-holder { padding: 24px; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface-raised); box-shadow: var(--shadow-card); }
+.tma-holder-intro { margin: 0 0 16px; color: var(--color-text-muted); font-size: 15px; line-height: 1.55; }
+.tma-holder-note { margin: 16px 0; color: var(--color-text-muted); font-size: 14px; line-height: 1.55; }
+.tma-holder .tma-btn { min-height: 48px; }
+@media (max-width: 560px) {
+  .tma-holder { padding: 18px 16px; }
+  .tma-wl { padding: 14px; }
+}

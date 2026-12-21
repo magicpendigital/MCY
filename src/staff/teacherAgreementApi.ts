@@ -95,6 +95,37 @@ export async function listAgreementStatus(ownerId: string): Promise<AgreementRes
 export const agreementReadIsQuiet = (failure: AgreementFailure): boolean =>
   failure.code === "unsupported_action" || failure.code === "workspace_access_required" || failure.code === "teacher_workspace_unavailable" || isStaffMfaCode(failure.code);
 
+// TM10 (Owner approved 21/12/2026): after part A is withdrawn the teacher sees, per lesson, what the Owner decided; never the reason.
+export type WithdrawalItem = { item_id: string; kind: "lesson" | "live_class" | "proposal"; title: string; state: "waiting" | "removed" | "kept" };
+const ITEM_KINDS = ["lesson", "live_class", "proposal"];
+const ITEM_STATES = ["waiting", "removed", "kept"];
+const isWithdrawalItem = (x: unknown): x is WithdrawalItem => {
+  if (!x || typeof x !== "object") return false;
+  const item = x as Record<string, unknown>;
+  return typeof item.item_id === "string" && typeof item.title === "string" && typeof item.kind === "string" && ITEM_KINDS.indexOf(item.kind) !== -1
+    && typeof item.state === "string" && ITEM_STATES.indexOf(item.state) !== -1;
+};
+
+/** The teacher's own items under review after withdrawing part A. A shape that does not match is "unavailable" (the page then stays quiet). */
+export async function listMyWithdrawalItems(): Promise<AgreementResult<WithdrawalItem[]>> {
+  const result = await withDeadline(call({ action: "list_my_withdrawal_items" }, undefined, AGREEMENT_STATUS_TIMEOUT_MS), AGREEMENT_STATUS_TIMEOUT_MS + 500,
+    { ok: false, failure: { code: "teacher_service_unavailable", network: true } } as AgreementResult<Record<string, unknown>>);
+  if (!result.ok) return result;
+  const items = result.value.items;
+  return Array.isArray(items) && items.every(isWithdrawalItem) ? { ok: true, value: items as WithdrawalItem[] } : unavailable();
+}
+
+/**
+ * The server guard (plan section 14) refuses a name/likeness/voice write with `409 media_agreement_required` when part A is not held. Every
+ * writer announces it here so the teacher page re-reads the agreement and switches to read-only, as the staff second-step gate does.
+ */
+export const AGREEMENT_REQUIRED_EVENT = "mcy:media-agreement-required";
+export const AGREEMENT_REQUIRED_CODE = "media_agreement_required";
+export function announceAgreementRequired(code: string): void {
+  if (code !== AGREEMENT_REQUIRED_CODE || typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(AGREEMENT_REQUIRED_EVENT, { detail: { code } }));
+}
+
 /** Part A held for the current text: what lifts the read-only mode. */
 export const holdsPartA = (state: TeacherAgreementState | null): boolean => !!state && (state.status === "agreed_a" || state.status === "agreed_a_b");
 /** The first screen asks when the server says the agreement is required and part A is not held for the current text. */

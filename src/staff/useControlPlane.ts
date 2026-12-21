@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react";
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
 import { announceStaffMfa } from "./staffMfa";
+import { announceAgreementRequired } from "./teacherAgreementApi";
 
 // body: the refusal's JSON body when the function sent one (for example confirmationRequired, provider, modelId); never a
 // success payload. Callers that only read `code` are unchanged.
@@ -32,6 +33,8 @@ export function useControlPlane(userId: string) {
         if (account.current !== actor) return { data: null, code: "stale" };
         // B10: a refusal for an unverified session opens the code screen over the panel (the panel keeps its state).
         announceStaffMfa(code);
+        // TM10: a teacher write refused by the media agreement guard; the teacher page re-reads the agreement and turns read-only.
+        announceAgreementRequired(code);
         return { data: null, code, body: errorBody };
       }
       return { data: data && typeof data === "object" ? data as Record<string, unknown> : null, code: "" };
