@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
 import { listAgreementStatus, type AgreementList } from "./teacherAgreementApi";
 import { AgreementRosterLine } from "./TeacherAgreementNotices";
+import { useWithdrawalCases, WithdrawalRosterLine } from "./OwnerWithdrawalNotices";
 
 // W2 (Owner 28/11, Q5): the Owner's teacher list. Read-only. The server re-checks the Owner, masks every email
 // (first letter and domain only) and returns no address for pending invitations, which only exist as hashes.
@@ -25,13 +26,15 @@ function roleText(t: Teacher) {
   return "Đã kết thúc hoặc chưa có quyền";
 }
 
-export default function TeacherRosterPanel({ userId }: { userId: string }) {
+export default function TeacherRosterPanel({ userId, onOpenWithdrawal }: { userId: string; onOpenWithdrawal?: (caseId: string) => void }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reload, setReload] = useState(0);
   // Wave B, slice B1: which teachers have a profile version waiting. An older server without profiles answers an error; then no badge.
   const [profileWaiting, setProfileWaiting] = useState<Record<string, number>>({});
   // Teacher media agreement (board TM5): where each teacher stands. An older server answers an error; then no line.
   const [agreements, setAgreements] = useState<AgreementList | null>(null);
+  // TM8 column "Việc xem bài" (Owner 21/12): read silently; a failure shows no line.
+  const withdrawalCases = useWithdrawalCases(userId, reload);
   const [openTeacher, setOpenTeacher] = useState<string | null>(null);
   const [resetFor, setResetFor] = useState<string | null>(null);
   const [resetLog, setResetLog] = useState(0);
@@ -128,6 +131,8 @@ export default function TeacherRosterPanel({ userId }: { userId: string }) {
           <span>{t.email_masked ?? "—"}{t.verified ? "" : " · email chưa xác minh"} · {roleText(t)} · từ {day(t.since)}</span>
           <span>{t.lessons} bài · {t.courses} khóa{t.waiting > 0 ? ` · ${t.waiting} chờ duyệt` : ""}</span>
           {agreements?.teachers.filter(row => row.user_id === t.user_id).map(row => <AgreementRosterLine key={row.user_id} row={row} currentVersion={agreements.current_version} />)}
+          <WithdrawalRosterLine cases={withdrawalCases} teacherId={t.user_id} onOpen={onOpenWithdrawal}
+            withdrewA={!!agreements && agreements.teachers.some(row => row.user_id === t.user_id && row.status === "withdrawn_a")} />
           <span className="owner-hub-actions">{profileWaiting[t.user_id] ? <b className="owner-roster-badge">Hồ sơ bản {profileWaiting[t.user_id]} chờ duyệt</b> : null}
             {certWaiting[t.user_id] ? <b className="owner-roster-badge">{certWaiting[t.user_id]} chứng chỉ chờ xem</b> : null}
             {portraitWaiting[t.user_id] ? <b className="owner-roster-badge">{portraitWaiting[t.user_id] === "pending" ? "Ảnh chờ duyệt" : "Ảnh chưa lên trang"}</b> : null}

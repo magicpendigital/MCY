@@ -71,6 +71,7 @@ export const suites = {
     "test:teacher-media-agreement-guard",
     "test:teacher-media-agreement-ui",
     "test:teacher-withdrawal-queue",
+    "test:owner-withdrawal-ui",
     "test:teacher-migration-contract",
     "test:guest-journal",
     "test:chut",

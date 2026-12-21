@@ -6,9 +6,11 @@ import type { Route } from "@playwright/test";
 
 // `get_agreement_status` (teacher media agreement, 21/12) is the same kind of read: the teacher workspace asks it after the second step,
 // and a server with the agreement switch OFF answers `required: false`, so the workspace opens exactly as before.
-// `list_agreement_status` is the Owner roster's read of the same switch (board TM5). `list_my_withdrawal_items` (board TM10) is the
-// teacher's read of their own items under review after withdrawing part A; with nothing withdrawn it answers an empty list.
-export const STAFF_MFA_READ_ACTIONS = ["staff_mfa_status", "staff_mfa_reset_log", "get_agreement_status", "list_agreement_status", "list_my_withdrawal_items"] as const;
+// `list_agreement_status` is the Owner roster's read of the same switch (board TM5). `list_my_withdrawal_items` (TM10) is the teacher's read of items under review after withdrawing part A; `withdrawal_summary` and `list_withdrawal_cases` (TM8/TM9) are the Owner's silent reads of the queue. Nothing waits on a server without withdrawals.
+export const STAFF_MFA_READ_ACTIONS = [
+  "staff_mfa_status", "staff_mfa_reset_log", "get_agreement_status", "list_agreement_status",
+  "list_my_withdrawal_items", "withdrawal_summary", "list_withdrawal_cases",
+] as const;
 
 /** True for the two read-only MFA actions a staff workspace sends on its own (never a write). */
 export function isStaffMfaRead(action: unknown): boolean {
@@ -35,6 +37,8 @@ export function staffMfaOffBody(action: unknown, role: "owner" | "teacher" = "ow
     const { current_version, current_text_hash } = agreementOffState();
     return { agreements: { current_version, current_text_hash, required: false, teachers: [] } };
   }
+  if (action === "withdrawal_summary") return { pending_cases: 0, pending_items: 0 };
+  if (action === "list_withdrawal_cases") return { cases: [], pending_cases: 0, pending_items: 0 };
   return null;
 }
 
