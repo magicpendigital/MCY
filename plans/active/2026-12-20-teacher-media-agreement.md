@@ -91,7 +91,7 @@ Owner viết: "Duyệt thiết kế", rồi trả lời 9 câu cuối bảng TM7
 | 1 | Tên mục "Cá nhân" | Theo đề xuất | Thêm mục "Cá nhân" vào thanh bên giảng viên như TM4; giữ nguyên chữ đã duyệt |
 | 2 | Lời mời mới bấm "Để sau" | Theo đề xuất | Không kích hoạt thiếu phần A, lời mời hết hạn sau 72 giờ; Owner mời lại khi cần, chưa làm gia hạn tự động |
 | 3 | Giảng viên đang hoạt động bấm "Để sau" | Theo đề xuất | Hiện lại màn đầy đủ ở mỗi lần đăng nhập (sau hai bước) cho tới khi họ chọn |
-| 4 | Rút phần A có rút luôn B, bài đã xuất bản tự gỡ | Theo đề xuất | Rút A là rút cả B, bài ẩn khỏi học viên; Owner quyết gỡ tự động hay Owner duyệt từng việc gỡ: **còn mở, cần chốt trước khi viết mã bước gỡ bài** |
+| 4 | Rút phần A có rút luôn B, bài đã xuất bản tự gỡ | Theo đề xuất | Rút A là rút cả B, bài ẩn khỏi học viên; Owner quyết gỡ tự động hay Owner duyệt từng việc gỡ: **Owner chốt 21/12 (chat): "Owner duyệt từng việc"** — bài đã xuất bản không tự gỡ; Owner xem từng trường hợp rút phần A rồi quyết gỡ. Chưa viết mã: cần thiết kế cách Owner thấy và xử lý từng việc (cổng thiết kế), chữ hộp rút A và banner chỉ đọc cần khớp (xem mục 15) |
 | 5 | Đồng ý phần B sau | Theo đề xuất | Có nút "Đồng ý phần B" |
 | 6 | Huy hiệu của Owner | Theo đề xuất | Giữ cả năm huy hiệu |
 | 7 | Email hỗ trợ | Theo đề xuất | Một địa chỉ chung của vận hành, Owner đặt khi làm mã; trong repo công khai chỉ để chỗ trống "[email hỗ trợ]" |
@@ -121,3 +121,9 @@ Tất cả đi qua Edge `teacher-control-plane` (POST, `Authorization: Bearer <t
 - Mã lỗi: `400 invalid_agreement` (thân sai); `403 workspace_access_required` (không phải giảng viên/người được mời hợp lệ) hoặc `403 owner_access_required` (danh sách, không phải Owner); `403 mfa_required` / `mfa_enrollment_required` (cổng B10); `409 agreement_version_stale` (màn hình hiện bản chữ khác bản hiện tại: tải lại chữ rồi hỏi lại; chỉ khi đồng ý); `409 agreement_text_changed` (cùng tên phiên bản nhưng chữ đã đổi: xử lý như `agreement_version_stale`; màn hình hiện chưa xử lý mã này, việc của người làm giao diện); `409 agreement_withdraw_required`; `409 media_agreement_required` (chỉ ở `accept_invite`); `503 agreement_text_unavailable` (chữ trong cơ sở dữ liệu khác chữ của bản build này: không hiện nút đồng ý); `503 teacher_service_unavailable`.
 - Máy chủ chưa làm: chặn soạn/đăng bài khi thiếu phần A (bước 4 phía giao diện; phía máy chủ chưa chặn), và **ẩn bài đã xuất bản khi rút A** (câu 4 còn mở; `private.mcy_teacher_agreement_after_withdraw_a` là chỗ móc, hiện không làm gì).
 - Bật công tắc: một lệnh `update private.feature_flags set enabled = true where flag_key = 'teacher_media_agreement_required'` do Owner ra lệnh riêng, sau khi migration đã áp và màn đồng ý đã có.
+
+## 15. Việc còn mở sau Q4 (21/12/2026)
+- Q4 đã chốt: Owner duyệt từng việc gỡ bài khi giảng viên rút phần A. Hiện chưa có mã: hook `private.mcy_teacher_agreement_after_withdraw_a` rỗng; Owner chỉ thấy huy hiệu "Đã rút phần A" và nhật ký.
+- Cần làm (chờ Owner duyệt cách làm): báo cho Owner khi có người rút A; một chỗ để Owner xem bài đã xuất bản của giảng viên đó và chọn gỡ/giữ, dùng lại công cụ ẩn/chuyển nội dung đã có ở LC3d nếu được; chữ hộp rút A và banner chỉ đọc nói đúng "Owner sẽ xem và quyết việc gỡ" thay vì hứa tự động gỡ hay hứa giữ nguyên. Mọi chữ đã duyệt chỉ đổi khi Owner đồng ý.
+- Còn chưa quyết (Owner chưa trả lời): người đã thôi dạy có tự rút đồng ý được không (đề xuất: có); khóa "Hồ sơ của tôi" khi thiếu phần A (đề xuất: có); máy chủ từ chối soạn/đăng khi thiếu phần A (chưa có bước trong mục 8).
+- Chưa bật công tắc cho tới khi các mục trên xong.
