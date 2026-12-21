@@ -13,7 +13,7 @@ async function openDiscover(page: Page) {
   await page.goto("/?mode=web");
   await startAsGuest(page);
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
-  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+  await page.getByRole("button", { name: "Xem bài học" }).click();
   await expect(page.getByTestId("lesson-finder")).toBeVisible();
 }
 const nav = (page: Page, name: string) => page.locator('[data-testid="flow-fixed-footer"]').getByRole("button", { name, exact: true });
@@ -75,7 +75,7 @@ test("a guest goes from the body map straight to the finder, with a shortcut the
   await expect(page.getByRole("button", { name: "Tiếp: năng lượng và thời gian" })).toHaveCount(0);
   const footer = page.locator('[data-testid="flow-fixed-footer"]');
   // X0: the footer has one main and one secondary button; the account offer comes only after a save, skipping is a body link.
-  await expect(footer.getByRole("button")).toHaveText(["Tìm bài phù hợp", "Chỉ ghi lại"]);
+  await expect(footer.getByRole("button")).toHaveText(["Xem bài học", "Chỉ ghi lại"]);
   await expect(footer.getByRole("button", { name: "Lưu bằng tài khoản" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Bỏ qua ghi nhận cơ thể", exact: true })).toBeVisible();
   // Nothing chosen yet: nothing to record on its own.
@@ -85,7 +85,7 @@ test("a guest goes from the body map straight to the finder, with a shortcut the
   await page.getByRole("button", { name: "Hơi mỏi", exact: true }).click();
   await page.getByRole("button", { name: "Lưu vùng này" }).click();
   await expect(footer.getByRole("button", { name: "Chỉ ghi lại", exact: true })).toBeEnabled();
-  await footer.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+  await footer.getByRole("button", { name: "Xem bài học" }).click();
 
   const finder = page.getByTestId("lesson-finder");
   await expect(finder).toBeVisible();

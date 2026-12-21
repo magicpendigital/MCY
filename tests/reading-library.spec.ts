@@ -42,7 +42,7 @@ async function openDiscover(page: Page) {
   await page.goto("/?mode=web");
   await startAsGuest(page);
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
-  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+  await page.getByRole("button", { name: "Xem bài học" }).click();
   // The first run compiles the lazy Khám phá chunk on a cold dev server, so allow it extra time.
   await expect(page.getByRole("heading", { name: "Bài học yoga miễn phí" })).toBeVisible({ timeout: 30_000 });
 }

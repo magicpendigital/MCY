@@ -332,7 +332,7 @@ test('delayed check-in confirmation does not navigate away from the lesson libra
   await page.getByRole('button', { name: 'Bắt đầu check-in', exact: true }).click();
   await page.getByRole('button', { name: 'Bình thường', exact: true }).click();
   await page.getByRole('button', { name: 'Chỉ ghi lại', exact: true }).click(); await started.promise;
-  await page.getByRole('button', { name: 'Tìm bài phù hợp', exact: true }).click();
+  await page.getByRole('button', { name: 'Xem bài học', exact: true }).click();
   await expect(page.locator('[data-testid="flow-current"] > [data-flow-route]')).toHaveAttribute('data-flow-route', 'discover');
   const response = page.waitForResponse(r => r.url().endsWith('/save_my_checkin_for_current_user_with_current_consent'));
   release.release(); await (await response).json();
@@ -354,7 +354,7 @@ test('leaving and returning to the library keeps the old check-in continuation i
   await page.getByRole('button', { name: 'Bắt đầu check-in', exact: true }).click();
   await page.getByRole('button', { name: 'Bình thường', exact: true }).click();
   await page.getByRole('button', { name: 'Chỉ ghi lại', exact: true }).click(); await started.promise;
-  await page.getByRole('button', { name: 'Tìm bài phù hợp', exact: true }).click();
+  await page.getByRole('button', { name: 'Xem bài học', exact: true }).click();
   await page.getByRole('button', { name: /Cách chọn bài học video/ }).click();
   await expect(active).toHaveCount(1);
   await expect(active.locator('[data-flow-route]')).toHaveAttribute('data-flow-route', 'discover-detail');
