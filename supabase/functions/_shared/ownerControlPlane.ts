@@ -6,6 +6,7 @@ import { AI_PROVIDER_IDS } from "./aiProviders/registry.ts";
 import type { AiFetch } from "./aiProviders/types.ts";
 import { handleContentReview } from "./contentReview.ts";
 import { handleContentWorkspace } from "./contentWorkspace.ts";
+import { guardMediaAgreement, MEDIA_AGREEMENT_REQUIRED_BODY } from "./teacherMediaAgreement.ts";
 import { handleTeacherProfile } from "./teacherProfile.ts";
 import { handleTeacherCertificates } from "./teacherCertificates.ts";
 import { handleTeacherCertificatesPublic } from "./teacherCertificatesPublic.ts";
@@ -92,7 +93,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
     }
 
     try {
-      const { user, server } = dependencies.clients(authorization);
+      const { user, server: serviceClient } = dependencies.clients(authorization);
       const { data: identity, error: authError } = await user.auth.getUser(token);
       if (authError || !identity.user?.id || !identity.user.email_confirmed_at) {
         return json(401, { error: "authentication_required" });
@@ -112,7 +113,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
 
       // B10 staff MFA: the single aal2 choke point, before any action is dispatched (staffMfaGuard.ts). Only `staff_mfa_status`
       // answers before it, so an aal1 screen can learn what to ask; with both role switches off the gate makes no call at all.
-      const mfaContext = { token, identity: { id: identity.user.id, factors: identity.user.factors ?? null }, env: dependencies.env, server };
+      const mfaContext = { token, identity: { id: identity.user.id, factors: identity.user.factors ?? null }, env: dependencies.env, server: serviceClient };
       const mfaStatus = await handleStaffMfaBeforeGate(payload.action, mfaContext);
       if (mfaStatus) return json(mfaStatus.status, mfaStatus.body);
       const mfaGate = await requireStaffAal2(mfaContext);
@@ -120,60 +121,73 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       const mfaOwner = await handleStaffMfaOwner(payload.action, payload, mfaContext);
       if (mfaOwner) return json(mfaOwner.status, mfaOwner.body);
 
+      // Media agreement write guard (teacherMediaAgreement.ts, Owner 21/12): for a write that creates or publishes content carrying a
+      // teacher's name, likeness or voice, the handler's first database call first asks mcy_teacher_agreement_require. Edge variable
+      // unset: no call at all; database switch OFF: 'off', the action runs unchanged. Refused: 409 media_agreement_required, and no
+      // write reached the database. `server` below is that wrapped client (the same object for every unguarded action).
+      const guarded = guardMediaAgreement(serviceClient, typeof payload.action === "string" ? payload.action : "", payload, identity.user.id, dependencies.env);
+      const server = guarded.server;
+      const reply = (answer: { status: number; body: Record<string, unknown> }) => {
+        const outcome = guarded.outcome();
+        if (outcome === "required") return json(409, { ...MEDIA_AGREEMENT_REQUIRED_BODY });
+        if (outcome === "unavailable") return json(503, { error: "owner_service_unavailable" });
+        return json(answer.status, answer.body);
+      };
+
       // Versioned content store: actors are verified inside the RPCs (Owner or an active teacher), so this runs before the review queue read.
       const workspace = await handleContentWorkspace(payload, identity.user.id, server);
-      if (workspace) return json(workspace.status, workspace.body);
+      if (workspace) return reply(workspace);
 
       // Teacher profiles (wave B): the teacher's own profile and the Owner's decision; actors are re-checked inside the RPCs.
       const profile = await handleTeacherProfile(payload, identity.user.id, server);
-      if (profile) return json(profile.status, profile.body);
+      if (profile) return reply(profile);
 
       const certificates = await handleTeacherCertificates(payload, identity.user.id, server);
-      if (certificates) return json(certificates.status, certificates.body);
+      if (certificates) return reply(certificates);
 
       // Slice C2: a certificate's public copy on the teacher page (not deployed; the Owner's legal question Q2 is open).
       const certificatesPublic = await handleTeacherCertificatesPublic(payload, identity.user.id, server);
-      if (certificatesPublic) return json(certificatesPublic.status, certificatesPublic.body);
+      if (certificatesPublic) return reply(certificatesPublic);
 
       const portraits = await handleTeacherPortraits(payload, identity.user.id, server);
-      if (portraits) return json(portraits.status, portraits.body);
+      if (portraits) return reply(portraits);
 
       // LC0 live classes (migration 20261203141401, applied to staging 3/12; DB switch off): Owner and the cohort's teacher; off unless
       // MCY_LIVE_CLASSES_ENABLED is "true"; roles, the DB switch and quotas are re-checked inside the RPCs.
       const live = await handleLiveStaff(payload, identity.user.id, server, dependencies.env);
-      if (live) return json(live.status, live.body);
+      if (live) return reply(live);
 
       // LC2 teacher class proposals (draft migration 20261210105118, not applied): off unless MCY_LIVE_TEACHER_PROPOSALS_ENABLED and the
       // LC0 switch are "true"; role, ownership, the DB switches and limits are re-checked inside the RPCs.
       const proposals = await handleLiveProposalsStaff(payload, identity.user.id, server, dependencies.env);
-      if (proposals) return json(proposals.status, proposals.body);
+      if (proposals) return reply(proposals);
       // LC1a in-app notifications (draft migration 20261210105531, not applied): own staff feed; settings Owner only; same LC0 gate.
       const notify = await handleNotificationsStaff(payload, identity.user.id, server, dependencies.env);
-      if (notify) return json(notify.status, notify.body);
+      if (notify) return reply(notify);
 
       // LC3 teacher account deletion request (draft migration 20261210163215, not applied): the Owner's queue, checklist, refuse, approve,
       // execute, content transfer and intake switch; off unless MCY_LIVE_TEACHER_DELETION_ENABLED and the LC0 switch are "true".
       const teacherDeletion = await handleTeacherDeletionStaff(payload, identity.user.id, server, dependencies.env);
-      if (teacherDeletion) return json(teacherDeletion.status, teacherDeletion.body);
+      if (teacherDeletion) return reply(teacherDeletion);
 
       // E4 user feedback inbox (draft migration 20261208172917, not applied): Owner only, re-checked inside the RPCs.
       const feedback = await handleFeedbackOwner(payload, identity.user.id, server);
-      if (feedback) return json(feedback.status, feedback.body);
+      if (feedback) return reply(feedback);
 
       // Early access programmes (draft migration 20261208172747, not applied): Owner only, re-checked inside every RPC.
       const earlyAccess = await handleEarlyAccessOwner(payload, identity.user.id, server);
-      if (earlyAccess) return json(earlyAccess.status, earlyAccess.body);
+      if (earlyAccess) return reply(earlyAccess);
 
       // "Nhật ký email" (draft migration 20261210014845, not applied): read-only, Owner only, re-checked inside the RPC.
       const contactLog = await handleOwnerContactCopyLog(payload, identity.user.id, server);
-      if (contactLog) return json(contactLog.status, contactLog.body);
+      if (contactLog) return reply(contactLog);
 
       // P1-1 anonymous measurement (draft migration 20261218090000, not applied): Owner only, re-checked inside every RPC.
       const measure = await handleMeasureOwner(payload, identity.user.id, server);
-      if (measure) return json(measure.status, measure.body);
+      if (measure) return reply(measure);
 
       const review = await handleContentReview(payload, identity.user.id, server);
-      if (review) return json(review.status, review.body);
+      if (review) return reply(review);
 
       if (payload.action === "read_ai") {
         const { data: config, error } = await server.rpc("mcy_ai_get_owner_config", { p_actor_id: identity.user.id });

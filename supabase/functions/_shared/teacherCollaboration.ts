@@ -4,6 +4,7 @@ import { handleNotificationsLearner, notifyLearnerActionNames } from './notifica
 import { handleTeacherDeletionTeacher, teacherDeletionTeacherActions } from './teacherDeletion.ts';
 import { projectGateOpen } from './projectGate.ts';
 import { requireStaffAal2, type StaffMfaFactor } from './staffMfaGuard.ts';
+import { guardMediaAgreement, MEDIA_AGREEMENT_REQUIRED_BODY } from './teacherMediaAgreement.ts';
 type RpcResult = { data: unknown; error: { code?: string; message?: string } | null };
 export type CollaborationClients = {
  user: { auth: { getUser(token: string): Promise<{ data: { user: { id: string; email_confirmed_at?: string | null; factors?: StaffMfaFactor[] | null } | null }; error: unknown }> } };
@@ -73,25 +74,37 @@ export function createTeacherCollaborationHandler(deps: CollaborationDependencie
     const gate=await requireStaffAal2({token:authorization.slice(7),identity:{id:actor.id,factors:actor.factors??null},env:deps.env,server:clients.server});
     if(gate)return response(gate.status,gate.body);
    }
+   // Media agreement write guard (teacherMediaAgreement.ts, Owner 21/12): a guarded write (e.g. live_proposal_save) first asks
+   // mcy_teacher_agreement_require on its first database call; switch OFF answers 'off' and the action runs unchanged.
+   const guarded=guardMediaAgreement(clients.server,body.action,body.payload,actor.id,deps.env);
+   const db=guarded.server;
+   const stopped=()=>{
+    const outcome=guarded.outcome();
+    if(outcome==='required')return response(409,{...MEDIA_AGREEMENT_REQUIRED_BODY});
+    if(outcome==='unavailable')return response(503,{error:'collaboration_unavailable'});
+    return null;
+   };
    if(deletion.has(body.action)){
-    const answer=await handleTeacherDeletionTeacher(body.action,body.payload,actor.id,clients.server,deps.env);
-    return answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body);
+    const answer=await handleTeacherDeletionTeacher(body.action,body.payload,actor.id,db,deps.env);
+    return stopped()??(answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body));
    }
    if(proposals.has(body.action)){
-    const answer=await handleLiveProposalsTeacher(body.action,body.payload,actor.id,clients.server,deps.env);
-    return answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body);
+    const answer=await handleLiveProposalsTeacher(body.action,body.payload,actor.id,db,deps.env);
+    return stopped()??(answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body));
    }
    if(live.has(body.action)){
     if(!liveOpen)return response(liveUnavailable.status,liveUnavailable.body);
-    const answer=await handleLiveLearner(body.action,body.payload,actor.id,clients.server);
-    return answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body);
+    const answer=await handleLiveLearner(body.action,body.payload,actor.id,db);
+    return stopped()??(answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body));
    }
    if(notify.has(body.action)){
-    const answer=await handleNotificationsLearner(body.action,body.payload,actor.id,clients.server,deps.env);
-    return answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body);
+    const answer=await handleNotificationsLearner(body.action,body.payload,actor.id,db,deps.env);
+    return stopped()??(answer.status===200?response(200,{result:answer.body}):response(answer.status,answer.body));
    }
    if(!collaborationOpen)return response(404,{error:'collaboration_unavailable'});
-   const result=await clients.server.rpc('mcy_collaboration_dispatch',{p_actor_id:actor.id,p_action:body.action,p_payload:body.payload});
+   const result=await db.rpc('mcy_collaboration_dispatch',{p_actor_id:actor.id,p_action:body.action,p_payload:body.payload});
+   const halted=stopped();
+   if(halted)return halted;
    if(result.error){
     const code=result.error.code;
     if(code==='42501')return response(403,{error:'collaboration_access_denied'});

@@ -140,3 +140,116 @@ export async function handleTeacherAgreementAction(action: string, body: Record<
 export function isMediaAgreementRequired(error: { code?: string; message?: string } | null): boolean {
   return error?.code === "PT409" && error.message === "teacher_media_agreement_required";
 }
+
+// ---- The write guard (Owner 21/12; plan sections 14-15) ------------------------------------------------------------------------
+// One shared check for every write that creates or publishes content carrying a teacher's name, likeness or voice. The database
+// decides (public.mcy_teacher_agreement_require): switch OFF answers 'off' as its first statement, with no other read and no lock;
+// switch ON refuses PT409 media_agreement_required unless the teacher concerned holds part A of the current version. It is enforced
+// here, at the Edge, because the write RPCs are spread over many applied migrations and are EXECUTE service_role only (the Edge is
+// their only caller). Each control plane wraps its service client with guardMediaAgreement() right after the B10 MFA gate: the check
+// runs lazily, just before the action's FIRST database call, so a request its handler refuses as invalid still makes no call at all,
+// and once refused or unavailable no further call of that request reaches the database. Reads, deletes and withdrawals are not in
+// the list and pass untouched. Fails closed: any answer other than off / agreed / not_applicable is unavailable (503), so the
+// migration must be applied before an Edge build carrying this guard is deployed.
+
+/** Writes of the caller's own content (the teacher concerned is the caller when they are an active teacher). */
+const SELF_WRITES = new Set([
+  "save_draft", // teacher-control-plane: compose / save a lesson draft
+  "save_content", "submit_content", // owner-control-plane content workspace: save a version, submit it for review
+  "profile_save", "profile_submit", "profile_save_send", // "Hồ sơ của tôi" (read-only without part A, Owner 21/12)
+  "portrait_begin", "portrait_finish", "certificate_begin", "certificate_finish",
+  "certificate_redacted_begin", "certificate_redacted_finish",
+  "live_session_save", // live class create / edit
+  "live_proposal_save", // class proposal (owner-control-plane staff op and teacher-collaboration)
+]);
+const GUARD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const GUARD_ITEM = /^[a-z0-9_-]{1,80}$/;
+
+export type MediaAgreementTarget = { subjectId: string | null; itemId: string | null };
+
+/** Which guarded write this is, or null when the action is not guarded (reads, deletes, withdrawals, hiding, declining). */
+export function mediaAgreementTarget(action: string, payload: Record<string, unknown>): MediaAgreementTarget | null {
+  if (SELF_WRITES.has(action)) return { subjectId: null, itemId: null };
+  // Showing a certificate publicly is a self write; hiding it is a withdrawal.
+  if (action === "certificate_public_set") return payload.show === true ? { subjectId: null, itemId: null } : null;
+  // The Owner publishing a lesson: the teacher concerned is the item's author (MCY content is not_applicable in the database).
+  if (action === "set_visibility") {
+    return payload.visible === true && typeof payload.itemId === "string" && GUARD_ITEM.test(payload.itemId)
+      ? { subjectId: null, itemId: payload.itemId } : null;
+  }
+  // The Owner approving a lesson version (it then reaches learners through the published snapshot).
+  if (action === "review_content") {
+    return payload.decision === "approved" && typeof payload.itemId === "string" && GUARD_ITEM.test(payload.itemId)
+      ? { subjectId: null, itemId: payload.itemId } : null;
+  }
+  // The Owner approving / publishing a teacher's profile, portrait or public certificate.
+  const teacher = typeof payload.teacherId === "string" && GUARD_UUID.test(payload.teacherId) ? payload.teacherId.toLowerCase() : null;
+  if (!teacher) return null;
+  if ((action === "owner_profile_decide" || action === "owner_portrait_decide") && payload.decision === "approved") return { subjectId: teacher, itemId: null };
+  if (action === "owner_portrait_publish") return { subjectId: teacher, itemId: null };
+  if (action === "owner_certificate_public_decide" && payload.allow === true) return { subjectId: teacher, itemId: null };
+  return null;
+}
+
+/**
+ * The Edge half of the switch. The guard is asked only when this deploy-time variable is "true"; unset, every action runs exactly as
+ * before (no extra call). Rollout order (plan section 14): apply the migration, deploy the Edge, set this variable to "true" (the
+ * database then answers 'off' while its switch is off: one extra read, same replies), and only then turn the database switch on.
+ * The database switch is the one the Owner turns; the variable only says the Edge build carrying the guard is live.
+ */
+export const MEDIA_AGREEMENT_GUARD_ENV = "MCY_TEACHER_MEDIA_AGREEMENT_GUARD_ENABLED";
+export function mediaAgreementGuardEnabled(env: (name: string) => string | undefined): boolean {
+  return env(MEDIA_AGREEMENT_GUARD_ENV) === "true";
+}
+
+export type MediaAgreementOutcome = "ok" | "required" | "unavailable";
+type GuardRpc = (name: string, args: Record<string, unknown>) => PromiseLike<RpcResult>;
+
+/** Asks the database once. 'ok' for off / agreed / not_applicable; 'required' for PT409 media_agreement_required. */
+export async function requireMediaAgreement(target: MediaAgreementTarget, actorId: string, rpc: GuardRpc): Promise<MediaAgreementOutcome> {
+  try {
+    const { data, error } = await rpc("mcy_teacher_agreement_require", { p_actor_id: actorId, p_subject_id: target.subjectId, p_item_id: target.itemId });
+    if (error) return error.code === "PT409" && error.message === "media_agreement_required" ? "required" : "unavailable";
+    return data === "off" || data === "agreed" || data === "not_applicable" ? "ok" : "unavailable";
+  } catch {
+    return "unavailable";
+  }
+}
+
+/** The refusal every control plane answers when the guard says 'required'. */
+export const MEDIA_AGREEMENT_REQUIRED_BODY = { error: "media_agreement_required" } as const;
+
+export type MediaAgreementGuard<S> = {
+  /** The service client to hand to the action: its rpc() runs the guard once before the action's first database call. */
+  server: S;
+  /** After the action: 'required' or 'unavailable' when the guard stopped it (the plane then answers 409 / its own 503). */
+  outcome(): MediaAgreementOutcome;
+};
+
+/**
+ * Wraps a service client for one request. For an unguarded action, or with the Edge variable unset, it returns the client itself. For a guarded one, the first rpc()
+ * call asks mcy_teacher_agreement_require; on 'ok' that call and every later one go through unchanged; otherwise the call (and every
+ * later one) answers a PT409 / unavailable error without reaching the database, and outcome() tells the plane to override the reply.
+ */
+export function guardMediaAgreement<S extends { rpc: GuardRpc }>(server: S, action: string, payload: Record<string, unknown>, actorId: string,
+  env: (name: string) => string | undefined): MediaAgreementGuard<S> {
+  const target = mediaAgreementGuardEnabled(env) ? mediaAgreementTarget(action, payload) : null;
+  if (!target) return { server, outcome: () => "ok" };
+  let pending: Promise<MediaAgreementOutcome> | null = null;
+  let result: MediaAgreementOutcome = "ok";
+  const rpc: GuardRpc = async (name, args) => {
+    pending ??= requireMediaAgreement(target, actorId, (n, a) => server.rpc(n, a)).then(answer => (result = answer));
+    const answer = await pending;
+    if (answer === "required") return { data: null, error: { code: "PT409", message: "media_agreement_required" } };
+    if (answer === "unavailable") return { data: null, error: { code: "PGRST000", message: "media_agreement_unavailable" } };
+    return server.rpc(name, args);
+  };
+  const wrapped = new Proxy(server, {
+    get(target_, property) {
+      if (property === "rpc") return rpc;
+      const value = Reflect.get(target_, property, target_);
+      return typeof value === "function" ? value.bind(target_) : value;
+    },
+  });
+  return { server: wrapped, outcome: () => result };
+}
