@@ -26,8 +26,15 @@ type Fake = {
   /** The text hash the server holds when it differs from this build's (a withdraw still works then; only agreeing is refused). */
   hash: string;
   seen: Set<string>; calls: Record<string, any>[]; activated: boolean;
+  /** false: no invitation is waiting (a former teacher, the server's "holder"): accept_invite answers 403 workspace_access_required. */
+  invited: boolean;
+  /** What list_my_withdrawal_items answers: the items, or a failure. */
+  items: { item_id: string; kind: "lesson" | "live_class" | "proposal"; title: string; state: "waiting" | "removed" | "kept" }[] | "fail";
+  /** The Edge guard on owner-control-plane writes: true refuses while part A is not held; "stale" refuses once and withdraws A meanwhile. */
+  guard: boolean | "stale";
+  ownerCalls: Record<string, any>[];
 };
-const fake = (over: Partial<Fake> = {}): Fake => ({ required: true, active: false, a: false, b: false, written: false, at: null, version: VERSION, old: false, status: "", hash: HASH, next: "", delayMs: 0, seen: new Set(), calls: [], activated: false, ...over });
+const fake = (over: Partial<Fake> = {}): Fake => ({ required: true, active: false, a: false, b: false, written: false, at: null, version: VERSION, old: false, status: "", hash: HASH, next: "", delayMs: 0, seen: new Set(), calls: [], activated: false, invited: true, items: [], guard: true, ownerCalls: [], ...over });
 
 function stateOf(s: Fake) {
   const status = !s.written ? "none" : !s.a ? "withdrawn_a" : s.old ? "needs_reagree" : s.b ? "agreed_a_b" : "agreed_a";
@@ -41,7 +48,15 @@ async function open(page: Page, s: Fake, viewport?: { width: number; height: num
   await page.route("**/functions/v1/teacher-collaboration", route => reply(route, 404, { error: "not_available" }));
   await page.route(ownerEndpoint, route => {
     const body = route.request().postDataJSON();
+    if (body.action === "staff_mfa_status") return reply(route, 200, staffMfaOffStatus("teacher"));
+    s.ownerCalls.push(body);
     if (body.action === "list_content") return reply(route, 200, { role: "teacher", items: [] });
+    if (body.action === "profile_read") return reply(route, 200, { public_name: "Cô Lan Thử", draft: null, shown: null, pending: null, versions: [] });
+    if (body.action === "profile_save_send") {
+      if (s.guard === "stale") { s.guard = true; s.a = false; s.b = false; s.written = true; s.at = "2026-12-21T05:00:00Z"; }
+      if (s.guard && s.required && !s.a) return reply(route, 409, { error: "media_agreement_required" });
+      return reply(route, 200, { receipt: { revision: 1, sent: "sent" } });
+    }
     return reply(route, 400, { error: "invalid_request" });
   });
   await page.route(teacherEndpoint, async route => {
@@ -56,7 +71,9 @@ async function open(page: Page, s: Fake, viewport?: { width: number; height: num
       return reply(route, 200, { agreement: stateOf(s) });
     }
     if (body.action === "list_drafts") return s.active ? reply(route, 200, { drafts: [] }) : reply(route, 403, { error: "workspace_access_required" });
+    if (body.action === "list_my_withdrawal_items") return s.items === "fail" ? reply(route, 503, { error: "teacher_service_unavailable" }) : reply(route, 200, { items: s.items });
     if (body.action === "accept_invite") {
+      if (!s.invited) return reply(route, 403, { error: "workspace_access_required" });
       if (s.required && !s.a) return reply(route, 409, { error: "media_agreement_required" });
       s.active = true; s.activated = true;
       return reply(route, 200, { status: "active" });
@@ -300,17 +317,22 @@ test("Cá nhân: withdraw B with a safe default, agree to B later, withdraw A (w
   await card.getByRole("button", { name: "Rút phần A" }).click();
   const sure = page.getByRole("dialog", { name: "Rút phần A?" });
   await expect(sure).toContainText("Rút phần A cũng là rút phần B.");
-  // Honest copy: the page promises nothing the server does not do yet (no hiding of lessons, no server refusal of composing).
+  // TM10 (Owner approved 21/12/2026): N1 replaces the old first sentence; the Owner decides lesson by lesson, nothing is removed by itself.
+  // "Bạn chưa soạn hoặc xuất bản được" is now true: the server guard refuses those writes (409 media_agreement_required).
   const said = (await sure.innerText()).replace(/\s+/g, " ");
+  expect(said).toContain("Owner sẽ xem và quyết định việc gỡ từng bài học đã hiện cho học viên. Bài nào chưa được gỡ thì vẫn hiện cho đến khi Owner quyết.");
+  expect(said).toContain("Bạn chưa soạn hoặc xuất bản được cho đến khi đồng ý lại. Rút phần A cũng là rút phần B.");
   expect(said).not.toContain("sẽ được gỡ khỏi ứng dụng");
-  expect(said).not.toContain("chưa soạn hoặc xuất bản được");
+  expect(said).not.toContain("Bạn đang rút sự đồng ý để Một chút yoga dùng");
   expect(said).toContain("Sau khi rút: chúng tôi ngừng dùng cho nội dung mới và gỡ khỏi trang web, ứng dụng, cửa hàng trong thời gian hợp lý.");   // the approved sentence, word for word
   await sure.getByRole("button", { name: "Rút phần A" }).click();
-  await expect(card.getByRole("status")).toContainText("Trang giảng viên chuyển sang chế độ chỉ đọc cho tới khi bạn đồng ý lại phần A.");
-  await expect(card.getByRole("status")).not.toContainText("chưa soạn hoặc xuất bản được");
+  await expect(card.getByRole("status")).toHaveText("Đã ghi việc rút phần A ngày 21/12/2026. Owner sẽ xem và quyết định việc gỡ từng bài đã hiện cho học viên.");   // N11
   expect(s.calls.filter(c => c.action === "withdraw_agreement").pop()).toMatchObject({ part: "a" });
   expect(s.a).toBe(false); expect(s.b).toBe(false);
-  await expect(page.getByRole("region", { name: "Thông báo về thỏa thuận hình ảnh" })).toContainText("Bạn đang xem ở chế độ chỉ đọc");
+  const after = page.getByRole("region", { name: "Thông báo về thỏa thuận hình ảnh" });
+  await expect(after).toContainText("Bạn đang xem ở chế độ chỉ đọc");
+  await expect(after).toContainText("Bạn đã rút phần A của thỏa thuận hình ảnh, nên việc viết bài và xuất bản đã dừng. Owner sẽ xem và quyết định việc gỡ từng bài đã hiện cho học viên. Việc viết bài và xuất bản mở lại khi bạn đồng ý phần A lại.");   // N2
+  await expect(after).not.toContainText("vẫn giữ nguyên");
   await expect(card).toContainText("Đã rút");
   await card.getByRole("button", { name: "Đọc lại toàn văn thỏa thuận" }).click();
   await expect(card).toContainText(TEXT.partB.paragraphs[0]);
@@ -542,4 +564,150 @@ test("Cá nhân: agreeing to B on changed text is refused with the stale notice,
   await expect(card).toContainText("Đã rút");
   expect(s.a).toBe(false);
   await expect(page.getByRole("region", { name: "Thông báo về thỏa thuận hình ảnh" })).toContainText("Bạn đang xem ở chế độ chỉ đọc");
+});
+
+// TM10 (Owner approved 21/12/2026): after part A is withdrawn, a former teacher, the per-item outcome list, read-only pages and the
+// server guard. The guard and the queue are faked here; the real Edge and database are not proven by these tests.
+
+const holderTitle = (page: Page) => page.getByRole("heading", { level: 1, name: "Thỏa thuận hình ảnh của bạn" });
+
+test("a former teacher who still holds A and B reaches the holder page, not the no-invitation card: no teaching menu, no Đồng ý", async ({ page }) => {
+  const s = fake({ a: true, b: true, written: true, at: "2026-12-20T05:00:00Z", invited: false });
+  await open(page, s);
+  await expect(holderTitle(page)).toBeVisible();
+  await expect(holderTitle(page)).toBeFocused();
+  const main = page.getByRole("main");
+  await expect(main).toContainText("Tài khoản giảng viên của bạn đã ngừng hoạt động. Bạn vẫn xem và rút đồng ý thỏa thuận hình ảnh ở trang này.");   // N8
+  await expect(main).toContainText("Trang này chỉ có thỏa thuận hình ảnh. Các chức năng giảng dạy không mở cho tài khoản này.");                  // N9
+  await expect(main).toContainText("[email hỗ trợ]");
+  await expect(page.getByRole("navigation", { name: "Chức năng giáo viên" })).toHaveCount(0);
+  await expect(page.getByText("Chưa có lời mời giáo viên.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Đồng ý/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Xem lại thỏa thuận" })).toHaveCount(0);
+  const card = page.getByRole("region", { name: "Thỏa thuận hình ảnh", exact: true });
+  await expect(card).toContainText("Đã đồng ý · 20/12/2026");
+  await card.getByRole("button", { name: "Đọc lại toàn văn thỏa thuận" }).click();
+  await expect(card).toContainText(TEXT.partA.paragraphs[0]);
+  const region = page.getByRole("region", { name: "Thỏa thuận hình ảnh của bạn" });
+  for (const name of ["Rút phần A", "Rút phần B", "Đăng xuất"]) expect((await region.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await card.getByRole("button", { name: "Rút phần A" }).click();
+  const sure = page.getByRole("dialog", { name: "Rút phần A?" });
+  await expect(sure).toContainText("Owner sẽ xem và quyết định việc gỡ từng bài học đã hiện cho học viên.");
+  await expect(sure.getByRole("button", { name: "Giữ nguyên" })).toBeFocused();
+  await sure.getByRole("button", { name: "Rút phần A" }).click();
+  await expect(page.getByTestId("tma-holder-line")).toHaveText("Đã ghi việc rút phần A ngày 21/12/2026. Owner sẽ xem và quyết định việc gỡ từng bài đã hiện cho học viên.");   // N11
+  expect(s.calls.filter(c => c.action === "withdraw_agreement").pop()).toMatchObject({ part: "a", source: "personal" });
+  await expect(card).toContainText("Đã rút · 21/12/2026");                                                         // N12, both parts
+  expect(await card.getByText("Đã rút · 21/12/2026").count()).toBe(2);
+  await expect(page.getByRole("button", { name: /^Rút phần/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Đồng ý/ })).toHaveCount(0);
+  await expect(region.getByRole("button", { name: "Đăng xuất" })).toBeVisible();
+  await expect(main).not.toContainText("Tài khoản giảng viên của bạn đã ngừng hoạt động.");
+  expect(s.calls.filter(c => c.action === "record_agreement")).toHaveLength(0);
+  expect(s.activated).toBe(false);
+});
+
+test("a former teacher who already withdrew A gets the holder page, never the agreement screen; an account with no record keeps the no-invitation card", async ({ page }) => {
+  const s = fake({ written: true, at: "2026-12-20T05:00:00Z", invited: false });
+  await open(page, s);
+  await expect(holderTitle(page)).toBeVisible();
+  await expect(title(page)).toHaveCount(0);
+  await expect(page.getByTestId("tma-holder-line")).toHaveText("Đã ghi việc rút phần A ngày 20/12/2026. Owner sẽ xem và quyết định việc gỡ từng bài đã hiện cho học viên.");
+  await expect(page.getByRole("button", { name: /Đồng ý|Xem lại thỏa thuận|^Rút phần/ })).toHaveCount(0);
+  expect(s.calls.filter(c => c.action === "record_agreement" || c.action === "withdraw_agreement")).toHaveLength(0);
+});
+
+test("an invitee who withdrew A (an invitation is waiting) is still asked to agree, not sent to the holder page", async ({ page }) => {
+  const s = fake({ written: true, at: "2026-12-20T05:00:00Z" });
+  await open(page, s);
+  await expect(title(page)).toBeVisible();
+  await expect(holderTitle(page)).toHaveCount(0);
+  expect(s.activated).toBe(false);
+});
+
+test("after withdrawing A, Việc của tôi lists each item with the Owner's result only, Xem opens the page and Sửa stays off with the reason", async ({ page }) => {
+  const s = fake({ active: true, written: true, at: "2026-12-20T05:00:00Z", items: [
+    { item_id: "11111111-1111-4111-8111-111111111111", kind: "lesson", title: "Thở chậm buổi sáng", state: "waiting" },
+    { item_id: "22222222-2222-4222-8222-222222222222", kind: "lesson", title: "Giãn vai sau giờ làm", state: "removed" },
+    { item_id: "33333333-3333-4333-8333-333333333333", kind: "live_class", title: "Lớp tối thứ Năm", state: "kept" },
+  ] });
+  await open(page, s);
+  await later(page).click();
+  const banner = page.getByRole("region", { name: "Thông báo về thỏa thuận hình ảnh" });
+  await expect(banner).toContainText("Bạn đã rút phần A của thỏa thuận hình ảnh, nên việc viết bài và xuất bản đã dừng.");
+  const list = page.getByRole("region", { name: "Bài đã hiện cho học viên sau khi rút phần A" });
+  await expect(list.getByTestId("tma-wl-line")).toHaveText("Đã ghi việc rút phần A ngày 20/12/2026. Owner đang xem 3 bài đã hiện cho học viên.");   // N3
+  const rows = list.getByTestId("tma-wl-row");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("Thở chậm buổi sáng");
+  await expect(rows.nth(0)).toContainText("Bài video · phiên bản đã xuất bản");
+  await expect(rows.nth(0)).toContainText("Chờ Owner xem");
+  await expect(rows.nth(1)).toContainText("Đã gỡ khỏi học viên");
+  await expect(rows.nth(2)).toContainText("Vẫn hiện cho học viên");
+  const edit = rows.nth(0).getByRole("button", { name: "Sửa" });
+  await expect(edit).toHaveAttribute("aria-disabled", "true");
+  await expect(edit).toHaveAccessibleDescription("Mở lại khi bạn đồng ý phần A.");
+  expect((await edit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await edit.click({ force: true });
+  await expect(list).toBeVisible();
+  await rows.nth(2).getByRole("button", { name: "Xem" }).click();
+  await expect(page.getByRole("heading", { name: "Đợt học của tôi" })).toBeVisible();
+  const reads = s.calls.filter(c => c.action === "list_my_withdrawal_items");
+  expect(reads.length).toBeGreaterThanOrEqual(1);                                      // a read only (dev StrictMode may run the effect twice)
+  for (const body of reads) expect(body).toEqual({ action: "list_my_withdrawal_items" });
+});
+
+test("when the Owner has decided every item the line says so (N3b); a failed list read falls back quietly to the recorded line", async ({ page }) => {
+  const s = fake({ active: true, written: true, at: "2026-12-20T05:00:00Z", items: [
+    { item_id: "44444444-4444-4444-8444-444444444444", kind: "lesson", title: "Thở chậm buổi sáng", state: "removed" },
+    { item_id: "55555555-5555-4555-8555-555555555555", kind: "proposal", title: "Lớp sáng thứ Bảy", state: "kept" },
+  ] });
+  await open(page, s);
+  await later(page).click();
+  const list = page.getByRole("region", { name: "Bài đã hiện cho học viên sau khi rút phần A" });
+  await expect(list.getByTestId("tma-wl-line")).toHaveText("Owner đã xem xong 2 bài đã hiện cho học viên: 1 bài đã gỡ, 1 bài vẫn hiện.");
+  s.items = "fail";
+  await page.reload();
+  await later(page).click();
+  await expect(list.getByTestId("tma-wl-line")).toHaveText("Đã ghi việc rút phần A ngày 20/12/2026. Owner sẽ xem và quyết định việc gỡ từng bài đã hiện cho học viên.");
+  await expect(list.getByTestId("tma-wl-row")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: /thỏa thuận|danh sách/ })).toHaveCount(0);
+});
+
+test("read-only Hồ sơ, Đợt học and Đề xuất lớp show their notes (N13-N15) and keep saving off with the reason", async ({ page }) => {
+  const s = fake({ active: true });
+  await open(page, s);
+  await later(page).click();
+  await page.getByRole("button", { name: "Hồ sơ của tôi", exact: true }).click();
+  await expect(page.getByTestId("tma-ronote-profile")).toHaveText("Hồ sơ này chỉ xem được. Trang giảng viên công khai và bài học dùng chữ đã lưu cho đến khi Owner quyết.");
+  const save = page.getByRole("button", { name: "Lưu hồ sơ" });
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await expect(save).toHaveAccessibleDescription("Mở lại khi bạn đồng ý phần A.");
+  expect((await save.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const name = page.getByLabel("Tên hiển thị *");
+  await expect(name).toHaveAttribute("readonly", "");
+  await save.click({ force: true });
+  expect(s.ownerCalls.filter(c => c.action === "profile_save_send")).toHaveLength(0);
+  await page.getByRole("button", { name: "Đợt học của tôi", exact: true }).click();
+  await expect(page.getByTestId("tma-ronote-live")).toHaveText("Lớp đã có học viên đăng ký vẫn giữ nguyên cho đến khi Owner quyết. Bạn chưa mở thêm lớp mới được.");
+  await page.getByRole("button", { name: "Đề xuất lớp", exact: true }).click();
+  await expect(page.getByTestId("tma-ronote-proposals")).toHaveText("Đề xuất đã gửi vẫn ở hàng chờ của Owner. Bạn chưa gửi đề xuất mới hay sửa đề xuất cũ được.");
+});
+
+test("a save the server guard refuses (409 media_agreement_required) shows the approved reason, keeps what was typed and turns the page read-only", async ({ page }) => {
+  const s = fake({ active: true, a: true, b: true, written: true, at: "2026-12-20T05:00:00Z", guard: "stale" });
+  await open(page, s);
+  await page.getByRole("button", { name: "Hồ sơ của tôi", exact: true }).click();
+  const name = page.getByLabel("Tên hiển thị *");
+  await name.fill("Cô Lan Thử Mới");
+  await page.getByLabel("Một câu giới thiệu *").fill("Yoga nhẹ cho người bận rộn.");
+  await page.getByRole("button", { name: "Lưu hồ sơ" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Mở lại khi bạn đồng ý phần A." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: /Chưa xác định|Chưa lưu được/ })).toHaveCount(0);
+  await expect(name).toHaveValue("Cô Lan Thử Mới");
+  await expect(page.getByRole("region", { name: "Thông báo về thỏa thuận hình ảnh" })).toContainText("Bạn đã rút phần A của thỏa thuận hình ảnh");
+  await expect(page.getByTestId("tma-ronote-profile")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lưu hồ sơ" })).toHaveAttribute("aria-disabled", "true");
+  await expect(name).toHaveValue("Cô Lan Thử Mới");
+  expect(s.ownerCalls.filter(c => c.action === "profile_save_send")).toHaveLength(1);
 });
