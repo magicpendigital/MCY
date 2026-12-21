@@ -21,7 +21,7 @@ async function openLesson(page: Page) {
   await page.goto("/?mode=web");
   await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
-  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+  await page.getByRole("button", { name: "Xem bài học" }).click();
   await page.getByTestId("editors-choice").getByRole("button", { name: /Bài của giảng viên thử/ }).click();
   await expect(page.locator(".mcy-course-featured-copy h2")).toHaveText("Bài của giảng viên thử");
 }
@@ -157,7 +157,7 @@ test("an English learner sees the teacher page frame in English and a note that 
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.locator(".mcy-welcome-bottom .mcy-action").click();
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
-  await page.getByRole("button", { name: "Find a suitable lesson" }).click();
+  await page.getByRole("button", { name: "Browse lessons" }).click();
   await page.getByTestId("editors-choice").getByRole("button", { name: /Bài của giảng viên thử/ }).click();
   const card = page.getByTestId("teacher-card");
   await expect(card).toContainText("6 years teaching");

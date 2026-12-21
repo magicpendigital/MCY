@@ -98,7 +98,7 @@ test("the notice does not block the main button; showing it changes no stored da
   expect(writes).toEqual([]);
   expect(await storage()).toBe(before);
 
-  const main = page.getByRole("button", { name: "Tìm bài phù hợp" });
+  const main = page.getByRole("button", { name: "Xem bài học" });
   await expect(main).toBeEnabled();
   await main.click();
   await expect(page.getByRole("heading", { name: "Hôm nay, cơ thể bạn cảm thấy thế nào?" })).toHaveCount(0);
@@ -119,5 +119,5 @@ test("the notice fits a 360 px screen with its text enlarged to about 150% and l
   expect(geometry.left).toBeGreaterThanOrEqual(0);
   expect(geometry.right).toBeLessThanOrEqual(geometry.width);
   expect(geometry.overflow).toBeLessThanOrEqual(0);
-  await expect(page.getByRole("button", { name: "Tìm bài phù hợp" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xem bài học" })).toBeVisible();
 });

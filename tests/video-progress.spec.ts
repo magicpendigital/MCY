@@ -19,7 +19,7 @@ async function openFirstLesson(page: Page, api: "fake" | "blocked") {
   await page.goto("/?mode=web");
   await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
   await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
-  await page.getByRole("button", { name: "Tìm bài phù hợp" }).click();
+  await page.getByRole("button", { name: "Xem bài học" }).click();
   await page.getByTestId("free-course-catalog").getByRole("button", { name: /Một chút chuyển động nhẹ/ }).click();
   await page.locator(".mcy-course-play").click();
   await expect(page.locator('iframe[src*="enablejsapi=1"]')).toHaveCount(1);

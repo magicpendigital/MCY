@@ -129,7 +129,7 @@ test.describe("Chút text box", () => {
     await page.getByRole("button", { name: "Quay lại", exact: true }).click();
     // Check-in offers no AI practice entry.
     await page.getByRole("button", { name: "Bắt đầu check-in", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Tìm bài phù hợp" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Xem bài học" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Chọn buổi hôm nay cùng AI" })).toHaveCount(0);
     await page.getByRole("button", { name: "Quay lại", exact: true }).click();
     // Privacy: the existing free-text grant stays withdrawable, but no info card, consent sheet, free-tier card or placeholder.
