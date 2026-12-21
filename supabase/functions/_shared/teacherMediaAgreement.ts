@@ -61,7 +61,8 @@ function checkedState(data: unknown): AgreementReply | TeacherAgreementState {
   return data;
 }
 
-async function emailHash(context: TeacherAgreementContext): Promise<string | null | AgreementReply> {
+/** The caller's invite-address hash from the verified token (null when the token has no usable address); 503 without the secret. */
+export async function agreementEmailHash(context: TeacherAgreementContext): Promise<string | null | AgreementReply> {
   const secret = context.env("MCY_TEACHER_INVITE_HASH_SECRET");
   if (!secret || secret.length < 32) return unavailable();
   return context.email ? await context.hashInviteEmail(context.email, secret) : null;
@@ -87,7 +88,7 @@ export async function handleTeacherAgreementAction(action: string, body: Record<
     return reply(200, { agreements: data });
   }
 
-  const hash = await emailHash(context);
+  const hash = await agreementEmailHash(context);
   if (isRecord(hash)) return hash;
 
   if (action === "get_agreement_status") {

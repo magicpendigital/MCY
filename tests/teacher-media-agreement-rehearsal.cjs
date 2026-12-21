@@ -8,25 +8,41 @@
 // and the account-deletion cascade; the Owner list; the audit carries role, scope and version only; the drift guard; the write
 // guard mcy_teacher_agreement_require (OFF answers first and locks nothing; ON per subject: teacher self, Owner on a teacher's item
 // or profile, MCY content, learner, former teacher); a former teacher reads and withdraws but cannot agree; the withdraw-A hook's
-// inputs (teacher id, withdraw row id) inside the same transaction.
+// inputs (teacher id, withdraw row id) inside the same transaction; the Owner's review queue the hook fills (one case per part-A
+// withdrawal with visible lessons, enrolled live classes and pending proposals, nothing hidden; idempotent; failures swallowed and
+// audited), the Owner's remove (LC3 hide path) / keep decisions with a mandatory reason, PT409 withdrawal_item_changed, request-id
+// replay, the append-only decision log, re-agreement closing the case, and the teacher's own list without reasons.
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
 const { test } = require('node:test');
 const crypto = require('node:crypto');
 const path = require('node:path');
-const { assert, read, one, newDb, denied, hex } = require('./support/pglite-chain.cjs');
+const { assert, read, one, denied, hex, PGlite, pgcrypto } = require('./support/pglite-chain.cjs');
+const { lc3Db } = require('./support/lc3d-chain.cjs');
 
-const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_publication.sql', '20261102173513_add_glute_body_region.sql',
-  '20261108111116_content_foundation.sql', '20261108162119_content_display.sql', '20261109022545_content_publication.sql',
-  '20261110175347_content_snapshot_screens.sql', '20261127031613_teacher_control_plane_rpcs.sql'];
+// The staging chain through LC3 (tests/support/lc3d-chain.cjs: live classes, proposals, the LC3 hide path), then the applied LC3d
+// files and the Chút lesson pool, i.e. the state staging has before this draft. Built once, dumped, and loaded fresh per test.
+const later = ['20261211190055_lc3d_owner_teacher_content_list.sql', '20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql',
+  '20261212122817_lc3d_content_list_leaver_id.sql', '20261213015031_content_list_labels_missing.sql', '20261214074758_chut_lesson_pool.sql'];
+let chainDump;
+const chain = () => chainDump ??= (async () => {
+  const d = await lc3Db();
+  for (const f of later) await d.exec(read(f));
+  const dump = await d.dumpDataDir('none');
+  await d.close();
+  return dump;
+})();
 const candidate = '20261221100000_teacher_media_agreement.sql'; // local draft, not applied
 const V1 = 'teacher-media-0.1';
 const PUBLIC_FNS = ['mcy_teacher_agreement_invite_notice', 'mcy_teacher_agreement_list', 'mcy_teacher_agreement_record', 'mcy_teacher_agreement_require',
-  'mcy_teacher_agreement_status'];
-const PRIVATE_FNS = ['mcy_teacher_agreement_actor', 'mcy_teacher_agreement_after_withdraw_a', 'mcy_teacher_agreement_blocks_activation',
-  'mcy_teacher_agreement_current_guard', 'mcy_teacher_agreement_is_owner', 'mcy_teacher_agreement_is_teacher',
-  'mcy_teacher_agreement_no_truncate', 'mcy_teacher_agreement_required',
-  'mcy_teacher_agreement_row_guard', 'mcy_teacher_agreement_state', 'mcy_teacher_agreement_version_guard'];
-const TABLES = ['mcy_teacher_agreement_current', 'mcy_teacher_agreement_versions', 'mcy_teacher_agreements'];
+  'mcy_teacher_agreement_status', 'mcy_teacher_agreement_withdrawal_decide', 'mcy_teacher_agreement_withdrawal_list',
+  'mcy_teacher_agreement_withdrawal_mine', 'mcy_teacher_agreement_withdrawal_summary'];
+const PRIVATE_FNS = ['mcy_teacher_agreement_actor', 'mcy_teacher_agreement_after_agree', 'mcy_teacher_agreement_after_withdraw_a',
+  'mcy_teacher_agreement_blocks_activation', 'mcy_teacher_agreement_current_guard', 'mcy_teacher_agreement_is_owner',
+  'mcy_teacher_agreement_is_teacher', 'mcy_teacher_agreement_no_truncate', 'mcy_teacher_agreement_required',
+  'mcy_teacher_agreement_row_guard', 'mcy_teacher_agreement_state', 'mcy_teacher_agreement_version_guard',
+  'mcy_teacher_agreement_withdrawal_case_status', 'mcy_teacher_agreement_withdrawal_guard', 'mcy_teacher_agreement_withdrawal_item'];
+const TABLES = ['mcy_teacher_agreement_current', 'mcy_teacher_agreement_versions', 'mcy_teacher_agreement_withdrawal_cases',
+  'mcy_teacher_agreement_withdrawal_decisions', 'mcy_teacher_agreement_withdrawal_items', 'mcy_teacher_agreements'];
 
 const id = n => `6a000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const req = n => `6a000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
@@ -49,13 +65,9 @@ const aclSnapshot = db => one(db, `select jsonb_object_agg(k, v) as v from (
   union all select 'pol:' || schemaname || '.' || tablename || '.' || policyname, cmd || '|' || array_to_string(roles, ',') || '|' || coalesce(qual, '') || '|' || coalesce(with_check, '') from pg_policies
 ) s`).then(r => r.v);
 
-async function base() {
-  const db = await newDb();
-  for (const f of later) await db.exec(read(f));
-  // Supabase grants new public functions to the API roles by default; the candidate must revoke them itself.
-  await db.exec('alter default privileges in schema public grant all on functions to anon, authenticated, service_role;');
-  return db;
-}
+// Supabase grants new functions and tables to the API roles by default (lc3Db sets that for public and private); the candidate must
+// revoke them itself.
+const base = async () => new PGlite({ extensions: { pgcrypto }, loadDataDir: await chain() });
 
 async function fixture() {
   const db = await base();
@@ -112,7 +124,11 @@ test('the candidate adds three private tables and service-only RPCs, and widens 
       }
     }
     for (const role of ['anon', 'authenticated', 'service_role']) {
-      assert.equal((await one(db, `select has_sequence_privilege($1,'private.mcy_teacher_agreements_seq_seq','USAGE,SELECT,UPDATE') v`, [role])).v, false, `${role} sequence`);
+      for (const seq of ['private.mcy_teacher_agreements_seq_seq', 'private.mcy_teacher_agreement_withdrawal_decisions_seq_seq']) {
+        for (const priv of ['USAGE', 'SELECT', 'UPDATE']) {
+          assert.equal((await one(db, `select has_sequence_privilege($1,$2,$3) v`, [role, seq, priv])).v, false, `${role} ${priv} ${seq}`);
+        }
+      }
     }
     const fns = (await db.query(`select n.nspname as schema, p.proname as name, p.prosecdef as definer, array_to_string(p.proconfig, ',') as config,
       coalesce(p.proacl::text,'') as acl, has_function_privilege('anon', p.oid, 'execute') as anon,
@@ -367,9 +383,14 @@ test('lock order: record and activation of the same user take only that auth.use
     assert.match(body, /^begin\s+if not private\.mcy_teacher_agreement_required\(\) then return false; end if;/, 'switch OFF answers first');
     const helpers = (await db.query(`select p.proname, pg_get_functiondef(p.oid) d from pg_proc p join pg_namespace n on n.oid=p.pronamespace
       where n.nspname in ('public','private') and p.proname like 'mcy_teacher_agreement%'`)).rows;
-    for (const h of helpers) assert.doesNotMatch(h.d, /pg_advisory/, `${h.proname}: no advisory lock`);
+    // The Owner's removal decision is the one exception (it is not a per-user writer): to hide a lesson it takes the LC3 hide path's
+    // locks in the order of public.mcy_teacher_content_hide (display config, then the content item), then the queue item row.
+    const decide = helpers.find(h => h.proname === 'mcy_teacher_agreement_withdrawal_decide');
+    assert.deepEqual(locks(decide.d).map(l => l.text), ['pg_advisory', 'pg_advisory', 'for update'], 'decide: config, item, queue row');
+    assert.ok(decide.d.indexOf(`'mcy-display-config'`) < decide.d.indexOf(`'mcy-content-item:'`), 'decide: display config lock first');
+    for (const h of helpers.filter(x => x !== decide)) assert.doesNotMatch(h.d, /pg_advisory/, `${h.proname}: no advisory lock`);
     assert.doesNotMatch(acceptDef, /pg_advisory/);
-    for (const h of helpers.filter(x => !/record|list|invite_notice/.test(x.proname))) {
+    for (const h of helpers.filter(x => !/record|list|invite_notice|withdrawal_decide/.test(x.proname))) {
       assert.deepEqual(locks(h.d).map(l => l.text), [], `${h.proname}: takes no row lock`);
     }
 
@@ -421,7 +442,10 @@ test('rows are append-only; account deletion removes them; the Owner list carrie
     await record(db, I, H.I, 'agree', true, false, 'first_screen');
     await denied(() => db.query('update private.mcy_teacher_agreements set part_b=false where user_id=$1', [T]), '42501');
     await denied(() => db.query('delete from private.mcy_teacher_agreements where user_id=$1', [T]), '42501');
-    await denied(() => db.query('truncate private.mcy_teacher_agreements'), '42501');
+    // The queue tables reference the agreement rows, so a plain TRUNCATE is refused by Postgres itself (0A000) and TRUNCATE ... CASCADE
+    // reaches the append-only triggers (42501).
+    await denied(() => db.query('truncate private.mcy_teacher_agreements'), '0A000');
+    await denied(() => db.query('truncate private.mcy_teacher_agreements cascade'), '42501');
     const l = await list(db, O);
     assert.equal(l.current_version, V1);
     assert.equal(l.required, false);
@@ -543,8 +567,11 @@ test('write guard, switch ON: the teacher concerned needs part A of the current 
     await db.query(`insert into private.mcy_teacher_agreement_versions(version_id,body,text_hash) values('teacher-media-0.2',$1,$2)`, [body + '\n- Fictional new term.', hex('0')]);
     await db.query(`update private.mcy_teacher_agreement_current set version_id='teacher-media-0.2', updated_at=now()`);
     await refused(() => guard(db, T), 'PT409', 'media_agreement_required');
-    // The guard writes nothing.
-    assert.equal((await one(db, `select count(*)::int c from private.audit_events where action like 'teacher.media_agreement.%'`)).c, 4);
+    // The guard writes nothing: the events are the four agreement rows plus the removal queue's case (withdraw A) and its closing
+    // (the re-agreement), all written by mcy_teacher_agreement_record.
+    assert.deepEqual((await db.query(`select action, count(*)::int c from private.audit_events where action like 'teacher.media_agreement.%'
+      group by action order by action`)).rows, [{ action: 'teacher.media_agreement.agree', c: 2 }, { action: 'teacher.media_agreement.withdraw', c: 2 },
+      { action: 'teacher.media_agreement.withdrawal_case', c: 1 }, { action: 'teacher.media_agreement.withdrawal_case_reagreed', c: 1 }]);
     // A former teacher (role ended) is no longer a teacher for the guard: their own writes are refused by their own RPCs, not here.
     await db.query(`update private.role_assignments set status='revoked', revoked_at=now() where user_id=$1 and role='teacher'`, [T]);
     await db.query(`update public.teachers set active=false where user_id=$1`, [T]);
@@ -636,5 +663,266 @@ test('the withdraw-A hook receives the teacher id and the withdraw row id inside
     const before = (await rows(db, I)).length;
     await refused(() => record(db, I, H.I, 'withdraw', true, true, 'first_screen'), 'P0001', 'probe_failure');
     assert.equal((await rows(db, I)).length, before, 'nothing written');
+  } finally { await db.close(); }
+});
+
+// ---- The Owner's review queue after a part-A withdrawal (Owner Q4 and boards TM8-TM11, 21/12; plan sections 16-17). ----
+
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+// A content item with one version; approved + visible makes it a version learners see (private.mcy_content_effective).
+async function lessonItem(db, itemId, { kind = 'video_lesson', author = T, visible = true, approved = true, title = `Fictional lesson ${itemId}` } = {}) {
+  const hash = sha(itemId);
+  await db.query(`insert into private.mcy_content_items(item_id,kind,author_kind,author_id,created_by) values($1,$2,$3,$4,$5)`,
+    [itemId, kind, author ? 'teacher' : 'mcy', author, O]);
+  await db.query(`insert into private.mcy_content_versions(item_id,seq,content_hash,title,payload,status,created_by) values($1,1,$2,$3,$4::jsonb,'submitted',$5)`,
+    [itemId, hash, title, JSON.stringify({ summary: 'Fictional summary' }), author ?? O]);
+  if (approved) {
+    await db.query(`insert into private.mcy_content_review_states(candidate_id,content_version,title,scope,decision,reviewer_id,updated_at)
+      values($1,$2,$3,$4,'approved',$5,now() - interval '1 hour')`, [itemId, hash, title, kind === 'screen_text' ? 'screen_text' : kind === 'course_group' ? 'course_group' : 'video_lesson', O]);
+  }
+  await db.query(`insert into private.mcy_content_visibility(item_id,content_hash,visible) values($1,$2,$3)`, [itemId, hash, visible]);
+}
+const cohort = (db, title, status, teacher = T) => db.query(`insert into private.mcy_live_cohorts(kind,title,teacher_id,status) values('group',$1,$2,$3) returning id`,
+  [title, teacher, status]).then(r => r.rows[0].id);
+const enrol = (db, cohortId, key, expired = false) => db.query(`insert into private.mcy_entitlements(user_id,subject_kind,cohort_id,source,reason_code,idempotency_key,valid_from,valid_until)
+  values($1,'cohort',$2,'owner_grant','pilot_free',$3,${expired ? `now() - interval '2 days', now() - interval '1 day'` : 'now(), null'})`, [L, cohortId, key]);
+const proposal = (db, title, key, closed = false) => db.query(`insert into private.mcy_live_cohort_proposals(teacher_id,kind,title,course_item_id,idempotency_key,request_hash,status,closed_at)
+  values($1,'group',$2,'tl-course',$3,$4,$5,$6) returning id`, [T, title, key, sha(key), closed ? 'withdrawn' : 'pending', closed ? new Date() : null]).then(r => r.rows[0].id);
+const qList = (db, actor, filter) => svc(db, 'select public.mcy_teacher_agreement_withdrawal_list($1::uuid,$2) as v', [actor, filter]);
+const qSummary = (db, actor) => svc(db, 'select public.mcy_teacher_agreement_withdrawal_summary($1::uuid) as v', [actor]);
+const qMine = (db, actor, hash = null) => svc(db, 'select public.mcy_teacher_agreement_withdrawal_mine($1::uuid,$2) as v', [actor, hash]);
+const decide = (db, actor, caseId, itemId, decision, reason, expected, request = crypto.randomUUID()) =>
+  svc(db, 'select public.mcy_teacher_agreement_withdrawal_decide($1::uuid,$2::uuid,$3,$4,$5,$6,$7::uuid) as v', [actor, caseId, itemId, decision, reason, expected, request]);
+const visibleNow = (db, itemId) => one(db, 'select coalesce(bool_or(visible), false) as v from private.mcy_content_visibility where item_id=$1', [itemId]).then(r => r.v);
+const displayEvents = db => one(db, `select count(*)::int as c from private.mcy_display_events`).then(r => r.c);
+const decisionRows = db => one(db, 'select count(*)::int as c from private.mcy_teacher_agreement_withdrawal_decisions').then(r => r.c);
+
+// The teacher's content: two lessons learners see (a video lesson and a course group), one hidden, one never approved, a screen text,
+// an MCY lesson; a class with an enrolled learner, one without, one finished, one whose only enrolment expired; a pending and a
+// withdrawn proposal.
+async function queueFixture() {
+  const f = await fixture();
+  const { db } = f;
+  await lessonItem(db, 'tl-visible');
+  await lessonItem(db, 'tl-course', { kind: 'course_group' });
+  await lessonItem(db, 'tl-hidden', { visible: false });
+  await lessonItem(db, 'tl-unreviewed', { approved: false });
+  await lessonItem(db, 'tl-screen', { kind: 'screen_text' });
+  await lessonItem(db, 'mcy-visible', { author: null });
+  const c1 = await cohort(db, 'Fictional class with learners', 'open');
+  await enrol(db, c1, 'tma-queue-enrol-01');
+  await cohort(db, 'Fictional class without learners', 'active');
+  const c3 = await cohort(db, 'Fictional finished class', 'finished');
+  await enrol(db, c3, 'tma-queue-enrol-03');
+  const c4 = await cohort(db, 'Fictional class enrolment expired', 'open');
+  await enrol(db, c4, 'tma-queue-enrol-04', true);
+  const p1 = await proposal(db, 'Fictional pending proposal', 'tma-queue-prop-01');
+  await proposal(db, 'Fictional withdrawn proposal', 'tma-queue-prop-02', true);
+  return { ...f, c1, p1 };
+}
+
+test('queue: withdrawing part A opens one case with the visible lessons, enrolled classes and pending proposals; nothing is hidden', async () => {
+  const { db, c1, p1 } = await queueFixture();
+  try {
+    await record(db, T, null, 'agree', true, true, 'personal');
+    const events = await displayEvents(db);
+    await record(db, T, null, 'withdraw', false, true, 'personal');
+    assert.equal((await one(db, 'select count(*)::int c from private.mcy_teacher_agreement_withdrawal_cases')).c, 0, 'withdrawing B only opens nothing');
+    await record(db, T, null, 'withdraw', true, true, 'personal');
+    const withdrawA = (await one(db, `select id from private.mcy_teacher_agreements where user_id=$1 and event_kind='withdraw' and part_a order by seq desc limit 1`, [T])).id;
+    const cases = (await db.query('select id, teacher_id, agreement_id, reagreed_at from private.mcy_teacher_agreement_withdrawal_cases')).rows;
+    assert.equal(cases.length, 1);
+    assert.deepEqual([cases[0].teacher_id, cases[0].agreement_id, cases[0].reagreed_at], [T, withdrawA, null]);
+    // Nothing hidden: every lesson keeps its visibility and no display event is written.
+    for (const itemId of ['tl-visible', 'tl-course']) assert.equal(await visibleNow(db, itemId), true, itemId);
+    assert.equal(await displayEvents(db), events);
+    const l = await qList(db, O, 'pending');
+    assert.deepEqual(Object.keys(l).sort(), ['cases', 'pending_cases', 'pending_items']);
+    assert.deepEqual([l.pending_cases, l.pending_items], [1, 4]);
+    assert.equal(l.cases.length, 1);
+    const c = l.cases[0];
+    assert.deepEqual(Object.keys(c).sort(), ['case_id', 'items', 'reagreed_at', 'status', 'teacher_user_id', 'withdrawn_at']);
+    assert.deepEqual([c.case_id, c.teacher_user_id, c.status, c.reagreed_at], [cases[0].id, T, 'pending', null]);
+    assert.deepEqual(c.items, [
+      { item_id: 'tl-course', kind: 'lesson', title: 'Fictional lesson tl-course', state: 'waiting', decided_at: null, reason: null },
+      { item_id: 'tl-visible', kind: 'lesson', title: 'Fictional lesson tl-visible', state: 'waiting', decided_at: null, reason: null },
+      { item_id: c1, kind: 'live_class', title: 'Fictional class with learners', state: 'waiting', decided_at: null, reason: null },
+      { item_id: p1, kind: 'proposal', title: 'Fictional pending proposal', state: 'waiting', decided_at: null, reason: null }]);
+    assert.deepEqual(await qSummary(db, O), { pending_cases: 1, pending_items: 4 });
+    assert.deepEqual((await qList(db, O, 'handled')).cases, []);
+    const audit = (await db.query(`select actor_id, outcome, object_id, metadata from private.audit_events where action='teacher.media_agreement.withdrawal_case'`)).rows;
+    assert.deepEqual(audit, [{ actor_id: T, outcome: 'success', object_id: cases[0].id, metadata: { lessons: 2, live_classes: 1, proposals: 1 } }]);
+    // Idempotent: a second call for the same teacher while the case is open adds nothing.
+    await db.query('select private.mcy_teacher_agreement_after_withdraw_a($1::uuid,$2::uuid)', [T, withdrawA]);
+    assert.equal((await one(db, 'select count(*)::int c from private.mcy_teacher_agreement_withdrawal_cases')).c, 1);
+    assert.equal((await one(db, 'select count(*)::int c from private.mcy_teacher_agreement_withdrawal_items')).c, 4);
+    // Owner only; the teacher, a learner, a stranger and an invitee are refused; a bad filter is 22023.
+    for (const actor of [T, L, X, I, null]) {
+      await refused(() => qList(db, actor, 'pending'), '42501');
+      await refused(() => qSummary(db, actor), '42501');
+    }
+    for (const filter of ['all', '', null]) await refused(() => qList(db, O, filter), '22023', 'invalid_withdrawal_request');
+  } finally { await db.close(); }
+});
+
+test('queue: the Owner removes (LC3 hide path) or keeps each item with a reason; stale state is PT409; request ids replay', async () => {
+  const { db, c1, p1 } = await queueFixture();
+  try {
+    await db.query(`update private.mcy_display_config set config = jsonb_set(config, '{editors_choice}', '["tl-visible","mcy-visible"]'::jsonb) where singleton`);
+    await record(db, T, null, 'agree', true, false, 'personal');
+    await record(db, T, null, 'withdraw', true, true, 'personal');
+    const caseId = (await one(db, 'select id from private.mcy_teacher_agreement_withdrawal_cases')).id;
+    const before = await decisionRows(db);
+    // Refusals write nothing.
+    for (const actor of [T, L, X, I, null]) await refused(() => decide(db, actor, caseId, 'tl-visible', 'remove', 'Fictional reason', 'waiting'), '42501');
+    for (const reason of ['', '   ', 'x'.repeat(501), null]) {
+      await refused(() => decide(db, O, caseId, 'tl-visible', 'remove', reason, 'waiting'), '22023', 'invalid_withdrawal_request');
+    }
+    for (const [decision, expected, itemId] of [['hide', 'waiting', 'tl-visible'], ['remove', 'gone', 'tl-visible'], ['remove', 'waiting', 'Bad Id'], ['remove', null, 'tl-visible']]) {
+      await refused(() => decide(db, O, caseId, itemId, decision, 'Fictional reason', expected), '22023', 'invalid_withdrawal_request');
+    }
+    await refused(() => decide(db, O, caseId, 'no-such-item', 'keep', 'Fictional reason', 'waiting'), 'PT404', 'withdrawal_item_not_found');
+    await refused(() => decide(db, O, crypto.randomUUID(), 'tl-visible', 'keep', 'Fictional reason', 'waiting'), 'PT404', 'withdrawal_item_not_found');
+    await refused(() => decide(db, O, caseId, c1, 'remove', 'Fictional reason', 'waiting'), '22023', 'withdrawal_decision_not_allowed');
+    await refused(() => decide(db, O, caseId, p1, 'remove', 'Fictional reason', 'waiting'), '22023', 'withdrawal_decision_not_allowed');
+    await refused(() => decide(db, O, caseId, 'tl-visible', 'remove', 'Fictional reason', 'kept'), 'PT409', 'withdrawal_item_changed');
+    assert.equal(await decisionRows(db), before);
+    assert.equal(await visibleNow(db, 'tl-visible'), true);
+
+    // Remove: hidden through the LC3 hide path (visibility off, one display event, the Editor's choice entry dropped).
+    const events = await displayEvents(db);
+    let r = await decide(db, O, caseId, 'tl-visible', 'remove', 'Fictional reason: the teacher left the programme', 'waiting', req(200));
+    assert.deepEqual([r.changed, r.replayed, r.hidden], [true, false, 1]);
+    assert.deepEqual([r.item.item_id, r.item.kind, r.item.state, r.item.reason], ['tl-visible', 'lesson', 'removed', 'Fictional reason: the teacher left the programme']);
+    assert.ok(r.item.decided_at);
+    assert.equal(await visibleNow(db, 'tl-visible'), false);
+    assert.equal(await displayEvents(db), events + 1);
+    assert.deepEqual((await one(db, `select config -> 'editors_choice' as v from private.mcy_display_config where singleton`)).v, ['mcy-visible']);
+    assert.equal(await visibleNow(db, 'tl-course'), true, 'the other lesson is untouched');
+    // Replay: the same request id answers the item and writes nothing; reusing it for another decision or item is 22023.
+    r = await decide(db, O, caseId, 'tl-visible', 'remove', 'Fictional reason: the teacher left the programme', 'waiting', req(200));
+    assert.deepEqual([r.changed, r.replayed, r.hidden, r.item.state], [false, true, 0, 'removed']);
+    await refused(() => decide(db, O, caseId, 'tl-visible', 'keep', 'Fictional reason', 'removed', req(200)), '22023', 'invalid_withdrawal_request');
+    await refused(() => decide(db, O, caseId, 'tl-course', 'remove', 'Fictional reason', 'waiting', req(200)), '22023', 'invalid_withdrawal_request');
+    // The same decision again with a new request id: nothing changes; the screen that still shows 'waiting' gets PT409.
+    r = await decide(db, O, caseId, 'tl-visible', 'remove', 'Fictional reason again', 'removed');
+    assert.deepEqual([r.changed, r.replayed, r.item.reason], [false, false, 'Fictional reason: the teacher left the programme']);
+    await refused(() => decide(db, O, caseId, 'tl-visible', 'keep', 'Fictional reason', 'waiting'), 'PT409', 'withdrawal_item_changed');
+    // Keep after remove records the new decision with its own reason but does not show the lesson again.
+    r = await decide(db, O, caseId, 'tl-visible', 'keep', 'Fictional reason: agreed in a call', 'removed', req(201));
+    assert.deepEqual([r.changed, r.hidden, r.item.state, r.item.reason], [true, 0, 'kept', 'Fictional reason: agreed in a call']);
+    assert.equal(await visibleNow(db, 'tl-visible'), false, 'keep never re-shows a removed lesson');
+    // Keep a class and a proposal: records only.
+    for (const [itemId, n] of [[c1, 202], [p1, 203]]) {
+      r = await decide(db, O, caseId, itemId, 'keep', 'Fictional reason: the class goes on', 'waiting', req(n));
+      assert.deepEqual([r.changed, r.hidden, r.item.state], [true, 0, 'kept']);
+    }
+    assert.deepEqual(await qSummary(db, O), { pending_cases: 1, pending_items: 1 });
+    // Keep -> remove on the last lesson closes the case: pending is empty, handled holds it with every reason.
+    r = await decide(db, O, caseId, 'tl-course', 'keep', 'Fictional reason one', 'waiting', req(204));
+    r = await decide(db, O, caseId, 'tl-course', 'remove', 'Fictional reason two', 'kept', req(205));
+    assert.deepEqual([r.changed, r.hidden, r.item.state], [true, 1, 'removed']);
+    assert.deepEqual(await qSummary(db, O), { pending_cases: 0, pending_items: 0 });
+    assert.deepEqual((await qList(db, O, 'pending')).cases, []);
+    const handled = (await qList(db, O, 'handled')).cases;
+    assert.deepEqual(handled.map(c => [c.status, c.items.map(i => `${i.item_id}:${i.state}:${i.reason}`)]), [['handled', [
+      'tl-course:removed:Fictional reason two', 'tl-visible:kept:Fictional reason: agreed in a call',
+      `${c1}:kept:Fictional reason: the class goes on`, `${p1}:kept:Fictional reason: the class goes on`]]]);
+    // The decision log: append-only, one row per change; the audit carries no reason.
+    assert.equal(await decisionRows(db), before + 6);
+    await denied(() => db.query(`update private.mcy_teacher_agreement_withdrawal_decisions set reason='x'`), '42501');
+    await denied(() => db.query(`delete from private.mcy_teacher_agreement_withdrawal_decisions`), '42501');
+    await denied(() => db.query(`truncate private.mcy_teacher_agreement_withdrawal_decisions`), '42501');
+    await denied(() => db.query(`update private.mcy_teacher_agreement_withdrawal_items set title='x'`), '42501');
+    await denied(() => db.query(`delete from private.mcy_teacher_agreement_withdrawal_items`), '42501');
+    await denied(() => db.query(`truncate private.mcy_teacher_agreement_withdrawal_items cascade`), '42501');
+    await denied(() => db.query(`update private.mcy_teacher_agreement_withdrawal_cases set created_at=now()`), '42501');
+    await denied(() => db.query(`delete from private.mcy_teacher_agreement_withdrawal_cases`), '42501');
+    await denied(() => db.query(`truncate private.mcy_teacher_agreement_withdrawal_cases cascade`), '42501');
+    const audits = (await db.query(`select actor_id, request_id, metadata from private.audit_events where action='teacher.media_agreement.withdrawal_decision' order by created_at, id`)).rows;
+    assert.equal(audits.length, 6);
+    assert.deepEqual(audits[0], { actor_id: O, request_id: req(200), metadata: { case_id: caseId, kind: 'lesson', decision: 'remove', previous_state: 'waiting', hidden: 1 } });
+    assert.doesNotMatch(JSON.stringify(audits), /Fictional reason/);
+    // The teacher sees each item with its state only (no reason, no decision time); a learner, a stranger and the Owner are refused.
+    const mine = await qMine(db, T);
+    assert.deepEqual(mine.items.map(i => Object.keys(i).sort().join(',')), Array(4).fill('item_id,kind,state,title'));
+    assert.deepEqual(mine.items.map(i => `${i.item_id}:${i.state}`).sort(), [`${c1}:kept`, `${p1}:kept`, 'tl-course:removed', 'tl-visible:kept'].sort());
+    assert.doesNotMatch(JSON.stringify(mine), /Fictional reason/);
+    for (const actor of [L, X, O, null]) await refused(() => qMine(db, actor), '42501');
+  } finally { await db.close(); }
+});
+
+test('queue: re-agreeing closes the case as handled with items unchanged; a later withdrawal opens a new case; a former teacher still reads', async () => {
+  const { db } = await queueFixture();
+  try {
+    await record(db, T, null, 'agree', true, false, 'personal');
+    await record(db, T, null, 'withdraw', true, true, 'personal');
+    const first = (await one(db, 'select id from private.mcy_teacher_agreement_withdrawal_cases')).id;
+    await decide(db, O, first, 'tl-course', 'remove', 'Fictional reason', 'waiting');
+    await record(db, T, null, 'agree', true, false, 'personal');
+    const reagree = (await one(db, `select id from private.mcy_teacher_agreements where user_id=$1 and event_kind='agree' order by seq desc limit 1`, [T])).id;
+    const row = await one(db, 'select reagreed_at, reagree_agreement_id from private.mcy_teacher_agreement_withdrawal_cases where id=$1', [first]);
+    assert.ok(row.reagreed_at);
+    assert.equal(row.reagree_agreement_id, reagree);
+    assert.deepEqual(await qSummary(db, O), { pending_cases: 0, pending_items: 0 });
+    const handled = (await qList(db, O, 'handled')).cases;
+    assert.equal(handled.length, 1);
+    assert.equal(handled[0].status, 'handled');
+    assert.ok(handled[0].reagreed_at);
+    assert.deepEqual(handled[0].items.map(i => `${i.item_id}:${i.state}`).slice(0, 2), ['tl-course:removed', 'tl-visible:waiting'], 'items are unchanged');
+    assert.equal(await visibleNow(db, 'tl-course'), false, 're-agreeing shows nothing again');
+    assert.equal((await one(db, `select count(*)::int c from private.audit_events where action='teacher.media_agreement.withdrawal_case_reagreed'`)).c, 1);
+    // A decision on a closed case is still possible (the Owner may finish the review); it does not reopen the case.
+    const r = await decide(db, O, first, 'tl-visible', 'keep', 'Fictional reason', 'waiting');
+    assert.equal(r.changed, true);
+    assert.deepEqual((await qList(db, O, 'pending')).cases, []);
+    // A second withdrawal opens a second case with what learners see now (tl-course is hidden, so not listed).
+    await record(db, T, null, 'withdraw', true, true, 'personal');
+    assert.equal((await one(db, 'select count(*)::int c from private.mcy_teacher_agreement_withdrawal_cases')).c, 2);
+    const pending = (await qList(db, O, 'pending')).cases;
+    assert.equal(pending.length, 1);
+    assert.notEqual(pending[0].case_id, first);
+    assert.deepEqual(pending[0].items.filter(i => i.kind === 'lesson').map(i => i.item_id), ['tl-visible']);
+    // The teacher's list merges both cases, the newest case winning: tl-visible is waiting again, tl-course stays removed.
+    const mine = await qMine(db, T);
+    const byId = Object.fromEntries(mine.items.map(i => [i.item_id, i.state]));
+    assert.deepEqual([byId['tl-visible'], byId['tl-course']], ['waiting', 'removed']);
+    assert.equal(mine.items.filter(i => i.item_id === 'tl-visible').length, 1);
+    // A former teacher (role ended) still holds agreement rows, so still reads their items.
+    await db.query(`update private.role_assignments set status='revoked', revoked_at=now() where user_id=$1 and role='teacher'`, [T]);
+    await db.query(`update public.teachers set active=false where user_id=$1`, [T]);
+    assert.equal((await qMine(db, T)).items.length, mine.items.length);
+    // An invitee with agreement rows and no case gets an empty list.
+    await sendInvite(db, H.I, req(210));
+    await record(db, I, H.I, 'agree', true, false, 'first_screen');
+    assert.deepEqual(await qMine(db, I, H.I), { items: [] });
+  } finally { await db.close(); }
+});
+
+test('queue: a failure inside the hook never blocks the withdrawal; it is audited and leaves no half case', async () => {
+  const { db } = await queueFixture();
+  try {
+    await record(db, T, null, 'agree', true, false, 'personal');
+    await db.exec('alter table private.mcy_teacher_agreement_withdrawal_items rename to mcy_teacher_agreement_withdrawal_items_hidden;');
+    let r;
+    try {
+      r = await record(db, T, null, 'withdraw', true, true, 'personal');
+    } finally { await db.exec('alter table private.mcy_teacher_agreement_withdrawal_items_hidden rename to mcy_teacher_agreement_withdrawal_items;'); }
+    assert.deepEqual([r.changed, r.agreement.status], [true, 'withdrawn_a'], 'the withdrawal is written');
+    assert.equal((await one(db, 'select count(*)::int c from private.mcy_teacher_agreement_withdrawal_cases')).c, 0, 'no half case');
+    const withdrawA = (await one(db, `select id from private.mcy_teacher_agreements where user_id=$1 and event_kind='withdraw' order by seq desc limit 1`, [T])).id;
+    const audit = (await db.query(`select actor_type, outcome, object_table, object_id, metadata from private.audit_events where action='teacher.media_agreement.withdrawal_case'`)).rows;
+    assert.deepEqual(audit, [{ actor_type: 'system', outcome: 'failure', object_table: 'mcy_teacher_agreements', object_id: withdrawA, metadata: { sqlstate: '42P01' } }]);
+    // Inside the withdrawal transaction the hook holds no lock on another user's rows: only its own inserts' locks.
+    await db.exec('begin;');
+    try {
+      await db.exec('set local role service_role;');
+      await db.query('select public.mcy_teacher_agreement_record($1::uuid,null,$2,$3,$4,true,false,$5,$6::uuid)', [T, 'agree', V1, TEXT_HASH, 'personal', req(220)]);
+      await db.query('select public.mcy_teacher_agreement_record($1::uuid,null,$2,$3,$4,true,true,$5,$6::uuid)', [T, 'withdraw', V1, TEXT_HASH, 'personal', req(221)]);
+      await db.exec('reset role;');
+      assert.equal((await one(db, `select count(*)::int c from pg_locks where locktype='advisory' and pid=pg_backend_pid()`)).c, 0);
+      const rowLocks = (await heldLocks(db)).filter(l => l.locktype === 'tuple');
+      assert.deepEqual(rowLocks, [], 'no tuple lock is left waiting or held on other rows');
+    } finally { await db.exec('rollback;'); }
   } finally { await db.close(); }
 });

@@ -1,6 +1,7 @@
 import { projectGateOpen } from "./projectGate.ts";
 import { handleStaffMfaBeforeGate, requireStaffAal2, type StaffMfaFactor } from "./staffMfaGuard.ts";
 import { handleTeacherAgreementAction, isMediaAgreementRequired, MEDIA_AGREEMENT_REQUIRED_BODY, mediaAgreementGuardEnabled, mediaAgreementTarget, requireMediaAgreement } from "./teacherMediaAgreement.ts";
+import { handleWithdrawalQueueTeacher } from "./teacherWithdrawalQueue.ts";
 import {
   createResendSender,
   TEACHER_INVITE_EMAIL_SUBJECT,
@@ -279,14 +280,18 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
       if (mfaGate) return json(mfaGate.status, mfaGate.body);
 
       // Teacher media agreement (teacherMediaAgreement.ts): after the MFA gate like every other action.
-      const agreement = await handleTeacherAgreementAction(body.action, body, {
+      const agreementContext = {
         actorId,
         email: normalizeEmail(authData.user.email),
         env: dependencies.env,
         hashInviteEmail: dependencies.hashInviteEmail,
-        rpc: (name, args) => server.rpc(name, args),
-      });
+        rpc: (name: string, args: Record<string, unknown>) => server.rpc(name, args),
+      };
+      const agreement = await handleTeacherAgreementAction(body.action, body, agreementContext);
       if (agreement) return json(agreement.status, agreement.body);
+      // The teacher's own items in the Owner's review queue after a part-A withdrawal (board TM10; state only, never the reason).
+      const withdrawalItems = await handleWithdrawalQueueTeacher(body.action, agreementContext);
+      if (withdrawalItems) return json(withdrawalItems.status, withdrawalItems.body);
 
       if (body.action === "list_drafts") {
         const { data, error } = await server.rpc("mcy_teacher_list_own_drafts", { p_actor_id: actorId });

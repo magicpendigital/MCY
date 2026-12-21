@@ -159,6 +159,7 @@
     "test:teacher-media-agreement-guard": "node --test tests/teacher-media-agreement-guard.test.mjs",
     "test:teacher-media-agreement-ui": "node --test tests/teacher-media-agreement-ui.test.mjs",
     "test:teacher-media-agreement-rehearsal": "node --test tests/teacher-media-agreement-rehearsal.cjs",
+    "test:teacher-withdrawal-queue": "node --test tests/teacher-withdrawal-queue.test.mjs",
     "test:staff-mfa": "node --test tests/staff-mfa-guard.test.mjs tests/staff-mfa-ui.test.mjs",
     "test:teacher-migration-contract": "node --test tests/teacher-migration-contract.test.mjs",
     "test:sites": "node --test tests/sites-worker.test.mjs",
