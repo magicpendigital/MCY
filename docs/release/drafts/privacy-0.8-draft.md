@@ -1,5 +1,7 @@
 # NHÁP — Chính sách quyền riêng tư 0.8: các mục thêm / sửa so với 0.7
 
+> **21/12/2026:** phần Góp ý (không có đo lường) đã chuyển vào `public/privacy.html` 0.8 theo PL-02, chờ gộp PR. Các đoạn về đo lường ẩn danh **chưa** vào trang (thuộc 0.9 / PL-03). Tệp này chỉ là nhật ký nguồn, không sửa thêm.
+
 **NHÁP cho Owner xem. Không phải bản đã duyệt, không phải ý kiến pháp lý.** Soạn 19/12/2026. Tệp `public/privacy.html` (0.7, 3/12/2026) **chưa được sửa**; Owner (hoặc người Owner giao) chép các đoạn dưới vào HTML sau khi đã đọc, sửa và tự chốt ngày phiên bản. Mọi chỗ ghi **[CHƯA KIỂM]** là điều chưa xác minh được từ mã: Owner kiểm hoặc bỏ câu đó đi, không giữ nguyên rồi để người đọc tin.
 
 Quy ước: `+` thêm mới, `~` sửa câu có sẵn, `=` giữ nguyên, kèm tệp mã làm căn cứ. Chữ nằm trong khung trích dẫn là chữ đề xuất đưa vào trang.
