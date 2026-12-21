@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — PL-18 nhãn nút check-in "Xem bài học" + F-P2-09 lối "đau" lúc tập chuỗi
 
-Trạng thái: đã duyệt (Owner 21/12/2026, "Duyệt mặc định" cho bản vẽ và 7 câu mặc định). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-21-pl18-checkin-label-pain-link.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: đã duyệt (Owner 21/12/2026, "Duyệt mặc định" cho bản vẽ và 7 câu mặc định); đã gộp qua PR #11 (`59b35d5`, 21/12); chờ Owner xác nhận để chuyển sang `plans/done/`. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-21-pl18-checkin-label-pain-link.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Hai việc nhỏ, cùng một vùng (check-in và màn chuỗi Chút):
@@ -77,5 +77,6 @@ Xét: giao diện/điều hướng/ngôn ngữ/trợ năng (chính); không đ�
 - [x] Test đỏ (5 spec mới + 2 spec nhãn đỏ trước khi sửa; nhãn đổi ở 12 tệp spec cũ)
 - [x] Sửa code; test xanh (`chut-sequence-pain` 5/5, chut-slice1, programme, checkin-pain-stop, discover-finder 48/48)
 - [x] check:quick, check:ios15 (tĩnh), test:unit PASS; spec nhãn: batch 1 70 pass + 41 skipped (bỏ qua sẵn theo cấu hình), learner-ux 39 pass
-- [ ] PR nháp, CI xanh; Owner ra lệnh gộp
-- [ ] Cập nhật `PLAN.md`
+- [x] PR #11, CI xanh (`verify`, `runtime 1–4/4`); Owner ra lệnh gộp (21/12); gộp `59b35d5`
+- [x] Cập nhật `PLAN.md`
+- [ ] Owner xác nhận để chuyển kế hoạch sang `plans/done/`
