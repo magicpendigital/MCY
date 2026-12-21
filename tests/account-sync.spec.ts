@@ -105,7 +105,7 @@ test("a guest's list stays on this device: Hành trình shows Bài đã lưu (n)
 
 test("Q1: at sign-in the guest list joins the account once with the notice; lessons from another phone are marked", async ({ page }) => {
   const seed = { "mcy.lessonMemory.v1": savedMemory([{ courseId: "gentle", lessonId: "01", savedAt: "2026-11-20T08:00:00.000Z" }, { courseId: "gentle", lessonId: "02", savedAt: "2026-11-21T08:00:00.000Z" }]) };
-  const remote = [{ courseId: "poses", lessonId: "19", saved: true, at: "2026-11-25T08:00:00.000Z" }, { courseId: "gentle", lessonId: "01", saved: true, at: "2026-11-28T08:00:00.000Z" }];
+  const remote = [{ courseId: "poses", lessonId: "27", saved: true, at: "2026-11-25T08:00:00.000Z" }, { courseId: "gentle", lessonId: "01", saved: true, at: "2026-11-28T08:00:00.000Z" }];
   const fixture = await backend(page, { seed, remote });
   await signedInHome(page);
   await expect(page.getByTestId("saved-merge-toast")).toContainText("Đã thêm 1 bài lưu trên máy này vào tài khoản");
