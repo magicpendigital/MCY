@@ -83,8 +83,8 @@ Xét: quy trình (chính), build/cấu hình. Không đổi giao diện, dữ li
 ## Progress
 - [x] Chờ CI xanh đủ 5 check trên `main` (xanh ở fce2be6, 20/12)
 - [x] Owner duyệt kế hoạch và 2 câu mục 12 (chat 20/12: "Duyệt đề xuất": áp cho cả admin; Claude gộp PR khi 5 check xanh và Owner ra lệnh)
-- [ ] Sửa AGENTS.md, BRANCH_HYGIENE, PLAN.md; PR nháp xanh
-- [ ] Bật branch protection
-- [ ] Gộp PR đầu tiên qua cổng mới
-- [ ] Thử PR đỏ, đẩy thẳng `main`, 3 lần gộp liền
+- [x] Sửa AGENTS.md, BRANCH_HYGIENE, PLAN.md; PR nháp xanh ([PR #8](https://github.com/magicpendigital/MCY/pull/8), 5 check xanh ở 413ee97)
+- [x] Bật quy tắc: `gh api` ghi bị proxy chặn (403), nên Owner tạo ruleset `main-protect` (id 30089631) trong GitHub Settings 21/12; đọc lại bằng API: Active, bypass trống, chỉ merge commit, 0 người duyệt, 5 check bắt buộc, cấm xóa và force-push
+- [x] Gộp PR đầu tiên qua cổng mới (PR #8 gộp bằng merge commit f22ada0, 21/12, Owner ra lệnh)
+- [ ] Thử PR đỏ không gộp được: CHƯA CHẠY. Đã thử: `git push origin claude/focused-brown-g5n4bx:main` bị từ chối ("Changes must be made through a pull request"), 21/12. Chưa thử 3 lần gộp liền và đối chiếu `deployments` (sẽ ghi khi gộp PR PL-02 và các PR sau)
 - [ ] Cập nhật `PLAN.md`; Owner xác nhận để chuyển `plans/done/`
