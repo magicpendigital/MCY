@@ -20,7 +20,7 @@ import {
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const draft = read("docs/release/drafts/teacher-media-agreement-0.1-draft.vi.md");
-const migration = read("supabase/migrations/20261221100000_teacher_media_agreement.sql");
+const migration = read("supabase/migrations/20261222024433_teacher_media_agreement.sql");
 
 const STAGING_URL = "https://mhumbczqrzutdnraafhs.supabase.co";
 const TEACHER_ID = "22222222-2222-4222-8222-222222222222";

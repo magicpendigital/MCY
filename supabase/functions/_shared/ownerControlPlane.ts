@@ -171,7 +171,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       const teacherDeletion = await handleTeacherDeletionStaff(payload, identity.user.id, server, dependencies.env);
       if (teacherDeletion) return reply(teacherDeletion);
 
-      // Media agreement review queue (draft migration 20261221100000, not applied; plan sections 16-17): Owner only, re-checked inside
+      // Media agreement review queue (migration 20261222024433 (applied to staging 22/12/2026); plan sections 16-17): Owner only, re-checked inside
       // every RPC; no Edge switch of its own (the queue stays empty until the migration is applied and a teacher withdraws part A).
       const withdrawalQueue = await handleWithdrawalQueueOwner(payload, identity.user.id, server);
       if (withdrawalQueue) return reply(withdrawalQueue);

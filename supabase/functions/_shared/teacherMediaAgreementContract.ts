@@ -1,5 +1,5 @@
 // Teacher media agreement (plan plans/active/2026-12-20-teacher-media-agreement.md, steps 2-3; text approved by the Owner in chat on
-// 21/12/2026). Shared by the migration 20261221100000_teacher_media_agreement.sql (LOCAL DRAFT, not applied), the Edge actions in
+// 21/12/2026). Shared by the migration 20261222024433_teacher_media_agreement.sql (applied to staging 22/12/2026, remote version 20261222024433), the Edge actions in
 // teacherMediaAgreement.ts and the staff page (step 4). No imports, so Deno, Vite and the Node tests all load it; nothing here may use
 // an API that iOS 15.0 Safari lacks (INC-001).
 //

@@ -1,7 +1,7 @@
 // The Owner's review queue after a teacher withdraws media agreement part A (Owner Q4, boards TM8-TM11 approved 21/12/2026; plan
 // plans/active/2026-12-20-teacher-media-agreement.md sections 16-17). Shared by the Edge actions in teacherWithdrawalQueue.ts, the
 // staff pages (Owner TM8-TM9, teacher TM10) and the Node tests. The database side is the draft migration
-// 20261221100000_teacher_media_agreement.sql (LOCAL DRAFT, not applied). No imports, so Deno, Vite and the Node tests all load it;
+// 20261222024433_teacher_media_agreement.sql (applied to staging 22/12/2026, remote version 20261222024433). No imports, so Deno, Vite and the Node tests all load it;
 // nothing here may use an API that iOS 15.0 Safari lacks (INC-001).
 
 export const WITHDRAWAL_OWNER_ACTIONS = ["list_withdrawal_cases", "withdrawal_summary", "decide_withdrawal_item"] as const;

@@ -1,6 +1,6 @@
 // Replays the base staging chain (tests/support/pglite-chain.cjs), the content migrations the teacher control plane sits on,
 // 20261127031613_teacher_control_plane_rpcs.sql (which creates mcy_teacher_accept_own_invite, unchanged on staging since), and then
-// the teacher media agreement draft migration 20261221100000_teacher_media_agreement.sql LAST, with fictional users
+// the teacher media agreement draft migration 20261222024433_teacher_media_agreement.sql LAST, with fictional users
 // (example.test addresses, fake hashes). Checks: what it adds and that it widens nothing; effective privileges (TRUNCATE and PUBLIC
 // included); the stored text and its server-computed hash equal the shared contract; the activation switch OFF keeps the old
 // behaviour and ON refuses a new activation without part A of the current version; every actor (invitee, teacher, Owner, learner,
@@ -31,7 +31,7 @@ const chain = () => chainDump ??= (async () => {
   await d.close();
   return dump;
 })();
-const candidate = '20261221100000_teacher_media_agreement.sql'; // local draft, not applied
+const candidate = '20261222024433_teacher_media_agreement.sql'; // applied to staging 22/12/2026
 const V1 = 'teacher-media-0.1';
 const PUBLIC_FNS = ['mcy_teacher_agreement_invite_notice', 'mcy_teacher_agreement_list', 'mcy_teacher_agreement_record', 'mcy_teacher_agreement_require',
   'mcy_teacher_agreement_status', 'mcy_teacher_agreement_withdrawal_decide', 'mcy_teacher_agreement_withdrawal_list',

@@ -15,7 +15,7 @@ import {
   isWithdrawalTeacherList, WITHDRAWAL_OWNER_ACTIONS, WITHDRAWAL_TEACHER_ACTIONS,
 } from "../supabase/functions/_shared/teacherWithdrawalQueueContract.ts";
 
-const migration = readFileSync(new URL("../supabase/migrations/20261221100000_teacher_media_agreement.sql", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../supabase/migrations/20261222024433_teacher_media_agreement.sql", import.meta.url), "utf8");
 
 const STAGING_URL = "https://mhumbczqrzutdnraafhs.supabase.co";
 const OWNER_ID = "11111111-1111-4111-8111-111111111111";

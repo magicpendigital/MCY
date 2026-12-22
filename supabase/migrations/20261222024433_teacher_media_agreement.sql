@@ -1,6 +1,6 @@
 -- Teacher media agreement 'teacher-media-0.1' (plan plans/active/2026-12-20-teacher-media-agreement.md, steps 2-3; text and screens
--- approved by the Owner in chat on 21/12/2026). LOCAL DRAFT, NOT APPLIED anywhere: rename to the remote version when the Owner asks
--- for the staging apply (skill mcy-supabase-rollout). Expand-only, plus one in-place patch of mcy_teacher_accept_own_invite.
+-- approved by the Owner in chat on 21/12/2026). APPLIED to staging on 22/12/2026 as remote version 20261222024433 (the Owner asked for the
+-- staging apply; skill mcy-supabase-rollout); any further change is a new migration. Expand-only, plus one in-place patch of mcy_teacher_accept_own_invite.
 --
 --   * private.mcy_teacher_agreement_versions: each approved text version, its canonical text (the same string as
 --     teacherMediaAgreementCanonicalText() in supabase/functions/_shared/teacherMediaAgreementContract.ts) and its SHA-256, which a

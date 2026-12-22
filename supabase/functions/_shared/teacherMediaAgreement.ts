@@ -1,7 +1,7 @@
 // Teacher media agreement actions of the teacher control plane (plan plans/active/2026-12-20-teacher-media-agreement.md, step 3;
 // API in section 14). Called by teacherControlPlane.ts AFTER the JWT check, the project gate and the B10 staff-MFA aal2 gate, so an
 // active teacher or the Owner needs aal2 here; an invitee holds no staff role yet and passes the gate, exactly as for accept_invite.
-// The database decides who may act (migration 20261221100000_teacher_media_agreement.sql); this file only validates the request
+// The database decides who may act (migration 20261222024433_teacher_media_agreement.sql); this file only validates the request
 // shape, computes the address hash from the verified token (never from the body), refuses answers that do not match the shared
 // contract, and checks that the database's current text is the text this build shows (else 503 agreement_text_unavailable, so a
 // screen never records consent to a text it did not display). An agreement also sends this build's text hash, and the database
