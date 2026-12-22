@@ -37,7 +37,7 @@ test("the finder lists matching lessons by area and length and opens the chosen 
   await expect(page.getByRole("heading", { name: "Một chút chuyển động nhẹ" })).toBeVisible();
   await expect(page.locator(".mcy-course-featured-copy h2")).toHaveText("06 · Chuyển động cổ và lưng trên");
   // Position is counted inside this group, and the tags repeat the finder's title-based labels and the clip length.
-  await expect(page.locator(".mcy-course-featured-copy .mcy-course-lesson-number")).toHaveText("BÀI 6 / 18 · 0:17");
+  await expect(page.locator(".mcy-course-featured-copy .mcy-course-lesson-number")).toHaveText("BÀI 4 / 14 · 0:17");
   const tags = page.locator(".mcy-course-lesson-tags li");
   await expect(tags).toHaveText(["Cổ và vai", "Lưng", "Dưới 30 giây"]);
   // The video leads the page (board AI13): the privacy note is no longer in the lesson card; it sits behind the title's "i".
@@ -149,17 +149,17 @@ test("choosing another lesson, or Next, brings its poster back into view and pla
   const state = await detail.locator(".mcy-course-featured").evaluate(card => ({ video: card.querySelector(".mcy-course-video")!.getBoundingClientRect().bottom, status: card.querySelector("[data-testid=course-player-status]")!.getBoundingClientRect().top }));
   expect(state.status - state.video).toBeLessThan(40);
 
-  // A lesson far down the list: after choosing it the new poster is on screen again.
+  // A lesson far down the list: after choosing it the new poster is on screen again. (PL-05: the fallback list has 14 clips, so the 10th row is lesson 12.)
   const row = detail.locator(".mcy-course-lesson").nth(9);
   await row.scrollIntoViewIfNeeded();
   await row.click();
-  await expect(detail.locator(".mcy-course-featured-copy h2")).toContainText("10 ·");
+  await expect(detail.locator(".mcy-course-featured-copy h2")).toContainText("12 ·");
   await expect(detail.locator(".mcy-course-play")).toBeInViewport({ ratio: 0.6 });
   await expect.poll(async () => (await detail.locator(".mcy-course-video").boundingBox())!.y, { timeout: 5_000 }).toBeGreaterThan(0);
 
   // Next works from where the player is and keeps the new poster and the buttons in view together.
   await detail.getByTestId("course-lesson-navigation").getByRole("button", { name: /Video tiếp theo|Next video/ }).click();
-  await expect(detail.locator(".mcy-course-featured-copy h2")).toContainText("11 ·");
+  await expect(detail.locator(".mcy-course-featured-copy h2")).toContainText("13 ·");
   await expect(detail.locator(".mcy-course-play")).toBeInViewport({ ratio: 0.6 });
   await expect(detail.getByTestId("course-lesson-navigation")).toBeInViewport();
 });
