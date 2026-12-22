@@ -58,7 +58,7 @@ test('late review result cannot appear after account switch',async({page})=>{
 test('assigned teacher review surface hides assignment controls; denied teacher sees no content',async({page})=>{
   await page.addInitScript(s=>localStorage.setItem('sb-mcy-playwright-auth-token',JSON.stringify(s)),auth());
   await page.route('https://*.supabase.co/**',r=>r.abort('blockedbyclient'));
-  await page.route('https://mcy-playwright.invalid/functions/v1/teacher-control-plane',r=>reply(r,403,{error:'teacher_access_required'}));
+  await page.route('https://mcy-playwright.invalid/functions/v1/teacher-control-plane',r=>answerStaffMfaOff(r,r.request().postDataJSON()?.action,'teacher')?undefined:reply(r,403,{error:'teacher_access_required'}));
   await page.route('https://mcy-playwright.invalid/functions/v1/teacher-collaboration',r=>reply(r,503,{error:'collaboration_disabled'}));
   let denied=false;await page.route(endpoint,r=>reply(r,denied?403:200,denied?{error:'content_review_access_required'}:{...queue(1),can_assign:false,eligible_reviewers:[]}));
   await page.goto('/?workspace=teacher');await page.getByRole('button',{name:'Duyệt nội dung được giao',exact:true}).click();await expect(page.getByRole('heading',{name:'Nội dung được giao cho bạn duyệt.'})).toBeVisible();await expect(page.locator('.owner-review-assignment')).toHaveCount(0);

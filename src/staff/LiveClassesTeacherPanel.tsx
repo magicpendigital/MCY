@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import LiveSessions, { useLiveRunner, type PanelSignal } from "./LiveSessionsPanel";
 import { useControlPlane } from "./useControlPlane";
 import { cohortClosed, COHORT_STATUS_LABEL, COPY, KIND_LABEL, liveErrorView, readStaffRead, type StaffRead } from "./liveClassesStaff";
+import { ReadOnlyNote } from "./TeacherAgreementNotices";
 import "./owner.css";
 import "./owner-ai.css";
 import "./owner-early-access.css";
@@ -15,7 +16,7 @@ type ReadState = { kind: "loading" } | { kind: "forbidden"; text: string } | { k
   | { kind: "ready"; read: StaffRead };
 const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
 
-export default function LiveClassesTeacherPanel({ userId }: { userId: string }) {
+export default function LiveClassesTeacherPanel({ userId, readOnly = false }: { userId: string; readOnly?: boolean }) {
   const { invoke } = useControlPlane(userId);
   const [state, setState] = useState<ReadState>({ kind: "loading" });
   const [reload, setReload] = useState(0);
@@ -59,7 +60,8 @@ export default function LiveClassesTeacherPanel({ userId }: { userId: string }) 
 
   return <section className="owner-panel eao lco" aria-label="Đợt học của tôi">
     <div className="owner-panel-heading"><div><span className="owner-kicker">LỚP TRỰC TUYẾN</span><h2>Đợt học của tôi</h2>
-      <p>Đợt học Owner giao cho bạn dạy. Bạn thêm, dời, hủy buổi và đánh dấu đã học; ghi danh học viên do Owner làm.</p></div>
+      <p>Đợt học Owner giao cho bạn dạy. Bạn thêm, dời, hủy buổi và đánh dấu đã học; ghi danh học viên do Owner làm.</p>
+      {readOnly && <ReadOnlyNote page="live" />}</div>
       <div className="eao-actions"><button type="button" disabled={state.kind === "loading" || busy} onClick={() => { setNotice(null); setReload(v => v + 1); }}>Tải lại</button></div></div>
 
     {notice && <p className={notice.tone === "ok" ? "eao-note is-ok" : "eao-note is-conflict"} role="status">{notice.text}</p>}
@@ -88,7 +90,7 @@ export default function LiveClassesTeacherPanel({ userId }: { userId: string }) 
             <button type="button" aria-pressed={tab === "sessions"} onClick={() => setTab("sessions")}>Buổi học ({selected.sessions.length})</button>
             <button type="button" aria-pressed={tab === "learners"} onClick={() => setTab("learners")}>Học viên ({selected.enrolled_count})</button>
           </nav>
-          {tab === "sessions" && <LiveSessions cohort={selected} role="teacher" busy={busy} now={now} run={run} />}
+          {tab === "sessions" && <LiveSessions cohort={selected} role="teacher" busy={busy} now={now} run={run} readOnly={readOnly} />}
           {tab === "learners" && <div className="lco-roster">
             <strong>Học viên: {selected.enrolled_count} đã ghi danh</strong>
             {named.length > 0 && <span>Cho phép chia sẻ với giảng viên: {named.join(", ")}.</span>}

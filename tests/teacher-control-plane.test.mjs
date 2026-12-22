@@ -570,7 +570,8 @@ test("an existing learner account gets the teacher-instructions email, without A
   assert.equal(serialized.includes("pilot@example.test") || serialized.includes("re_test_key"), false);
   assert.equal(learner.invitations.length, 0, "Auth is not asked to invite a known account");
   assert.deepEqual(learner.calls.map(call => call.name), [
-    "mcy_ai_get_owner_config", "mcy_teacher_invite_account_kind", "mcy_teacher_prepare_invite", "mcy_teacher_invite_mark_existing_account_emailed",
+    "mcy_ai_get_owner_config", "mcy_teacher_invite_account_kind", "mcy_teacher_prepare_invite", "mcy_teacher_agreement_invite_notice",
+    "mcy_teacher_invite_mark_existing_account_emailed",
   ]);
   assert.deepEqual(learner.calls.at(-1).args, { p_actor_id: TEACHER_ID, p_invite_id: INVITE_ID });
   assert.equal(learner.sentEmails.length, 1);
@@ -589,6 +590,25 @@ test("an existing learner account gets the teacher-instructions email, without A
   }
   assert.match(mail.html, /^<!doctype html>/);
   assert.match(mail.html, /#8E4B35/);
+});
+
+test("the approved agreement line is in the email only while the server switch is ON; any failed read leaves it out", async () => {
+  const LINE = "Trước bước 3, trang giảng viên sẽ hỏi bạn có đồng ý cho Một chút yoga dùng hình ảnh của bạn hay không.";
+  const send = async notice => {
+    const h = harness({ env: SENDER_ENV, responses: { mcy_teacher_invite_account_kind: { data: "learner", error: null }, mcy_teacher_agreement_invite_notice: notice } });
+    const response = await h.handler(request({ action: "invite_teacher", email: "pilot@example.test", idempotency_key: IDEMPOTENCY_KEY }));
+    assert.equal(response.status, 200);
+    assert.deepEqual(h.calls.find(call => call.name === "mcy_teacher_agreement_invite_notice").args, { p_actor_id: TEACHER_ID });
+    assert.equal(h.sentEmails.length, 1);
+    return h.sentEmails[0];
+  };
+  const on = await send({ data: true, error: null });
+  assert.ok(on.html.includes(LINE) && on.text.includes(LINE), "switch ON: the line is in both versions");
+  for (const notice of [{ data: false, error: null }, { data: null, error: null }, { data: "true", error: null },
+    { data: true, error: { code: "42501", message: "owner_access_required" } }, () => { throw new Error("network"); }]) {
+    const off = await send(notice);
+    assert.ok(!off.html.includes(LINE) && !off.text.includes(LINE), `no line for ${typeof notice === "function" ? "a thrown read" : JSON.stringify(notice)}`);
+  }
 });
 
 test("Auth's own existing-account refusal also takes the instructions-email path when a sender is configured", async () => {

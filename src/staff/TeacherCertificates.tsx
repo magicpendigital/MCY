@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { badgeLine, certificateConsentVersion, certificateMaxBytes, certificateMimes, validCertificate, type CertificateBadge } from "../../supabase/functions/_shared/teacherCertificateContract";
 import { useControlPlane } from "./useControlPlane";
+import { READ_ONLY_REASON, ReadOnlyReason, readOnlyProps } from "./TeacherAgreementNotices";
 import { prepareCertificateFile } from "./certificateImage";
 import TeacherCertificatePublic from "./TeacherCertificatePublic";
 
@@ -24,6 +25,8 @@ const errorText: Record<string, string> = {
   certificate_conflict: "Chứng chỉ vừa đổi trạng thái. Trang đã tải lại.",
   active_teacher_required: "Tài khoản này chưa có quyền giảng viên đang hiệu lực.",
   certificate_storage_unavailable: "Kho tệp đang bận. Thử lại sau ít phút.",
+  // TM10: the server's agreement guard refused the upload; the form keeps what was typed.
+  media_agreement_required: READ_ONLY_REASON,
 };
 const consentText = "Tôi đồng ý cho Một chút yoga lưu tệp này để kiểm tra hồ sơ. Tôi có thể xóa tệp bất cứ lúc nào; khi xóa, nhãn xác minh có thể tắt.";
 const thisYear = new Date().getFullYear();
@@ -31,7 +34,8 @@ const validModel = (x: unknown): x is Model => !!x && typeof x === "object" && A
 const blank = { title: "", issuer: "", year: "", verifyUrl: "" };
 
 
-export default function TeacherCertificates({ userId }: { userId: string }) {
+// `readOnly` (TM10, Owner 21/12): part A is not held, so no certificate is added; viewing and deleting stay open.
+export default function TeacherCertificates({ userId, readOnly = false }: { userId: string; readOnly?: boolean }) {
   const { invoke, upload } = useControlPlane(userId);
   const [model, setModel] = useState<Model | null>(null);
   const [loadFailed, setLoadFailed] = useState("");
@@ -55,7 +59,7 @@ export default function TeacherCertificates({ userId }: { userId: string }) {
   const reset = () => { setForm(blank); setFile(null); setConsent(false); setProblem(""); setAdding(false); };
 
   const send = async () => {
-    if (busy) return;
+    if (busy || readOnly) return;
     setError(""); setNotice("");
     const fields = { title: form.title.trim().replace(/\s+/g, " "), issuer: form.issuer.trim().replace(/\s+/g, " "), issuedYear: Number(form.year.trim()), verifyUrl: form.verifyUrl.trim() };
     if (!validCertificate(fields)) { setProblem(`Cần tên chứng chỉ, nơi cấp (tối đa 120 ký tự, không dùng < hoặc >), năm cấp từ 1950 đến ${thisYear}; link kiểm tra nếu có phải bắt đầu bằng https://.`); return; }
@@ -121,7 +125,7 @@ export default function TeacherCertificates({ userId }: { userId: string }) {
             <td className="teacher-cert-actions"><button type="button" className="tw-button" disabled={busy} onClick={() => void view(item)}>Xem tệp</button>
               <button type="button" className="tw-button" disabled={busy} onClick={() => void remove(item)}>Xóa</button></td>
           </tr>)}</tbody></table>}
-      {!adding ? <div className="teacher-profile-actions"><button type="button" className="tw-button" disabled={busy} onClick={() => { setAdding(true); setNotice(""); }}>Thêm chứng chỉ</button></div>
+      {!adding || readOnly ? <div className="teacher-profile-actions"><button type="button" className="tw-button" disabled={busy} {...readOnlyProps(readOnly, "tma-why-cert")} onClick={() => { if (readOnly) return; setAdding(true); setNotice(""); }}>Thêm chứng chỉ</button>{readOnly && <ReadOnlyReason id="tma-why-cert" />}</div>
         : <div className="teacher-cert-form" role="group" aria-label="Thêm chứng chỉ">
           <div className="tw-field teacher-profile-field"><label htmlFor="cert-title">Tên chứng chỉ *</label>
             <input id="cert-title" maxLength={120} disabled={busy} placeholder="Ví dụ: RYT 200 giờ" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} /></div>

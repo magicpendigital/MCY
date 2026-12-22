@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { portraitConsentVersion, portraitMaxBytes, portraitPickMaxBytes, portraitPickMimes, portraitSide } from "../../supabase/functions/_shared/teacherPortraitContract";
 import { useControlPlane } from "./useControlPlane";
+import { READ_ONLY_REASON, ReadOnlyReason, readOnlyProps } from "./TeacherAgreementNotices";
 
 // Wave B, slice B4 (Owner 29/11, mock on the B4 canvas): the teacher's portrait. The picked photo is cropped to a centre square and
 // re-encoded here as a small JPEG, which also drops its metadata (place, device). It goes to the private bucket; the Owner approves it
@@ -20,6 +21,8 @@ const errorText: Record<string, string> = {
   portrait_conflict: "Ảnh vừa đổi trạng thái. Trang đã tải lại.",
   active_teacher_required: "Tài khoản này chưa có quyền giảng viên đang hiệu lực.",
   portrait_storage_unavailable: "Kho ảnh đang bận. Thử lại sau ít phút.",
+  // TM10: the server's agreement guard refused sending a portrait.
+  media_agreement_required: READ_ONLY_REASON,
 };
 const consentText = "Tôi đồng ý cho Một chút yoga hiển thị ảnh này trên trang giảng viên sau khi Owner duyệt. Tôi có thể xóa ảnh bất cứ lúc nào.";
 const validItems = (x: unknown): x is { items: Item[] } => !!x && typeof x === "object" && Array.isArray((x as { items?: unknown }).items);
@@ -45,7 +48,8 @@ export async function squarePortrait(file: File): Promise<Blob | null> {
   } catch { return null; } finally { URL.revokeObjectURL(url); }
 }
 
-export default function TeacherPortrait({ userId }: { userId: string }) {
+// `readOnly` (TM10, Owner 21/12): part A is not held, so no new portrait is picked or sent; viewing and deleting stay open.
+export default function TeacherPortrait({ userId, readOnly = false }: { userId: string; readOnly?: boolean }) {
   const { invoke, upload } = useControlPlane(userId);
   const [items, setItems] = useState<Item[] | null>(null);
   const [loadFailed, setLoadFailed] = useState("");
@@ -76,7 +80,7 @@ export default function TeacherPortrait({ userId }: { userId: string }) {
   };
 
   const send = async () => {
-    if (busy || !picked) return;
+    if (busy || !picked || readOnly) return;
     if (!consent) { setProblem(errorText.consent_required); return; }
     setProblem(""); setError(""); setNotice(""); setBusy(true);
     try {
@@ -126,9 +130,10 @@ export default function TeacherPortrait({ userId }: { userId: string }) {
       <div className="teacher-portrait-circle" data-testid="portrait-preview">{picked ? <img src={picked.url} alt="Ảnh bạn vừa chọn (đã cắt vuông)" /> : <span aria-hidden="true">{shown ? "✓" : "?"}</span>}</div>
       <div className="teacher-portrait-side">
         <p className="tw-note" data-testid="portrait-line">{picked ? "Ảnh đã được cắt vuông và thu nhỏ. Kiểm tra rồi gửi Owner duyệt." : shown ? "Ảnh của bạn đang hiện trên trang giảng viên." : "Trang giảng viên đang hiện chữ cái đầu tên bạn."}</p>
-        <label className="tw-button teacher-portrait-pick">{shown || items.length ? "Đổi ảnh" : "Chọn ảnh"}
-          <input type="file" accept="image/jpeg,image/png" disabled={busy} data-testid="portrait-file" onChange={e => { void pick(e.target.files?.[0] ?? null); e.target.value = ""; }} /></label>
-        {picked && <>
+        {readOnly ? <><button type="button" className="tw-button" {...readOnlyProps(true, "tma-why-portrait")} onClick={() => undefined}>{shown || items.length ? "Đổi ảnh" : "Chọn ảnh"}</button><ReadOnlyReason id="tma-why-portrait" /></>
+          : <label className="tw-button teacher-portrait-pick">{shown || items.length ? "Đổi ảnh" : "Chọn ảnh"}
+          <input type="file" accept="image/jpeg,image/png" disabled={busy} data-testid="portrait-file" onChange={e => { void pick(e.target.files?.[0] ?? null); e.target.value = ""; }} /></label>}
+        {picked && !readOnly && <>
           <label className="teacher-cert-consent"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} /> {consentText}</label>
           <div className="teacher-profile-actions">
             <button type="button" className="tw-button" disabled={busy} onClick={clear}>Hủy</button>
