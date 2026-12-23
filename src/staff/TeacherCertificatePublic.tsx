@@ -4,6 +4,7 @@ import {
 } from "../../supabase/functions/_shared/teacherCertificateContract";
 import { prepareCertificateFile } from "./certificateImage";
 import { useControlPlane } from "./useControlPlane";
+import { READ_ONLY_REASON } from "./TeacherAgreementNotices";
 import "./teacher-certificates-public.css";
 
 // Slice C2/C3 (Owner 2/12, mock T4): the teacher decides per certificate whether learners see it on the teacher page, which file they see
@@ -32,6 +33,8 @@ const errorText: Record<string, string> = {
   active_teacher_required: "Tài khoản này chưa có quyền giảng viên đang hiệu lực.",
   certificate_storage_unavailable: "Kho tệp đang bận. Thử lại sau ít phút.",
   certificate_result_uncertain: "Chưa xác định thay đổi đã được lưu hay chưa. Trang đã tải lại để đối chiếu.",
+  // TM10: the server's agreement guard refused showing the certificate; hiding it stays possible.
+  media_agreement_required: READ_ONLY_REASON,
 };
 const copyReasonText: Record<string, string> = {
   certificate_file_invalid: "Tệp không đúng loại như đã khai nên chưa được đưa lên trang. Tải tệp khác.",

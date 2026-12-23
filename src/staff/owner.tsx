@@ -6,6 +6,8 @@ import { readEmailLocale, rememberEmailLocale } from "../backend/emailLocale";
 import { EmailLanguageSelect } from "../backend/EmailLanguageSelect";
 import type { AiConfig } from "./aiOwnerTypes";
 import { announceStaffMfa, isStaffMfaCode } from "./staffMfa";
+import { useWithdrawalSummary, WithdrawalBell, WithdrawalHomeLine, WithdrawalStrip } from "./OwnerWithdrawalNotices";
+import { OWX } from "./ownerWithdrawalModel";
 import "./owner.css";
 
 const ContentReviewPanel = lazy(() => import("./ContentReviewPanel"));
@@ -33,6 +35,8 @@ const MeasureOwnerPanel = lazy(() => import("./MeasureOwnerPanel"));
 const StaffMfaGate = lazy(() => import("./StaffMfaGate"));
 const OwnerStaffMfaPanel = lazy(() => import("./StaffMfaGate").then(m => ({ default: m.OwnerStaffMfaPanel })));
 const OWNER_BADGE = (n: number) => `${n} yêu cầu xóa đang mở`;
+// TM8/TM9 (boards TM8-Owner-bao-tin-va-hang-doi, TM9-Owner-xem-bai-sau-khi-rut-A, Owner 21/12): the queue loads only when opened.
+const OwnerWithdrawalPage = lazy(() => import("./OwnerWithdrawalQueue"));
 
 // Board AI10 places "Cho AI chọn" beside the review lists; the existing review panel keeps its own pending/approved views.
 type ReviewView = "review" | "catalog" | "chut";
@@ -93,7 +97,7 @@ export function OwnerWorkspace() {
   const [reviewView, setReviewView] = useState<ReviewView>("review");
   // "Mở chương trình" / "Mở góp ý" in the email log: the item to open in its own tab. Choosing a tab by hand clears it.
   const [focus, setFocus] = useState<{ program: string | null; feedback: string | null; n: number }>({ program: null, feedback: null, n: 0 });
-  const chooseTab = (next: OwnerTab) => { setFocus(f => ({ program: null, feedback: null, n: f.n })); setTab(next); };
+  const chooseTab = (next: OwnerTab) => { setFocus(f => ({ program: null, feedback: null, n: f.n })); setTab(next); setWithdrawalView(null); };
   const openProgram = (id: string) => { setFocus(f => ({ program: id, feedback: null, n: f.n + 1 })); setTab("early"); };
   const openFeedback = (id: string) => { setFocus(f => ({ program: null, feedback: id, n: f.n + 1 })); setTab("feedback"); };
   const sessionUserId = session?.user.id ?? null;
@@ -110,6 +114,11 @@ export function OwnerWorkspace() {
   }
   const hasCurrentConfig = config !== null && configUserId === sessionUserId;
   const hasConfigRef = useRef(hasCurrentConfig); hasConfigRef.current = hasCurrentConfig;
+  // TM8/TM9 (Owner 21/12): the queue after a teacher withdrew part A opens inside "Giảng viên"; its counts are read silently.
+  const [withdrawalView, setWithdrawalView] = useState<{ caseId: string | null } | null>(null);
+  const [withdrawalRefresh, setWithdrawalRefresh] = useState(0);
+  const withdrawal = useWithdrawalSummary(sessionUserId, mfaCleared && hasCurrentConfig, withdrawalRefresh);
+  const openWithdrawal = (caseId: string | null) => { setFocus(f => ({ program: null, feedback: null, n: f.n })); setTab("teachers"); setWithdrawalView({ caseId }); };
   const onMfaReady = useCallback(() => {
     setMfaClearedFor(sessionUserId);
     if (!hasConfigRef.current) setConfigLoad(v => v + 1);
@@ -250,7 +259,12 @@ export function OwnerWorkspace() {
       {loadingConfig && <section className="owner-state-card"><h2>Đang tải cấu hình Owner…</h2></section>}
       {!loadingConfig && error && !hasCurrentConfig && <section className="owner-state-card"><span className="owner-kicker">KHÔNG CÓ QUYỀN HOẶC DỊCH VỤ</span><h2>Không thể mở cấu hình.</h2><p>{error}</p><p>Không hiển thị vai trò, cấu hình hay dữ liệu nếu server chưa xác nhận quyền Owner.</p></section>}
       {!loadingConfig && hasCurrentConfig && config && <>
-        <nav className="owner-workspace-tabs" aria-label="Các phần quản trị">{ownerTabs.map(t => <button key={t.id} type="button" aria-pressed={tab === t.id} aria-label={t.id === "teachers" && deletionOpen > 0 ? `${t.label}, ${OWNER_BADGE(deletionOpen)}` : undefined} onClick={() => chooseTab(t.id)}>{t.label}{t.id === "teachers" && deletionOpen > 0 && <span className="tdl-tab-badge" aria-hidden="true">{deletionOpen}</span>}</button>)}</nav>
+        <WithdrawalHomeLine summary={withdrawal} onOpen={() => openWithdrawal(null)} />
+        <nav className="owner-workspace-tabs" aria-label="Các phần quản trị">{ownerTabs.map(t => {
+          const reviewCount = t.id === "teachers" && withdrawal ? withdrawal.pending_cases : 0;
+          const extra = [t.id === "teachers" && deletionOpen > 0 ? OWNER_BADGE(deletionOpen) : "", reviewCount > 0 ? OWX.tabCount(reviewCount) : ""].filter(Boolean);
+          return <button key={t.id} type="button" aria-pressed={tab === t.id} aria-label={extra.length ? `${t.label}, ${extra.join(", ")}` : undefined} onClick={() => chooseTab(t.id)}>{t.label}{t.id === "teachers" && deletionOpen > 0 && <span className="tdl-tab-badge" aria-hidden="true">{deletionOpen}</span>}{reviewCount > 0 && <span className="tdl-tab-badge owx-tab-count" aria-hidden="true">{reviewCount}</span>}</button>;
+        })}</nav>
         {tab === "display" ? <Suspense fallback={<p role="status">Đang mở cấu hình hiển thị…</p>}><DisplayConfigPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "content" ? <Suspense fallback={<p role="status">Đang mở nội dung…</p>}><ContentHubPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "review" ? <>
@@ -263,10 +277,12 @@ export function OwnerWorkspace() {
         </>
         : tab === "early" ? <Suspense fallback={<p role="status">Đang mở dùng thử sớm…</p>}><EarlyAccessOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialProgramId={focus.program} /></Suspense>
         : tab === "feedback" ? <Suspense fallback={<p role="status">Đang mở hộp góp ý…</p>}><FeedbackOwnerPanel key={`${sessionUserId}:${focus.n}`} userId={sessionUserId!} initialFeedbackId={focus.feedback} /></Suspense>
-        : tab === "live" ? <><Suspense fallback={<p role="status">Đang mở lớp trực tuyến…</p>}><LiveClassesOwnerPanel key={sessionUserId} userId={sessionUserId!} refresh={liveRefresh} onSettingsSaved={() => setProposalRefresh(v => v + 1)} /></Suspense><Suspense fallback={<p role="status">Đang mở đề xuất lớp…{/* NHÁP */}</p>}><LiveProposalsOwnerPanel key={`p-${sessionUserId}`} userId={sessionUserId!} refresh={proposalRefresh} onLiveChanged={() => setLiveRefresh(v => v + 1)} /></Suspense><Suspense fallback={null}><NotifySettingsPanel key={`n-${sessionUserId}`} userId={sessionUserId!} /></Suspense></>
+        : tab === "live" ? <><Suspense fallback={<p role="status">Đang mở lớp trực tuyến…</p>}><LiveClassesOwnerPanel key={sessionUserId} userId={sessionUserId!} refresh={liveRefresh} onSettingsSaved={() => setProposalRefresh(v => v + 1)} /></Suspense><Suspense fallback={<p role="status">Đang mở đề xuất lớp…{/* NHÁP */}</p>}><LiveProposalsOwnerPanel key={`p-${sessionUserId}`} userId={sessionUserId!} refresh={proposalRefresh} onLiveChanged={() => setLiveRefresh(v => v + 1)} /></Suspense><Suspense fallback={null}><NotifySettingsPanel key={`n-${sessionUserId}`} userId={sessionUserId!} /></Suspense><WithdrawalBell userId={sessionUserId!} summary={withdrawal} refresh={withdrawalRefresh} onOpen={() => openWithdrawal(null)} /></>
         : tab === "measure" ? <Suspense fallback={<p role="status">Đang mở số đo…</p>}><MeasureOwnerPanel key={sessionUserId} userId={sessionUserId!} /></Suspense>
         : tab === "log" ? <Suspense fallback={<p role="status">Đang mở nhật ký email…</p>}><ContactCopyLogPanel key={sessionUserId} userId={sessionUserId!} onOpenProgram={openProgram} onOpenFeedback={openFeedback} /></Suspense>
-        : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><TeacherDeletionQueuePanel key={`del:${sessionUserId}`} userId={sessionUserId!} onOpenLive={() => chooseTab("live")} onOpenCount={setDeletionOpen} /><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} /></Suspense> : <>
+        : tab === "teachers" && withdrawalView ? <Suspense fallback={<p role="status">{OWX.queueLoading}</p>}><OwnerWithdrawalPage key={`w-${sessionUserId}`} userId={sessionUserId!} initialCaseId={withdrawalView.caseId}
+          onExit={() => setWithdrawalView(null)} onChanged={() => setWithdrawalRefresh(v => v + 1)} /></Suspense>
+        : tab === "teachers" ? <Suspense fallback={<p role="status">Đang mở danh sách giảng viên…</p>}><WithdrawalStrip summary={withdrawal} onOpen={() => openWithdrawal(null)} /><TeacherDeletionQueuePanel key={`del:${sessionUserId}`} userId={sessionUserId!} onOpenLive={() => chooseTab("live")} onOpenCount={setDeletionOpen} /><TeacherInvitePanel /><TeacherRosterPanel key={sessionUserId} userId={sessionUserId!} onOpenWithdrawal={openWithdrawal} /></Suspense> : <>
         <Suspense fallback={<p role="status">Đang mở cổng và ngân sách AI…</p>}><AiOwnerPanel key={sessionUserId} userId={sessionUserId!} initialConfig={config} environment={environment} onConfigChange={setConfig} /></Suspense>
         </>}
       </>}

@@ -1,0 +1,89 @@
+/* TM8 and TM9 (Owner approved 21/12/2026): the Owner's queue after a teacher withdrew part A. Tokens of the staff workspace; colours of
+   board tm2.css. iOS 15: flex, grid and gap only; no :has(), no viewport units, no color-mix, no @container; :focus and :focus-visible
+   are separate rules; the reason box uses 16px text so iOS does not zoom. */
+
+.owx-strip, .owx-note { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 0 0 16px; padding: 14px 16px; border: 1.5px solid #c9a58c; border-radius: var(--radius-card); background: #fbefe3; color: #4a2a1e; font: 400 14px/1.5 var(--font-sans); }
+.owx-note { border: 1px solid var(--color-border-strong); background: var(--color-surface-raised); color: var(--color-forest-dark); }
+.owx-strip > div, .owx-note > div { display: flex; flex-direction: column; gap: 4px; flex: 1 1 260px; }
+.owx-strip b, .owx-note b { font-weight: 700; }
+.owx-bell { flex-direction: column; align-items: stretch; }
+.owx-bell ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.owx-bell li { display: flex; flex-direction: column; gap: 2px; }
+.owx-bell small, .owx-table small, .owx-cards small { display: block; color: #55625a; font-size: 12.5px; }
+
+.owx-badge { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 700; }
+.owx-badge.is-q { border: 1.5px solid #c9a58c; background: #fbefe3; color: #6e3a29; }
+.owx-badge.is-dn { border: 1px solid var(--color-border-strong); background: #e8eee4; color: #1f3326; }
+.owx-badge.is-out { background: #f3dfd7; color: #6f3426; }
+
+.owx-roster { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+.owx-head, .owx-review-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
+.owx-review-head { flex-direction: column; align-items: flex-start; }
+.owx-review-head h3, .owx-queue h2 { margin: 0; font: 600 22px/1.25 var(--font-editorial); }
+.owx-review-head h3:focus, .owx-queue h2:focus { outline: none; }
+.owx-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.owx-lead, .owx-foot { margin: 8px 0 12px; font-size: 14px; line-height: 1.55; }
+.owx-foot { color: #55625a; font-size: 13px; }
+
+.owx-seg { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.owx-seg button { min-height: 44px; padding: 0 16px; border: 1.5px solid var(--color-border-control); border-radius: 22px; background: var(--color-surface-raised); color: var(--color-forest-dark); font: 500 14px var(--font-sans); cursor: pointer; }
+.owx-seg button[aria-pressed="true"] { border-color: var(--color-forest-dark); background: var(--color-sage-soft); font-weight: 700; }
+.owx-seg button:focus { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.owx-seg button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+.owx-table { width: 100%; border-collapse: collapse; font: 400 14px/1.5 var(--font-sans); }
+.owx-table th { padding: 6px 10px 8px 0; border-bottom: 1.5px solid var(--color-border-strong); color: #55625a; font: 600 11px/1.2 var(--font-sans); letter-spacing: .08em; text-align: left; text-transform: uppercase; }
+.owx-table td { padding: 10px 10px 10px 0; border-bottom: 1px solid var(--color-border); vertical-align: middle; }
+.owx-cards { display: none; margin: 0; padding: 0; list-style: none; }
+.owx-cards li { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; border-bottom: 1px solid var(--color-border); font-size: 14px; }
+.owx-card-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+
+.owx-note-line { margin: 10px 0 14px; padding: 12px 14px; border-left: 4px solid var(--color-forest-dark); border-radius: 0 var(--radius-control) var(--radius-control) 0; background: var(--color-sage-soft); font-size: 14px; line-height: 1.55; }
+.owx-state { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin: 0 0 14px; padding: 14px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface-raised); font-size: 14px; }
+.owx-state p { margin: 0; line-height: 1.55; }
+.owx-skel { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+.owx-skel i { display: block; height: 13px; border-radius: 7px; background: #ece8df; }
+.owx-retry { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 0 0 12px; }
+
+.owx-items { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.owx-item { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--color-border-strong); border-radius: 14px; background: var(--color-surface-raised); }
+.owx-item.is-decided { background: var(--color-surface); }
+.owx-item-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.owx-item-head b { font: 600 15.5px/1.35 var(--font-sans); }
+.owx-item-head small { display: block; color: #55625a; font-size: 12.5px; }
+.owx-kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; margin: 0; font: 400 13px/1.5 var(--font-sans); }
+.owx-kv dt { color: #55625a; font-weight: 500; }
+.owx-kv dd { margin: 0; }
+.owx-chip { display: inline-flex; align-items: center; padding: 4px 10px; border: 1px solid var(--color-border-strong); border-radius: 999px; background: var(--color-surface); color: var(--color-forest-dark); font: 500 12px/1.2 var(--font-sans); }
+.owx-chip.is-wait { border-color: #c9a58c; background: #fbefe3; color: #6e3a29; }
+.owx-chip.is-off { border-style: dashed; background: #ece8df; color: #46564b; }
+.owx-chip.is-keep { border: 1.5px solid var(--color-forest-dark); background: #fff; }
+.owx-acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.owx-acts .tma-btn[aria-disabled="true"] { border-color: var(--color-border-strong); background: var(--color-surface-disabled); color: #46564b; cursor: not-allowed; }
+
+.owx-form { display: flex; flex-direction: column; gap: 6px; }
+.owx-form label { font: 600 14px/1.35 var(--font-sans); }
+.owx-hint { margin: 0; color: #46564b; font: 400 13px/1.45 var(--font-sans); }
+.owx-ta { box-sizing: border-box; width: 100%; min-height: 96px; padding: 10px 14px; border: 1.5px solid var(--color-border-control); border-radius: 12px; background: var(--color-surface); color: var(--color-forest-dark); font: 400 16px/1.5 var(--font-sans); resize: vertical; }
+.owx-ta.is-err { border: 2px solid var(--color-danger); }
+.owx-ta:focus { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.owx-ta:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.owx-err { margin: 0; color: #7a2a1b; font: 500 13px/1.45 var(--font-sans); }
+.owx-count { align-self: flex-end; color: #55625a; font-size: 12px; }
+.owx-preview { margin: 0; }
+
+.owx-flag { display: inline-flex; align-items: center; padding: 3px 10px; border: 1px solid #e3c9b6; border-radius: 999px; background: #fbf4ee; color: #6e3a29; font: 600 12px/1.3 var(--font-sans); }
+.owx-reason-box { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius-control); background: var(--color-surface); font-size: 14px; }
+.owx-reason-box p { margin: 4px 0 0; white-space: pre-wrap; }
+.owx-dlg h2:focus { outline: none; }
+
+/* Phone (board TM8 frame 2, TM9 mobile): cards instead of the table, full-width 48px buttons, small buttons 44px, at least 10px apart. */
+@media (max-width: 640px) {
+  .owx-table { display: none; }
+  .owx-cards { display: flex; flex-direction: column; }
+  .owx-wide { flex: 1 1 100%; width: 100%; min-height: 48px; }
+  .owx-kv { grid-template-columns: 1fr; }
+  .owx-acts .tma-btn { flex: 1 1 100%; min-height: 48px; }
+  .owx-dlg .tma-btn { flex: 1 1 100%; min-height: 48px; }
+}

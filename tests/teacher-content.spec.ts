@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { staffMfaOffBody } from "./support/staffMfaOff";
 
 // Fictional Owner against the isolated .invalid backend: the content hub is exercised with fictional store rows;
 // nothing real is read or written. Fixtures are UI evidence, not authentication or staging evidence.
@@ -324,6 +325,7 @@ test("the Owner must write a note to the author when asking for changes, and it 
     if (body.action === "read_content") return reply(r, 200, { version: version(teacherRow), published: false });
     if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
     if (body.action === "staff_mfa_status") return reply(r, 400, { error: "invalid_request" }); // B10 gate read (a server without MFA); not a write
+    if (body.action === "withdrawal_summary" || body.action === "list_withdrawal_cases") return reply(r, 200, staffMfaOffBody(body.action)); // TM8 silent reads of the Owner queue; not writes
     calls.push(body);
     return reply(r, 200, body.action === "review_content" ? { receipt: { revision: 1, decision: body.decision }, snapshotSynced: undefined } : { receipt: { item_id: body.itemId, seq: body.seq } });
   });

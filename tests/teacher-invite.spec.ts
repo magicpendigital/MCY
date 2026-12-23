@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { staffMfaOffBody } from "./support/staffMfaOff";
 
 // Fictional Owner against the isolated .invalid backend. Fixtures are UI evidence only:
 // they prove what the box sends and shows, not the Owner role check, hashing or delivery.
@@ -14,7 +15,13 @@ async function openOwner(page: Page, handler: (route: Route, body: Record<string
   await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), auth);
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
   await page.route(ownerEndpoint, route => reply(route, 200, ownerPayload));
-  await page.route(teacherEndpoint, route => handler(route, route.request().postDataJSON()));
+  // The roster also reads the agreement list from this endpoint (board TM5). That read is not an invitation: answer it like a server whose
+  // agreement switch is off, so what this spec counts and checks stays the invitations.
+  await page.route(teacherEndpoint, route => {
+    const body = route.request().postDataJSON();
+    const read = staffMfaOffBody(body?.action, "owner");
+    return read ? reply(route, 200, read) : handler(route, body);
+  });
   await page.goto("/?workspace=owner");
   await page.getByRole("button", { name: "Giảng viên", exact: true }).click();   // W2: the invite box lives with the teacher list
   await expect(page.getByRole("heading", { name: "Mời giáo viên" })).toBeVisible();
@@ -139,7 +146,8 @@ test("the Giảng viên tab lists teachers with masked emails and pending invita
   await expect(invites).toContainText("Mời ngày 27/11/2026 · hạn đến 30/11/2026 · đã gửi thư");
   await expect(invites).toContainText("đã hết hạn · chưa rõ thư đã đi hay chưa");
   expect(calls.every(c => c === "read_ai" || c === "list_content" || c === "teacher_roster" || c === "owner_profiles_pending" || c === "owner_certificates_pending" || c === "owner_portraits_pending" || c === "teacher_deletion_queue"
-    || c === "staff_mfa_status" || c === "staff_mfa_reset_log")).toBe(true);   // reads only; nothing is written (B10 adds two MFA reads, never staff_mfa_reset)
+    || c === "staff_mfa_status" || c === "staff_mfa_reset_log"
+    || c === "withdrawal_summary" || c === "list_withdrawal_cases")).toBe(true);   // reads only; nothing is written (B10 adds two MFA reads, never staff_mfa_reset; TM8 adds two withdrawal reads, never decide_withdrawal_item)
 });
 
 test("an older server without teacher_roster shows a quiet note and keeps the invite box", async ({ page }) => {

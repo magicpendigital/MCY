@@ -1,5 +1,7 @@
 import { projectGateOpen } from "./projectGate.ts";
 import { handleStaffMfaBeforeGate, requireStaffAal2, type StaffMfaFactor } from "./staffMfaGuard.ts";
+import { handleTeacherAgreementAction, isMediaAgreementRequired, MEDIA_AGREEMENT_REQUIRED_BODY, mediaAgreementGuardEnabled, mediaAgreementTarget, requireMediaAgreement } from "./teacherMediaAgreement.ts";
+import { handleWithdrawalQueueTeacher } from "./teacherWithdrawalQueue.ts";
 import {
   createResendSender,
   TEACHER_INVITE_EMAIL_SUBJECT,
@@ -277,6 +279,20 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
       const mfaGate = await requireStaffAal2(mfaContext);
       if (mfaGate) return json(mfaGate.status, mfaGate.body);
 
+      // Teacher media agreement (teacherMediaAgreement.ts): after the MFA gate like every other action.
+      const agreementContext = {
+        actorId,
+        email: normalizeEmail(authData.user.email),
+        env: dependencies.env,
+        hashInviteEmail: dependencies.hashInviteEmail,
+        rpc: (name: string, args: Record<string, unknown>) => server.rpc(name, args),
+      };
+      const agreement = await handleTeacherAgreementAction(body.action, body, agreementContext);
+      if (agreement) return json(agreement.status, agreement.body);
+      // The teacher's own items in the Owner's review queue after a part-A withdrawal (board TM10; state only, never the reason).
+      const withdrawalItems = await handleWithdrawalQueueTeacher(body.action, agreementContext);
+      if (withdrawalItems) return json(withdrawalItems.status, withdrawalItems.body);
+
       if (body.action === "list_drafts") {
         const { data, error } = await server.rpc("mcy_teacher_list_own_drafts", { p_actor_id: actorId });
         if (error) return mapRpcFailure(error);
@@ -302,6 +318,12 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
       if (body.action === "save_draft") {
         const draft = safeDraft(body.draft);
         if (!draft) return json(400, { error: "invalid_draft" });
+        // Media agreement write guard (teacherMediaAgreement.ts): Edge variable unset = no call; database switch OFF answers 'off'.
+        const guard = mediaAgreementGuardEnabled(dependencies.env)
+          ? await requireMediaAgreement(mediaAgreementTarget("save_draft", body)!, actorId, (name, args) => server.rpc(name, args))
+          : "ok";
+        if (guard === "required") return json(409, { ...MEDIA_AGREEMENT_REQUIRED_BODY });
+        if (guard === "unavailable") return json(503, { error: "teacher_service_unavailable" });
         const { data, error } = await server.rpc("mcy_teacher_save_own_draft", {
           p_actor_id: actorId,
           p_draft: draft,
@@ -327,6 +349,7 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
           p_email_hash: emailHash,
           p_public_name: displayName,
         });
+        if (isMediaAgreementRequired(error)) return json(409, { error: "media_agreement_required" });
         if (error) return mapRpcFailure(error);
         if (!isRecord(data) || data.status !== "active") return json(403, { error: "workspace_access_required" });
         return json(200, { status: "active" });
@@ -418,6 +441,14 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
             if (marked.error || marked.data !== true) return json(503, { error: "invitation_delivery_unconfirmed" });
             return json(200, { status: "existing_account" });
           }
+          // The approved agreement line (Owner Q9) goes in only while the server switch is ON; any failed read leaves it out.
+          let agreementNotice = false;
+          try {
+            const notice = await server.rpc("mcy_teacher_agreement_invite_notice", { p_actor_id: actorId });
+            agreementNotice = !notice.error && notice.data === true;
+          } catch {
+            agreementNotice = false;
+          }
           const send = (dependencies.emailSender ?? createResendSender)(resendKey);
           let accepted = false;
           try {
@@ -425,8 +456,8 @@ export function createTeacherControlPlaneHandler(dependencies: TeacherControlPla
               from,
               to: email,
               subject: TEACHER_INVITE_EMAIL_SUBJECT,
-              html: teacherInviteEmailHtml(),
-              text: teacherInviteEmailText(),
+              html: teacherInviteEmailHtml({ agreementNotice }),
+              text: teacherInviteEmailText({ agreementNotice }),
               idempotencyKey: `mcy-teacher-invite-${inviteId}`,
             });
           } catch {

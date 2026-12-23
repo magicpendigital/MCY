@@ -7,6 +7,7 @@ import type { Page, Route } from '@playwright/test';
 import { handleLiveStaff } from '../../supabase/functions/_shared/liveClasses';
 import { handleLiveProposalsStaff } from '../../supabase/functions/_shared/liveProposals';
 import { endpoint, ownerId, ownerSession } from './aiOwnerFake';
+import { answerStaffMfaOff } from './staffMfaOff';
 
 export type Json = Record<string, any>;
 export const HOUR = 3600 * 1000;
@@ -429,7 +430,7 @@ export async function installTeacher(page: Page, f: FakeLive) {
   f.actor = teacherId;
   await page.addInitScript(value => localStorage.setItem('sb-mcy-playwright-auth-token', JSON.stringify(value)), ownerSession(teacherId));
   await page.route('https://*.supabase.co/**', route => route.abort('blockedbyclient'));
-  await page.route('**/functions/v1/teacher-control-plane', route => reply(route, 404, { error: 'not_available' }));
+  await page.route('**/functions/v1/teacher-control-plane', route => { if (answerStaffMfaOff(route, (route.request().postDataJSON() as Json | null)?.action, 'teacher')) return; return reply(route, 404, { error: 'not_available' }); });   // the teacher workspace reads get_agreement_status (switch off) before anything else
   await page.route('**/functions/v1/teacher-collaboration', route => reply(route, 404, { error: 'not_available' }));
   await page.route(endpoint, async route => {
     const body = route.request().postDataJSON() as Json;
