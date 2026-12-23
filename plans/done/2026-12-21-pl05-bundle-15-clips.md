@@ -1,7 +1,9 @@
 <!-- plan-template v1 -->
 # Kế hoạch — PL-05 gói dự phòng chỉ chứa 15 clip tối thiểu (phần mã) và bảng việc Owner
 
-Trạng thái: Owner ra lệnh triển khai 21/12/2026 ("Triển khai PL-05 sau khi gộp xong"), căn cứ OD-08 đã ghi 20/12 ("15 clip tối thiểu cho 1.0 … Gói dự phòng chỉ chứa clip đã duyệt"). Phần **Owner xác nhận D1–D4 từng clip trong Content Hub là việc của Owner, tôi không làm thay**. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-21-pl05-bundle-15-clips.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner ra lệnh triển khai 21/12/2026 ("Triển khai PL-05 sau khi gộp xong"), căn cứ OD-08 đã ghi 20/12 ("15 clip tối thiểu cho 1.0 … Gói dự phòng chỉ chứa clip đã duyệt"). Phần **Owner xác nhận D1–D4 từng clip trong Content Hub là việc của Owner, tôi không làm thay**. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-12-21-pl05-bundle-15-clips.md`. Khi xong, cập nhật `PLAN.md`.
+
+**23/12/2026: Owner xác nhận chuyển kế hoạch này sang `plans/done/` (phần mã, đã gộp qua PR #12, `5df11c6`). Việc Owner xác nhận D1–D4 cho 15 clip VẪN MỞ; theo dõi ở `PLAN.md` và [PL05_OWNER_SHEET](../../docs/release/PL05_OWNER_SHEET.vi.md), không đóng cùng kế hoạch này.**
 
 ## 1. Mục tiêu
 Khi app không tải được bản chụp nội dung công khai (mất mạng, lỗi, manifest rỗng), nó rơi về **gói đóng sẵn 38 clip**, trong đó 23 clip chưa nằm trong danh sách Chút/chương trình 7 ngày và chưa ai xác nhận quyền, phụ đề, duyệt chuyên môn (PLAN #10d). OD-08 quyết: 1.0 chỉ cần **15 clip tối thiểu**, gói dự phòng chỉ chứa clip đã duyệt. Việc này làm phần mã: gói dự phòng chỉ trả 15 clip đã khai cho Chút và chương trình 7 ngày; cộng một test khóa ba điều: (a) đúng 15 clip, (b) 15 clip phủ mọi clip của 4 chuỗi Chút, màn dừng/đau và cả 7 ngày chương trình, (c) không clip ngoài danh sách lọt vào gói dự phòng. Kèm bảng 15 dòng để Owner điền xác nhận.
@@ -76,5 +78,5 @@ Xét: nội dung/media; giao diện (số clip); iOS 15 (không API mới).
 - [x] Mã + test xanh (`bundledApproved.ts`, `contentSnapshot.ts`)
 - [x] Sửa 6 spec (learner-ux ×4, discover-finder ×2) theo gói 15 clip; chạy cổng (check:quick, check:ios15, test:unit, check:video-catalog, check:practice-catalog PASS) và spec Chút/chương trình/Khám phá (đã chạy 85 pass + 41 bỏ qua sẵn, và 42 pass)
 - [x] Bảng việc Owner `docs/release/PL05_OWNER_SHEET.vi.md`
-- [ ] PR nháp, CI xanh; Owner ra lệnh gộp
+- [x] PR #12, CI xanh; Owner ra lệnh gộp (merge commit `5df11c6`, 22/12)
 - [ ] Owner xác nhận D1–D4 (việc của Owner)

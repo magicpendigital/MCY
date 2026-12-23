@@ -1,4 +1,4 @@
-// PL-02 (plans/active/2026-12-21-pl02-privacy-0-8.md): the public privacy and delete-account pages say what the app does.
+// PL-02 (plans/done/2026-12-21-pl02-privacy-0-8.md): the public privacy and delete-account pages say what the app does.
 // Static text checks on public/*.html. They guard facts verified against the code and migrations, not legal wording.
 import { test } from "node:test";
 import assert from "node:assert/strict";

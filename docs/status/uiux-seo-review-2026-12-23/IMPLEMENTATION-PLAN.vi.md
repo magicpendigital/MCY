@@ -77,8 +77,8 @@ Cỡ: S nhỏ, M vừa, L lớn (tương đối, chưa gồm thời gian chờ O
 | S3 | Search Console, Bing + IndexNow, Cốc Cốc; đo mốc 8 câu hỏi | Kiểm tra URL đọc được trang; bảng mốc lưu trong `docs/status/` | A6 + Owner | R0 | S | Owner đăng ký |
 | S4 | Cổng duyệt nội dung công khai theo mã băm | Trang thiếu duyệt không được xuất; chặn từ cấm, mã YouTube, tên chưa đồng ý | A5 | R3 | M | Owner chốt quy trình |
 | S5 | `scripts/build-public-pages.mjs`, mẫu trang, JSON-LD, sitemap | Mỗi trang 1 H1, 1 canonical, JSON-LD hợp lệ, không `<script src>`, link không gãy | A5 | R2 | M | S4, bản vẽ |
-| S6 | 4 trang bậc SEO B | ≥ 250 từ khi không chạy JS; số phút khớp `programme.ts`; LCP mô phỏng < 2,5 giây | A2, A7 | R3 | M | Owner duyệt từng trang; trang 7 ngày chờ PL-05 |
-| S7 | 5 trang bài tập | Số bài, giây khớp `sequences.ts`; ≥ 400 từ viết riêng mỗi vùng; có khối an toàn | A2, A5 | R3 | L | PL-05, người duyệt |
+| S6 | 4 trang bậc SEO B | ≥ 250 từ khi không chạy JS; số phút khớp `programme.ts`; LCP mô phỏng < 2,5 giây | A2, A7 | R3 | M | Owner duyệt từng trang; trang 7 ngày chờ Owner xác nhận 15 clip (PL-05) |
+| S7 | 5 trang bài tập | Số bài, giây khớp `sequences.ts`; ≥ 400 từ viết riêng mỗi vùng; có khối an toàn | A2, A5 | R3 | L | Owner xác nhận D1–D4 cho 15 clip (phần còn mở của PL-05), người duyệt |
 | S8 | Bài đọc đã bật; link từ app ra web | Tắt bài thì trang mất sau build; có `<a href>` thật | A5, A3 | R3 | L | Owner đồng ý đưa lên web |
 | S9 | Trang giảng viên | Chỉ người đồng ý phần B; rút đồng ý thì mất | A5 | R3 | M | Chính sách mới |
 

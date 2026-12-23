@@ -158,7 +158,7 @@ Sitemap: https://motchutyoga.magicpendigital.com/sitemap.xml
 |---|---|
 | Mô tả app (nháp hồ sơ Play), trang pháp lý | Làm được trước, cần Owner duyệt chữ |
 | 3 bài trợ giúp trong app | Được, bỏ bài nói về AI đang tắt |
-| 7 ngày làm quen, 4 chuỗi vùng | Sau khi Owner xác nhận quyền, phụ đề, duyệt chuyên môn cho 15 clip (PL-05) |
+| 7 ngày làm quen, 4 chuỗi vùng | Sau khi Owner xác nhận quyền, phụ đề, duyệt chuyên môn cho 15 clip (phần mã PL-05 đã gộp, phần Owner xác nhận còn mở) |
 | 38 clip YouTube | **Chưa công khai Shorts** (OD-12). Không đưa mã YouTube hay ảnh thumbnail vào trang tĩnh |
 | `content/yoga-library` | Không xuất từ thư mục này (chưa duyệt) |
 | Bài đọc đã bật trong app | Cần Owner đồng ý riêng cho việc đưa lên web |
