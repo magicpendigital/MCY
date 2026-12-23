@@ -290,7 +290,7 @@ test("Cá nhân: withdraw B with a safe default, agree to B later, withdraw A (w
   await page.getByRole("button", { name: "Cá nhân", exact: true }).click();
   const card = page.getByRole("region", { name: "Thỏa thuận hình ảnh", exact: true });
   await expect(card).toContainText(`Phiên bản ${VERSION}`);
-  await expect(card).toContainText("[email hỗ trợ]");
+  await expect(card).toContainText("magicpendigital@gmail.com");
   const withdrawB = card.getByRole("button", { name: "Rút phần B" });
   await withdrawB.click();
   const dialog = page.getByRole("dialog", { name: "Rút phần B?" });
@@ -579,7 +579,7 @@ test("a former teacher who still holds A and B reaches the holder page, not the 
   const main = page.getByRole("main");
   await expect(main).toContainText("Tài khoản giảng viên của bạn đã ngừng hoạt động. Bạn vẫn xem và rút đồng ý thỏa thuận hình ảnh ở trang này.");   // N8
   await expect(main).toContainText("Trang này chỉ có thỏa thuận hình ảnh. Các chức năng giảng dạy không mở cho tài khoản này.");                  // N9
-  await expect(main).toContainText("[email hỗ trợ]");
+  await expect(main).toContainText("magicpendigital@gmail.com");
   await expect(page.getByRole("navigation", { name: "Chức năng giáo viên" })).toHaveCount(0);
   await expect(page.getByText("Chưa có lời mời giáo viên.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Đồng ý/ })).toHaveCount(0);

@@ -31,7 +31,7 @@ export const MEASURE_EVENT_ATTRIBUTE: Readonly<Record<MeasureEventName, "source"
   share_tap: "kind",
 };
 
-/** The same numbers the database enforces (migration 20261218090000_anonymous_measurement.sql); the database stays the authority. */
+/** The same numbers the database enforces (migration 20261223170546_anonymous_measurement.sql); the database stays the authority. */
 export const MEASURE_LIMITS = {
   maxEventsPerRequest: 20,
   /** Bytes of a request body the Edge reads (20 events of about 120 bytes plus the header fields fit with room to spare). */
