@@ -78,6 +78,7 @@
     "test:skills": "node --test tests/skills-integrity.test.mjs",
     "test:guest-journal": "node --test tests/guest-journal.test.mjs",
     "test:checkin-record": "node --test tests/checkin-record.test.mjs",
+    "test:back-button": "node --test tests/back-button.test.mjs",
     "test:chut": "node --test tests/chut-sequences.test.mjs",
     "test:chut-rules": "node --test tests/chut-rules.test.mjs",
     "test:chut-resolve": "node --test tests/chut-sequences-resolve.test.mjs",

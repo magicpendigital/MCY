@@ -3,6 +3,7 @@ import { ArrowRightIcon, PlayIcon } from "@radix-ui/react-icons";
 import { BottomSheet, MobileScroll, useFlow } from "../../mobile";
 import { useRoutes } from "../../app/navigation";
 import { Header } from "../../app/ui/Header";
+import { activeSequence, registerSequence, sequenceHasFinishedClip } from "../../app/backButton";
 import { chutRegion, remainingLabel } from "../../chut/sequences";
 import { chutSequenceFor, type ChutPickSequence } from "../../chut/lessonPool";
 import { localDay } from "../../chut/practiceLog";
@@ -23,13 +24,15 @@ const STALL_MS = 6000;
 const FRAME_TIMEOUT_MS = 12_000;
 
 export function ChutSequenceHeader() {
+  const flow = useFlow();
   const run = useChutRun();
   const region = chutRegion(run?.regionId);
   const { state } = useDemo();
   // 7-day programme: the header names the day, not the area's sequence.
   const title = run?.programmeDay ? formatMessage(state.locale, "programme.header", { day: run.programmeDay })
     : region ? (run && run.clipCount ? `${region.label} · chuỗi ${run.clipCount} bài` : region.label) : "Chút";
-  return <Header title={title} back />;
+  // D1-2 B3 (Owner 24/12/2026): once a clip is finished, the arrow is "Dừng chuỗi", so the session is not lost.
+  return <Header title={title} back onBack={() => { if (sequenceHasFinishedClip()) activeSequence()?.stop(); else flow.pop(); }} />;
 }
 
 function Poster({ youtubeId, title, duration }: { youtubeId: string; title: string; duration: string }) {
@@ -126,6 +129,16 @@ export function ChutSequenceScreen() {
   };
   const finishRef = useRef(finish);
   finishRef.current = finish;
+  const countingDown = useRef(false);
+  countingDown.current = countdown !== null;
+  const stopCountdown = () => { setCountdown(null); setWaiting(true); };
+  // For the header arrow and Android's Back (src/app/backButton.ts).
+  useEffect(() => registerSequence({
+    countingDown: () => countingDown.current,
+    clipsDone: () => seen.current.size,
+    stopCountdown,
+    stop: () => finishRef.current(true),
+  }), []);
 
   // F-P2-09 (board approved by the Owner 21/12/2026): a way to the approved pain screen while a sequence plays. Replacing this
   // screen removes it from the flow, so the video stops (unmount stops the tracker and clears the countdown) and nothing is
@@ -236,7 +249,6 @@ export function ChutSequenceScreen() {
     updateChutMemory(memory => withAutoAdvance(memory, next));
     if (!next && countdown !== null) { setCountdown(null); setWaiting(true); }
   };
-  const stopCountdown = () => { setCountdown(null); setWaiting(true); };
   const showNextButton = started && hasNext && countdown === null && (waiting || !autoAdvance || apiUnavailable || stalled);
   // Without the API the last clip never reports its end, so the learner says when they are done.
   const showDoneButton = started && !hasNext && countdown === null && apiUnavailable;

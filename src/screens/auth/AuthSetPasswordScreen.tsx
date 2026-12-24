@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MobileScroll, useKeyboard } from "../../mobile";
 import { getSupabaseClient } from "../../backend/supabase";
 import { checkNewPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PASSWORD_CHECK_MESSAGES, passwordChangeMessage } from "../../backend/passwordAuth";
 import { useDemo } from "../../app/state";
+import { registerPasswordStep } from "../../app/backButton";
 import { Action, Eyebrow } from "../../app/ui/controls";
 import { PasswordField, rememberAuthMethod } from "./PasswordField";
 
@@ -18,6 +19,9 @@ export function AuthSetPasswordScreen() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const finish = () => { keyboard.hide(); update({ authPasswordStep: false }); };
+  // Android's Back is "Để sau" here (D1-2): this screen has no arrow.
+  const backStep = useRef({ saving, finish }); backStep.current = { saving, finish };
+  useEffect(() => registerPasswordStep({ saving: () => backStep.current.saving, skip: () => backStep.current.finish() }), []);
   const save = async () => {
     keyboard.hide();
     if (saving) return;
