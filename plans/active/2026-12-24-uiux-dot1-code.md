@@ -66,9 +66,19 @@ Sửa lỗi và chữ của đợt 1 cho người học và khách: không mất
 
 ## 11. Rủi ro còn lại
 - Back Android, iOS 15.0 thật và xem trước link trên Zalo, Facebook chỉ chứng minh được trên thiết bị và dịch vụ thật.
+- Header của `vercel.json` (noindex, cache), trang 404 và rewrite chưa kiểm trên Preview. Cần xem riêng: cache `immutable` có áp cả cho 404 của tệp đã băm bị thiếu không.
+- Nút trên màn đồng ý còn ghi "phiên bản 0.1", trong khi liên kết mở điều khoản 0.2 và quyền riêng tư 0.8 (chờ E1).
+- "Đổi vùng" và cử chỉ vuốt cạnh trong app vẫn bỏ buổi đã xong một bài (vuốt nằm trong tệp runtime bảo vệ).
+- Màn đồng bộ có thể báo "đã lưu trên máy" khi bộ nhớ bị chặn (có từ trước).
+- Ở 320 × 568, liên kết đau sau video có thể nằm một phần sau chân màn cho tới khi cuộn.
+
+Lựa chọn khi viết mã, Owner có thể đổi:
+- Câu trả lời sau video của khách được đếm vào "Tuần này".
+- Đăng nhập xong thì bỏ check-in nháp mà khách đã lưu trên máy, để không ghi nhầm vào tài khoản.
+- Lưu vào tài khoản quá 8 giây thì coi là chưa lưu và cho đi tiếp; lỗi nào cũng báo "Kiểm tra mạng rồi thử lại", không hiện mã lỗi.
 
 ## 12. Cần duyệt
-- Câu thêm vào trang quyền riêng tư cho U1 (nháp sẽ ghi ở đây, Owner ký trước khi phát hành).
+- Câu thêm vào trang quyền riêng tư cho U1 (**nháp, chưa đưa vào `public/privacy.html`**, Owner ký trước khi phát hành), mục 1, sau "Check-in khi chưa đăng nhập": "**Phản hồi sau bài video khi chưa đăng nhập**: tên bài, mức cảm nhận chung, và vùng cơ thể kèm ghi chú của vùng nếu bạn chọn. Phần “Muốn nói thêm?” và nhịp buổi không được lưu lại sau khi đóng ứng dụng." Dòng nói về xoá ở mục 5 cũng nêu thêm "phản hồi sau bài video".
 - Gộp PR vào `main`: chỉ khi Owner yêu cầu.
 
 ## Progress
