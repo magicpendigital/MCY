@@ -4,7 +4,7 @@
 // nothing about the SQL consent check. The "record" tests describe what was sent BEFORE this change and must keep passing.
 import { expect, test, type Page } from "@playwright/test";
 import { CONSENT_POLICY_VERSIONS, emptyConsentState, type ConsentPurpose } from "../src/backend/learnerData";
-import { installLearner, makeNotify, openProfile } from "./support/notificationsFake";
+import { installLearner, learnerId, makeNotify, openProfile, origin } from "./support/notificationsFake";
 
 type Row = { granted: boolean; version: string };
 type Ledger = Partial<Record<ConsentPurpose, Row>>;
@@ -138,6 +138,79 @@ test("a refused save shows the whole reason in 12 px text and keeps the choices"
   expect(look.gap).toBeGreaterThanOrEqual(0);
   expect(look.bottom).toBeGreaterThanOrEqual(0);
   await expect(agree(page)).toHaveAttribute("aria-pressed", "true");
+});
+
+// The tallest footer: a guest who came from Khám phá has a draft to accept or drop ("Bỏ nháp"), and a failed write adds the long reason.
+for (const surface of ["web 320", "iphone", "pixel-10"] as const) test(`${surface}: the long reason and both draft buttons stay whole and reachable`, async ({ page }) => {
+  if (surface === "web 320") await page.setViewportSize({ width: 320, height: 568 });
+  const user = { id: learnerId, email: "draft@example.test", aud: "authenticated", role: "authenticated", email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: {}, user_metadata: {}, identities: [], created_at: "2026-01-01T00:00:00Z" };
+  const session = { access_token: "fictional-draft", refresh_token: "fictional-refresh", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user };
+  await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
+  await page.route(`${origin}/**`, route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/auth/v1/otp")) return route.fulfill({ json: {} });
+    if (path.endsWith("/auth/v1/verify")) return route.fulfill({ json: session });
+    if (path.endsWith("/auth/v1/user")) return route.fulfill({ json: user });
+    if (path.endsWith("/profiles")) return route.fulfill({ json: { user_id: learnerId, display_name: "Draft", locale: "vi-VN", body_display_preference: "neutral" } });
+    if (path.endsWith("/get_my_consent_state")) return route.fulfill({ json: emptyConsentState });
+    if (path.endsWith("/get_my_consent_policy_versions")) return route.fulfill({ json: {} });
+    if (path.endsWith("/record_my_consent")) return route.fulfill({ status: 500, json: { message: "fictional" } });
+    if (path.endsWith("/checkins") || path.endsWith("/checkin_observations")) return route.fulfill({ json: [] });
+    return route.fulfill({ status: 503, json: { error: "fixture_unavailable" } });
+  });
+  await page.goto(surface === "web 320" ? "/?mode=web" : `/?mode=review&device=${surface}`);
+  await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  await page.locator('[data-testid="flow-fixed-footer"]').getByRole("button", { name: "Khám phá", exact: true }).click();
+  await page.getByRole("button", { name: /Một chút chuyển động nhẹ/ }).click();
+  await page.locator('[data-testid="flow-current"]').last().getByRole("button", { name: "Lưu bài này" }).click();
+  await page.getByRole("button", { name: "Quay lại", exact: true }).click();
+  await page.getByRole("button", { name: "Tạo tài khoản để giữ khi đổi máy" }).click();
+  await page.getByLabel("Địa chỉ email").fill(user.email);
+  await page.getByRole("button", { name: "Gửi mã xác minh", exact: true }).click();
+  await page.getByLabel("Mã xác minh").fill("12345678");
+  await page.getByRole("button", { name: "Xác minh email", exact: true }).click();
+  // A new account is offered a password first; consent follows once it is skipped.
+  await page.getByRole("button", { name: /Để sau|Bỏ qua/ }).click();
+  await expect(page.getByRole("heading", { name: "Bạn chọn dữ liệu nào được dùng." })).toBeVisible();
+  const footer = page.locator(".mcy-consent-footer");
+  const buttons = [footer.locator(".mcy-action"), footer.getByRole("button", { name: "Bỏ nháp" })];
+  await expect(buttons[1]).toBeVisible();
+  await agree(page).click();
+  await buttons[0].click();
+  const error = footer.locator(".mcy-consent-footer-error");
+  await expect(error).toContainText("Một lần ghi quyền chưa được xác nhận.");
+
+  // Nothing spills out: the reason and both buttons sit inside the footer's own padding and the screen, and are on top there.
+  const look = () => footer.evaluate(node => {
+    const screen = (node.closest(".mobile-app-viewport") ?? document.documentElement).getBoundingClientRect();
+    const own = node.getBoundingClientRect(), style = getComputedStyle(node);
+    const parts = [".mcy-consent-footer-error", ".mcy-action", ".mcy-quiet-link"].map(selector => node.querySelector<HTMLElement>(selector)!);
+    const rects = parts.map(part => part.getBoundingClientRect());
+    return {
+      cut: parts[0].scrollHeight - parts[0].clientHeight,
+      above: rects[0].top - own.top - parseFloat(style.paddingTop),
+      below: Math.min(own.bottom - parseFloat(style.paddingBottom), screen.bottom, window.innerHeight) - rects[2].bottom,
+      gaps: [rects[1].top - rects[0].bottom, rects[2].top - rects[1].bottom],
+      covered: parts.filter((part, index) => [rects[index].top + 3, rects[index].bottom - 3].some(y => !part.contains(document.elementFromPoint(rects[index].left + rects[index].width / 2, y)))).map(part => part.className),
+      footerTop: own.top,
+    };
+  });
+  const shown = await look();
+  expect(shown.cut).toBeLessThanOrEqual(0);
+  expect(shown.above).toBeGreaterThanOrEqual(-0.5);
+  expect(shown.below).toBeGreaterThanOrEqual(-0.5);
+  expect(Math.min(...shown.gaps)).toBeGreaterThanOrEqual(0);
+  expect(shown.covered).toEqual([]);
+  await page.screenshot({ path: `test-results/consent-draft-error-${surface.replace(" ", "-")}.png` });
+
+  // The last line of the page can still be scrolled clear of the footer.
+  const last = page.locator('[data-testid="flow-current"] .mcy-auth-page > .mcy-info-note');
+  await last.evaluate(node => {
+    for (let box = node.parentElement; box; box = box.parentElement) if (/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight) { box.scrollTop = box.scrollHeight; return; }
+  });
+  const note = (await last.boundingBox())!;
+  expect(note.y + note.height).toBeLessThanOrEqual((await look()).footerTop + 0.5);
+  for (const button of buttons) await button.click({ trial: true });
 });
 
 test("Quyền riêng tư hides AI and news for people who never turned them on, with the same words on the switches", async ({ page }) => {
