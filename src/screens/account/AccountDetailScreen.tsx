@@ -190,7 +190,8 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       const emailLocaleSynced = await persistProfile(state, name, state.bodyStyle, editLocale);
       if (!current()) return;
       setState(previous => current(previous) ? { ...previous, displayName: name.trim(), locale: editLocale } : previous);
-      setError(state.userId ? emailLocaleSynced === false ? "Hồ sơ đã lưu. Ngôn ngữ email chưa đồng bộ; bạn có thể chọn lại khi đăng nhập." : "Hồ sơ đã lưu vào tài khoản." : "Hồ sơ chỉ được giữ trong phiên khách.");
+      // Only the English preview shows the email language control that the longer message points to (D1-7 H).
+      setError(state.userId ? emailLocaleSynced === false && editLocale === "en-US" ? "Hồ sơ đã lưu. Ngôn ngữ email chưa đồng bộ; bạn có thể chọn lại khi đăng nhập." : "Hồ sơ đã lưu vào tài khoản." : "Hồ sơ chỉ được giữ trong phiên khách.");
     } catch (cause) {
       if (!current()) return;
       setError(cause instanceof Error ? `Chưa lưu được hồ sơ: ${cause.message}` : "Chưa lưu được hồ sơ.");

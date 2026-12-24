@@ -111,7 +111,7 @@ test('the English preview keeps the email language choice and sends it', async (
 // this device (Owner and teacher sign-in read the same key) or in the account metadata.
 const learnerId = '22222222-2222-4222-8222-222222222222';
 const deviceChoice = (page: Page) => page.evaluate(() => localStorage.getItem('mcy-email-locale'));
-async function learnerAccount(page: Page, metadata: Record<string, unknown>, options: { signedIn?: boolean; device?: string } = {}) {
+async function learnerAccount(page: Page, metadata: Record<string, unknown>, options: { signedIn?: boolean; device?: string; metadataFails?: boolean } = {}) {
   const user = { id: learnerId, email: 'locale@example.test', aud: 'authenticated', role: 'authenticated', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: metadata, identities: [], created_at: '2026-01-01T00:00:00Z' };
   const session = { access_token: 'fictional-locale', refresh_token: 'fictional-refresh', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user };
   const metadataWrites: unknown[] = [];
@@ -130,6 +130,7 @@ async function learnerAccount(page: Page, metadata: Record<string, unknown>, opt
     if (pathname.endsWith('/auth/v1/otp')) return route.fulfill({ json: {} });
     if (pathname.endsWith('/auth/v1/user')) {
       if (request.method() === 'PUT') metadataWrites.push(request.postDataJSON());
+      if (request.method() === 'PUT' && options.metadataFails) return route.fulfill({ status: 500, json: {} });
       return route.fulfill({ json: user });
     }
     if (pathname.endsWith('/profiles')) {
@@ -215,4 +216,18 @@ test('an English learner sign-in link is an explicit choice and is stored', asyn
   await expect(page).toHaveURL(`${new URL(page.url()).origin}/`);
   expect(fixture.metadataWrites).toEqual([{ data: { locale: 'en-US' } }]);
   expect(await deviceChoice(page)).toBe('en-US');
+});
+// The long message sends people to the email language control, which only the English preview shows.
+test('a failed email language sync is not mentioned where there is no control to redo it', async ({ page }) => {
+  const fixture = await learnerAccount(page, {}, { signedIn: true, metadataFails: true });
+  await saveProfile(page);
+  await expect(page.getByRole('alert')).toHaveText('Hồ sơ đã lưu vào tài khoản.');
+  expect(fixture.metadataWrites).toEqual([{ data: { locale: 'vi-VN' } }]);
+});
+test('a failed email language sync is still mentioned in the English preview, where the choice is shown', async ({ page }) => {
+  await learnerAccount(page, {}, { signedIn: true, metadataFails: true });
+  await saveProfile(page);
+  await page.getByRole('button', { name: 'English · đang hoàn thiện', exact: true }).click();
+  await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Hồ sơ đã lưu. Ngôn ngữ email chưa đồng bộ; bạn có thể chọn lại khi đăng nhập.');
 });
