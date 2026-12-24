@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — 7 ngày lấy bài của giảng viên, gỡ 14 bài đọc cũ
 
-Trạng thái: đã duyệt (24/12) cho việc làm; danh sách 14 bài cụ thể chờ Owner xem ở PR trước khi gộp. Lập trước khi sửa code; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md).
+Trạng thái: đã duyệt (24/12) cho việc làm; Owner xem danh sách 14 bài và cho gộp PR 24 ngày 24/12 (chat: "Gộp PR 24"). Lập trước khi sửa code; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md).
 
 ## 1. Mục tiêu
 Owner 24/12 (chat): "Bài đọc xóa, bài video chuyển sang tài khoản giảng viên" và "Có thể cập nhật lại danh sách chương trình 7 ngày từ các bài giảng của tài khoản Giảng viên". Đọc máy chủ staging ngày 24/12: 58/58 bài video đang hiện, 7 khóa và 14 bài đọc đã đứng tên giảng viên Huyền My; còn 1 bài đứng tên MCY tên "test", không hiện.
@@ -57,10 +57,10 @@ Xét: không đổi giao diện, lưu trữ, API, vai trò, đồng ý, runtime 
 - Giảng viên ẩn hoặc chuyển một bài thì ngày đó quay về hai bài cũ.
 
 ## 12. Cần duyệt
-- Danh sách 14 bài (xem ở PR) và gộp PR vào `main`.
+- Đã duyệt 24/12: danh sách 14 bài và gộp PR 24 vào `main`.
 - Có giữ quy tắc "không bao giờ xóa phiên bản" hay viết migration xóa hẳn 14 bài đọc (không lấy lại được).
 
 ## Progress
 - [x] 1
-- [ ] 2
+- [x] 2
 - [ ] 3
