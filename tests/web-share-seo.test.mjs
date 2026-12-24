@@ -146,10 +146,68 @@ test("the staff workspace and the sign-in callback are noindex; nothing else is"
   ]);
 });
 
-test("no header is set that could break sign-in, the YouTube player or Supabase calls", () => {
+// PL-24 (plan 2026-12-24-pl22-pl24-staff-link-headers): the header policy, value by value. The content policy is report-only on purpose:
+// it can only write to the browser console, so it cannot break sign-in, the YouTube player or Supabase calls.
+const REPORT_ONLY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://www.youtube.com https://s.ytimg.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://i.ytimg.com https://*.supabase.co",
+  "media-src 'self' blob: https://*.supabase.co",
+  "font-src 'self' data:",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.youtube.com",
+  "frame-src https://www.youtube-nocookie.com https://www.youtube.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
+test("the header set is exactly the reviewed one, with the reviewed values", () => {
   const keys = new Set(vercel.headers.flatMap(entry => entry.headers.map(header => header.key)));
-  assert.deepEqual([...keys].sort(), ["Cache-Control", "X-Content-Type-Options", "X-Robots-Tag"]);
-  assert.equal(headerOf(rule("/(.*)"), "X-Content-Type-Options"), "nosniff");
+  assert.deepEqual([...keys].sort(), ["Cache-Control", "Content-Security-Policy-Report-Only", "Referrer-Policy", "X-Content-Type-Options", "X-Frame-Options", "X-Robots-Tag"]);
+  const all = rule("/(.*)");
+  assert.equal(headerOf(all, "X-Content-Type-Options"), "nosniff");
+  assert.equal(headerOf(all, "Referrer-Policy"), "strict-origin-when-cross-origin");
+  assert.equal(headerOf(all, "Content-Security-Policy-Report-Only"), REPORT_ONLY);
+});
+
+test("no enforcing content policy and no framing rule on the learner pages", () => {
+  assert.equal(vercel.headers.some(entry => headerOf(entry, "Content-Security-Policy")), false);
+  assert.equal(headerOf(rule("/(.*)"), "X-Frame-Options"), undefined);
+});
+
+test("the staff workspace, its old address and the sign-in callback refuse to be framed", () => {
+  const framed = vercel.headers.filter(entry => headerOf(entry, "X-Frame-Options"));
+  assert.deepEqual(framed.map(entry => [entry.source, entry.has ?? null, headerOf(entry, "X-Frame-Options")]), [
+    ["/(.*)", [{ type: "query", key: "workspace" }], "DENY"],
+    ["/staff.html", null, "DENY"],
+    ["/auth/callback", null, "DENY"],
+  ]);
+});
+
+test("every address that must not be indexed also refuses framing, and the reverse", () => {
+  const norm = entry => `${entry.source}|${JSON.stringify(entry.has ?? null)}`;
+  const noindex = vercel.headers.filter(entry => headerOf(entry, "X-Robots-Tag")).map(norm).sort();
+  const framed = vercel.headers.filter(entry => headerOf(entry, "X-Frame-Options")).map(norm).sort();
+  assert.deepEqual(framed, noindex);
+});
+
+test("no learner screen sends people to /staff.html, which the web build does not serve (PL-22)", () => {
+  const offenders = [];
+  const walk = dir => { for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) walk(full);
+    else if (/\.(tsx?|css)$/.test(name) && /(?:href|to|url)\s*[=:(]\s*["'`]\/staff\.html/.test(readFileSync(full, "utf8"))) offenders.push(path.relative(repo, full));
+  } };
+  walk(file("src"));
+  assert.deepEqual(offenders, []);
+});
+
+test("the delete-account mail subject keeps its Vietnamese marks, encoded as UTF-8 (PL-24)", () => {
+  const html = read("public", "delete-account.html");
+  const subject = html.match(/mailto:[^"?]+\?subject=([^"&]+)/)?.[1];
+  assert.ok(subject, "the page has a pre-filled subject");
+  assert.equal(decodeURIComponent(subject), "Yêu cầu xóa tài khoản Một chút yoga");
 });
 
 // The capture group is a plain regular expression, so the same text can be tried on real file names.
