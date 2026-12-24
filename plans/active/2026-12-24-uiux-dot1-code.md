@@ -1,0 +1,82 @@
+<!-- plan-template v1 -->
+# Kế hoạch — Đợt 1: viết mã theo bản vẽ đã duyệt
+
+Trạng thái: đã duyệt (24/12/2026). Owner trả lời trong chat: "Duyệt đợt 1 theo đề xuất" (các câu A1–H4 trên bảng D1-0). Lập trước khi sửa mã theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md).
+
+## 1. Mục tiêu
+Sửa lỗi và chữ của đợt 1 cho người học và khách: không mất ghi chép (U1, U2), Back Android đúng (U5), lối đi sau "Khó chịu hơn" và Hành trình (U6), chữ không bị cắt (U3), màn đồng ý mở đọc được (U4), bớt chữ thừa (U7), chữ và nút đủ lớn (U8), link web có ảnh và 404 (S1), trang nhân sự không bị tìm thấy (S2).
+
+## 2. Tiêu chí xong
+- Mỗi màn khớp bảng vẽ D1-1 đến D1-9; chỗ buộc phải khác được ghi ở mục 11.
+- Mỗi lỗi có kiểm tự động fail trước, pass sau.
+- `npm run check:quick`, `npm run test:unit`, `npm run check:ios15`, `npm run test:runtime` PASS trên cùng commit; CI của PR xanh.
+- Một agent không viết mã rà diff; không còn phát hiện nghiêm trọng.
+
+## 3. Phạm vi sửa
+- `src/` (màn người học), `tests/`, `public/` (ảnh, biểu tượng, 404, robots, sitemap), `index.html`, `vercel.json`, `scripts/` khi cần.
+- Mức rủi ro cao nhất: R3 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì U4 đụng màn đồng ý.
+- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): [trang "Đợt 1"](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-dot1-sua-loi), D1-1 đến D1-9, Owner duyệt 24/12. S2 không có gì để nhìn (cấu hình máy chủ web).
+- Hiện trạng: commit cf05ea4, không có tệp dở của người khác; phải giữ: luồng khách 3 chạm, đồng ý ép ở máy chủ, iOS 15.
+
+## 4. Cố ý không đụng
+- U9 (thay bài cần vòng): chờ Owner hoặc giảng viên xem 4 video (câu D1).
+- C3 (liên kết đau ở phản hồi sau video khóa học): vẽ bổ sung và chờ duyệt.
+- Mã phiên bản điều khoản, migration, dòng "điều khoản đã cập nhật" (E1, E4): Owner chưa xác nhận bản 0.8 và 0.2.
+- `privacy.html`, `terms.html`: chữ chờ Owner ký riêng. Câu cho U1 chỉ soạn nháp ở mục 12.
+- Vẽ lại dấu trên ảnh link mời (H4), đổi thứ tự mục an toàn (F5).
+- Tệp runtime bảo vệ, Supabase, Android, iOS, giảng viên và Owner workspace.
+
+## 5. Ảnh hưởng
+| Lối vào / phụ thuộc | Thứ thay đổi | Ai dùng / hành vi kề cần giữ | Bằng chứng hoặc lý do loại trừ |
+|---|---|---|---|
+| Check-in, phản hồi sau video | Lưu trên máy cho khách; "Xem bài học" lưu trước | Khách, người đăng nhập; không lưu hai lần, không ghi khi chưa đồng ý | Kiểm Playwright theo luồng |
+| Điều hướng | Back Android, mũi tên ← giữa chuỗi | Mọi người dùng Android; web không đổi | Kiểm đơn vị và Playwright; máy thật CHƯA CHẠY |
+| Màn đồng ý | Liên kết, bớt câu, ẩn thẻ AI và tin nội dung | Người mới và người đã bật (vẫn rút được) | Kiểm Playwright |
+| Chữ, CSS | Cỡ chữ, chữ bị cắt, chữ thừa | iOS 15, màn 320 px | Đo tự động, check:ios15 |
+| Web | robots, sitemap, 404, thẻ link, noindex | Đăng nhập và link `/tap` phải vẫn chạy | Kiểm trên bản dựng; thử Preview |
+
+## 6. Bảo mật
+- Không thêm thư viện, không thêm lời gọi mạng, không đổi quyền hay schema.
+- Ghi chép của khách ở lại trên máy. Trang 404 và thẻ link không chứa dữ liệu người dùng.
+- Không đẩy `main`, không deploy Production, không tải Play.
+
+## 7. Hoàn tác
+- Revert commit hoặc PR. Ghi chép đã lưu trên máy vẫn đọc được bằng bản cũ (cần kiểm khi viết U1).
+
+## 8. Các bước
+| Bước | Nội dung | Ai làm (agent/mca) | Cỡ |
+|---|---|---|---|
+| 1 | U1, U2, U5, U6 | Opus, effort cao, worktree riêng | L |
+| 2 | U3, U4, U7, U8 | Opus, effort cao, worktree riêng | L |
+| 3 | S1, S2 | Opus, effort cao, worktree riêng | M |
+| 4 | Gộp, chạy đủ cổng | điều phối | M |
+| 5 | Rà độc lập và kiểm thử, sửa lỗi | Opus rà, Sonnet kiểm | M |
+| 6 | Đẩy, cập nhật PR và PLAN, báo cáo | điều phối | S |
+
+## 9. Cách thử
+1. Mở bản Preview của PR trên điện thoại.
+2. Khách: check-in, chọn "Xem bài học", mở Hành trình thấy bản ghi.
+3. Xem một bài, ghi cảm nhận, tải lại app, bản ghi còn.
+4. Mở `/khong-co-trang-nay` thấy trang 404 có nút về trang chủ.
+
+## 10. Lệnh kiểm
+- `npm run check:quick`
+- `npm run test:unit`
+- `npm run check:ios15`
+- `npm run test:runtime`
+
+## 11. Rủi ro còn lại
+- Back Android, iOS 15.0 thật và xem trước link trên Zalo, Facebook chỉ chứng minh được trên thiết bị và dịch vụ thật.
+
+## 12. Cần duyệt
+- Câu thêm vào trang quyền riêng tư cho U1 (nháp sẽ ghi ở đây, Owner ký trước khi phát hành).
+- Bảng C3 (vẽ bổ sung).
+- Gộp PR vào `main`: chỉ khi Owner yêu cầu.
+
+## Progress
+- [ ] 1 U1, U2, U5, U6
+- [ ] 2 U3, U4, U7, U8
+- [ ] 3 S1, S2
+- [ ] 4 Gộp và chạy đủ cổng
+- [ ] 5 Rà độc lập, kiểm thử
+- [ ] 6 Đẩy và báo cáo

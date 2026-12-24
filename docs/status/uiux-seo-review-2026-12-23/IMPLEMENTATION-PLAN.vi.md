@@ -132,5 +132,5 @@ Cấu hình Vercel đề xuất cho S2/S5 (chưa thử): `buildCommand: "npm run
 | Câu chữ ở mục 6 UIUX-REPORT và OD-13 | Đồng ý theo đề xuất |
 | 10 | Giảng viên đồng ý nêu tên, dùng hình trong quảng cáo (bản ghi chính thức vẫn đi qua màn thỏa thuận) |
 
-Owner cho phép vẽ bản vẽ đợt 1 ([kế hoạch](../../../plans/active/2026-12-24-uiux-dot1-ban-ve.md)); **chưa cho phép viết mã**. Còn chờ: câu 4 (trang tĩnh trước M1), 5 (tiêu đề trang chủ, phần khác mục 6.5), 6, 7, 8.
+Owner cho phép vẽ bản vẽ đợt 1 ([kế hoạch](../../../plans/done/2026-12-24-uiux-dot1-ban-ve.md)); ngày 24/12 Owner duyệt bản vẽ ("Duyệt đợt 1 theo đề xuất") nên được viết mã theo [kế hoạch](../../../plans/active/2026-12-24-uiux-dot1-code.md). Còn chờ: câu 4 (trang tĩnh trước M1), 5 (tiêu đề trang chủ, phần khác mục 6.5), 6, 7, 8.
 

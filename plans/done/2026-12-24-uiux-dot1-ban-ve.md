@@ -22,7 +22,7 @@ Quyết định của Owner (chat, 24/12/2026):
 - Canvas thiết kế MCY: thêm một trang và các bảng vẽ mới; không đổi bảng cũ.
 - Repo: tệp kế hoạch này, mục 6 của IMPLEMENTATION-PLAN (ghi câu trả lời), một dòng `PLAN.md`.
 - Mức rủi ro cao nhất: R0 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md): tài liệu và bản vẽ.
-- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): [trang "Đợt 1" trên canvas](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-dot1-sua-loi), bảng D1-0 đến D1-9, đưa lên 24/12, **chờ Owner duyệt**.
+- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): [trang "Đợt 1" trên canvas](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-dot1-sua-loi), bảng D1-0 đến D1-9, đưa lên 24/12, Owner duyệt 24/12.
 - Hiện trạng: nhánh `claude/youthful-noether-95cpco` tại `7e27da2` (PR #16 mở); hành vi app không đổi.
 
 ## 4. Cố ý không đụng
@@ -68,4 +68,4 @@ Quyết định của Owner (chat, 24/12/2026):
 - [x] 2 Vẽ hiển thị, đồng ý, chữ, web (D1-5 đến D1-9)
 - [x] 3 Rà và đánh giá (D1-0); lỗi thấy thêm ở [backlog](../backlog/2026-12-24-phat-hien-khi-ve-dot1.md)
 - [x] 4 Đưa lên canvas
-- [ ] 5 Owner duyệt và trả lời câu ở D1-0
+- [x] 5 Owner duyệt 24/12: "Duyệt đợt 1 theo đề xuất"
