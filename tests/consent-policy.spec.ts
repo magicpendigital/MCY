@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { persistConsentChoices } from "../src/backend/consentPersistence";
 import {
@@ -13,6 +14,8 @@ import {
   isCurrentLearnerSession,
   REQUIRED_CONSENT_POLICY_VERSIONS,
 } from "../src/backend/learnerData";
+import { PUBLIC_POLICY_PAGES, publicPolicyVersionLine } from "../src/screens/consent/publicPolicyPages";
+import { consentCardVisibility } from "../src/screens/consent/consentCards";
 
 test("required consent is reusable until a required policy version changes", () => {
   const accepted = { ...emptyConsentState, terms: true, privacy: true };
@@ -89,4 +92,63 @@ test("turning class reminders on by hand records notifications 0.2; turning a 0.
   expect(on.matchesRequested).toBe(true);
   await persistConsentChoices(ledger.client, "learner-a", { ...old, notifications: false }, "settings", new Map(), "web", () => true);
   expect(ledger.events[1]).toEqual({ purpose: "notifications", action: "revoked", version: "notifications-review-0.2", source: "settings" });
+});
+
+// PL-03 (design board D1-6): the consent screen names the public text it links to.
+test("the version shown next to each consent link is the version at the top of that public page", () => {
+  for (const page of PUBLIC_POLICY_PAGES) {
+    const html = readFileSync(page.file, "utf8");
+    expect(html, `${page.file} must start with ${publicPolicyVersionLine(page)}`).toContain(publicPolicyVersionLine(page));
+  }
+  expect(PUBLIC_POLICY_PAGES.map(page => new URL(page.href).pathname)).toEqual(["/terms.html", "/privacy.html"]);
+});
+
+test("optional consent cards hide while they do nothing, and stay visible for a person who already switched them on", () => {
+  expect(consentCardVisibility({ aiClientEnabled: false, aiConsent: false, marketingConsent: false })).toEqual({ ai: false, marketing: false });
+  expect(consentCardVisibility({ aiClientEnabled: true, aiConsent: false, marketingConsent: false })).toEqual({ ai: true, marketing: false });
+  expect(consentCardVisibility({ aiClientEnabled: false, aiConsent: true, marketingConsent: true })).toEqual({ ai: true, marketing: true });
+});
+
+test("consent screen: two links above the agree button, no AI card, no 'năng lượng', no marketing card, no '0.1' (PL-03)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?mode=web&review-screen=consent");
+  await expect(page.getByRole("heading", { name: "Bạn chọn dữ liệu nào được dùng." })).toBeVisible();
+  const links = page.getByTestId("consent-policy-links").getByRole("link");
+  await expect(links).toHaveCount(2);
+  for (const [index, pageInfo] of PUBLIC_POLICY_PAGES.entries()) {
+    const link = links.nth(index);
+    await expect(link).toHaveAttribute("href", pageInfo.href);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+    await expect(link).toContainText(pageInfo.label);
+    await expect(link).toContainText(publicPolicyVersionLine(pageInfo));
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  const body = page.locator(".mcy-consent-screen");
+  for (const gone of ["năng lượng", "Cho phép AI hỗ trợ", "dịch vụ AI bên ngoài", "Nhận tin về nội dung mới", "phiên bản 0.1", "Từ chối AI"]) await expect(body).not.toContainText(gone);
+  await expect(body).toContainText("Lưu check-in cơ thể");
+  await expect(body).toContainText("Từ chối lưu thì check-in chỉ còn trong phiên");
+
+  // Agree button: the review preview opens it already agreed; clearing it shows the full wording, names both documents,
+  // is at least 44 px high with 13 px type, and Tiếp tục locks until it is agreed again.
+  const agree = page.locator(".mcy-consent-card.required > button");
+  const next = page.locator(".mcy-consent-footer .mcy-action");
+  await expect(agree).toContainText("Đã đồng ý");
+  await agree.click();
+  await expect(agree).toHaveAttribute("aria-pressed", "false");
+  await expect(agree).toContainText("Tôi đã đọc và đồng ý điều khoản sử dụng và chính sách quyền riêng tư.");
+  await expect(next).toBeDisabled();
+  expect(await agree.evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBe(13);
+  expect((await agree.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await agree.click();
+  await expect(agree).toHaveAttribute("aria-pressed", "true");
+  await expect(agree).toContainText("Đã đồng ý");
+  await expect(next).toBeEnabled();
+
+  // Every choice row is at least 44 px high with text of at least 12 px.
+  for (const row of await page.locator(".mcy-consent-card > button").all()) {
+    const box = await row.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(await row.evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(12);
+  }
 });

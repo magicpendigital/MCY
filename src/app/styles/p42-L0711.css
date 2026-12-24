@@ -9,3 +9,16 @@
 .mcy-consent-card p { margin:4px 0 10px; color:#56665a; font-size:12px; line-height:1.55; }
 .mcy-consent-card > button { display:flex; min-height:36px; align-items:center; gap:8px; padding:6px 0; border:0; background:transparent; color:#536b55; font-size:10px; font-weight:800; text-align:left; }
 .mcy-consent-card > button i { display:grid; width:18px; height:18px; place-items:center; border:1px solid #8da08b; border-radius:5px; background:#e9efe5; color:#476647; font-size:12px; font-style:normal; }
+/* PL-03 (design board D1-6): the consent screen only. Links to the public pages, 48 px choice rows, 13 px text. */
+.mcy-consent-screen .mcy-consent-links { margin:10px 0 4px; padding:0; list-style:none; }
+.mcy-consent-screen .mcy-consent-links a { display:flex; min-height:48px; align-items:center; gap:10px; border-top:1px solid #ecdcc3; color:#8e4b35; text-decoration:none; }
+.mcy-consent-screen .mcy-consent-links a > span { display:block; flex:1; min-width:0; }
+.mcy-consent-screen .mcy-consent-links u { display:block; font-size:13px; font-weight:700; line-height:1.35; text-underline-offset:3px; }
+.mcy-consent-screen .mcy-consent-links small { display:block; color:#56665a; font-size:12px; line-height:1.4; }
+.mcy-consent-screen .mcy-consent-links svg { flex:none; width:16px; height:16px; }
+.mcy-consent-screen .mcy-consent-card > button { min-height:48px; gap:10px; color:#283d31; font-size:13px; line-height:1.35; }
+.mcy-consent-screen .mcy-consent-card > button i { flex:none; width:22px; height:22px; border-color:#425d48; background:#fff; color:#fff; }
+.mcy-consent-screen .mcy-consent-card > button[aria-pressed="true"] i { background:#425d48; }
+.mcy-consent-screen .mcy-consent-card > button:disabled { color:#778576; }
+.mcy-consent-screen .mcy-consent-card > button:disabled i { border-color:#bdc8bb; background:#f1f1ea; }
+.mcy-consent-screen .mcy-form-error { font-size:12px; line-height:1.45; }

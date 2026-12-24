@@ -4,7 +4,7 @@
 .mcy-flow-footer.mcy-welcome-footer .mcy-action,
 .mcy-flow-footer.mcy-consent-footer .mcy-action { width:100%; min-height:48px; flex:none; }
 .mcy-flow-footer.mcy-consent-footer .mcy-quiet-link { width:100%; min-height:32px; margin:0; }
-.mcy-consent-footer-error { max-height:32px; overflow:auto; padding:4px 7px; border-left:2px solid #a94d42; border-radius:0 6px 6px 0; background:#f8ebe7; color:#8e493f; font-size:10px; line-height:1.35; scrollbar-width:none; }
+.mcy-consent-footer-error { max-height:72px; overflow:auto; padding:4px 7px; border-left:2px solid #a94d42; border-radius:0 6px 6px 0; background:#f8ebe7; color:#8e493f; font-size:12px; line-height:1.4; scrollbar-width:none; }
 .mcy-consent-footer-error::-webkit-scrollbar { display:none; }
 .mcy-flow-footer.mcy-welcome-footer .mcy-welcome-auth { gap:22px; margin:1px 0 0; }
 .mcy-flow-footer.mcy-welcome-footer .mcy-welcome-auth button { min-height:32px; }

@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — PL-03 màn đồng ý: liên kết văn bản, đúng phiên bản, bỏ thẻ AI
 
-Trạng thái: chờ duyệt (24/12/2026). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md).
+Trạng thái: Phần 1 đã làm trên nhánh, chờ Owner thử và ra lệnh gộp; Phần 2 (đổi mã phiên bản, migration) chưa làm, chờ Owner xác nhận bản 0.8 và 0.2 (cập nhật 24/12/2026). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md).
 
 ## 1. Mục tiêu
 Sau khi tạo tài khoản, người học phải đọc được điều khoản và chính sách ngay tại màn đồng ý, và bản đồng ý được ghi đúng phiên bản họ đã đọc. Nguồn: Owner 24/12/2026 ("Làm PL-03"); đợt đánh giá 20/12 (PL-03 = F-S3-03, F-T2-07, F-T2-08, F-S1-20; điều kiện của Bậc 2 "kêu gọi đăng ký"). Hiện trạng đọc từ mã (commit `b203357`): `src/screens/consent/ConsentScreen.tsx` không có liên kết tới `terms.html`/`privacy.html`; nút ghi "phiên bản 0.1" (`terms-review-0.1`/`privacy-review-0.1`, `src/backend/learnerData.ts:25-28`) trong khi trang công khai là điều khoản 0.2 và chính sách 0.8; còn thẻ AI ("năng lượng", "dịch vụ AI bên ngoài") dù `AI_CLIENT_ENABLED=false`; thẻ "Lưu check-in cơ thể và năng lượng" nhắc bước đã bỏ; "Nhận tin về nội dung mới" không được `privacy.html` mô tả (tìm "marketing", "tin về nội dung": 0 kết quả); công tắc 56×30 px, chữ 9 px, nhãn "Đồng ý"/"Tắt" lẫn lộn.
@@ -20,13 +20,13 @@ Tách hai phần để phần thấy được không phải chờ phần cơ s�
 - **Phần 1 (chỉ client, không migration):** `src/screens/consent/ConsentScreen.tsx` (liên kết, bỏ thẻ AI, bỏ chữ "năng lượng", công tắc), CSS tương ứng trong `src/prototype.css`, `tests/consent-policy.spec.ts`. Vùng "Learner app". Không đụng `src/App.tsx`, `src/styles.css`, `src/mobile/`.
 - **Phần 2 (đổi mã phiên bản bắt buộc, có migration):** `src/backend/learnerData.ts` (`REQUIRED_CONSENT_POLICY_VERSIONS`) và các hàm máy chủ còn ghi cứng `terms-review-0.1`/`privacy-review-0.1`: `private.mcy_practice_consent_ok` (`20261130030555_practice_entries.sql:36`), `public.mcy_ai_read_admission_state` (`20261205110955_ai_read_admission_state.sql:31`), `public.record_my_consent` và hàm lưu check-in (`20261002120000_bind_checkin_writes_to_current_actor_and_consent.sql`), `20260929173001_ai_owner_controls.sql:196`. Cần một migration mới thay đủ các hàm này (đọc lại định nghĩa còn hiệu lực trên staging trước), chạy thử PGlite, skill `mcy-supabase-rollout`; **áp lên staging chỉ khi Owner yêu cầu trong chính việc đó.**
 - Mức rủi ro cao nhất: R3 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì đổi đồng ý và, ở Phần 2, quyền ghi dữ liệu ở máy chủ.
-- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): **chưa có bản vẽ đã duyệt cho màn đồng ý sau sửa; vẽ trước** trên canvas thiết kế, Owner duyệt rồi mới viết mã Phần 1. Chữ đề xuất cho nút: "Tôi đã đọc và đồng ý [Điều khoản sử dụng] và [Chính sách quyền riêng tư]." (F-S3-03).
+- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): bản vẽ đã có trên canvas thiết kế: **D1-6 "Màn đồng ý (U4)"**, trang "Đợt 1 · sửa lỗi và chữ trước khi mở rộng (24/12)". Tên bảng trên canvas ghi "Owner duyệt 24/12 (chưa đổi mã phiên bản)" và ghi chú trang ghi lời Owner "Duyệt đợt 1 theo đề xuất"; agent đọc lại ghi chú đó, không thấy biên nhận gốc, và không ghi bản duyệt thay Owner. Phần 1 làm theo D1-6 mục 1 và 2 (liên kết hai trang kèm số phiên bản, ẩn thẻ AI, ẩn tin nội dung trừ người đã bật, bỏ "và năng lượng", hàng chọn ≥ 48 px, chữ ≥ 12 px, câu mở đầu và câu "Từ chối" rút gọn). Một chỗ lệch: D1-6 vẽ ô đồng ý là "Tôi đồng ý điều khoản và thông báo", còn Owner chọn trong chat (câu 1 mục 12, "Duyệt mặc định") chữ "Tôi đã đọc và đồng ý …"; mã dùng chữ của chat, đặt trên đúng khung của D1-6; đổi lại là một chuỗi.
 - Hiện trạng: commit `b203357`; không có tệp dở của người khác; hành vi phải giữ: đồng ý bắt buộc dùng lại được giữa các lần đăng nhập, chỉ hỏi lại khi mã vắng, bị thu hồi hoặc đổi; các mục đích tùy chọn độc lập và sửa được; khách không bị hỏi.
 
 ## 4. Cố ý không đụng
 - Chữ đồng ý đo lường (phương án A `measurement-review-0.2`, Owner chọn 20/12): thuộc việc đo lường, không đổi ở đây.
 - Chữ pháp lý của `terms.html`/`privacy.html`: đã duyệt, chỉ liên kết tới.
-- Màn "Quyền riêng tư" trong Cá nhân và hàng "Dùng thử sớm" (PL-11 và câu OD-15 phạm vi B12): chỉ xét nếu Owner mở rộng phạm vi.
+- Màn "Quyền riêng tư" trong Cá nhân (D1-6 mục 3) và hàng "Dùng thử sớm" (PL-11, OD-15): chưa làm ở đây; D1-6 mục 3 còn câu mở "người đã bật trước đó" cần Owner xác nhận, làm thành việc riêng.
 - Bản APK RC1 (`versionCode 10`) đã dựng; PL-03 chỉ đi vào RC2.
 
 ## 5. Ảnh hưởng
@@ -75,6 +75,8 @@ Xét thêm: trợ năng (vùng chạm, `role="switch"`, nhãn đọc được), 
 - Test chạy trên dữ liệu giả; không chứng minh RLS hay đăng ký thật.
 
 ## 12. Cần duyệt
+Owner 24/12 (chat): "Duyệt mặc định" cho câu 1 đến câu 4 theo đề xuất ghi dưới đây (không kèm biên nhận). Câu 5 vẫn là lệnh riêng cho từng việc.
+
 1. **Bản vẽ** màn đồng ý (bước 1) và câu chữ nút "Tôi đã đọc và đồng ý [Điều khoản sử dụng] và [Chính sách quyền riêng tư]." — Owner duyệt trước khi viết mã.
 2. **Mục "Nhận tin về nội dung mới" (marketing):** (a) ẩn cho tới khi `privacy.html` có đoạn mô tả (đề xuất, theo PL-03); (b) giữ và Owner thêm đoạn mô tả vào chính sách ở bản 0.9. Agent không tự viết chữ pháp lý.
 3. **Ứng dụng cũ sau khi đổi mã (Phần 2):** (a) chấp nhận ứng dụng cũ bị hỏi lại/không ghi được tới khi cập nhật (đề xuất: còn ít người dùng, chưa kêu gọi rộng); (b) cho máy chủ nhận cả mã cũ và mới trong một thời gian chuyển tiếp (phức tạp hơn, làm yếu việc "đồng ý lại một lần").
@@ -82,8 +84,8 @@ Xét thêm: trợ năng (vùng chạm, `role="switch"`, nhãn đọc được), 
 5. **Thao tác ra ngoài:** đẩy nhánh, PR, gộp, và áp migration lên staging đều cần lệnh riêng của Owner trong từng việc.
 
 ## Progress
-- [ ] 1 Bản vẽ + Owner duyệt
-- [ ] 2 Phần 1 mã + test
+- [x] 1 Bản vẽ: D1-6 trên canvas (tên bảng ghi Owner duyệt 24/12); câu 1 đến 4 "Duyệt mặc định" (chat 24/12)
+- [x] 2 Phần 1 mã + test (nhánh `claude/focused-brown-g5n4bx`; `src/screens/consent/`, hai tệp CSS, `tests/consent-policy.spec.ts`)
 - [ ] 3 PR Phần 1 gộp
 - [ ] 4 Phần 2 migration + PGlite
 - [ ] 5 Áp staging (khi Owner yêu cầu)
