@@ -951,7 +951,7 @@ test("English learner flow follows check-in, practice and honest reflection on m
     await expect(page.locator(".mcy-alert")).toContainText("won't recommend a session");
     await tapVisible(page.locator(".flow-fixed-footer .mcy-action"));
     await expect(page.getByRole("heading", { name: "Your reflection is recorded for this session." })).toBeVisible();
-    await expect(page.locator(".mcy-sync-page .mcy-state-pill")).toHaveText("KEPT ONLY FOR THIS SESSION");
+    await expect(page.locator(".mcy-sync-page .mcy-state-pill")).toHaveText("Only on this device");
     await expect(page.locator(".mcy-sync-card")).toContainText("Worse");
     await tapVisible(page.getByRole("button", { name: "Back" }));
     await expect(activeScreen.getByRole("heading", { name: "Một chút chuyển động nhẹ" })).toBeVisible();
@@ -965,7 +965,9 @@ test("English learner flow follows check-in, practice and honest reflection on m
     await expect(mainNavigation).toContainText("Journey");
     await expect(mainNavigation).toContainText("Explore");
     await expect(mainNavigation).toContainText("Profile");
-    await expect(page.locator(".mcy-journey-empty")).toContainText("No entries yet");
+    // D1-1 (Owner 24/12/2026): the guest's answer is kept on this device, so Journey is no longer empty here.
+    await expect(page.locator(".mcy-journey-empty")).toHaveCount(0);
+    await expect(page.locator(".mcy-snapshot-card").last()).toContainText("Worse");
     await expect(page.getByRole("button", { name: "View sample journey" })).toHaveCount(0);
     await tapVisible(mainNavigation.getByRole("button", { name: "Explore" }));
     await expect(activeScreen.getByTestId("free-course-catalog")).toBeVisible();
@@ -1539,11 +1541,11 @@ test("short portrait keeps welcome, lesson and reflection actions inside the vie
     await reflectionAction.tap();
     await expect(page.getByRole("heading", { name: "Sau buổi tập, cơ thể bạn thế nào?" })).toBeVisible();
     await expect(page.locator(".flow-fixed-footer .mcy-action")).toBeInViewport();
-    await expect(page.locator(".mcy-note-label small")).toHaveText("Phản hồi này chỉ được giữ trong phiên hiện tại; chưa đồng bộ vào tài khoản.");
+    await expect(page.locator(".mcy-note-label small")).toHaveText("Mức cảm nhận được ghi trên máy này, không gửi đi đâu. Phần viết thêm và nhịp buổi chỉ giữ trong lần mở app này.");
     await page.locator(".flow-fixed-footer .mcy-action").tap();
     await expect(page.getByRole("heading", { name: "Phản hồi cho phiên này đã được ghi nhận." })).toBeVisible();
-    await expect(page.locator(".mcy-sync-page .mcy-lead")).toContainText("chưa đồng bộ vào tài khoản hoặc lưu cho lần sau");
-    await expect(page.locator(".mcy-sync-page .mcy-state-pill")).toHaveText("CHỈ GIỮ TẠM TRONG PHIÊN");
+    await expect(page.locator(".mcy-sync-page .mcy-lead")).toHaveText("Đã ghi trên máy này. Xem lại trong Hành trình.");
+    await expect(page.locator(".mcy-sync-page .mcy-state-pill")).toHaveText("Chỉ trên máy này");
   } finally {
     await page.close();
   }

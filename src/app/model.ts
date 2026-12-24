@@ -4,6 +4,7 @@ import type { FreeCourseId } from "../courses/freeCourses";
 import type { CheckinPayload, ConsentPolicyVersions, ConsentState } from "../backend/learnerData";
 import type { FreeTierTestState } from "../../supabase/functions/_shared/aiFreeTierConsent";
 import type { ChutTextCapability } from "../chut/chutTextAssist";
+import type { CheckinNotice, SavedCheckin } from "./checkinRecord";
 
 export type Energy = "Rất thấp" | "Thấp" | "Bình thường" | "Khá ổn" | "Tràn đầy";
 export type BodyStyle = "neutral" | "feminine" | "masculine";
@@ -81,6 +82,10 @@ export type DemoState = {
   currentRemoteCheckinId: string | null;
   pendingCheckinIdempotencyKey: string | null;
   pendingCheckinPayload?: CheckinPayload | null;
+  /** D1-1: the record already written from the check-in draft on screen, so the same choices are never saved twice. */
+  savedCheckin?: SavedCheckin | null;
+  /** D1-1: one-shot confirmation on Khám phá after "Xem bài học" saved the check-in. */
+  checkinNotice?: CheckinNotice | null;
   accountEmail: string;
   authReturnTo: string;
   authMode: "create" | "login";

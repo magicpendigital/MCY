@@ -90,6 +90,8 @@ export function clearAccountScopedState(previous: DemoState): DemoState {
     currentRemoteCheckinId: null,
     pendingCheckinIdempotencyKey: null,
     pendingCheckinPayload: null,
+    savedCheckin: null,
+    checkinNotice: null,
     backendError: "",
     lastReflection: null,
   };

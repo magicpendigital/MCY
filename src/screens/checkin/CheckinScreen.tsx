@@ -6,7 +6,7 @@ import { BODY_REGION_GROUPS, isPairedBodyRegion, removeBodyObservation, replaceB
 import type { Observation } from "../../app/model";
 import { useDemo } from "../../app/state";
 import { useLearnerContinuation } from "../../app/useLearnerContinuation";
-import { makeSnapshot } from "../../app/snapshots";
+import { makeSnapshot, todayLocalDate } from "../../app/snapshots";
 import { appendGuestEntry } from "../../app/guestJournal";
 import { persistCurrentCheckin, toLearnerCheckinPayload } from "../../app/persistence";
 import { Choice } from "../../app/ui/controls";
@@ -14,8 +14,9 @@ import { BodyMap } from "../../app/body/BodyMap";
 import { BodyStylePicker } from "../../app/body/BodyStylePicker";
 import { RegionEditor } from "../../app/body/RegionEditor";
 import { useRoutes } from "../../app/navigation";
-import { checkinPainNotice, showsGuestJournal } from "../../app/predicates";
-import { CHECKIN_SAVE_EVENT, SESSION_RESTORE_RETRY_EVENT } from "../../app/events";
+import { checkinPainNotice, hasCheckinBaseline, showsGuestJournal } from "../../app/predicates";
+import { CHECKIN_LESSONS_EVENT, CHECKIN_SAVE_EVENT, SESSION_RESTORE_RETRY_EVENT } from "../../app/events";
+import { alreadyRecordedToday, checkinKey, checkinSaveFailed, isNetworkFailure, lessonsStep, type CheckinNotice } from "../../app/checkinRecord";
 import { hasStoredAuthSession } from "../../backend/supabase";
 import { checkinInviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, updateChutMemory } from "../../chut/chutMemory";
 import { checkinCanSave } from "./checkinSave";
@@ -37,10 +38,10 @@ export function CheckinScreen() {
   const [editingStoredSide, setEditingStoredSide] = useState<BodySide | undefined>();
   const [suggestedSide, setSuggestedSide] = useState<BodySide | undefined>();
   const [pendingStatus, setPendingStatus] = useState<"none_now" | "uncertain" | "skipped" | "tired" | "uncomfortable" | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<"record" | "lessons" | null>(null);
   const [saveError, setSaveError] = useState("");
   const [saveNotice, setSaveNotice] = useState("");
-  useEffect(() => { setSaving(false); setSaveError(""); setSaveNotice(""); }, [flow.current.key]);
+  useEffect(() => { setSaving(null); setSaveError(""); setSaveNotice(""); }, [flow.current.key]);
   const measureOpened = useRef(false);
   useEffect(() => { if (!measureOpened.current) { measureOpened.current = true; trackMeasure("checkin_open"); } }, []);
   const captureContinuation = useLearnerContinuation();
@@ -66,19 +67,25 @@ export function CheckinScreen() {
     if (state.preObservations.length) setPendingStatus(value);
     else update({ bodyStatus: value, preObservations: [], regions: [] });
   };
+  const draftKey = (value: typeof state) => checkinKey(value.userId, toLearnerCheckinPayload(value, "standalone", "comparison"));
+  // True while the draft on screen is still the one a save was started from (a retry sends the earlier, pending record).
+  const sameDraftAs = (started: typeof state) => draftKey(latestCheckinState.current) === checkinKey(started.userId, started.pendingCheckinPayload ?? toLearnerCheckinPayload(started, "standalone", "comparison"));
+  const previousConfirmed = locale === "en-US" ? "The previous record is confirmed. Your edits remain in the draft; save again to create a new record." : "Đã xác nhận bản ghi trước. Nháp vừa sửa vẫn được giữ; chọn lưu lần nữa để tạo bản ghi mới.";
   // A guest's check-in is kept only on this device (src/app/guestJournal.ts) and never sent anywhere.
   const saveOnDevice = () => {
     if (!showsGuestJournal(latestCheckinState.current, hasStoredAuthSession())) return;
     const entry = makeSnapshot("Ghi riêng", state.bodyStatus, state.preObservations);
+    const key = draftKey(state);
     setState(previous => previous.signedIn || previous.backendStatus === "loading" ? previous : ({
       ...previous,
-      guestJournal: appendGuestEntry(previous.guestJournal, entry),
-      preObservations: [], postObservations: [], regions: [], bodyStatus: null, energy: null,
+      // "Xem bài học" may already have saved these very choices today: then there is nothing more to write.
+      guestJournal: alreadyRecordedToday(previous, key, entry.date) ? previous.guestJournal : appendGuestEntry(previous.guestJournal, entry),
+      preObservations: [], postObservations: [], regions: [], bodyStatus: null, energy: null, savedCheckin: null,
     }));
     // X0: the account invitation comes only after the save, under the same caps as the Chút one. While the account is
     // still loading nothing is written above, so no invitation ("Đã lưu trên máy này") is shown or counted.
     const written = !latestCheckinState.current.signedIn && latestCheckinState.current.backendStatus !== "loading";
-    if (written) trackMeasure("checkin_save");
+    if (written && !alreadyRecordedToday(state, key, entry.date)) trackMeasure("checkin_save");
     if (written && checkinInviteEligible(loadChutMemory(), inviteShownInThisRun())) {
       markInviteShownInThisRun();
       updateChutMemory(recordInviteShown);
@@ -101,7 +108,7 @@ export function CheckinScreen() {
   };
   // Skipping clears the body entries and goes straight to the lesson finder.
   const applySkip = () => {
-    update({ bodyStatus: "skipped", preObservations: [], regions: [], checkinBaselineReady: false });
+    update({ bodyStatus: "skipped", preObservations: [], regions: [], checkinBaselineReady: false, savedCheckin: null, checkinNotice: null });
     flow.push(routes.discover);
   };
   const skipBody = () => {
@@ -111,7 +118,12 @@ export function CheckinScreen() {
   const standalone = async () => {
     if (saving) return;
     if (!state.signedIn) { saveOnDevice(); return; }
-    setSaving(true);
+    if (!state.pendingCheckinPayload && alreadyRecordedToday(state, draftKey(state), todayLocalDate())) {
+      update({ preObservations: [], postObservations: [], regions: [], bodyStatus: null, energy: null, savedCheckin: null });
+      flow.push(routes.journey);
+      return;
+    }
+    setSaving("record");
     setSaveError("");
     setSaveNotice("");
     const current = captureContinuation();
@@ -119,27 +131,68 @@ export function CheckinScreen() {
       const remote = await persistCurrentCheckin(state, setState, "standalone", current);
       trackMeasure("checkin_save");
       if (!current()) return;
-      const original = state.pendingCheckinPayload ?? toLearnerCheckinPayload(state, "standalone", "comparison");
-      const latestDraft = toLearnerCheckinPayload(latestCheckinState.current, "standalone", original.idempotencyKey);
-      const sameDraft = latestDraft.bodyStatus === original.bodyStatus && latestDraft.energyLevel === original.energyLevel
-        && JSON.stringify(latestDraft.observations) === JSON.stringify(original.observations);
-      if (!sameDraft) { setSaveNotice(locale === "en-US" ? "The previous record is confirmed. Your edits remain in the draft; save again to create a new record." : "Đã xác nhận bản ghi trước. Nháp vừa sửa vẫn được giữ; chọn lưu lần nữa để tạo bản ghi mới."); setSaving(false); return; }
+      if (!sameDraftAs(state)) { setSaveNotice(previousConfirmed); setSaving(null); return; }
       setState(previous => !current(previous) ? previous : ({
         ...previous,
         history: !remote && previous.saveFeedbackConsent ? [...previous.history, makeSnapshot("Ghi riêng", previous.bodyStatus, previous.preObservations)] : previous.history,
-        preObservations: [], postObservations: [], regions: [], bodyStatus: null, energy: null,
+        preObservations: [], postObservations: [], regions: [], bodyStatus: null, energy: null, savedCheckin: null,
         pendingCheckinIdempotencyKey: null,
         pendingCheckinPayload: null,
       }));
     } catch (cause) {
       if (!current()) return;
       setSaveError(cause instanceof Error ? cause.message : "Chưa lưu được check-in. Kiểm tra mạng rồi thử lại.");
-      setSaving(false);
+      setSaving(null);
       return;
     }
-    setSaving(false);
+    setSaving(null);
     if (!current()) return;
     flow.push(routes.journey);
+  };
+  // D1-1 (Owner 24/12/2026): "Xem bài học" saves first, then opens Khám phá with a short confirmation. The choices stay on
+  // screen for the finder and for before/after; no account invitation on this way. Returns false when the footer should just
+  // open Khám phá: nothing chosen, already saved, or no permission to save.
+  const openLessons = (notice: CheckinNotice["kind"]) => {
+    update({ dialogueChoice: null, dialogueText: "", unrecognizedText: "", aiConversation: [], aiPending: false, aiError: "", checkinBaselineReady: hasCheckinBaseline(state), checkinNotice: { kind: notice, at: Date.now() } });
+    flow.push(routes.discover);
+  };
+  const saveForLessons = async () => {
+    setSaving("lessons");
+    setSaveError("");
+    setSaveNotice("");
+    const current = captureContinuation();
+    try {
+      const remote = await persistCurrentCheckin(state, setState, "standalone", current);
+      if (remote) trackMeasure("checkin_save");
+      if (!current()) return;
+      setSaving(null);
+      if (!remote) return;
+      if (!sameDraftAs(state)) { setSaveNotice(previousConfirmed); return; }
+      openLessons("account");
+    } catch (cause) {
+      if (!current()) return;
+      setSaving(null);
+      setSaveError(cause instanceof Error && !isNetworkFailure(cause) ? cause.message : msg(locale, "checkin.saveFailedNetwork"));
+    }
+  };
+  const lessons = (): boolean => {
+    const key = draftKey(state);
+    const guestJournal = showsGuestJournal(state, hasStoredAuthSession());
+    const step = lessonsStep({
+      key, savedKey: state.savedCheckin?.key ?? null, running: saving,
+      inFlightKey: state.pendingCheckinPayload && state.backendStatus === "loading" ? checkinKey(state.userId, state.pendingCheckinPayload) : null,
+      signedIn: state.signedIn, consent: state.saveFeedbackConsent, guestJournal,
+    });
+    if (step === "wait") return true;
+    if (step === "go") return false;
+    if (state.signedIn) { void saveForLessons(); return true; }
+    const entry = makeSnapshot("Ghi riêng", state.bodyStatus, state.preObservations);
+    setState(previous => previous.signedIn || previous.backendStatus === "loading" || !key || previous.savedCheckin?.key === key ? previous : ({
+      ...previous, guestJournal: appendGuestEntry(previous.guestJournal, entry), savedCheckin: { key, entryId: entry.id },
+    }));
+    trackMeasure("checkin_save");
+    openLessons("device");
+    return true;
   };
   const statusDescription = state.bodyStatus === "none_now" ? msg(locale, "checkin.selectedNone") : state.bodyStatus === "uncertain" ? msg(locale, "checkin.selectedUnsure") : state.bodyStatus === "skipped" ? msg(locale, "checkin.selectedSkipped") : state.bodyStatus === "tired" ? msg(locale, "checkin.selectedTired") : state.bodyStatus === "uncomfortable" ? msg(locale, "checkin.selectedUncomfortable") : "";
   // Not signed in yet a stored sign-in is still being restored (or failed to restore): this is an account holder, so the
@@ -158,7 +211,19 @@ export function CheckinScreen() {
     window.addEventListener(CHECKIN_SAVE_EVENT, save);
     return () => window.removeEventListener(CHECKIN_SAVE_EVENT, save);
   }, [canSaveNow]);
-  return <MobileScroll className="mcy-scroll"><main ref={pageRef} className="mcy-page mcy-checkin-page">
+  const lessonsRef = useRef(lessons); lessonsRef.current = lessons;
+  useEffect(() => {
+    const open = (event: Event) => { if (pageRef.current?.closest("[data-flow-current='true']") && lessonsRef.current()) event.preventDefault(); };
+    window.addEventListener(CHECKIN_LESSONS_EVENT, open);
+    return () => window.removeEventListener(CHECKIN_LESSONS_EVENT, open);
+  }, []);
+  // The buttons are in the footer, so an error further up the page must come to the learner.
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const error = errorRef.current, scroll = error?.closest<HTMLElement>(".mobile-scroll");
+    if (saveError && error && scroll) scroll.scrollTop += error.getBoundingClientRect().top - scroll.getBoundingClientRect().top - scroll.clientHeight / 3;
+  }, [saveError]);
+  return <MobileScroll className="mcy-scroll"><main ref={pageRef} className={checkinSaveFailed(state) ? "mcy-page mcy-checkin-page mcy-checkin-page-failed" : "mcy-page mcy-checkin-page"}>
     <div className="mcy-step-count"><span>{msg(locale, "checkin.step1.label")}</span></div>
     <h1>{msg(locale, "checkin.step1.title")}</h1>
     <p className="mcy-lead">{msg(locale, "checkin.step1.lead")}</p>
@@ -184,7 +249,7 @@ export function CheckinScreen() {
           {saving && <p role="status">{locale === "en-US" ? "Saving check-in…" : "Đang lưu check-in…"}</p>}
           {!state.signedIn && <p className="mcy-guest-save-note" data-testid="guest-save-note">{msg(locale, state.guestJournalPersistent ? "checkin.guestSaveNote" : "checkin.guestSaveSessionOnly")}</p>}
           </>}
-          {saveError && <div className="mcy-form-error" role="alert">{locale === "en-US" ? "Couldn't save check-in: " : "Chưa lưu được check-in: "}{saveError}</div>}
+          {saveError && <div ref={errorRef} className="mcy-form-error" role="alert">{locale === "en-US" ? "Couldn't save check-in: " : "Chưa lưu được check-in: "}{saveError}</div>}
           {saveNotice && <p role="status">{saveNotice}</p>}
         </>}
         <button className="mcy-quiet-link mcy-checkin-skip" onClick={skipBody}>{msg(locale, "checkin.step1.skip")}</button>

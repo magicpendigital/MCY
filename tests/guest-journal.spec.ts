@@ -43,12 +43,31 @@ async function openJourneyAsGuest(page: Page) {
 test("a second check-in opened from Journey saves once, not once per check-in screen in the stack", async ({ page }) => {
   await guestSave(page, "Mệt");
   await expect.poll(async () => (await stored(page))?.entries.length).toBe(1);
-  // Journey → "Thử lần quay lại tiếp theo" pushes a second check-in above the first one, which stays mounted.
-  await page.getByRole("button", { name: "Thử lần quay lại tiếp theo" }).click();
+  // Journey → "Ghi nhận lại hôm nay" pushes a second check-in above the first one, which stays mounted.
+  await page.getByRole("button", { name: "Ghi nhận lại hôm nay" }).click();
   await page.locator("[data-testid='flow-current'] .mcy-body-status-actions").getByRole("button", { name: "Khó chịu", exact: true }).click();
   await page.getByRole("button", { name: "Chỉ ghi lại", exact: true }).click();
   await laterIfInvited(page);
   await expect.poll(async () => (await stored(page))?.entries.length).toBe(2);
+});
+
+// D1-3 (board approved by the Owner 24/12/2026): the empty Journey also offers a way to practise (C1).
+test("the empty Journey offers Tập một chút under the main button, on one line at 320 px, and it opens Hôm nay without starting anything", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openJourneyAsGuest(page);
+  const empty = page.locator(".mcy-journey-empty");
+  const main = empty.getByRole("button", { name: "Ghi nhận cơ thể hôm nay" });
+  const link = empty.getByRole("button", { name: "Tập một chút", exact: true });
+  await expect(link).toBeVisible();
+  const box = (await link.boundingBox())!, mainBox = (await main.boundingBox())!, note = (await empty.locator("small").boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeLessThan(60);
+  expect(box.y).toBeGreaterThanOrEqual(mainBox.y + mainBox.height);
+  expect(box.y + box.height).toBeLessThanOrEqual(note.y + 1);
+  await link.click();
+  await expect(page.locator('[data-testid="flow-current"]').getByTestId("chut-card")).toBeVisible();
+  await expect(page.getByTestId("chut-sequence")).toHaveCount(0);
+  expect(await stored(page)).toBeNull();
 });
 
 test("a guest's check-ins stay on this device across reloads, delete one by one, and delete all with confirmation", async ({ page }) => {

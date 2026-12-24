@@ -4,6 +4,7 @@ import { MobileScroll, useFlow, useKeyboard } from "../../mobile";
 import { finishAtAuthDestination, useRoutes } from "../../app/navigation";
 import { useDemo } from "../../app/state";
 import { CHUT_FALLBACK_CLIPS } from "../../chut/sequences";
+import { PainSavedNotice } from "./PainSavedNotice";
 import type { ChutStopKind } from "../../chut/chutIntentText";
 import { lessonThumbnailUrl } from "../../courses/lessonThumbnail";
 import { msg, type AppLocale } from "../../i18n";
@@ -45,8 +46,9 @@ function GentleThumb({ youtubeId }: { youtubeId: string }) {
 
 // Board AI9 (Owner approved 6/12, "Đồng ý 7 đề xuất"): fixed text, never written or sent by AI. Medical stop: the stop
 // sentence, the facility line, a map search, one collapsed "Bài nhẹ" list and "Về Hôm nay". Self-harm stop: no lesson
-// list; adds the 115 line. No other phone number anywhere.
-export function ChutPainScreen({ stopKind = "medical" }: { stopKind?: ChutStopKind }) {
+// list; adds the 115 line. No other phone number anywhere. `afterReflection` (D1-3b): opened by the pain link on a
+// reflection, which was recorded first, so one line above says where it was saved.
+export function ChutPainScreen({ stopKind = "medical", afterReflection = false }: { stopKind?: ChutStopKind; afterReflection?: boolean }) {
   const flow = useFlow(); const routes = useRoutes(); const keyboard = useKeyboard();
   const { state, update } = useDemo();
   const locale = state.locale;
@@ -54,6 +56,7 @@ export function ChutPainScreen({ stopKind = "medical" }: { stopKind?: ChutStopKi
   const selfHarm = stopKind === "self_harm";
   const rows = useGentleRows(gentleOpen && !selfHarm);
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-chut-page mcy-chut-pain" data-testid="chut-pain" data-stop-kind={stopKind}>
+    {afterReflection && <PainSavedNotice />}
     <span className="mcy-chut-fixed-label">{msg(locale, "chut.fixedTag")}</span>
     <section className="mcy-stop-card" role="alert">
       <p className="mcy-chut-pain-lead">{msg(locale, "chut.stop.sentence")}</p>

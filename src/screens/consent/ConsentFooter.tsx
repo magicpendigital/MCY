@@ -40,7 +40,7 @@ export function ConsentFooter() {
         consentBaseline: saved.consents,
         consentPolicyVersions: saved.policyVersions,
         ...consentSwitchesFromSaved(saved.consents, saved.policyVersions),
-        ...(discardDraft ? { preObservations: [], regions: [], bodyStatus: null, energy: null, pendingCheckinIdempotencyKey: null, pendingCheckinPayload: null } : {}),
+        ...(discardDraft ? { preObservations: [], regions: [], bodyStatus: null, energy: null, pendingCheckinIdempotencyKey: null, pendingCheckinPayload: null, savedCheckin: null } : {}),
       }));
       if (!saved.matchesRequested) { setError("Quyền dữ liệu đã thay đổi. Kiểm tra và chọn lại trước khi tiếp tục."); return; }
       if (state.onboardingComplete) {

@@ -45,6 +45,7 @@ import { BODY_REGIONS } from "./bodyRegions";
 import { handleNativeAuthUrl } from "./app/auth";
 import { Header } from "./app/ui/Header";
 import { finishAtAuthDestination, HelpRoutesContext, RoutesContext } from "./app/navigation";
+import { AndroidBackButton } from "./app/AndroidBackButton";
 import { FlowRouteFocusManager, withFlowScreenAccessibility } from "./app/accessibility";
 import { BottomNav } from "./app/BottomNav";
 import { WelcomeScreen } from "./screens/welcome/WelcomeScreen";
@@ -132,6 +133,7 @@ const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
   chutSequence: { id: "chut-sequence", header: () => <ChutSequenceHeader />, headerHeight: 55, render: () => <ChutSequenceScreen /> },
   chutEnd: { id: "chut-end", header: () => <Header />, headerHeight: 55, render: () => <ChutEndScreen /> },
   chutPain: { id: "chut-pain", header: () => <Header back />, headerHeight: 55, render: () => <ChutPainScreen /> },
+  chutPainAfterReflection: { id: "chut-pain", header: () => <Header back />, headerHeight: 55, render: () => <ChutPainScreen afterReflection /> },
   // U3 (board AI9 screen 3): a sentence about self-harm, found on the device or by the server, opens the stop screen's self-harm branch.
   chutPainSelfHarm: { id: "chut-pain-self-harm", header: () => <Header back />, headerHeight: 55, render: () => <ChutPainScreen stopKind="self_harm" /> },
   programme: { id: "programme", header: () => <Header back />, headerHeight: 55, render: () => <ProgrammeScreen /> },
@@ -418,7 +420,7 @@ function LearnerPrototype() {
       void appUrlListener?.remove();
     };
   }, [reviewConsentScreen, authInitNonce]);
-  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite || returningGuest ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><FlowRouteFocusManager /><PracticeCapabilityObserver /><ChutTextCapabilityObserver /><SavedLessonsSync /><MeasureLifecycle /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
+  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite || returningGuest ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><AndroidBackButton /><FlowRouteFocusManager /><PracticeCapabilityObserver /><ChutTextCapabilityObserver /><SavedLessonsSync /><MeasureLifecycle /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
 }
 
 // X2: Hôm nay sits under the sequence, so "Quay lại" lands there. The parameters leave the address bar at once, so a reload

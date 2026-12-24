@@ -395,7 +395,8 @@ test("the account invitation opens after the 2nd session, at most once per run, 
 test("Tạo tài khoản in the invitation opens account creation", async ({ page }) => {
   await page.addInitScript(key => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ version: 1, sessions: 1, invitesShown: 0, nextInviteAt: 2, autoAdvance: true })); }, CHUT_KEY);
   await enterAsGuest(page);
-  await sessionWithAnswer(page, "Hông và chân", "Khó chịu hơn", { full: true });
+  // D1-3 C2 (Owner 24/12/2026): "Khó chịu hơn" no longer opens the invitation, so this session answers "Như cũ".
+  await sessionWithAnswer(page, "Hông và chân", "Như cũ", { full: true });
   await page.getByRole("dialog").getByRole("button", { name: "Tạo tài khoản" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Tài khoản" })).toBeVisible();
@@ -619,6 +620,47 @@ test("CL1 (a, Owner 5/12): all four areas today wins over a short version, even 
   await expect(card).toContainText("Hôm nay bạn đã tập cả 4 vùng. Bạn có thể nghỉ, hoặc chọn lại vùng nào cũng được.");
   await expect(card.locator('[data-short="true"]')).toHaveCount(0);
   await expect(card.locator('[data-suggested="true"]')).toHaveCount(0);
+});
+
+// D1-3 (board approved by the Owner 24/12/2026): after "Khó chịu hơn" the way to the pain screen sits right under the rest
+// sentence, and no account invitation covers it (C2). The other answers stay as they were.
+test("D1-3: “Khó chịu hơn” shows the pain link under the rest sentence, keeps the answer, and opens no account invitation", async ({ page }) => {
+  await page.addInitScript(key => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ version: 1, sessions: 1, invitesShown: 0, nextInviteAt: 2, autoAdvance: true })); }, CHUT_KEY);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await enterAsGuest(page);
+  await sessionWithAnswer(page, "Hông và chân", "Khó chịu hơn", { full: true });
+  const end = current(page).getByTestId("chut-end");
+  const link = end.getByRole("button", { name: "Tôi đang đau hoặc khó chịu" });
+  await expect(link).toBeVisible();
+  const box = (await link.boundingBox())!, rest = (await end.getByTestId("chut-rest").boundingBox())!, week = (await end.getByTestId("practice-week").boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.y).toBeGreaterThanOrEqual(rest.y + rest.height);
+  expect(box.y + box.height).toBeLessThanOrEqual(week.y);
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The invitation was not used up either: it may still come after another session.
+  expect(await readJson(page, CHUT_KEY)).toMatchObject({ sessions: 2, invitesShown: 0, nextInviteAt: 2 });
+
+  const before = await readJson(page, "mcy.guest.journal.v1");
+  await link.click();
+  await expect(current(page).getByTestId("chut-pain")).toBeVisible();
+  await page.getByRole("button", { name: "Quay lại", exact: true }).click();
+  await expect(end).toContainText("Cảm ơn bạn đã ghi lại.");
+  await expect(end.getByTestId("chut-rest")).toBeVisible();
+  expect(await readJson(page, "mcy.guest.journal.v1")).toEqual(before);
+  expect(before.entries.map((entry: { outcome: string }) => entry.outcome)).toEqual(["Khó chịu hơn"]);
+});
+
+test("D1-3: the pain link also follows “Khó chịu hơn” after an early stop, and no other answer", async ({ page }) => {
+  await enterAsGuest(page);
+  for (const answer of ["Dễ chịu hơn", "Chưa rõ", "Bỏ qua", "Khó chịu hơn"]) {
+    await sessionWithAnswer(page, "Lưng", answer);
+    const end = current(page).getByTestId("chut-end");
+    await expect(end.getByRole("button", { name: "Xem Hành trình" })).toBeVisible();
+    await expect(end.getByRole("button", { name: "Tôi đang đau hoặc khó chịu" })).toHaveCount(answer === "Khó chịu hơn" ? 1 : 0);
+    await end.getByRole("button", { name: "Xong, về Hôm nay" }).click();
+    await expect(current(page).getByTestId("chut-card")).toBeVisible();
+  }
 });
 
 test("CL1 (b, Owner 5/12): an early stop answered “Chưa rõ” or “Khó chịu hơn” gets neither share nor invite", async ({ page }) => {

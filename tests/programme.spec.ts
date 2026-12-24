@@ -311,6 +311,8 @@ test("after “Khó chịu hơn” the programme offers no next day and no invit
   await watchBothClips(page);
   const end = current(page).getByTestId("chut-end");
   await end.getByRole("button", { name: "Khó chịu hơn" }).click();
+  // D1-3 (Owner 24/12/2026): the way to the pain screen, as after any other session.
+  await expect(end.getByRole("button", { name: "Tôi đang đau hoặc khó chịu" })).toBeVisible();
   const block = end.getByTestId("programme-end");
   await expect(block.getByRole("heading", { name: "Đã ghi ngày 1." })).toBeVisible();
   await expect(block.getByTestId("programme-next-day")).toHaveCount(0);

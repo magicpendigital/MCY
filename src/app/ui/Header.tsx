@@ -4,7 +4,7 @@ import { msg } from "../../i18n";
 import { useFlow } from "../../mobile";
 import { useDemo } from "../state";
 
-export function Header({ title, back = false }: { title?: string; back?: boolean }) {
+export function Header({ title, back = false, onBack }: { title?: string; back?: boolean; onBack?: () => void }) {
   const flow = useFlow();
   const { state } = useDemo();
   const locale = state.locale;
@@ -17,5 +17,5 @@ export function Header({ title, back = false }: { title?: string; back?: boolean
     if (scroll) scroll.scrollTop = 0;
   }, [flow.current.key]);
   const brandName = msg(locale, "brand.name");
-  return <div className="mcy-header">{back ? <button className="mcy-icon-button" aria-label={locale === "en-US" ? "Back" : "Quay lại"} onClick={() => flow.pop()}><ArrowLeftIcon /></button> : <span />}{visibleTitle ? <span className="mcy-header-title is-screen">{visibleTitle}</span> : <span className="mcy-header-title" aria-label={localizedTitle ?? brandName}>{brandName}</span>}<span /></div>;
+  return <div className="mcy-header">{back ? <button className="mcy-icon-button" aria-label={locale === "en-US" ? "Back" : "Quay lại"} onClick={onBack ?? (() => flow.pop())}><ArrowLeftIcon /></button> : <span />}{visibleTitle ? <span className="mcy-header-title is-screen">{visibleTitle}</span> : <span className="mcy-header-title" aria-label={localizedTitle ?? brandName}>{brandName}</span>}<span /></div>;
 }

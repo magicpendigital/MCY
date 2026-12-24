@@ -16,6 +16,7 @@ import {
 } from "../backend/learnerData";
 import { BODY_LEVELS, type BodyStyle, type DemoState, type Energy } from "./model";
 import { snapshotFromDatabase, todayLocalDate } from "./snapshots";
+import { checkinKey } from "./checkinRecord";
 
 export function consentStateForDemo(state: DemoState): ConsentState {
   return {
@@ -105,7 +106,12 @@ export async function persistCurrentCheckin(
   setState(previous => current(previous)
     ? { ...previous, pendingCheckinIdempotencyKey: idempotencyKey, pendingCheckinPayload: payload, backendStatus: "loading", backendError: "" }
     : previous);
-  const saved = await saveLearnerCheckin(client, payload, expectedUserId);
+  let saved: Awaited<ReturnType<typeof saveLearnerCheckin>>;
+  try { saved = await saveLearnerCheckin(client, payload, expectedUserId); } catch (cause) {
+    // The record stays pending for a retry, but the rest of the app must not keep waiting for an answer that will not come.
+    setState(previous => current(previous) && previous.pendingCheckinIdempotencyKey === idempotencyKey && previous.backendStatus === "loading" ? { ...previous, backendStatus: "ready" } : previous);
+    throw cause;
+  }
   if (generation !== learnerSessionGeneration()) return null;
   const row: LearnerCheckin = {
     id: saved.checkin_id,
@@ -131,9 +137,11 @@ export async function persistCurrentCheckin(
     created_at: saved.created_at,
     updated_at: saved.created_at,
   })));
+  const savedKey = checkinKey(expectedUserId, payload);
   setState(previous => current(previous)
     ? {
         ...previous,
+        savedCheckin: savedKey ? { key: savedKey, entryId: snapshot.id } : null,
         remoteCheckins: [...previous.remoteCheckins.filter(item => item.remoteId !== saved.checkin_id), snapshot],
         ...(previous.pendingCheckinIdempotencyKey === idempotencyKey ? {
           currentRemoteCheckinId: saved.checkin_id, pendingCheckinIdempotencyKey: null, pendingCheckinPayload: null, backendStatus: "ready" as const,
