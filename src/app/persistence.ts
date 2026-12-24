@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Capacitor } from "@capacitor/core";
-import { newId } from "../compat";
+import { newId, timeoutSignal } from "../compat";
 import type { AppLocale } from "../i18n";
 import { clientChannel, getAccountBoundSupabaseClient, getSupabaseClient, syncAuthEmailLocale } from "../backend/supabase";
 import { learnerEmailLocaleToStore, normalizeEmailLocale, rememberEmailLocale } from "../backend/emailLocale";
@@ -97,6 +97,7 @@ export async function persistCurrentCheckin(
   setState: Dispatch<SetStateAction<DemoState>>,
   captureType: CheckinPayload["captureType"],
   canDispatch: () => boolean,
+  timeoutMs?: number,
 ) {
   if (!canDispatch() || !state.signedIn || !state.userId || !state.saveFeedbackConsent) return null;
   const expectedUserId = state.userId;
@@ -104,14 +105,20 @@ export async function persistCurrentCheckin(
   const payload = state.pendingCheckinPayload ?? toLearnerCheckinPayload(state, captureType, state.pendingCheckinIdempotencyKey ?? newId());
   const idempotencyKey = payload.idempotencyKey;
   const current = (previous: DemoState) => generation === learnerSessionGeneration() && isCurrentLearnerSession(previous.signedIn, previous.userId, expectedUserId);
-  let saved: Awaited<ReturnType<typeof saveLearnerCheckin>>;
-  try {
+  // With a limit, a request that never answers ends like any failed save: the record stays pending, under the same key.
+  const deadline = timeoutMs ? timeoutSignal(timeoutMs) : null;
+  const send = async () => {
     const client = await getAccountBoundSupabaseClient(expectedUserId);
-    if (generation !== learnerSessionGeneration() || !canDispatch()) return null;
+    if (deadline?.signal.aborted || generation !== learnerSessionGeneration() || !canDispatch()) return null;
     setState(previous => current(previous)
       ? { ...previous, pendingCheckinIdempotencyKey: idempotencyKey, pendingCheckinPayload: payload, backendStatus: "loading", backendError: "" }
       : previous);
-    saved = await saveLearnerCheckin(client, payload, expectedUserId);
+    return saveLearnerCheckin(client, payload, expectedUserId, deadline?.signal);
+  };
+  let saved: Awaited<ReturnType<typeof send>>;
+  try {
+    // The race also covers a session refresh that hangs before anything can be sent.
+    saved = await (deadline ? Promise.race([send(), new Promise<never>((_, reject) => deadline.signal.addEventListener("abort", () => reject(new Error("checkin_save_timeout"))))]) : send());
   } catch (cause) {
     const stillHere = canDispatch();
     setState(previous => {
@@ -122,8 +129,10 @@ export async function persistCurrentCheckin(
       return stillHere && !previous.pendingCheckinPayload ? { ...previous, pendingCheckinIdempotencyKey: idempotencyKey, pendingCheckinPayload: payload } : previous;
     });
     throw cause;
+  } finally {
+    deadline?.clear();
   }
-  if (generation !== learnerSessionGeneration()) return null;
+  if (!saved || generation !== learnerSessionGeneration()) return null;
   const row: LearnerCheckin = {
     id: saved.checkin_id,
     user_id: state.userId,

@@ -16,7 +16,7 @@ import { RegionEditor } from "../../app/body/RegionEditor";
 import { useRoutes } from "../../app/navigation";
 import { checkinPainNotice, hasCheckinBaseline, showsGuestJournal } from "../../app/predicates";
 import { CHECKIN_LESSONS_EVENT, CHECKIN_SAVE_EVENT, SESSION_RESTORE_RETRY_EVENT } from "../../app/events";
-import { alreadyRecordedToday, checkinKey, checkinSaveFailed, lessonsStep, type CheckinNotice } from "../../app/checkinRecord";
+import { CHECKIN_SAVE_TIMEOUT_MS, alreadyRecordedToday, checkinKey, checkinSaveFailed, lessonsStep, type CheckinNotice } from "../../app/checkinRecord";
 import { hasStoredAuthSession } from "../../backend/supabase";
 import { checkinInviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, updateChutMemory } from "../../chut/chutMemory";
 import { checkinCanSave } from "./checkinSave";
@@ -128,7 +128,7 @@ export function CheckinScreen() {
     setSaveNotice("");
     const current = captureContinuation();
     try {
-      const remote = await persistCurrentCheckin(state, setState, "standalone", current);
+      const remote = await persistCurrentCheckin(state, setState, "standalone", current, CHECKIN_SAVE_TIMEOUT_MS);
       trackMeasure("checkin_save");
       if (!current()) return;
       if (!sameDraftAs(state)) { setSaveNotice(previousConfirmed); setSaving(null); return; }
@@ -162,7 +162,7 @@ export function CheckinScreen() {
     setSaveNotice("");
     const current = captureContinuation();
     try {
-      const remote = await persistCurrentCheckin(state, setState, "standalone", current);
+      const remote = await persistCurrentCheckin(state, setState, "standalone", current, CHECKIN_SAVE_TIMEOUT_MS);
       if (remote) trackMeasure("checkin_save");
       if (!current()) return;
       setSaving(null);

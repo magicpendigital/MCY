@@ -524,3 +524,25 @@ for (const button of ["Xem bài học", "Chỉ ghi lại"]) {
     await expect(footer(page).getByRole("button", { name: "Xem bài học, chưa lưu" })).toBeVisible();
   });
 }
+
+test("a save that never gets an answer offers the way on, and the retry is the same record", async ({ page }) => {
+  test.setTimeout(45_000);
+  let answering = false;
+  const saves = await signIn(page, true, () => answering ? "ok" : new Promise<"ok">(() => {}));
+  await openCheckin(page);
+  await chooseStatus(page, "Mệt");
+  await lessons(page);
+  await expect.poll(() => saves.length).toBe(1);
+  const unsaved = footer(page).getByRole("button", { name: "Xem bài học, chưa lưu" });
+  // Not at once: a slow network still has a few seconds to answer.
+  await page.waitForTimeout(4_000);
+  await expect(unsaved).toHaveCount(0);
+  await expect(page.locator(".mcy-form-error")).toHaveText(networkLine, { timeout: 12_000 });
+  await expect(unsaved).toBeVisible();
+
+  answering = true;
+  await lessons(page);
+  await expect(notice(page)).toHaveText("Đã lưu vào tài khoản.");
+  expect(saves).toHaveLength(2);
+  expect(saves[1].p_idempotency_key).toBe(saves[0].p_idempotency_key);
+});

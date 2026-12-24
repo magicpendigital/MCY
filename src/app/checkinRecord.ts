@@ -10,6 +10,8 @@ export type SavedCheckin = { key: string; entryId: string };
 export type CheckinNotice = { kind: "device" | "account"; at: number };
 
 export const CHECKIN_NOTICE_MS = 6000;
+/** How long an account save may stay unanswered on the check-in screen before it counts as failed. */
+export const CHECKIN_SAVE_TIMEOUT_MS = 8000;
 
 /** Null when there is nothing to record: no area and no overall state, or the feeling part was skipped. */
 export function checkinKey(userId: string | null, payload: Pick<CheckinPayload, "bodyStatus" | "energyLevel" | "observations">): string | null {
