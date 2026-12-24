@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { KeyboardInput, MobileScroll, useFlow, useKeyboard } from "../../mobile";
 import { authRedirectUrl, backendConfigured, getSupabaseClient, syncAuthEmailLocale } from "../../backend/supabase";
-import { learnerEmailLocale, rememberEmailLocale } from "../../backend/emailLocale";
+import { learnerEmailLocale, learnerEmailLocaleToStore, rememberEmailLocale } from "../../backend/emailLocale";
 import { EmailLanguageSelect } from "../../backend/EmailLanguageSelect";
 import { passwordSignInMessage } from "../../backend/passwordAuth";
 import { NATIVE_AUTH_PENDING_KEY } from "../../backend/nativeAuth";
@@ -44,7 +44,10 @@ export function AuthEmailScreen() {
       rememberAuthMethod("password");
       update({ authCode: "", signedIn: true, userId: data.user.id, accountEmail: data.user.email ?? email.trim(), backendStatus: "loading", backendError: "" });
       window.dispatchEvent(new Event(AUTH_SIGN_IN_EVENT));
-      if (data.session && !Capacitor.isNativePlatform()) await syncAuthEmailLocale(data.session, learnerEmailLocale(state.locale));
+      if (data.session && !Capacitor.isNativePlatform()) {
+        const emailLocaleToStore = learnerEmailLocaleToStore(state.locale, data.session.user.user_metadata?.locale);
+        if (emailLocaleToStore) await syncAuthEmailLocale(data.session, emailLocaleToStore);
+      }
     } catch (cause) {
       setError(passwordSignInMessage(cause));
     } finally {

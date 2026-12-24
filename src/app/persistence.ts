@@ -3,7 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import { newId } from "../compat";
 import type { AppLocale } from "../i18n";
 import { clientChannel, getAccountBoundSupabaseClient, getSupabaseClient, syncAuthEmailLocale } from "../backend/supabase";
-import { learnerEmailLocale, normalizeEmailLocale, rememberEmailLocale } from "../backend/emailLocale";
+import { learnerEmailLocaleToStore, normalizeEmailLocale, rememberEmailLocale } from "../backend/emailLocale";
 import { learnerSessionGeneration } from "../backend/learnerSession";
 import { persistConsentChoices } from "../backend/consentPersistence";
 import { bodyRegionCodes } from "../bodyRegions";
@@ -58,10 +58,13 @@ export async function persistProfile(state: DemoState, displayName: string, body
   }, { onConflict: "user_id" });
   if (error) throw new Error(error.message);
   if (generation !== learnerSessionGeneration()) return false;
-  const emailLocale = Capacitor.isNativePlatform()
-    ? normalizeEmailLocale(session.user.user_metadata.locale) ?? locale
-    : locale !== state.locale ? locale : learnerEmailLocale(state.locale);
-  rememberEmailLocale(emailLocale);
+  // On the web a language picked in this form, or the English preview, is a visible choice. Everywhere else the
+  // choice already stored (account and device) stays, and only an account without one is filled in.
+  const native = Capacitor.isNativePlatform(), accountLocale = session.user.user_metadata?.locale;
+  const emailLocale = native ? (normalizeEmailLocale(accountLocale) ? null : locale)
+    : locale !== state.locale ? locale : learnerEmailLocaleToStore(locale, accountLocale);
+  if (!emailLocale) return true;
+  if (!native && (locale !== state.locale || locale === "en-US")) rememberEmailLocale(emailLocale);
   return syncAuthEmailLocale(session, emailLocale);
 }
 export function toLearnerCheckinPayload(state: DemoState, captureType: CheckinPayload["captureType"], idempotencyKey: string): CheckinPayload {
