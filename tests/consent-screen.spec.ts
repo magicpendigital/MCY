@@ -55,7 +55,8 @@ async function openPrivacy(page: Page) {
 test("record: agreeing writes only terms and privacy, with the same version codes as before", async ({ page }) => {
   const writes = await installLedger(page, {});
   await openConsent(page);
-  await expect(agree(page)).toHaveText(/phiên bản 0\.1/);
+  // PL-03 (PR 19) words the button; the recorded code is still 0.1.
+  await expect(agree(page)).toHaveText("Tôi đã đọc và đồng ý điều khoản sử dụng và chính sách quyền riêng tư.");
   await agree(page).click();
   await goOn(page);
   expect(sorted(writes)).toEqual(required);
@@ -94,8 +95,6 @@ test("the consent screen links to both public texts above the agree button and s
       expect(linkBox.height).toBeGreaterThanOrEqual(48);
       expect(linkBox.y + linkBox.height).toBeLessThanOrEqual(agreeBox.y + 0.5);
     }
-    // The public texts are not confirmed by the Owner yet (E1), so their numbers are not claimed here.
-    await expect(box).not.toContainText(/0\.2|0\.8/);
     await expect(page.locator(".mcy-page > .mcy-lead")).toHaveText("Mỗi mục đích là một lựa chọn riêng.");
     await expect(page.locator(".mcy-consent-card > strong")).toHaveText([
       "Điều khoản dịch vụ và thông báo quyền riêng tư", "Lưu check-in cơ thể", "Chia sẻ với một giáo viên cụ thể",

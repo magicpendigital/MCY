@@ -99,3 +99,5 @@ Lựa chọn khi viết mã, Owner có thể đổi:
 - [x] 4 Gộp và chạy đủ cổng
 - [x] 5 Rà độc lập, kiểm thử
 - [x] 6 Đẩy và báo cáo
+
+**Gộp với PR 19 (24/12).** `main` đã có phần 1 của PL-03 (cùng bản vẽ D1-6) nên màn đồng ý theo PR 19: hai liên kết kèm số phiên bản, chữ nút "Tôi đã đọc và đồng ý…" / "Đã đồng ý" (khác chữ "phiên bản 0.1" trên bản vẽ; Owner chọn trong phiên PL-03). Giữ của đợt 1: chân màn đồng ý không tràn, ẩn khung nháp khi nháp không có gì để lưu, nút "Rút đồng ý" cho thẻ đang bật, thẻ AI và tin vẫn hiện khi máy chủ ghi là đang bật. Ngày trang quyền riêng tư trong `publicPolicyPages.ts` đổi thành 24/12/2026.

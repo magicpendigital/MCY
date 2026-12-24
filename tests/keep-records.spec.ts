@@ -617,7 +617,7 @@ test("creating an account afterwards offers no draft to move and writes no check
   await expect(page.getByRole("heading", { name: "Bạn chọn dữ liệu nào được dùng." })).toBeVisible();
   await expect(current(page).getByText("Nháp check-in trong phiên này")).toHaveCount(0);
   await expect(footer(page).getByRole("button", { name: "Bỏ nháp" })).toHaveCount(0);
-  await current(page).getByRole("button", { name: /Tôi đồng ý/ }).click();
+  await current(page).getByRole("button", { name: /Tôi đã đọc và đồng ý/ }).click();
   await current(page).locator(".mcy-consent-card", { hasText: "Lưu check-in cơ thể" }).getByRole("button").click();
   await footer(page).getByRole("button", { name: "Tiếp tục", exact: true }).click();
   await expect(discover(page)).toBeVisible();
