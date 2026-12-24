@@ -1,9 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Capacitor } from "@capacitor/core";
-import { newId } from "../compat";
+import { newId, timeoutSignal } from "../compat";
 import type { AppLocale } from "../i18n";
 import { clientChannel, getAccountBoundSupabaseClient, getSupabaseClient, syncAuthEmailLocale } from "../backend/supabase";
-import { learnerEmailLocale, normalizeEmailLocale, rememberEmailLocale } from "../backend/emailLocale";
+import { learnerEmailLocaleToStore, normalizeEmailLocale, rememberEmailLocale } from "../backend/emailLocale";
 import { learnerSessionGeneration } from "../backend/learnerSession";
 import { persistConsentChoices } from "../backend/consentPersistence";
 import { bodyRegionCodes } from "../bodyRegions";
@@ -58,10 +58,13 @@ export async function persistProfile(state: DemoState, displayName: string, body
   }, { onConflict: "user_id" });
   if (error) throw new Error(error.message);
   if (generation !== learnerSessionGeneration()) return false;
-  const emailLocale = Capacitor.isNativePlatform()
-    ? normalizeEmailLocale(session.user.user_metadata.locale) ?? locale
-    : locale !== state.locale ? locale : learnerEmailLocale(state.locale);
-  rememberEmailLocale(emailLocale);
+  // On the web a language picked in this form, or the English preview, is a visible choice. Everywhere else the
+  // choice already stored (account and device) stays, and only an account without one is filled in.
+  const native = Capacitor.isNativePlatform(), accountLocale = session.user.user_metadata?.locale;
+  const emailLocale = native ? (normalizeEmailLocale(accountLocale) ? null : locale)
+    : locale !== state.locale ? locale : learnerEmailLocaleToStore(locale, accountLocale);
+  if (!emailLocale) return true;
+  if (!native && (locale !== state.locale || locale === "en-US")) rememberEmailLocale(emailLocale);
   return syncAuthEmailLocale(session, emailLocale);
 }
 export function toLearnerCheckinPayload(state: DemoState, captureType: CheckinPayload["captureType"], idempotencyKey: string): CheckinPayload {
@@ -94,25 +97,42 @@ export async function persistCurrentCheckin(
   setState: Dispatch<SetStateAction<DemoState>>,
   captureType: CheckinPayload["captureType"],
   canDispatch: () => boolean,
+  timeoutMs?: number,
 ) {
   if (!canDispatch() || !state.signedIn || !state.userId || !state.saveFeedbackConsent) return null;
   const expectedUserId = state.userId;
   const generation = learnerSessionGeneration();
-  const client = await getAccountBoundSupabaseClient(expectedUserId);
-  if (generation !== learnerSessionGeneration() || !canDispatch()) return null;
   const payload = state.pendingCheckinPayload ?? toLearnerCheckinPayload(state, captureType, state.pendingCheckinIdempotencyKey ?? newId());
   const idempotencyKey = payload.idempotencyKey;
   const current = (previous: DemoState) => generation === learnerSessionGeneration() && isCurrentLearnerSession(previous.signedIn, previous.userId, expectedUserId);
-  setState(previous => current(previous)
-    ? { ...previous, pendingCheckinIdempotencyKey: idempotencyKey, pendingCheckinPayload: payload, backendStatus: "loading", backendError: "" }
-    : previous);
-  let saved: Awaited<ReturnType<typeof saveLearnerCheckin>>;
-  try { saved = await saveLearnerCheckin(client, payload, expectedUserId); } catch (cause) {
-    // The record stays pending for a retry, but the rest of the app must not keep waiting for an answer that will not come.
-    setState(previous => current(previous) && previous.pendingCheckinIdempotencyKey === idempotencyKey && previous.backendStatus === "loading" ? { ...previous, backendStatus: "ready" } : previous);
+  // With a limit, a request that never answers ends like any failed save: the record stays pending, under the same key.
+  const deadline = timeoutMs ? timeoutSignal(timeoutMs) : null;
+  const send = async () => {
+    const client = await getAccountBoundSupabaseClient(expectedUserId);
+    if (deadline?.signal.aborted || generation !== learnerSessionGeneration() || !canDispatch()) return null;
+    setState(previous => current(previous)
+      ? { ...previous, pendingCheckinIdempotencyKey: idempotencyKey, pendingCheckinPayload: payload, backendStatus: "loading", backendError: "" }
+      : previous);
+    return saveLearnerCheckin(client, payload, expectedUserId, deadline?.signal);
+  };
+  let saved: Awaited<ReturnType<typeof send>>;
+  try {
+    // The race also covers a session refresh that hangs before anything can be sent.
+    saved = await (deadline ? Promise.race([send(), new Promise<never>((_, reject) => deadline.signal.addEventListener("abort", () => reject(new Error("checkin_save_timeout"))))]) : send());
+  } catch (cause) {
+    const stillHere = canDispatch();
+    setState(previous => {
+      if (!current(previous)) return previous;
+      // The record stays pending for a retry, but the rest of the app must not keep waiting for an answer that will not come.
+      if (previous.pendingCheckinIdempotencyKey === idempotencyKey) return previous.backendStatus === "loading" ? { ...previous, backendStatus: "ready" } : previous;
+      // Nothing could be sent (the session ran out while offline): keep the record all the same, so the way on is offered.
+      return stillHere && !previous.pendingCheckinPayload ? { ...previous, pendingCheckinIdempotencyKey: idempotencyKey, pendingCheckinPayload: payload } : previous;
+    });
     throw cause;
+  } finally {
+    deadline?.clear();
   }
-  if (generation !== learnerSessionGeneration()) return null;
+  if (!saved || generation !== learnerSessionGeneration()) return null;
   const row: LearnerCheckin = {
     id: saved.checkin_id,
     user_id: state.userId,

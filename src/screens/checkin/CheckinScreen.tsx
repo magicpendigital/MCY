@@ -16,7 +16,7 @@ import { RegionEditor } from "../../app/body/RegionEditor";
 import { useRoutes } from "../../app/navigation";
 import { checkinPainNotice, hasCheckinBaseline, showsGuestJournal } from "../../app/predicates";
 import { CHECKIN_LESSONS_EVENT, CHECKIN_SAVE_EVENT, SESSION_RESTORE_RETRY_EVENT } from "../../app/events";
-import { alreadyRecordedToday, checkinKey, checkinSaveFailed, isNetworkFailure, lessonsStep, type CheckinNotice } from "../../app/checkinRecord";
+import { CHECKIN_SAVE_TIMEOUT_MS, alreadyRecordedToday, checkinKey, checkinSaveFailed, lessonsStep, type CheckinNotice } from "../../app/checkinRecord";
 import { hasStoredAuthSession } from "../../backend/supabase";
 import { checkinInviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, updateChutMemory } from "../../chut/chutMemory";
 import { checkinCanSave } from "./checkinSave";
@@ -128,7 +128,7 @@ export function CheckinScreen() {
     setSaveNotice("");
     const current = captureContinuation();
     try {
-      const remote = await persistCurrentCheckin(state, setState, "standalone", current);
+      const remote = await persistCurrentCheckin(state, setState, "standalone", current, CHECKIN_SAVE_TIMEOUT_MS);
       trackMeasure("checkin_save");
       if (!current()) return;
       if (!sameDraftAs(state)) { setSaveNotice(previousConfirmed); setSaving(null); return; }
@@ -139,9 +139,9 @@ export function CheckinScreen() {
         pendingCheckinIdempotencyKey: null,
         pendingCheckinPayload: null,
       }));
-    } catch (cause) {
+    } catch {
       if (!current()) return;
-      setSaveError(cause instanceof Error ? cause.message : "Chưa lưu được check-in. Kiểm tra mạng rồi thử lại.");
+      setSaveError(msg(locale, "checkin.saveFailedNetwork"));
       setSaving(null);
       return;
     }
@@ -162,24 +162,26 @@ export function CheckinScreen() {
     setSaveNotice("");
     const current = captureContinuation();
     try {
-      const remote = await persistCurrentCheckin(state, setState, "standalone", current);
+      const remote = await persistCurrentCheckin(state, setState, "standalone", current, CHECKIN_SAVE_TIMEOUT_MS);
       if (remote) trackMeasure("checkin_save");
       if (!current()) return;
       setSaving(null);
       if (!remote) return;
       if (!sameDraftAs(state)) { setSaveNotice(previousConfirmed); return; }
       openLessons("account");
-    } catch (cause) {
+    } catch {
+      // Never the thrown text: it is an internal code or the server's own English wording.
       if (!current()) return;
       setSaving(null);
-      setSaveError(cause instanceof Error && !isNetworkFailure(cause) ? cause.message : msg(locale, "checkin.saveFailedNetwork"));
+      setSaveError(msg(locale, "checkin.saveFailedNetwork"));
     }
   };
   const lessons = (): boolean => {
     const key = draftKey(state);
     const guestJournal = showsGuestJournal(state, hasStoredAuthSession());
     const step = lessonsStep({
-      key, savedKey: state.savedCheckin?.key ?? null, running: saving,
+      // An earlier save counts only while its record exists and is today's (not after a delete in Journey, not the next day).
+      key, savedKey: alreadyRecordedToday(state, key, todayLocalDate()) ? key : null, running: saving,
       inFlightKey: state.pendingCheckinPayload && state.backendStatus === "loading" ? checkinKey(state.userId, state.pendingCheckinPayload) : null,
       signedIn: state.signedIn, consent: state.saveFeedbackConsent, guestJournal,
     });
@@ -187,7 +189,7 @@ export function CheckinScreen() {
     if (step === "go") return false;
     if (state.signedIn) { void saveForLessons(); return true; }
     const entry = makeSnapshot("Ghi riêng", state.bodyStatus, state.preObservations);
-    setState(previous => previous.signedIn || previous.backendStatus === "loading" || !key || previous.savedCheckin?.key === key ? previous : ({
+    setState(previous => previous.signedIn || previous.backendStatus === "loading" || !key || alreadyRecordedToday(previous, key, entry.date) ? previous : ({
       ...previous, guestJournal: appendGuestEntry(previous.guestJournal, entry), savedCheckin: { key, entryId: entry.id },
     }));
     trackMeasure("checkin_save");

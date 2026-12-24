@@ -361,3 +361,25 @@ for (const status of ["active", "waitlist"] as const) test(`AI off: a learner wh
   await expect(page.getByRole("button", { name: /Dùng thử sớm/ })).toHaveCount(0);
   expect(fixture.unexpected).toEqual([]);
 });
+
+// The newcomer tests that cover the contact switch cannot start while AI is off, so an existing member covers it here.
+test("AI off: an active member turns contact off, then withdraws, and only those two writes are sent", async ({ page }) => {
+  test.skip(AI_CLIENT_ENABLED, "checks the Release 1.0 state only");
+  const joined = iso(Date.now() - 3 * DAY);
+  const fixture = await backend(page, { membership: { status: "active", joined_at: joined, admitted_at: joined, ended_at: null, allow_contact: true, consent_version: "dts-1", waitlist_position: null } });
+  await openProfile(page);
+  await page.getByRole("button", { name: /Dùng thử sớm/ }).click();
+  const contact = page.getByTestId("ea-contact");
+  await expect(contact).toHaveAttribute("aria-checked", "true");
+  await contact.click();
+  await expect(contact).toHaveAttribute("aria-checked", "false");
+  expect(fixture.server.membership).toMatchObject({ status: "active", allow_contact: false });
+  await card(page).getByRole("button", { name: "Rút lui" }).click();
+  await page.getByTestId("ea-withdraw-sheet").getByRole("button", { name: "Rút lui" }).click();
+  await expect(card(page)).toHaveAttribute("data-phase", "withdrawn");
+  expect(fixture.calls.filter(call => call.action !== "status")).toEqual([
+    { action: "set_contact", programId: P, allowContact: false },
+    { action: "withdraw", programId: P },
+  ]);
+  expect(fixture.unexpected).toEqual([]);
+});

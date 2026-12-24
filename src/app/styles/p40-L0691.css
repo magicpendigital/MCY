@@ -4,6 +4,8 @@
 .mcy-flow-footer.mcy-welcome-footer .mcy-action,
 .mcy-flow-footer.mcy-consent-footer .mcy-action { width:100%; min-height:48px; flex:none; }
 .mcy-flow-footer.mcy-consent-footer .mcy-quiet-link { width:100%; min-height:32px; margin:0; }
+/* A long reason together with "Bỏ nháp" is taller than the footer slot: the footer then grows up over the page instead of spilling out. */
+.mcy-flow-footer.mcy-consent-footer { position:absolute; right:0; bottom:0; left:0; height:auto; min-height:100%; }
 .mcy-consent-footer-error { padding:4px 7px; border-left:2px solid #a94d42; border-radius:0 6px 6px 0; background:#f8ebe7; color:#8e493f; font-size:12px; line-height:1.4; }
 /* D1-8: both ways into an account are 44 px targets at every size, also in short landscape. */
 .mcy-flow-footer.mcy-welcome-footer .mcy-welcome-auth { gap:8px; margin:8px 0 0; }

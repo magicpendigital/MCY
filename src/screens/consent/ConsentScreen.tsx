@@ -3,6 +3,7 @@ import { useDemo } from "../../app/state";
 import { isCheckinAuthReturn, showsOptionalConsent } from "../../app/predicates";
 import { DemoNote, Eyebrow } from "../../app/ui/controls";
 import { PublicTextLinks } from "../account/PublicTextLinks";
+import { checkinCanSave } from "../checkin/checkinSave";
 
 export function ConsentScreen() {
   const { state, update } = useDemo();
@@ -24,7 +25,7 @@ export function ConsentScreen() {
       ["marketingConsent", "Nhận tin về nội dung mới", "Tùy chọn; tách khỏi thông báo dịch vụ và nhắc tập.", state.marketingConsent],
     ] as const).filter(([key]) => key === "aiConsent" ? showsOptionalConsent("ai_processing", state) : key === "marketingConsent" ? showsOptionalConsent("marketing", state) : true).map(([key, title, description, value]) => <section className="mcy-consent-card" key={key}><strong>{title}</strong><p>{description}</p><button disabled={key === "teacherShareConsent" && !value} aria-pressed={value} onClick={() => togglePurpose(key)}><i>{value ? "✓" : ""}</i>{key === "teacherShareConsent" && !value ? "Chưa có lớp được kết nối" : value && key !== "saveFeedbackConsent" ? "Rút đồng ý" : value ? "Cho phép" : "Không cho phép"}</button></section>)}
     <div className="mcy-form-error subtle">Từ chối lưu thì check-in chỉ còn trong phiên và không được ghi vào tài khoản.</div>
-    {state.onboardingComplete && isCheckinAuthReturn(state.authReturnTo) && <div className="mcy-consent-card"><strong>Nháp check-in trong phiên này</strong><p>{state.saveFeedbackConsent ? "Xác nhận tiếp tục sẽ gắn nháp với tài khoản của bạn." : "Bạn chưa cho phép lưu check-in; nháp chỉ dùng trong phiên này."} Nếu không muốn dùng nháp nữa, chọn Bỏ nháp.</p></div>}
+    {state.onboardingComplete && isCheckinAuthReturn(state.authReturnTo) && checkinCanSave(state) && <div className="mcy-consent-card"><strong>Nháp check-in trong phiên này</strong><p>{state.saveFeedbackConsent ? "Xác nhận tiếp tục sẽ gắn nháp với tài khoản của bạn." : "Bạn chưa cho phép lưu check-in; nháp chỉ dùng trong phiên này."} Nếu không muốn dùng nháp nữa, chọn Bỏ nháp.</p></div>}
     <DemoNote>Mỗi thay đổi được ghi thành sự kiện đồng ý riêng của tài khoản. Ngôn ngữ và phiên bản hiển thị được lưu cùng lựa chọn.</DemoNote>
   </main></MobileScroll>;
 }

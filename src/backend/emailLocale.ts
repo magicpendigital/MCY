@@ -15,6 +15,11 @@ export function readEmailLocale(appLocale?: AppLocale): AppLocale {
 export function learnerEmailLocale(appLocale: AppLocale): AppLocale {
   return appLocale === 'en-US' ? readEmailLocale(appLocale) : 'vi-VN';
 }
+/** What a learner sign-in writes to the account; null keeps the stored choice. A hidden control is not a new choice. */
+export function learnerEmailLocaleToStore(appLocale: AppLocale, accountLocale: unknown): AppLocale | null {
+  if (appLocale === 'en-US') return learnerEmailLocale(appLocale);
+  return normalizeEmailLocale(accountLocale) ? null : appLocale;
+}
 export function rememberEmailLocale(locale: AppLocale): void {
   try { window.localStorage.setItem(EMAIL_LOCALE_STORAGE_KEY, locale); } catch { /* The request still carries the selected locale. */ }
 }

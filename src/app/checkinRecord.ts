@@ -10,11 +10,18 @@ export type SavedCheckin = { key: string; entryId: string };
 export type CheckinNotice = { kind: "device" | "account"; at: number };
 
 export const CHECKIN_NOTICE_MS = 6000;
+/** How long an account save may stay unanswered on the check-in screen before it counts as failed. */
+export const CHECKIN_SAVE_TIMEOUT_MS = 8000;
 
 /** Null when there is nothing to record: no area and no overall state, or the feeling part was skipped. */
 export function checkinKey(userId: string | null, payload: Pick<CheckinPayload, "bodyStatus" | "energyLevel" | "observations">): string | null {
   if (!payload.observations.length && (!payload.bodyStatus || payload.bodyStatus === "skipped")) return null;
   return JSON.stringify([userId ?? "guest", payload.bodyStatus, payload.energyLevel, payload.observations.map(item => [item.regionCode, item.state, item.level, item.note])]);
+}
+
+/** The draft on screen is what the guest already saved on this device: signing in must not carry it into an account. */
+export function isSavedGuestDraft(savedKey: string | null | undefined, payload: Pick<CheckinPayload, "bodyStatus" | "energyLevel" | "observations">): boolean {
+  return Boolean(savedKey) && savedKey === checkinKey(null, payload);
 }
 
 /**
@@ -46,9 +53,4 @@ export function alreadyRecordedToday(state: Pick<DemoState, "savedCheckin" | "si
 /** An account save that failed: the exact record is kept to retry, and the learner may go on without it. */
 export function checkinSaveFailed(state: Pick<DemoState, "signedIn" | "pendingCheckinPayload" | "backendStatus">): boolean {
   return state.signedIn && Boolean(state.pendingCheckinPayload) && state.backendStatus !== "loading";
-}
-
-/** The request never got an answer (offline, dropped, timed out), as opposed to a refusal that has its own reason. */
-export function isNetworkFailure(cause: unknown): boolean {
-  return cause instanceof Error && /failed to fetch|load failed|networkerror|fetch failed|aborterror|timeouterror|timed out/i.test(`${cause.name}: ${cause.message}`);
 }
