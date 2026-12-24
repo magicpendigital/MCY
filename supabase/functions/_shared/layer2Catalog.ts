@@ -37,7 +37,7 @@ export type Layer2Result =
  */
 export const CHUT_SEQUENCES: Readonly<Record<string, { version: string; seconds: number }>> = {
   "chut-neck-shoulders": { version: "2050143042e5e4662d835c3e8521fc3741c2a8ab1fc90729511a431a929654a2", seconds: 117 },
-  "chut-back": { version: "175c123ea1f8dfe03a4fd74c1fdbbda87e704037f1d8ade4d26e78c45ee71001", seconds: 149 },
+  "chut-back": { version: "38ef5f08c9b12dc6904674786aef68834b970d77d0386e7c89f1d710adbfe930", seconds: 164 },
   "chut-hips-legs": { version: "a93bc2ae8ee9e60b2b3b309d30802ecc8fbdf9c5e07c5e6f2c38b67c135a8091", seconds: 126 },
   "chut-whole-body": { version: "729437941ccdf781f77417dc90b20d1ac47710e6a50510d298ff7fabd66a1789", seconds: 152 },
 };

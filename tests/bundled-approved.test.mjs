@@ -19,9 +19,11 @@ test("the bundled fallback holds exactly the 15 minimum clips", () => {
   assert.ok(bundle.every(course => course.lessons.length > 0), "an empty group must not be shown");
 });
 
-test("the 15 are exactly the clips of the four Chút areas and the stop-screen fallback", () => {
+test("the 15 are the clips of the four Chút areas and the stop-screen fallback, plus clip 16 for Khám phá only", () => {
   const named = new Set([...CHUT_REGIONS.flatMap(region => region.clips), ...CHUT_FALLBACK_CLIPS].map(key));
-  assert.deepEqual([...named].sort(), [...BUNDLED_CLIP_KEYS].sort());
+  // Board D1-4 (Owner 24/12): clip 16 needs a ring, so no sequence plays it; it can still be watched in Khám phá.
+  assert.equal(named.has("gentle/16"), false);
+  assert.deepEqual([...named, "gentle/16"].sort(), [...BUNDLED_CLIP_KEYS].sort());
 });
 
 test("on the fallback every Chút area (full and short) and all seven programme days play without falling back", () => {

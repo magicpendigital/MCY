@@ -14,7 +14,8 @@ const gentle = (lessonId: string): ChutClipRef => ({ courseId: "gentle", lessonI
 
 export const CHUT_REGIONS: readonly ChutRegion[] = [
   { id: "neck-shoulders", label: "Cổ và vai", clips: [gentle("06"), gentle("07"), gentle("11"), gentle("14")] },
-  { id: "back", label: "Lưng", clips: [gentle("04"), gentle("16"), { courseId: "poses", lessonId: "27" }, gentle("15")] },
+  // Back (board D1-4 plan A, Owner 24/12): clip 16 needs a ring, so Bò mèo and 15 move up and 01 closes the list.
+  { id: "back", label: "Lưng", clips: [gentle("04"), { courseId: "poses", lessonId: "27" }, gentle("15"), gentle("01")] },
   { id: "hips-legs", label: "Hông và chân", clips: [gentle("12"), gentle("08"), gentle("02")] },
   { id: "whole-body", label: "Toàn thân", clips: [gentle("10"), gentle("13"), gentle("09"), gentle("01")] },
 ];
@@ -24,7 +25,7 @@ export const CHUT_FALLBACK_CLIPS: readonly ChutClipRef[] = [gentle("01"), gentle
 export const CHUT_MIN_CLIPS = 2;
 
 /** CL1 (mock approved by the Owner 3/12, rule R2): the short version of an area is the first two clips of its approved
- * list (Cổ và vai 06·07, Lưng 04·16, Hông và chân 12·08, Toàn thân 10·13). "Short" is a fact about length only. */
+ * list (Cổ và vai 06·07, Lưng 04·Bò mèo, Hông và chân 12·08, Toàn thân 10·13). "Short" is a fact about length only. */
 export const CHUT_SHORT_CLIPS = 2;
 
 export type ChutClip = { courseId: string; lessonId: string; lesson: CourseLesson; seconds: number };

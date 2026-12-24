@@ -8,7 +8,7 @@ const NECK = '2050143042e5e4662d835c3e8521fc3741c2a8ab1fc90729511a431a929654a2';
 const OLD = 'a'.repeat(64);
 const chutSequences = [
   {id:'chut-neck-shoulders', version:NECK, durationSeconds:117},
-  {id:'chut-back', version:'175c123ea1f8dfe03a4fd74c1fdbbda87e704037f1d8ade4d26e78c45ee71001', durationSeconds:149},
+  {id:'chut-back', version:'38ef5f08c9b12dc6904674786aef68834b970d77d0386e7c89f1d710adbfe930', durationSeconds:164},
   {id:'chut-hips-legs', version:'a93bc2ae8ee9e60b2b3b309d30802ecc8fbdf9c5e07c5e6f2c38b67c135a8091', durationSeconds:126},
   {id:'chut-whole-body', version:'729437941ccdf781f77417dc90b20d1ac47710e6a50510d298ff7fabd66a1789', durationSeconds:152},
 ];
@@ -160,8 +160,8 @@ test('a changed Chút sequence asks to switch the new version on; the old one is
 });
 
 test('"i" card shows the policy limits and closes with Escape back to its button; the log is read-only', async ({page}) => {
-  const state = withCatalog({rows:[{kind:'chut_sequence', item_id:'chut-back', content_version:chutSequences[1].version, seq:null, ai_eligible:true, meta:meta({durationSeconds:149}), updated_at:new Date().toISOString(), effective:true}],
-    events:[{kind:'chut_sequence', item_id:'chut-back', content_version:chutSequences[1].version, ai_eligible:true, meta:meta({durationSeconds:149}), at:'2026-12-03T02:14:00Z'}], lessons, durationLabel:'1:57'});
+  const state = withCatalog({rows:[{kind:'chut_sequence', item_id:'chut-back', content_version:chutSequences[1].version, seq:null, ai_eligible:true, meta:meta({durationSeconds:164}), updated_at:new Date().toISOString(), effective:true}],
+    events:[{kind:'chut_sequence', item_id:'chut-back', content_version:chutSequences[1].version, ai_eligible:true, meta:meta({durationSeconds:164}), at:'2026-12-03T02:14:00Z'}], lessons, durationLabel:'1:57'});
   await installFake(page, state);
   await openCatalog(page);
   const info = page.getByRole('button', {name:'Các giới hạn khác'});

@@ -327,7 +327,7 @@ test("the AI practice path is not offered when the check-in reports tiredness or
 // U4 (plans/done/2026-12-06-ai-u4-client-layer2.md, board AI11): the client asks for layer 2 ("reviewed-practice-2") and
 // shows the server's pick (an id + version) only when it resolves in the loaded catalogue; anything else stays silent.
 const V2 = "reviewed-practice-2";
-const CHUT_BACK = { id: "chut-back", version: "175c123ea1f8dfe03a4fd74c1fdbbda87e704037f1d8ade4d26e78c45ee71001" };
+const CHUT_BACK = { id: "chut-back", version: "38ef5f08c9b12dc6904674786aef68834b970d77d0386e7c89f1d710adbfe930" };
 const LESSON_VERSION = "a".repeat(64);
 const pick = (body: any, choice: { kind: string; id: string; version: string }, ranker: "ai" | "rule" = "ai") => ({ status: "selected", requestId: body.requestId, contextRevision: body.context.revision, choice, ranker });
 const flowCurrent = (page: Page) => page.locator("[data-testid=flow-current][data-flow-current=true]");

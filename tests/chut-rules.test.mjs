@@ -95,7 +95,7 @@ test("rotateRegion agrees with suggestNextRegion on the end screen", () => {
 
 test("the short version is the first two approved clips of each area", () => {
   assert.equal(CHUT_SHORT_CLIPS, 2);
-  const expected = { "neck-shoulders": ["06", "07"], back: ["04", "16"], "hips-legs": ["12", "08"], "whole-body": ["10", "13"] };
+  const expected = { "neck-shoulders": ["06", "07"], back: ["04", "27"], "hips-legs": ["12", "08"], "whole-body": ["10", "13"] };
   for (const region of CHUT_REGIONS) {
     const short = buildChutSequence(FREE_COURSES, region, { short: true });
     assert.equal(short.short, true, region.id);
