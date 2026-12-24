@@ -120,3 +120,17 @@ Cấu hình Vercel đề xuất cho S2/S5 (chưa thử): `buildCommand: "npm run
 | 8 | Giữ kho GitHub công khai? Đổi ô trang chủ kho sang tên miền chính? | Đổi ô trang chủ; cân nhắc để riêng |
 | 9 | Thẻ "7 ngày" ở Hôm nay trước M1 (ngoại lệ) hay sau (D1)? | Sau |
 | 10 | Giảng viên có đồng ý nêu tên, dùng hình trong quảng cáo (T1, T2, S9)? | Hỏi và ghi nhận bằng màn thỏa thuận |
+
+### Owner đã trả lời (chat, 24/12/2026)
+
+| Câu ở bảng trên | Trả lời |
+|---|---|
+| 1 | Có: "Xem bài học" lưu check-in trước khi đi tiếp |
+| 2 | Có: U1 và U5 vào RC2 |
+| 3 | Thay bài |
+| 9 (thẻ "7 ngày") | Theo đề xuất: sau M1 |
+| Câu chữ ở mục 6 UIUX-REPORT và OD-13 | Đồng ý theo đề xuất |
+| 10 | Giảng viên đồng ý nêu tên, dùng hình trong quảng cáo (bản ghi chính thức vẫn đi qua màn thỏa thuận) |
+
+Owner cho phép vẽ bản vẽ đợt 1 ([kế hoạch](../../../plans/active/2026-12-24-uiux-dot1-ban-ve.md)); **chưa cho phép viết mã**. Còn chờ: câu 4 (trang tĩnh trước M1), 5 (tiêu đề trang chủ, phần khác mục 6.5), 6, 7, 8.
+
