@@ -546,3 +546,80 @@ test("a save that never gets an answer offers the way on, and the retry is the s
   expect(saves).toHaveLength(2);
   expect(saves[1].p_idempotency_key).toBe(saves[0].p_idempotency_key);
 });
+
+// A guest who already saved on the device, then signs in inside the app (maybe someone else, on a shared phone).
+async function accountBehindCode(page: Page, consented: boolean) {
+  const saves: unknown[] = [];
+  const user = { id: userId, aud: "authenticated", role: "authenticated", email: "keep-records@example.test", email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: {}, user_metadata: {}, identities: [], created_at: "2026-01-01T00:00:00Z" };
+  const session = { access_token: "fictional-keep-records-token", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "fictional-refresh", user };
+  let consents = consented ? { ...emptyConsentState, terms: true, privacy: true, wellbeing_data: true } : emptyConsentState;
+  await page.route("https://mcy-playwright.invalid/**", async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/auth/v1/otp")) return route.fulfill({ json: {} });
+    if (path.endsWith("/auth/v1/verify")) return route.fulfill({ json: session });
+    if (path.endsWith(SAVE)) { saves.push(request.postDataJSON()); return route.fulfill({ json: [{ checkin_id: "66000000-0000-4000-8000-000000000001", created_at: new Date().toISOString() }] }); }
+    if (path.endsWith("/record_my_consent")) {
+      const body = request.postDataJSON() as { p_purpose: string; p_action: string };
+      consents = { ...consents, [body.p_purpose]: body.p_action === "granted" };
+      return route.fulfill({ json: {} });
+    }
+    if (path.endsWith("/profiles")) return route.fulfill({ json: { user_id: userId, display_name: "Keep Records", locale: "vi-VN", body_display_preference: "neutral" } });
+    if (path.endsWith("/get_my_consent_state")) return route.fulfill({ json: consents });
+    if (path.endsWith("/get_my_consent_policy_versions")) return route.fulfill({ json: CONSENT_POLICY_VERSIONS });
+    if (path.endsWith("/owner-control-plane")) return route.fulfill({ status: 403, json: { error: "content_review_access_required" } });
+    if (path.endsWith("/mcy-ai-assistant")) return route.fulfill({ json: { available: false, contractVersion: "reviewed-practice-1" } });
+    return route.fulfill({ json: path.endsWith("/user") ? user : [] });
+  });
+  return saves;
+}
+async function enterCode(page: Page) {
+  await page.getByLabel("Địa chỉ email").fill("keep-records@example.test");
+  await page.getByRole("button", { name: /^Gửi mã( xác minh)?$/ }).click();
+  await page.getByLabel("Mã xác minh").fill("12345678");
+  await page.getByRole("button", { name: "Xác minh email", exact: true }).click();
+}
+
+test("signing in does not carry a check-in the guest already saved into the account", async ({ page }) => {
+  const saves = await accountBehindCode(page, true);
+  await enterAsGuest(page);
+  await openCheckin(page);
+  await chooseNeck(page);
+  await lessons(page);
+  await expect(notice(page)).toHaveText("Đã lưu trên máy này.");
+  await nav(page, "Cá nhân");
+  await current(page).getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await enterCode(page);
+  await expect(current(page).locator(".mcy-account-home h1")).toHaveText("Chào, Keep Records.");
+  await nav(page, "Hôm nay");
+  await openCheckin(page);
+  await expect(current(page).locator(".mcy-region-list button.selected")).toHaveCount(0);
+  await lessons(page);
+  await expect(discover(page)).toBeVisible();
+  await expect(notice(page)).toHaveCount(0);
+  expect(saves).toEqual([]);
+  // The guest's own record is still on the device.
+  expect(await stored(page)).toHaveLength(1);
+});
+
+test("creating an account afterwards offers no draft to move and writes no check-in", async ({ page }) => {
+  const saves = await accountBehindCode(page, false);
+  await enterAsGuest(page);
+  await openCheckin(page);
+  await chooseStatus(page, "Mệt");
+  await lessons(page);
+  await current(page).getByRole("button", { name: /Một chút chuyển động nhẹ/ }).click();
+  await current(page).getByRole("button", { name: "Lưu bài này" }).click();
+  await page.getByRole("button", { name: "Quay lại", exact: true }).click();
+  await page.getByRole("button", { name: "Tạo tài khoản để giữ khi đổi máy" }).click();
+  await enterCode(page);
+  await page.getByRole("button", { name: /Để sau|Bỏ qua/ }).click();
+  await expect(page.getByRole("heading", { name: "Bạn chọn dữ liệu nào được dùng." })).toBeVisible();
+  await expect(current(page).getByText("Nháp check-in trong phiên này")).toHaveCount(0);
+  await expect(footer(page).getByRole("button", { name: "Bỏ nháp" })).toHaveCount(0);
+  await current(page).getByRole("button", { name: /Tôi đồng ý/ }).click();
+  await current(page).locator(".mcy-consent-card", { hasText: "Lưu check-in cơ thể" }).getByRole("button").click();
+  await footer(page).getByRole("button", { name: "Tiếp tục", exact: true }).click();
+  await expect(discover(page)).toBeVisible();
+  expect(saves).toEqual([]);
+});

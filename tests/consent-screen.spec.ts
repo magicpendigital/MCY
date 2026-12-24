@@ -162,6 +162,11 @@ for (const surface of ["web 320", "iphone", "pixel-10"] as const) test(`${surfac
   });
   await page.goto(surface === "web 320" ? "/?mode=web" : `/?mode=review&device=${surface}`);
   await page.getByRole("button", { name: "Trải nghiệm thử" }).click();
+  // A check-in left unsaved (the learner went back instead of saving it): this is what consent offers to move or drop.
+  const flow = page.locator('[data-testid="flow-current"]').last();
+  await flow.getByRole("button", { name: /^(Bắt đầu check-in|Ghi nhận hôm nay)$/ }).click();
+  await flow.locator(".mcy-body-status-actions").getByRole("button", { name: "Mệt", exact: true }).click();
+  await page.getByRole("button", { name: "Quay lại", exact: true }).click();
   await page.locator('[data-testid="flow-fixed-footer"]').getByRole("button", { name: "Khám phá", exact: true }).click();
   await page.getByRole("button", { name: /Một chút chuyển động nhẹ/ }).click();
   await page.locator('[data-testid="flow-current"]').last().getByRole("button", { name: "Lưu bài này" }).click();

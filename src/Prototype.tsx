@@ -39,7 +39,8 @@ import { AUTH_SIGN_IN_EVENT, SESSION_RESTORE_RETRY_EVENT } from "./app/events";
 import { latestFeedback, normalizeAuthDestination } from "./app/predicates";
 import { useLearnerContinuation } from "./app/useLearnerContinuation";
 import { snapshotFromDatabase } from "./app/snapshots";
-import { consentStateForDemo } from "./app/persistence";
+import { consentStateForDemo, toLearnerCheckinPayload } from "./app/persistence";
+import { isSavedGuestDraft } from "./app/checkinRecord";
 import { loadGuestJournal, writeGuestJournal } from "./app/guestJournal";
 import { BODY_REGIONS } from "./bodyRegions";
 import { handleNativeAuthUrl } from "./app/auth";
@@ -226,6 +227,13 @@ function LearnerPrototype() {
     loadedGuestJournal.current = state.guestJournal;
     if (!writeGuestJournal(state.guestJournal)) setState(previous => previous.guestJournalPersistent ? { ...previous, guestJournalPersistent: false } : previous);
   }, [state.guestJournal]);
+  // D1-1: a check-in the guest already saved on this device does not follow into an account (maybe another person's).
+  useEffect(() => {
+    if (!state.signedIn) return;
+    setState(previous => isSavedGuestDraft(previous.savedCheckin?.key, toLearnerCheckinPayload(previous, "standalone", "draft"))
+      ? { ...previous, preObservations: [], regions: [], bodyStatus: null, energy: null, checkinBaselineReady: false, savedCheckin: null }
+      : previous);
+  }, [state.signedIn]);
   const [authInitNonce, setAuthInitNonce] = useState(0);
   const authStarted = useRef(false);
   useEffect(() => {

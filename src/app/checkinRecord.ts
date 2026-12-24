@@ -19,6 +19,11 @@ export function checkinKey(userId: string | null, payload: Pick<CheckinPayload, 
   return JSON.stringify([userId ?? "guest", payload.bodyStatus, payload.energyLevel, payload.observations.map(item => [item.regionCode, item.state, item.level, item.note])]);
 }
 
+/** The draft on screen is what the guest already saved on this device: signing in must not carry it into an account. */
+export function isSavedGuestDraft(savedKey: string | null | undefined, payload: Pick<CheckinPayload, "bodyStatus" | "energyLevel" | "observations">): boolean {
+  return Boolean(savedKey) && savedKey === checkinKey(null, payload);
+}
+
 /**
  * "go": open Khám phá without writing. "save": write first. "wait": this very save is already running.
  * An account is written to only with the saving consent; a device only in settled guest mode, never while a stored
