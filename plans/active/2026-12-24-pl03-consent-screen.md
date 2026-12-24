@@ -90,7 +90,8 @@ Owner 24/12 (chat): "Duyệt mặc định" cho câu 1 đến câu 4 theo đề 
 - [x] 4 Phần 2 migration + PGlite (`20261224081450_consent_terms_0_2_privacy_0_8.sql`, `tests/consent-version-0-2-rehearsal.cjs` PASS 4/4)
 - [x] 5 Áp staging (Owner 24/12 "Đồng ý privacy.html, terms.html và áp staging"; version từ xa `20261224081450`, đọc lại danh mục: 5 hàm đổi đúng, không còn mã 0.1, ACL/definer/search_path giữ nguyên, md5 của mọi hàm khác không đổi, số dòng sổ đồng ý không đổi). Chưa chạy: ghi thử của người học thật trên staging
 - [x] 6a Màn Cá nhân → Quyền riêng tư theo D1-6 mục 3 (Owner 24/12 "Màn cá nhân theo phương án đề xuất"): ẩn hàng AI và tin nội dung khi chưa bật (ai đã bật vẫn thấy để rút, giữ trong lượt xem), nhãn "Cho phép / Không cho phép" nút 44 px, hai liên kết 44 px có dòng phiên bản, bỏ hai câu "bản rà soát" chỉ ở màn này (xem ghi chú dưới)
-- [ ] 6 Gộp PR Phần 2 + màn Cá nhân (chờ lệnh gộp của Owner) rồi PLAN.md + chuyển `plans/done/`
+- [x] 6 Gộp PR #20 (merge commit `618f974`, Owner 24/12 "Gộp khi CI xanh")
+- [ ] 7 Owner xác nhận xong thì chuyển `plans/done/` (chưa chuyển: còn ghi thử người học thật trên staging và bản RC mới CHƯA CHẠY)
 
 ## Ghi chú Phần 2 và màn Cá nhân (24/12)
 - **Cửa sổ lỗi:** từ lúc áp migration, staging đòi `terms-review-0.2` và `privacy-review-0.8`. Bản Preview của `main` (client còn gửi 0.1) và bản RC1/1.0.7 không lưu được check-in, buổi tập hay yêu cầu AI cho tới khi PR này gộp (client gửi 0.2/0.8) hoặc bản cũ được cập nhật. Owner đã chấp nhận ở câu 3.
