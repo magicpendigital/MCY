@@ -15,12 +15,11 @@ Sửa lỗi và chữ của đợt 1 cho người học và khách: không mất
 ## 3. Phạm vi sửa
 - `src/` (màn người học), `tests/`, `public/` (ảnh, biểu tượng, 404, robots, sitemap), `index.html`, `vercel.json`, `scripts/` khi cần.
 - Mức rủi ro cao nhất: R3 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì U4 đụng màn đồng ý.
-- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): [trang "Đợt 1"](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-dot1-sua-loi), D1-1 đến D1-9, Owner duyệt 24/12. S2 không có gì để nhìn (cấu hình máy chủ web).
+- Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): [trang "Đợt 1"](https://claude.ai/artifact/Uxw44YQsBvUdCFffPfPcHg#page-dot1-sua-loi), D1-1 đến D1-9, Owner duyệt 24/12. Bảng bổ sung D1-3b (câu C3, liên kết đau sau video khóa học): Owner duyệt 24/12, "Duyệt D1-3b theo đề xuất". S2 không có gì để nhìn (cấu hình máy chủ web).
 - Hiện trạng: commit cf05ea4, không có tệp dở của người khác; phải giữ: luồng khách 3 chạm, đồng ý ép ở máy chủ, iOS 15.
 
 ## 4. Cố ý không đụng
 - U9 (thay bài cần vòng): chờ Owner hoặc giảng viên xem 4 video (câu D1).
-- C3 (liên kết đau ở phản hồi sau video khóa học): vẽ bổ sung và chờ duyệt.
 - Mã phiên bản điều khoản, migration, dòng "điều khoản đã cập nhật" (E1, E4): Owner chưa xác nhận bản 0.8 và 0.2.
 - `privacy.html`, `terms.html`: chữ chờ Owner ký riêng. Câu cho U1 chỉ soạn nháp ở mục 12.
 - Vẽ lại dấu trên ảnh link mời (H4), đổi thứ tự mục an toàn (F5).
@@ -46,7 +45,7 @@ Sửa lỗi và chữ của đợt 1 cho người học và khách: không mất
 ## 8. Các bước
 | Bước | Nội dung | Ai làm (agent/mca) | Cỡ |
 |---|---|---|---|
-| 1 | U1, U2, U5, U6 | Opus, effort cao, worktree riêng | L |
+| 1 | U1, U2, U5, U6, C3 | Opus, effort cao, worktree riêng | L |
 | 2 | U3, U4, U7, U8 | Opus, effort cao, worktree riêng | L |
 | 3 | S1, S2 | Opus, effort cao, worktree riêng | M |
 | 4 | Gộp, chạy đủ cổng | điều phối | M |
@@ -70,7 +69,6 @@ Sửa lỗi và chữ của đợt 1 cho người học và khách: không mất
 
 ## 12. Cần duyệt
 - Câu thêm vào trang quyền riêng tư cho U1 (nháp sẽ ghi ở đây, Owner ký trước khi phát hành).
-- Bảng C3 (vẽ bổ sung).
 - Gộp PR vào `main`: chỉ khi Owner yêu cầu.
 
 ## Progress
