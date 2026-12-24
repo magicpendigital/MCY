@@ -39,6 +39,8 @@
 .mcy-chut-play-label svg { width: 18px; height: 18px; }
 .mcy-chut-offline { margin: 12px 0 0; padding: 12px; border-radius: 12px; background: var(--mcy-clay-pale); }
 .mcy-chut-offline p { margin: 0 0 8px; color: var(--mcy-ink); font-size: 13.5px; line-height: 1.5; }
+.mcy-chut-opening { margin: 8px 0 0; color: var(--mcy-muted); font-size: 13.5px; line-height: 1.5; }
+.mcy-chut-offline .mcy-chut-secondary + .mcy-chut-secondary { margin-top: 8px; }
 .mcy-chut-progress { display: flex; justify-content: space-between; gap: 10px; margin: 14px 0 4px; color: var(--mcy-muted); font-size: 13px; }
 .mcy-chut-progress strong { color: var(--mcy-ink); }
 .mcy-chut-clip-title { margin: 2px 0 4px; font: 20px/1.25 var(--font-editorial); color: var(--mcy-ink); }
@@ -150,3 +152,4 @@
 .mcy-chut-invited { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #e7eee8; color: var(--mcy-ink); font-size: 14px; line-height: 1.5; }
 .mcy-chut-sequence-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .mcy-chut-invite-friend { margin: 0 0 8px; }
+.mcy-chut-offline a.mcy-chut-secondary { text-decoration: none; }

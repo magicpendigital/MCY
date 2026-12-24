@@ -68,7 +68,7 @@ test("a guest sends feedback by plain fetch without a token; the context preview
   await page.screenshot({ path: "test-results/feedback-guest-form.png" });
 
   await sendButton(page).click();
-  await expect(page.getByTestId("fb-sent")).toContainText("Đã gửi góp ý cho Owner.");
+  await expect(page.getByTestId("fb-sent")).toContainText("Đã gửi góp ý cho đội Một chút yoga.");
   await expect(page.getByTestId("fb-sent")).toBeFocused();
   expect(fixture.sent).toHaveLength(1);
   expect(fixture.sent[0].authorization).toBeUndefined();
@@ -214,7 +214,7 @@ test("a signed-in learner sends with the account token and may allow contact", a
   await page.getByRole("radio", { name: "Ý tưởng" }).click();
   await textArea(page).fill("Cho phép chọn nhạc nền nhẹ.");
   await page.getByTestId("fb-contact").click();
-  await expect(page.getByText("Owner thấy email tài khoản của bạn cho góp ý này.")).toBeVisible();
+  await expect(page.getByText("Đội Một chút yoga thấy email tài khoản của bạn cho góp ý này.")).toBeVisible();
   await sendButton(page).click();
   await expect(page.getByTestId("fb-sent")).toBeVisible();
   expect(sent).toHaveLength(1);

@@ -631,6 +631,12 @@ test("help center opens topic-specific answers and states that AI inference is o
   await expect(page.getByTestId("flow-current").last()).not.toContainText(/\bL\d{2}\s·/);
   await expect(page.locator(".mcy-account-detail")).toContainText("Hiện chưa thể gửi yêu cầu tài khoản từ ứng dụng");
   await expect(page.locator(".mcy-account-detail")).not.toContainText(/ticket|biên nhận/i);
+  // PL-17 (board PL17-23-14-31, Owner 24/12): the public contact address, one mail button, no promise of a reply time.
+  const contact = page.getByTestId("help-contact");
+  await expect(contact).toContainText("Cần giúp thêm? Gửi email tới magicpendigital@gmail.com.");
+  await expect(contact.getByRole("link", { name: "Gửi email" })).toHaveAttribute("href", "mailto:magicpendigital@gmail.com");
+  await expect(page.locator(".mcy-account-detail")).not.toContainText(/trong vòng|phản hồi trong|24 giờ|48 giờ/);
+  expect((await contact.getByRole("link", { name: "Gửi email" }).boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   await expect.poll(() => page.locator(".flow-screen[data-flow-current='true']").evaluate(element => Math.round(element.getBoundingClientRect().left))).toBe(0);
   await page.screenshot({ path: testInfo.outputPath("help-01-list.png"), fullPage: true });
 

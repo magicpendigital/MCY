@@ -114,7 +114,8 @@ test("a guest can skip the body check-in and land on the finder, or save a note 
   // Saved first, then the account invitation (the first one may come with the first save).
   const invite = page.getByTestId("checkin-invite");
   await expect(invite).toBeVisible();
-  await expect(page.getByRole("dialog")).toContainText("Đã lưu trên máy này. Tạo tài khoản để giữ khi đổi điện thoại?");
+  await expect(page.getByRole("dialog")).toContainText("Đã lưu trên máy này. Tạo tài khoản để các lần check-in sau được lưu cả trong tài khoản?");
+  await expect(page.getByRole("dialog")).not.toContainText("khi đổi điện thoại");
   await expect(invite).toContainText("Xác minh bằng mã gửi qua email. Bạn xóa được tài khoản trong Cá nhân.");
   await invite.getByRole("button", { name: "Để sau", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible();
