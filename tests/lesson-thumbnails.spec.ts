@@ -51,9 +51,9 @@ test("each course ends with benefits and cautions, with no expert label and no w
   await openCourse(page);
   const guidance = page.locator('[data-flow-current="true"]').getByTestId("course-guidance");
   await guidance.scrollIntoViewIfNeeded();
-  await expect(guidance.getByRole("heading", { level: 2, name: "Lợi ích và lưu ý" })).toBeVisible();
+  await expect(guidance.getByRole("heading", { level: 2, name: "Lưu ý an toàn và lợi ích" })).toBeVisible();
   // U2 (board AI13): the section starts collapsed above the lesson list; its heading is the toggle.
-  const toggle = guidance.getByRole("button", { name: "Lợi ích và lưu ý" });
+  const toggle = guidance.getByRole("button", { name: "Lưu ý an toàn và lợi ích" });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(guidance.locator("#course-guidance-body")).toBeHidden();
   await toggle.click();

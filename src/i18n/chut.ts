@@ -29,6 +29,7 @@ export const viChut = {
   "chut.rest": "Nghỉ ngơi cũng là một lựa chọn tốt. Nếu khó chịu kéo dài, hãy hỏi ý kiến người có chuyên môn.",
   "chut.restPick": "Nếu hôm nay bạn vẫn muốn tập, chọn vùng nào cũng được. Chút tạm không gợi ý vùng nào.",
   "chut.allAreasToday": "Hôm nay bạn đã tập cả 4 vùng. Bạn có thể nghỉ, hoặc chọn lại vùng nào cũng được.",
+  "chut.pauseNote": "Nghỉ 3 giây giữa các bài.",
   "chut.shortReason": "Bản ngắn 2 bài vì lần trước bạn dừng sớm.",
   // CL4 (board "Kho bài cho Chút", Owner approved the draft copy 14/12/2026): shown only when the sequence came from the lesson pool.
   "chut.pool.reason": "Chút chọn các bài hợp vùng bạn vừa chọn, bài nhẹ nhàng đứng trước. Chuỗi hôm nay có thể khác chuỗi hôm qua.",
@@ -182,6 +183,7 @@ export const enChut: Record<keyof typeof viChut, string> = {
   "chut.rest": "Resting is a good choice too. If the discomfort lasts, ask someone qualified.",
   "chut.restPick": "If you still want to practise today, any area is fine. Chút is not suggesting an area for now.",
   "chut.allAreasToday": "You have practised all 4 areas today. You can rest, or pick any area again.",
+  "chut.pauseNote": "There is a 3-second pause between lessons.",
   "chut.shortReason": "A short 2-clip version because you stopped early last time.",
   "chut.pool.reason": "Chút picks lessons that fit the area you chose, gentler ones first. Today's sequence may differ from yesterday's.",
   "chut.pool.whyLink": "Why this suggestion?",

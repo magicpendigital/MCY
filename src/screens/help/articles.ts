@@ -1,3 +1,5 @@
+import { AI_CLIENT_ENABLED } from "../../app/aiClientGate";
+
 export type HelpArticleId = "body-map" | "pause-video" | "journey-record" | "ai-scope";
 export const HELP_ARTICLES: Array<{ id: HelpArticleId; title: string; detail: string; lead: string; paragraphs: string[] }> = [
   {
@@ -41,3 +43,5 @@ export const HELP_ARTICLES: Array<{ id: HelpArticleId; title: string; detail: st
     ],
   },
 ];
+/** The help list. The article about AI returns with the feature (board D1-7, B). */
+export const LISTED_HELP_ARTICLES = HELP_ARTICLES.filter(article => AI_CLIENT_ENABLED || article.id !== "ai-scope");

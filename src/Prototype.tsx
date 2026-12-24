@@ -135,7 +135,7 @@ const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
   // U3 (board AI9 screen 3): a sentence about self-harm, found on the device or by the server, opens the stop screen's self-harm branch.
   chutPainSelfHarm: { id: "chut-pain-self-harm", header: () => <Header back />, headerHeight: 55, render: () => <ChutPainScreen stopKind="self_harm" /> },
   programme: { id: "programme", header: () => <Header back />, headerHeight: 55, render: () => <ProgrammeScreen /> },
-  courseDetail: { id: "course-detail", header: () => <Header title="Khóa học miễn phí" back />, headerHeight: 55, render: () => <CourseDetailRoute /> },
+  courseDetail: { id: "course-detail", header: () => <Header title="Khóa học" back />, headerHeight: 55, render: () => <CourseDetailRoute /> },
   teacherPage: { id: "teacher-page", header: () => <Header title="Giảng viên" back />, headerHeight: 55, render: () => <TeacherRoute /> },
   readingPreview: { id: "reading-preview", header: () => <Header title="Xem trước nội dung" back />, headerHeight: 55, render: () => <ReadingPreviewRoute /> },
   readingLibrary: { id: "reading-library", header: () => <Header title="Bài đọc có hình" back />, headerHeight: 55, render: () => <ReadingLibraryRoute /> },

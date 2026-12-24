@@ -1,2 +1,4 @@
 .mcy-article-body { color:var(--mcy-muted); font-size:14px; line-height:1.65; }
 .mcy-article-body p { margin:14px 0; }
+.mcy-article-body ul { margin:14px 0; padding-left:18px; list-style:disc; }
+.mcy-article-body li { margin:0 0 10px; }

@@ -672,9 +672,9 @@ test("help center opens topic-specific answers and states that AI inference is o
 
   await page.getByRole("button", { name: "Quay lại" }).click();
   await page.getByRole("button", { name: "Điều được nhớ" }).click();
-  const aiMemory = page.locator(".mcy-account-panel").filter({ hasText: "Trợ lý chưa sẵn sàng cho phiên này" });
-  await expect(aiMemory).toContainText("Trợ lý chưa sẵn sàng cho phiên này");
-  await expect(aiMemory.getByRole("button", { name: "Đồng ý cho xử lý khi tính năng được mở" })).toHaveAttribute("aria-pressed", "false");
+  // D1-7 B: the assistant block is hidden while AI is off; the memory block and the consent list stay.
+  await expect(page.locator(".mcy-account-panel").filter({ hasText: "Chưa có ghi nhớ đang bật" })).toBeVisible();
+  await expect(page.locator(".mcy-account-panel").filter({ hasText: "Trợ lý" })).toHaveCount(0);
 });
 
 test("course guidance has honest scope and does not invent editorial or review metadata", async ({ page }) => {
@@ -701,7 +701,7 @@ test("course guidance has honest scope and does not invent editorial or review m
 
   await expect(page.getByRole("heading", { name: "Tự chọn nội dung theo điều bạn cần hôm nay." })).toBeVisible();
   await expect.poll(() => page.locator(".flow-screen[data-flow-current='true']").evaluate(element => Math.round(element.getBoundingClientRect().left))).toBe(0);
-  await expect(page.locator(".flow-screen[data-flow-current='true'] .mcy-article-body")).toContainText("MCY chưa chọn bài dựa trên check-in");
+  await expect(page.locator(".flow-screen[data-flow-current='true'] .mcy-article-body")).toContainText("MCY chưa chọn bài theo check-in");
   await expect(page.getByText(/nhóm nội dung MCY|ngày rà soát|nguồn và ngày rà soát/i)).toHaveCount(0);
   await expect(page.getByText("Đây là hướng dẫn sử dụng chung, không phải tư vấn y tế.")).toBeVisible();
 
@@ -974,7 +974,7 @@ test("English learner flow follows check-in, practice and honest reflection on m
     await tapVisible(activeScreen.getByTestId("free-course-catalog").getByRole("button", { name: /Một chút chuyển động nhẹ/ }));
     await expect(activeScreen.getByRole("heading", { name: "Một chút chuyển động nhẹ" })).toBeVisible();
     await expect(activeScreen.getByText("Free", { exact: true })).toBeVisible();
-    await expect(activeScreen.getByText("Channel · Một chút yoga", { exact: true })).toBeVisible();
+    await expect(activeScreen.getByText("COURSE · YOUTUBE", { exact: true })).toBeVisible();
     // U2 (board AI13): the source note lives in the "i" sheet next to the title.
     await expect(activeScreen.locator(".mcy-course-featured .mcy-course-source-note")).toHaveCount(0);
     await tapVisible(activeScreen.getByRole("button", { name: "About the lesson, video source and privacy" }));
@@ -1298,9 +1298,8 @@ test("embedded lesson offers in-app retry and an explicit YouTube fallback", asy
   await expect(player).toHaveCount(1);
   await expect.poll(() => playerLoads).toBe(1);
   const status = detail.getByTestId("course-player-status");
-  await expect(status).toBeVisible();
-  await expect(status).toHaveAttribute("data-state", "frame-loaded");
-  await expect(status).toContainText("MCY ghi nhớ tiến độ phát trên thiết bị này");
+  // D1-7 F: once the frame is loaded nothing is said under the player; the "i" sheet explains the playback progress.
+  await expect(status).toHaveCount(0);
   const help = detail.locator(".mcy-course-player-help");
   const helpToggle = detail.getByRole("button", { name: "Video gặp sự cố khi phát?" });
   await expect(helpToggle).toHaveAttribute("aria-expanded", "false");
@@ -1321,9 +1320,9 @@ test("embedded lesson offers in-app retry and an explicit YouTube fallback", asy
   await expect(reloadInApp).toBeInViewport();
   await reloadInApp.click();
   await expect(player).toHaveAttribute("data-load-attempt", "1");
-  await expect.poll(() => status.getAttribute("data-state")).toBe("frame-loaded");
   await expect(helpToggle).toHaveAttribute("aria-expanded", "false");
   await expect.poll(() => playerLoads).toBe(2);
+  await expect(status).toHaveCount(0);
   await expect(page.locator("iframe")).toHaveCount(1);
   await expect(page).toHaveURL(/\?mode=web$/);
 });
@@ -1354,7 +1353,7 @@ test("course player timeout opens recovery when the embedded frame does not resp
   await expect(helpToggle).toHaveAttribute("aria-expanded", "true");
   await expect(detail.locator(".mcy-course-player-help")).toBeVisible();
   releasePendingNavigation();
-  await expect(status).toHaveAttribute("data-state", "frame-loaded");
+  await expect(status).toHaveCount(0);
   await expect(helpToggle).toHaveAttribute("aria-expanded", "false");
 });
 

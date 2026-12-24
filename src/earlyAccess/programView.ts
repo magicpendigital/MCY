@@ -53,6 +53,16 @@ export function visiblePrograms(status: EarlyAccessStatus, now: number = Date.no
   return entries.sort((a, b) => rank[a.phase] - rank[b.phase]);
 }
 
+/**
+ * Board D1-7 (B): while the AI client is off, a programme about the AI assistant is not offered anywhere. A learner who already
+ * holds a seat or a place in the queue keeps it in the list, so they can still see it, change the contact choice and withdraw.
+ */
+export function offeredStatus(status: EarlyAccessStatus, aiEnabled: boolean): EarlyAccessStatus {
+  if (aiEnabled) return status;
+  return { ...status, programs: status.programs.filter(program => program.featureKey !== "chut_assistant"
+    || program.membership?.status === "active" || program.membership?.status === "waitlist") };
+}
+
 /** The open programme the Hôm nay card invites to: email confirmed, not blocked, never joined. Null hides the card. */
 export function homeCardProgram(status: EarlyAccessStatus): EarlyAccessProgramView | null {
   if (!status.emailConfirmed) return null;

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  RECENT_CLOSED_DAYS, admissionNotices, applyContact, applyJoin, applyLeave, dayMonth, fillText, homeCardProgram, programPhase,
+  RECENT_CLOSED_DAYS, admissionNotices, applyContact, applyJoin, applyLeave, dayMonth, fillText, homeCardProgram, offeredStatus, programPhase,
   sameJoin, visiblePrograms,
 } from "../src/earlyAccess/programView.ts";
 import {
@@ -63,6 +63,21 @@ test("homeCardProgram invites only a confirmed, unblocked learner without a memb
   assert.equal(homeCardProgram(status(program({ blocked: true }))), null);
   assert.equal(homeCardProgram(status(program({ membership: member() }))), null);
   assert.equal(homeCardProgram(status(program({ state: "upcoming" }))), null);
+});
+
+test("offeredStatus: with AI off only people already in the AI programme keep it; other programmes and AI on are untouched", () => {
+  const all = status(
+    program({ id: "open" }),
+    program({ id: "seat", membership: member() }),
+    program({ id: "queue", membership: member({ status: "waitlist", waitlistPosition: 2 }) }),
+    program({ id: "left", membership: member({ status: "withdrawn" }) }),
+    program({ id: "out", membership: member({ status: "removed" }), blocked: true }),
+    program({ id: "other", featureKey: "another_feature" }),
+  );
+  assert.deepEqual(offeredStatus(all, false).programs.map(item => item.id), ["seat", "queue", "other"]);
+  assert.equal(offeredStatus(all, false).emailConfirmed, true);
+  assert.equal(offeredStatus(all, true), all);
+  assert.equal(homeCardProgram(offeredStatus(status(program()), false)), null);
 });
 
 test("admissionNotices shows an admission from the waitlist once", () => {
