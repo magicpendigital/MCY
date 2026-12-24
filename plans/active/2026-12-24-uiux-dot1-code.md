@@ -78,8 +78,19 @@ Lựa chọn khi viết mã, Owner có thể đổi:
 - Lưu vào tài khoản quá 8 giây thì coi là chưa lưu và cho đi tiếp; lỗi nào cũng báo "Kiểm tra mạng rồi thử lại", không hiện mã lỗi.
 
 ## 12. Cần duyệt
-- Câu thêm vào trang quyền riêng tư cho U1 (**nháp, chưa đưa vào `public/privacy.html`**, Owner ký trước khi phát hành), mục 1, sau "Check-in khi chưa đăng nhập": "**Phản hồi sau bài video khi chưa đăng nhập**: tên bài, mức cảm nhận chung, và vùng cơ thể kèm ghi chú của vùng nếu bạn chọn. Phần “Muốn nói thêm?” và nhịp buổi không được lưu lại sau khi đóng ứng dụng." Dòng nói về xoá ở mục 5 cũng nêu thêm "phản hồi sau bài video".
-- Gộp PR vào `main`: chỉ khi Owner yêu cầu.
+- Câu thêm vào trang quyền riêng tư cho U1 (**Owner duyệt 24/12, đã đưa vào `public/privacy.html`**), mục 1, sau "Check-in khi chưa đăng nhập": "**Phản hồi sau bài video khi chưa đăng nhập**: tên bài, mức cảm nhận chung, và vùng cơ thể kèm ghi chú của vùng nếu bạn chọn. Phần “Muốn nói thêm?” và nhịp buổi không được lưu lại sau khi đóng ứng dụng." Dòng nói về xoá ở mục 5 cũng nêu thêm "phản hồi sau bài video".
+- Gộp PR vào `main`: Owner yêu cầu 24/12 ("Gộp PR 16 vào main luôn").
+
+### Owner trả lời sau báo cáo đợt 1 (chat, 24/12/2026)
+
+| Việc | Trả lời | Làm ở đâu |
+|---|---|---|
+| Gộp PR 16 | "Gộp PR 16 vào main luôn" | PR này |
+| Câu thêm vào trang quyền riêng tư | Đồng ý | PR này |
+| Điều khoản 0.2, quyền riêng tư 0.8 (E1) | Đồng ý | PR sau: đổi mã phiên bản, cần migration; áp lên staging cần Owner yêu cầu riêng |
+| Thay bài cần vòng (D1) | "Theo phương án đề xuất" (phương án A). Chưa ai xác nhận đã xem video | PR sau |
+| Thêm vào màn hình chính cho bản web | Có làm | PR sau |
+| Câu 4–8 mục 6 kế hoạch triển khai | Theo phương án đề xuất | PR sau; câu 7 bảng không có đề xuất, cần hỏi lại |
 
 ## Progress
 - [x] 1 U1, U2, U5, U6
