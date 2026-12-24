@@ -50,7 +50,7 @@
 .mcy-rl-gone p { margin: 6px 0 0; font-size: 14px; }
 .mcy-rl-tick { display: flex; width: 52px; height: 52px; align-items: center; justify-content: center; margin: 4px 0 14px; border-radius: 50%; background: var(--color-sage-soft); color: var(--mcy-sage); font: 700 26px/1 var(--font-sans); }
 .mcy-rl-small-title { margin: 8px 0 10px; font: 700 12px/1.2 var(--font-sans); letter-spacing: 0.12em; color: var(--mcy-muted); }
-.mcy-rl-footer { display: flex; align-items: center; gap: 10px; padding: 12px 20px 16px; }
+.mcy-rl-footer { display: flex; box-sizing: border-box; height: 100%; align-items: center; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid #efece5; background: var(--color-canvas); }
 .mcy-rl-footer button { display: inline-flex; min-height: 52px; flex: 1; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px; border-radius: 999px; font: 700 15px/1.2 var(--font-sans); }
 .mcy-rl-footer button.ghost { border: 1px solid var(--color-border-strong); background: transparent; color: var(--mcy-ink); }
 .mcy-rl-footer button.primary { flex: 1.6; border: 1px solid var(--mcy-clay); background: var(--mcy-clay); color: #fff; box-shadow: var(--shadow-action); }
