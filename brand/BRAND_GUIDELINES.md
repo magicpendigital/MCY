@@ -29,6 +29,7 @@ The mark is an open, hand-drawn circular arc with a separate point. The open con
 - `assets/app-icon-master.svg` — square icon master with its own background.
 - `assets/app-icon-foreground.svg` + `assets/app-icon-background.svg` — layered icon source for adaptive platform exports.
 - `assets/favicon.svg` — heavier small-size drawing of the same geometry.
+- `../public/favicon.svg` — web tab icon (Owner 2026-12-24): a heavier ivory drawing on a rounded forest tile, readable on light and dark tab bars. It is only the tab icon; inside pages use the `mark-*` files.
 
 The arc and point are deliberately separate shapes. Keep their relative placement, opening direction, and visual weight. The SVG paths are the source artwork; do not trace them again for each placement. SVG wordmark `<text>` remains live text for editable previews. Outline the type only when exporting a fixed print asset, using the specified font and checking Vietnamese diacritics.
 

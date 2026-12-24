@@ -232,7 +232,8 @@ function LearnerPrototype() {
     return () => window.removeEventListener(AUTH_SIGN_IN_EVENT, start);
   }, []);
   useLayoutEffect(() => {
-    document.title = state.locale === "en-US" ? "A Little Yoga" : "Một chút yoga";
+    // Same Vietnamese title as index.html (Owner 24/12, D1-9 H2): search engines read the title after the app has drawn.
+    document.title = state.locale === "en-US" ? "A Little Yoga" : "Một chút yoga: bài yoga ngắn, miễn phí, tập tại nhà";
     document.documentElement.lang = state.locale === "en-US" ? "en" : "vi";
   }, [state.locale]);
   useLayoutEffect(() => {
