@@ -179,7 +179,8 @@ export function CheckinScreen() {
     const key = draftKey(state);
     const guestJournal = showsGuestJournal(state, hasStoredAuthSession());
     const step = lessonsStep({
-      key, savedKey: state.savedCheckin?.key ?? null, running: saving,
+      // An earlier save counts only while its record exists and is today's (not after a delete in Journey, not the next day).
+      key, savedKey: alreadyRecordedToday(state, key, todayLocalDate()) ? key : null, running: saving,
       inFlightKey: state.pendingCheckinPayload && state.backendStatus === "loading" ? checkinKey(state.userId, state.pendingCheckinPayload) : null,
       signedIn: state.signedIn, consent: state.saveFeedbackConsent, guestJournal,
     });
@@ -187,7 +188,7 @@ export function CheckinScreen() {
     if (step === "go") return false;
     if (state.signedIn) { void saveForLessons(); return true; }
     const entry = makeSnapshot("Ghi riêng", state.bodyStatus, state.preObservations);
-    setState(previous => previous.signedIn || previous.backendStatus === "loading" || !key || previous.savedCheckin?.key === key ? previous : ({
+    setState(previous => previous.signedIn || previous.backendStatus === "loading" || !key || alreadyRecordedToday(previous, key, entry.date) ? previous : ({
       ...previous, guestJournal: appendGuestEntry(previous.guestJournal, entry), savedCheckin: { key, entryId: entry.id },
     }));
     trackMeasure("checkin_save");

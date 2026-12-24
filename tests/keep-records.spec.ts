@@ -101,6 +101,46 @@ test("the same choices are never saved twice; a changed or a new check-in is", a
   await expect.poll(async () => (await stored(page)).map(entry => entry.status)).toEqual(["tired", "tired", "uncomfortable"]);
 });
 
+// The saved key alone does not count: the record must still be there and be today's.
+const tomorrow = () => new Date(Date.now() + 24 * 60 * 60 * 1000);
+async function lessonsAgain(page: Page) {
+  await nav(page, "Hôm nay");
+  await openCheckin(page);
+  await lessons(page);
+  await expect(discover(page)).toBeVisible();
+}
+async function deleteNewestRecord(page: Page) {
+  await nav(page, "Hành trình");
+  await current(page).locator(".mcy-snapshot-card .mcy-delete-link").click();
+  await page.getByRole("button", { name: "Xóa bản ghi", exact: true }).click();
+  await expect(current(page).locator(".mcy-journey-empty")).toBeVisible();
+}
+
+test("the same choices on a later day are saved again", async ({ page }) => {
+  await enterAsGuest(page);
+  await openCheckin(page);
+  await chooseStatus(page, "Mệt");
+  await lessons(page);
+  await expect(discover(page)).toBeVisible();
+  await page.clock.setFixedTime(tomorrow());
+  await lessonsAgain(page);
+  await expect(notice(page)).toHaveText("Đã lưu trên máy này.");
+  await expect.poll(async () => (await stored(page)).length).toBe(2);
+});
+
+test("the same choices are saved again after the record was deleted in Journey", async ({ page }) => {
+  await enterAsGuest(page);
+  await openCheckin(page);
+  await chooseStatus(page, "Mệt");
+  await lessons(page);
+  await expect(discover(page)).toBeVisible();
+  await deleteNewestRecord(page);
+  expect(await stored(page)).toEqual([]);
+  await lessonsAgain(page);
+  await expect(notice(page)).toHaveText("Đã lưu trên máy này.");
+  await expect.poll(async () => (await stored(page)).length).toBe(1);
+});
+
 test("nothing chosen, or the feeling part skipped, opens Khám phá without a record or a message", async ({ page }) => {
   await enterAsGuest(page);
   await openCheckin(page);
@@ -308,7 +348,7 @@ const userId = "66666666-6666-4666-8666-666666666666";
 const SAVE = "/save_my_checkin_for_current_user_with_current_consent";
 async function signIn(page: Page, wellbeing: boolean, onSave: (attempt: number) => "ok" | "fail" | Promise<"ok" | "fail"> = () => "ok") {
   const saves: Record<string, unknown>[] = [];
-  const session = { access_token: "fictional-keep-records-token", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "fictional-refresh", user: { id: userId, aud: "authenticated", role: "authenticated", email: "keep-records@example.test", email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: {}, user_metadata: {}, identities: [], created_at: "2026-01-01T00:00:00Z" } };
+  const session = { access_token: "fictional-keep-records-token", token_type: "bearer", expires_in: 604800, expires_at: Math.floor(Date.now() / 1000) + 604800, refresh_token: "fictional-refresh", user: { id: userId, aud: "authenticated", role: "authenticated", email: "keep-records@example.test", email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: {}, user_metadata: {}, identities: [], created_at: "2026-01-01T00:00:00Z" } };
   await page.addInitScript(auth => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(auth)), session);
   await page.route("https://mcy-playwright.invalid/**", async route => {
     const request = route.request();
@@ -346,6 +386,33 @@ test("signed in with consent: one save into the account, then Khám phá says so
   await expect(discover(page)).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
   expect(saves).toHaveLength(1);
+});
+
+test("signed in: the same choices are saved again on a later day, as a new record", async ({ page }) => {
+  const saves = await signIn(page, true);
+  await openCheckin(page);
+  await chooseStatus(page, "Mệt");
+  await lessons(page);
+  await expect(notice(page)).toHaveText("Đã lưu vào tài khoản.");
+  await page.clock.setFixedTime(tomorrow());
+  await lessonsAgain(page);
+  await expect(notice(page)).toHaveText("Đã lưu vào tài khoản.");
+  expect(saves).toHaveLength(2);
+  expect(saves[1].p_local_date).not.toBe(saves[0].p_local_date);
+  expect(saves[1].p_idempotency_key).not.toBe(saves[0].p_idempotency_key);
+});
+
+test("signed in: the same choices are saved again after the record was deleted in Journey", async ({ page }) => {
+  const saves = await signIn(page, true);
+  await page.route("https://mcy-playwright.invalid/**/delete_my_checkin", route => route.fulfill({ json: true }));
+  await openCheckin(page);
+  await chooseStatus(page, "Mệt");
+  await lessons(page);
+  await expect(notice(page)).toHaveText("Đã lưu vào tài khoản.");
+  await deleteNewestRecord(page);
+  await lessonsAgain(page);
+  await expect(notice(page)).toHaveText("Đã lưu vào tài khoản.");
+  expect(saves).toHaveLength(2);
 });
 
 test("signed in without consent: nothing is written and nothing claims it was", async ({ page }) => {
