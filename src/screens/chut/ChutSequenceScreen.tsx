@@ -22,6 +22,8 @@ import { chutRunSource, trackMeasureOnce } from "../../measure/measure";
 const COUNTDOWN_SECONDS = 3;
 const STALL_MS = 6000;
 const FRAME_TIMEOUT_MS = 12_000;
+// PL-14 (board PL17-23-14-31, Owner 24/12): a player that has not loaded after this long gets a status line; after FRAME_TIMEOUT_MS the cause is named.
+const OPENING_NOTE_MS = 3000;
 
 export function ChutSequenceHeader() {
   const flow = useFlow();
@@ -71,6 +73,8 @@ export function ChutSequenceScreen() {
   const [apiUnavailable, setApiUnavailable] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [autoAdvance, setAutoAdvance] = useState(() => loadChutMemory().autoAdvance);
   const [reducedMotion] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const frameHolder = useRef<HTMLDivElement | null>(null);
@@ -212,11 +216,17 @@ export function ChutSequenceScreen() {
     return () => window.clearTimeout(timer);
   }, [started, index]);
 
-  // An iframe that never loads is treated like a missing connection.
+  // PL-14: an iframe that has not loaded after 3 s shows "Đang mở video…"; after 12 s it is either a missing connection (the browser says
+  // offline) or a player that does not answer while the network is up, and each gets its own line.
   useEffect(() => {
-    if (!started || loadedFrame === frameKey) return;
-    const timer = window.setTimeout(() => setOffline(true), FRAME_TIMEOUT_MS);
-    return () => window.clearTimeout(timer);
+    if (!started || loadedFrame === frameKey) { setOpening(false); return; }
+    const note = window.setTimeout(() => setOpening(true), OPENING_NOTE_MS);
+    const timer = window.setTimeout(() => {
+      setOpening(false);
+      if (typeof navigator !== "undefined" && navigator.onLine === false) setOffline(true);
+      else setUnreachable(true);
+    }, FRAME_TIMEOUT_MS);
+    return () => { window.clearTimeout(note); window.clearTimeout(timer); };
   }, [started, loadedFrame, frameKey]);
 
   useEffect(() => () => { player.current?.stop(); }, []);
@@ -231,6 +241,7 @@ export function ChutSequenceScreen() {
     if (!clip) return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) { setOffline(true); return; }
     setOffline(false);
+    setUnreachable(false);
     recordLessonOpened({ courseId: clip.courseId, lessonId: clip.lessonId });
     trackMeasureOnce(`chut-start:${getChutRun()?.id ?? "none"}`, "lesson_start", { source: chutRunSource(getChutRun()) });
     setFrameIndex(index);
@@ -239,6 +250,7 @@ export function ChutSequenceScreen() {
   };
   const retry = () => {
     setOffline(false);
+    setUnreachable(false);
     if (!started) { play(); return; }
     setLoadedFrame(null);
     setFrameNonce(value => value + 1);
@@ -265,14 +277,19 @@ export function ChutSequenceScreen() {
     {programmeDay && !sequence.fallback && programmeRepeated && <p className="mcy-chut-fallback" role="note" data-testid="programme-repeated">{msg(state.locale, "programme.sequence.repeated")}</p>}
     {clip ? <>
       <div ref={frameHolder} className={`mcy-chut-video mcy-chut-video-${(started && frameClip ? frameClip : clip).lesson.orientation}`} data-testid="chut-video">
-        {started && frameClip && !offline
+        {started && frameClip && !offline && !unreachable
           ? <iframe key={frameKey} data-clip={frameClip.lessonId} title={frameClip.lesson.title} src={`https://www.youtube-nocookie.com/embed/${frameClip.lesson.youtubeId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`} loading="eager" allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" onLoad={() => setLoadedFrame(frameKey)} allowFullScreen />
           : <button type="button" className="mcy-chut-play" onClick={play} aria-label={`Phát bài học: ${clip.lesson.title}`}>
             <Poster youtubeId={clip.lesson.youtubeId} title={clip.lesson.title} duration={clip.lesson.duration} />
             <span className="mcy-chut-play-label"><PlayIcon aria-hidden="true" />Phát</span>
           </button>}
       </div>
-      {offline && <div className="mcy-chut-offline" role="alert"><p>Chưa có mạng nên chưa phát được video. Bạn thử lại khi có mạng.</p><button type="button" className="mcy-chut-secondary" onClick={retry}>Thử lại</button></div>}
+      {opening && !offline && !unreachable && <p className="mcy-chut-opening" role="status" data-testid="chut-opening">Đang mở video…</p>}
+      {(offline || unreachable) && <div className="mcy-chut-offline" role="alert">
+        <p>{offline ? "Chưa có mạng. Kết nối rồi thử lại." : "Chưa mở được video từ YouTube."}</p>
+        <button type="button" className="mcy-chut-secondary" onClick={retry}>Thử lại</button>
+        {!offline && frameClip && <a className="mcy-chut-secondary" href={`https://www.youtube.com/watch?v=${encodeURIComponent(frameClip.lesson.youtubeId)}`} target="_blank" rel="noopener noreferrer">Mở trên YouTube</a>}
+      </div>}
       <div className="mcy-chut-progress" data-testid="chut-progress"><strong aria-live="polite">Bài {index + 1} trên {clips.length}</strong><span>còn khoảng {remainingLabel(clips, index)}</span></div>
       <h2 className="mcy-chut-clip-title">{clip.lesson.title}</h2>
       {!started && <p className="mcy-chut-hint">Bạn tự bấm Phát ở bài đầu</p>}
