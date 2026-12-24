@@ -76,6 +76,7 @@ export const suites = {
     "test:guest-journal",
     "test:checkin-record",
     "test:back-button",
+    "test:reflection-notice",
     "test:chut",
     "test:chut-rules",
     "test:chut-resolve",

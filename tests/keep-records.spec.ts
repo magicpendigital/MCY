@@ -222,6 +222,85 @@ test("with blocked storage the reflection screens promise nothing beyond this ap
   await expect(page.locator(".mcy-sync-page .mcy-state-pill")).toHaveText("CHỈ GIỮ TẠM TRONG PHIÊN");
 });
 
+// ---- D1-3b (board approved by the Owner 24/12/2026): from "Khó chịu hơn" to the pain screen ----
+const PAIN = "Tôi đang đau hoặc khó chịu";
+const painLink = (page: Page) => current(page).getByRole("button", { name: PAIN });
+const painNotice = (page: Page) => current(page).getByTestId("pain-saved-notice");
+
+for (const width of [320, 390]) test(`the warning and the pain link sit right under the four answers, only for “Khó chịu hơn”, at ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+  await openReflection(page);
+  await expect(painLink(page)).toHaveCount(0);
+  for (const answer of ["Dễ chịu hơn", "Như cũ", "Chưa rõ"]) {
+    await current(page).getByRole("button", { name: answer, exact: true }).click();
+    await expect(painLink(page)).toHaveCount(0);
+    await expect(current(page).locator(".mcy-alert")).toHaveCount(0);
+  }
+  await current(page).getByRole("button", { name: "Khó chịu hơn", exact: true }).click();
+  await expect(painLink(page)).toBeVisible();
+  const box = async (locator: ReturnType<Page["locator"]>) => (await locator.boundingBox())!;
+  const answers = await box(current(page).locator(".mcy-reflection-grid")), alert = await box(current(page).locator(".mcy-alert"));
+  const link = await box(painLink(page)), pace = await box(current(page).getByRole("heading", { name: /Nhịp buổi này/ }));
+  expect(alert.y).toBeGreaterThanOrEqual(answers.y + answers.height);
+  expect(alert.y - answers.y - answers.height).toBeLessThanOrEqual(16);
+  expect(link.y).toBeGreaterThanOrEqual(alert.y + alert.height);
+  expect(link.y + link.height).toBeLessThanOrEqual(pace.y);
+  expect(link.height).toBeGreaterThanOrEqual(48);
+  expect(link.height).toBeLessThan(60);
+  expect(link.x + link.width).toBeLessThanOrEqual(width);
+  // Changing the answer takes both away again, and nothing was written.
+  await current(page).getByRole("button", { name: "Như cũ", exact: true }).click();
+  await expect(painLink(page)).toHaveCount(0);
+  expect(await stored(page)).toEqual([]);
+});
+
+test("a guest's pain link records the answer once, even on a double tap, then takes the place of the reflection", async ({ page }) => {
+  await openReflection(page);
+  await current(page).getByRole("button", { name: "Khó chịu hơn", exact: true }).click();
+  await current(page).locator(".mcy-note-label textarea").fill("Ghi chú thử nghiệm");
+  await painLink(page).dblclick();
+  await expect(current(page).getByTestId("chut-pain")).toBeVisible();
+  await expect(painNotice(page)).toHaveText("Đã lưu trên máy này.");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(async () => (await stored(page)).map(entry => [entry.kind, entry.outcome])).toEqual([["Sau tập", "Khó chịu hơn"]]);
+  expect(JSON.stringify(await stored(page))).not.toContain("Ghi chú thử nghiệm");
+  // Back goes to the lesson, not to an emptied form.
+  await page.getByRole("button", { name: "Quay lại", exact: true }).click();
+  await expect(current(page).locator(".mcy-reflection-page")).toHaveCount(0);
+  await expect(current(page).getByRole("heading", { level: 1, name: "Một chút chuyển động nhẹ" })).toBeVisible();
+  // The pain screen opened from Hôm nay later claims nothing about a save.
+  await page.reload();
+  await enterAsGuest(page);
+  await current(page).getByRole("button", { name: PAIN }).click();
+  await expect(current(page).getByTestId("chut-pain")).toBeVisible();
+  await expect(painNotice(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Quay lại", exact: true }).click();
+  await nav(page, "Hành trình");
+  await expect(page.locator(".mcy-snapshot-card")).toContainText("Cảm nhận chung sau buổi: Khó chịu hơn");
+  expect(await stored(page)).toHaveLength(1);
+});
+
+test("the pain screen opened from Hôm nay in the same run does not repeat the saved line", async ({ page }) => {
+  await openReflection(page);
+  await current(page).getByRole("button", { name: "Khó chịu hơn", exact: true }).click();
+  await painLink(page).click();
+  await expect(painNotice(page)).toBeVisible();
+  await current(page).getByRole("button", { name: "Về Hôm nay" }).click();
+  await expect(current(page).getByTestId("chut-card")).toBeVisible();
+  await current(page).getByRole("button", { name: PAIN }).click();
+  await expect(current(page).getByTestId("chut-pain")).toBeVisible();
+  await expect(painNotice(page)).toHaveCount(0);
+});
+
+test("with blocked storage the pain screen still opens and says the answer is temporary", async ({ page }) => {
+  await blockStorage(page);
+  await openReflection(page);
+  await current(page).getByRole("button", { name: "Khó chịu hơn", exact: true }).click();
+  await painLink(page).click();
+  await expect(current(page).getByTestId("chut-pain")).toBeVisible();
+  await expect(painNotice(page)).toHaveText("Đã ghi tạm, sẽ mất khi đóng app.");
+});
+
 // ---- Signed in ----
 const userId = "66666666-6666-4666-8666-666666666666";
 const SAVE = "/save_my_checkin_for_current_user_with_current_consent";

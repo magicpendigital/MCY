@@ -133,6 +133,7 @@ const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
   chutSequence: { id: "chut-sequence", header: () => <ChutSequenceHeader />, headerHeight: 55, render: () => <ChutSequenceScreen /> },
   chutEnd: { id: "chut-end", header: () => <Header />, headerHeight: 55, render: () => <ChutEndScreen /> },
   chutPain: { id: "chut-pain", header: () => <Header back />, headerHeight: 55, render: () => <ChutPainScreen /> },
+  chutPainAfterReflection: { id: "chut-pain", header: () => <Header back />, headerHeight: 55, render: () => <ChutPainScreen afterReflection /> },
   // U3 (board AI9 screen 3): a sentence about self-harm, found on the device or by the server, opens the stop screen's self-harm branch.
   chutPainSelfHarm: { id: "chut-pain-self-harm", header: () => <Header back />, headerHeight: 55, render: () => <ChutPainScreen stopKind="self_harm" /> },
   programme: { id: "programme", header: () => <Header back />, headerHeight: 55, render: () => <ProgrammeScreen /> },

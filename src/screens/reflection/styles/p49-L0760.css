@@ -2,3 +2,5 @@
 .mcy-sync-card > strong { color:#34523b; font:20px var(--font-editorial); }
 .mcy-sync-card > p { margin:0; color:#68796b; font-size:10px; line-height:1.5; }
 .mcy-sync-page > .mcy-action.secondary { margin-top:9px; }
+/* D1-3b (Owner 24/12/2026): the way to the pain screen, under the warning; the warning already sets it apart. */
+.mcy-reflection-page .mcy-reflection-pain { margin: -6px 0 -10px; border-top: 0; }
