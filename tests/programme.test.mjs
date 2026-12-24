@@ -7,10 +7,13 @@ import {
   PROGRAMME_DAY_DEFS, PROGRAMME_ENABLED, PROGRAMME_KEY, buildProgrammeDay, dayHeading, dayStatus, doneDays, isCalendarDay, isDone, isFinished,
   isProgrammeDay, isStarted, markDayDone, nextDay, parseProgramme, programmeClipRefs, restart, serializeProgramme,
 } from "../src/chut/programme.ts";
+import { approvedBundle } from "../src/courses/bundledApproved.ts";
 
 // "7 ngày làm quen" (plan 2026-12-15-seven-day-programme, drawing CP1 approved by the Owner 15/12). Fictional catalogue entries plus
 // the bundled and the published free catalogues; hostile storage values; the next-day, finished and restart rules.
 const published = JSON.parse(readFileSync(new URL("./fixtures/published-catalog-2026-12-12.json", import.meta.url), "utf8")).courses;
+// What the app really carries when there is no published snapshot (PL-05): the 15 approved clips, not the whole source.
+const bundled = approvedBundle(FREE_COURSES);
 const lesson = (id, duration = "0:40", visibility = "unlisted") => ({ id, title: `Bài ${id}`, youtubeId: `yt${id}`, duration, visibility, orientation: "portrait" });
 const course = (id, lessons) => ({ id, title: id, lessons });
 const ref = clip => `${clip.courseId}/${clip.lessonId}`;
@@ -33,7 +36,7 @@ test("the key, the switch and the seven days match the approved plan", () => {
   assert.equal(dayHeading(8), "");
 });
 
-for (const [name, courses] of [["bundled", FREE_COURSES], ["published snapshot", published]]) {
+for (const [name, courses] of [["bundled", bundled], ["published snapshot", published]]) {
   test(`every programme day resolves to two real clips on the ${name} catalogue, none missing, none repeated`, () => {
     const seen = [];
     PROGRAMME_DAY_DEFS.forEach(def => {
@@ -50,10 +53,26 @@ for (const [name, courses] of [["bundled", FREE_COURSES], ["published snapshot",
       assert.equal(day.totalSeconds, day.clips.reduce((total, clip) => total + clip.seconds, 0));
       seen.push(...day.clips.map(ref));
     });
-    // Board D1-4 plan A (Owner 24/12): 01 closes the back list, so it is on day 6 as well as day 7. No other clip repeats.
-    assert.deepEqual(seen.filter((item, index) => seen.indexOf(item) !== index), ["gentle/01"], "a clip is used on two days");
+    // Teacher's days (Owner 24/12): fourteen different clips. The reserve slices the bundled catalogue shows keep board D1-4
+    // plan A, where 01 closes the back list and so is on day 6 as well as day 7.
+    const repeats = seen.filter((item, index) => seen.indexOf(item) !== index);
+    assert.deepEqual(repeats, courses === published ? [] : ["gentle/01"], "a clip is used on two days");
   });
 }
+
+test("the published catalogue gives each day the teacher's two clips; a missing one brings back the reserve slice", () => {
+  const ids = day => buildProgrammeDay(published, day).clips.map(item => item.lesson.youtubeId);
+  const byId = new Map(published.flatMap(item => item.lessons.map(entry => [entry.id, entry.youtubeId])));
+  const wanted = [["14", "video-poses-29"], ["video-0087e0c7254e446b", "video-c611b2684f0e4f4b"], ["02", "17"],
+    ["video-edcf93bcee7e447f", "video-30dbf3b8bb344adc"], ["video-2bf63ced35074830", "video-bf3dbbabed5c4fc6"],
+    ["video-95b570a0bfae4ecf", "video-poses-20"], ["01", "video-6adbdffc01814e54"]];
+  wanted.forEach((pair, index) => assert.deepEqual(ids(index + 1), pair.map(id => byId.get(id)), `day ${index + 1}`));
+  // Without one of day 2's own clips the whole day is the reserve (04 · Bò mèo), never a mix of the two lists.
+  const without = published.map(item => ({ ...item, lessons: item.lessons.filter(entry => entry.id !== "video-c611b2684f0e4f4b") }));
+  const day = buildProgrammeDay(without, 2);
+  assert.equal(day.fallback, false);
+  assert.deepEqual(day.clips.map(item => item.lessonId), ["04", "video-poses-27"]);
+});
 
 test("days 1–4 are the first two clips of each area (the CL1 short version) and days 5–7 the next two", () => {
   const byId = Object.fromEntries(CHUT_REGIONS.map(region => [region.id, region.clips.map(clip => `${clip.courseId}/${clip.lessonId}`)]));
@@ -87,7 +106,7 @@ test("an area with too few clips starts again from its first clips and says so",
 });
 
 test("a clip missing from the catalogue gives the two gentle fallback clips and says so", () => {
-  const sparse = FREE_COURSES.map(item => ({ ...item, lessons: item.lessons.filter(entry => !(item.id === "gentle" && entry.id === "07")) }));
+  const sparse = bundled.map(item => ({ ...item, lessons: item.lessons.filter(entry => !(item.id === "gentle" && entry.id === "07")) }));
   const day1 = buildProgrammeDay(sparse, 1);
   assert.equal(day1.fallback, true);
   assert.equal(day1.repeated, false);
@@ -99,7 +118,7 @@ test("a clip missing from the catalogue gives the two gentle fallback clips and 
 });
 
 test("a hidden (private) clip is treated as missing", () => {
-  const hidden = FREE_COURSES.map(item => ({ ...item, lessons: item.lessons.map(entry => item.id === "gentle" && entry.id === "06" ? { ...entry, visibility: "private" } : entry) }));
+  const hidden = bundled.map(item => ({ ...item, lessons: item.lessons.map(entry => item.id === "gentle" && entry.id === "06" ? { ...entry, visibility: "private" } : entry) }));
   assert.equal(buildProgrammeDay(hidden, 1).fallback, true);
 });
 

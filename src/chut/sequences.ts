@@ -48,7 +48,8 @@ export function clipSeconds(duration: string): number {
 function find(courses: readonly FreeCourse[], ref: ChutClipRef): { courseId: string; lesson: CourseLesson } | null {
   const own = courses.find(course => course.id === ref.courseId)?.lessons.find(item => item.id === ref.lessonId);
   if (own) return { courseId: ref.courseId, lesson: own };
-  const movedId = `video-${ref.courseId}-${ref.lessonId}`;
+  // A lesson the teacher wrote keeps its id ("video-…") in whichever group holds it; an imported one gets the long form.
+  const movedId = ref.lessonId.startsWith("video-") ? ref.lessonId : `video-${ref.courseId}-${ref.lessonId}`;
   for (const course of courses) {
     const lesson = course.lessons.find(item => item.id === movedId);
     if (lesson) return { courseId: course.id, lesson };
