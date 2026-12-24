@@ -2,9 +2,10 @@
 // each /tap/<slug> page, from the Owner-approved mock (29/11). Uses the bundled fonts from @fontsource (embedded as
 // data URLs, no network). The image says "Vài phút" rather than a minute count, so it never goes stale when the
 // catalog changes. Run: node scripts/make-invite-previews.mjs (Windows: MCY_PLAYWRIGHT_CHANNEL=msedge).
-import { readFileSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { fontCss } from "./bundled-fonts.mjs";
 
 const TOPICS = [
   { slug: "co-vai", label: "Cổ và vai" },
@@ -12,15 +13,6 @@ const TOPICS = [
   { slug: "hong-chan", label: "Hông và chân" },
   { slug: "toan-than", label: "Toàn thân" },
 ];
-
-function fontCss(pkg, weight) {
-  const dir = new URL(`../node_modules/@fontsource/${pkg}/`, import.meta.url);
-  const css = readFileSync(new URL(`${weight}.css`, dir), "utf8");
-  return css.replace(/url\(\.\/files\/([^)]+\.woff2)\) format\('woff2'\)(, url\([^)]+\) format\('woff'\))?/g, (_, file) => {
-    const data = readFileSync(new URL(`files/${file}`, dir)).toString("base64");
-    return `url(data:font/woff2;base64,${data}) format('woff2')`;
-  });
-}
 
 const FONTS = [fontCss("source-serif-4", 400), fontCss("source-serif-4", 600), fontCss("roboto", 400), fontCss("roboto", 500)].join("\n");
 
