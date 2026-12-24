@@ -66,6 +66,7 @@ Thời lượng là ước tính; "Từ" = ngày bắt đầu chờ. **Nguồn**
 - **Bằng chứng:** fixture không chứng minh RLS, ghi có xác thực hay thiết bị; mca chỉ giao theo giao thức mục 8.2 kế hoạch chủ.
 
 ## 5. Lỗi và ý tưởng còn mở
+- **Đợt 2 UI/UX + 7 ngày (24/12, [phiếu](plans/active/2026-12-24-uiux-dot2.md)):** PR 22 đã gộp `main` `bcc081a` (bài cần vòng đã thay, manifest "thêm vào màn hình chính"; việc xem 4 video không được xác nhận riêng). **Owner 24/12:** đưa bài đọc lên web, giảng viên soạn đứng tên (cần bản vẽ trước); xóa bài đọc cũ, bài video chuyển sang giảng viên Huyền My (máy chủ: 58/58 video đang hiện, 7 khóa, 14 bài đọc đã đứng tên GV; còn 1 bài MCY tên "test" đang ẩn). Máy chủ cấm xóa phiên bản: **Owner tắt 9 bài đọc** ở Cá nhân → Hiển thị cho học viên; chương trình 7 ngày đổi sang 14 bài của GV, Owner cho gộp PR 24 ngày 24/12 ([phiếu](plans/active/2026-12-24-seven-day-teacher-lessons.md)); Owner tự đổi ô website trên GitHub; **khi bắt đầu truyền thông sẽ chuyển repo sang private** (trước đó phải xử lý: bảo vệ `main`, phút CI, triển khai Vercel). Mục "Đợt 2" và "xóa hết bài" trong dòng Đợt 1 ở mục 4 đã cũ, theo dòng này.
 - **CI:** `main` xanh đủ 5 check ở `fce2be6` (20/12); `test:chut-intent` đôi khi đỏ khi máy tải; 3 rehearsal đỏ ([backlog](plans/backlog/2026-12-03-red-rehearsals.md)); `content-hub.spec.ts:209` đã lỗi sẵn.
 - `tests/mobile-runtime.spec.ts` "Carousel preserves momentum…" chập chờn trên Windows/Edge khi tải: sửa cần Owner cho đụng runtime (không làm yếu test).
 - mca: job lỗi từng xoá worktree chưa commit (15/11): lấy diff ngay.

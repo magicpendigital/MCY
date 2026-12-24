@@ -3,7 +3,7 @@ import { CHUT_FALLBACK_CLIPS, CHUT_MIN_CLIPS, CHUT_REGIONS, resolveChutClips, ty
 
 // "7 ngày làm quen" (plan 2026-12-15-seven-day-programme, drawing CP1 approved by the Owner 15/12; the Owner answered "theo đề
 // xuất" to the open questions: days built as below, no measurement, no account sync, invite point after N1/N2). Seven days, each
-// the same area as a Chút sequence and two clips of that area's approved list. Progress lives on this device only, under one key.
+// an area of a Chút sequence and two of the teacher's published clips. Progress lives on this device only, under one key.
 // A day counts as done only when both of its clips were watched. There is no streak, no reminder, no calendar: the "next" day is
 // the lowest day not done yet, and days may be practised in any order.
 // This file is pure: it imports only types and other pure modules, so the Node unit test can load it directly.
@@ -23,18 +23,26 @@ export type ProgrammeDayDef = {
   from: number;
   /** Name of the day, shown after "Ngày N · ". */
   title: string;
+  /** The day's own two clips. `regionId` and `from` above are the reserve, used when one of these is not in the catalogue. */
+  clips: readonly [ChutClipRef, ChutClipRef];
 };
 
-/** Plan section 3: days 1–4 take the first two clips of each area (the CL1 "short version"), days 5–7 the next two of
- * neck-shoulders, back and whole-body. Hips-legs has only three clips, so it is used once. */
+const clip = (courseId: string, lessonId: string): ChutClipRef => ({ courseId, lessonId });
+const BASICS = "a6e1a1872f1b4ae4"; // "Hướng dẫn các tư thế Yoga cơ bản cho người mới bắt đầu"
+const EVENING = "961a16a7c07b475a"; // "Yoga phục hồi & thư giãn sâu cuối ngày"
+
+/** Owner 24/12: the days are picked from the teacher's published lessons (plan 2026-12-24-seven-day-teacher-lessons):
+ * fourteen different clips, none that asks for a ring, brick or wall, none whose title promises a health result.
+ * `regionId` + `from` keep the earlier approved slice as the reserve: days 1–4 the first two clips of each area, days 5–7
+ * the next two of neck-shoulders, back and whole-body. The reserve is what the bundled catalogue shows. */
 export const PROGRAMME_DAY_DEFS: readonly ProgrammeDayDef[] = [
-  { day: 1, regionId: "neck-shoulders", from: 0, title: "Cổ và vai" },
-  { day: 2, regionId: "back", from: 0, title: "Lưng" },
-  { day: 3, regionId: "hips-legs", from: 0, title: "Hông và chân" },
-  { day: 4, regionId: "whole-body", from: 0, title: "Toàn thân" },
-  { day: 5, regionId: "neck-shoulders", from: 2, title: "Cổ và vai, bài khác" },
-  { day: 6, regionId: "back", from: 2, title: "Lưng, bài khác" },
-  { day: 7, regionId: "whole-body", from: 2, title: "Toàn thân, nhẹ nhàng khép lại" },
+  { day: 1, regionId: "neck-shoulders", from: 0, title: "Cổ và vai", clips: [clip("gentle", "14"), clip("poses", "29")] },
+  { day: 2, regionId: "back", from: 0, title: "Lưng", clips: [clip(BASICS, "video-0087e0c7254e446b"), clip("poses", "video-c611b2684f0e4f4b")] },
+  { day: 3, regionId: "hips-legs", from: 0, title: "Hông và chân", clips: [clip("gentle", "02"), clip("gentle", "17")] },
+  { day: 4, regionId: "whole-body", from: 0, title: "Toàn thân", clips: [clip("gentle", "video-edcf93bcee7e447f"), clip(BASICS, "video-30dbf3b8bb344adc")] },
+  { day: 5, regionId: "neck-shoulders", from: 2, title: "Cổ và vai, bài khác", clips: [clip("poses", "video-2bf63ced35074830"), clip("poses", "video-bf3dbbabed5c4fc6")] },
+  { day: 6, regionId: "back", from: 2, title: "Lưng, bài khác", clips: [clip(BASICS, "video-95b570a0bfae4ecf"), clip("poses", "20")] },
+  { day: 7, regionId: "whole-body", from: 2, title: "Toàn thân, nhẹ nhàng khép lại", clips: [clip("gentle", "01"), clip(EVENING, "video-6adbdffc01814e54")] },
 ];
 
 export function isProgrammeDay(day: unknown): day is number {
@@ -71,15 +79,18 @@ export function programmeClipRefs(def: ProgrammeDayDef, region: ChutRegion): { r
   return { refs, repeated };
 }
 
-/** The two clips of `day`, or null for a day outside 1–7. A clip missing from `courses` (or hidden) gives the two gentle
- * fallback clips and `fallback: true`, as Chút does. `regions` is for tests. */
+/** The two clips of `day`, or null for a day outside 1–7. When one of the day's own clips is missing from `courses` (or
+ * hidden), the day uses the reserve slice of its area; when that is short too, it gives the two gentle fallback clips and
+ * `fallback: true`, as Chút does. `regions` is for tests. */
 export function buildProgrammeDay(courses: readonly FreeCourse[], day: number, regions: readonly ChutRegion[] = CHUT_REGIONS): ProgrammeDay | null {
   const def = programmeDayDef(day);
   if (!def) return null;
   const region = regions.find(item => item.id === def.regionId);
   if (!region) return null;
-  const { refs, repeated } = programmeClipRefs(def, region);
-  let clips = resolveChutClips(courses, refs);
+  const own = resolveChutClips(courses, def.clips);
+  const reserve = own.length === PROGRAMME_CLIPS_PER_DAY ? null : programmeClipRefs(def, region);
+  let clips = reserve ? resolveChutClips(courses, reserve.refs) : own;
+  const repeated = reserve?.repeated ?? false;
   let fallback = false;
   if (clips.length < CHUT_MIN_CLIPS) {
     fallback = true;
