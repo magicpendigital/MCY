@@ -4,6 +4,8 @@
 .mcy-journey-empty p { margin: 0 0 6px; color: #45554b; font-size: 15px; line-height: 1.55; }
 .mcy-journey-empty small { color: var(--mcy-muted); font-size: 13.5px; line-height: 1.5; }
 .mcy-journey-empty .mcy-action { width: 100%; }
+/* D1-3 (Owner 24/12/2026): the quiet way to practise under the main button. */
+.mcy-journey-empty .mcy-journey-empty-practise { width: 100%; min-height: 44px; margin: 0; }
 /* X0 (plan 2026-11-29): week card on top, folded tools, today-empty card, quiet empty days in the strip. */
 .mcy-journey-page > .mcy-week { margin: 4px 0 14px; }
 .mcy-journey-fold { margin-top: 10px; }

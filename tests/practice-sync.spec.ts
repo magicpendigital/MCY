@@ -116,6 +116,18 @@ test("with the consent, a Chút session and its answer go to the account under o
   expect(fixture.unexpected).toEqual([]);
 });
 
+test("D1-3: a signed-in learner also gets the pain link after Khó chịu hơn, and opening it sends nothing", async ({ page }) => {
+  const fixture = await backend(page);
+  await openHome(page);
+  await watchOneAndAnswer(page, "Khó chịu hơn");
+  await expect.poll(() => saves(fixture.calls).length).toBe(2);
+  await current(page).getByTestId("chut-end").getByRole("button", { name: "Tôi đang đau hoặc khó chịu" }).click();
+  await expect(current(page).getByTestId("chut-pain")).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(saves(fixture.calls)).toHaveLength(2);
+  expect(fixture.unexpected).toEqual([]);
+});
+
 test("Bỏ qua keeps its promise: the session row goes to the account without an answer", async ({ page }) => {
   const fixture = await backend(page);
   await openHome(page);
