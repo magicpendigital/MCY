@@ -69,8 +69,8 @@ Xét: iOS 15 (header không đụng mã client), Android (Capacitor tải tệp 
 - Chờ Owner: chữ huy hiệu staff khớp hiện trạng (mục 4); gộp PR khi CI xanh.
 
 ## Progress
-- [ ] 1. Test fail trước
-- [ ] 2. PL-22
-- [ ] 3. PL-24 header
-- [ ] 4. mailto
-- [ ] 5. Cổng và PR
+- [x] 1. Test fail trước
+- [x] 2. PL-22
+- [x] 3. PL-24 header
+- [x] 4. mailto
+- [ ] 5. Cổng và PR (cổng cục bộ PASS; CI và kiểm Preview chờ)
