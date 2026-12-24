@@ -174,7 +174,7 @@ export default function CourseDetailScreen({
         <p>{msg(locale, "course.info.progressText")}</p>
       </InfoButton>
     </div>
-    <div className="mcy-course-detail-meta"><span>{formatMessage(locale, "discover.courseLessons", { count: course.lessons.length })}</span><span>{msg(locale, "discover.youtubeLabel")}</span><span>{locale === "en-US" ? "Channel · Một chút yoga" : "Kênh · Một chút yoga"}</span></div>
+    <div className="mcy-course-detail-meta"><span>{formatMessage(locale, "discover.courseLessons", { count: course.lessons.length })}</span><span>{msg(locale, "discover.youtubeLabel")}</span></div>
     {locale === "en-US" && <p className="mcy-locale-note">{msg(locale, "course.englishNote")}</p>}
     <section className="mcy-course-featured" ref={featuredRef} aria-label={locale === "en-US" ? "Selected lesson" : "Bài học đang chọn"}>
       <div className={`mcy-course-video mcy-course-video-${lesson.orientation}`} data-testid="course-video">
@@ -195,7 +195,8 @@ export default function CourseDetailScreen({
         </button>
         : lesson.byline && <p className="mcy-course-byline" data-testid="lesson-byline">{lesson.byline}</p>}
       <div className="mcy-course-player-feedback">
-        {isLessonPlayerOpen && playerStatus !== "idle" && <p className="mcy-course-player-status" data-testid="course-player-status" data-state={playerStatus} role={playerStatus === "timeout" ? "alert" : "status"}>{msg(locale, playerStatus === "loading" ? "course.playerLoading" : playerStatus === "frame-loaded" ? "course.playerFrameLoaded" : "course.playerLoadFailed")}</p>}
+        {/* Board D1-7 (F): only loading and "could not load" are said here; the "i" sheet explains playback progress. */}
+        {isLessonPlayerOpen && (playerStatus === "loading" || playerStatus === "timeout") && <p className="mcy-course-player-status" data-testid="course-player-status" data-state={playerStatus} role={playerStatus === "timeout" ? "alert" : "status"}>{msg(locale, playerStatus === "loading" ? "course.playerLoading" : "course.playerLoadFailed")}</p>}
         {isLessonPlayerOpen && <div className="mcy-course-player-recovery">
           <button className="mcy-course-player-help-trigger" type="button" aria-expanded={playerHelpOpen} aria-controls={`course-player-help-${lesson.id}`} onClick={() => setPlayerHelpOpen(open => !open)}>
             <InfoCircledIcon />{locale === "en-US" ? "Having trouble with the video?" : "Video gặp sự cố khi phát?"}
@@ -217,7 +218,6 @@ export default function CourseDetailScreen({
             {msg(locale, "course.nextLesson")}<ArrowRightIcon aria-hidden="true" />
           </button>
         </nav>
-        {isLessonPlayerOpen && trackingState === "active" && <p className="mcy-course-tracking-note" data-testid="course-tracking-note">{locale === "en-US" ? "Playback progress is remembered on this device only." : "Tiến độ phát được ghi nhớ trên thiết bị này, không gửi đi."}</p>}
         {isLessonPlayerOpen && <div className="mcy-course-reflection-prompt" data-completed={lessonCompleted}>
           {lessonCompleted && <p className="mcy-course-complete" role="status" data-testid="course-complete">{locale === "en-US" ? "You have watched this lesson to the end." : "Bạn đã xem hết bài này."}</p>}
           {lessonCompleted
@@ -238,7 +238,7 @@ export default function CourseDetailScreen({
     </section>
     {locale !== "en-US" && course.guidance && <section className="mcy-course-guidance" aria-labelledby="course-guidance-heading" data-testid="course-guidance" data-open={guidanceOpen}>
       {/* Board AI13: the safety section moves above the list and starts collapsed; its running heading and lists are unchanged. */}
-      <h2 id="course-guidance-heading"><button type="button" className="mcy-course-guidance-toggle" aria-expanded={guidanceOpen} aria-controls="course-guidance-body" onClick={() => setGuidanceOpen(open => !open)}>Lợi ích và lưu ý<ChevronDownIcon aria-hidden="true" /></button></h2>
+      <h2 id="course-guidance-heading"><button type="button" className="mcy-course-guidance-toggle" aria-expanded={guidanceOpen} aria-controls="course-guidance-body" onClick={() => setGuidanceOpen(open => !open)}>Lưu ý an toàn và lợi ích<ChevronDownIcon aria-hidden="true" /></button></h2>
       <div id="course-guidance-body" hidden={!guidanceOpen}>
         {/* Owner 30/11: the label shows only when the Owner switched "expert reviewed" on for this exact version; when it is off there is no label and no note. */}
         {course.guidance.reviewed && <p className="mcy-course-guidance-expert" role="note"><strong>Chuyên gia đã thẩm định</strong><span>Phần này đã được chuyên gia xem lại. Vẫn là gợi ý chung, không phải lời khuyên y tế.</span></p>}

@@ -169,7 +169,8 @@ export function ChutEndScreen() {
       setSaved(true);
     }
     setAnswered(choice);
-    if (!stoppedEarly) maybeInvite();
+    // D1-3 C2 (Owner 24/12/2026): after "Khó chịu hơn" no account invitation covers the way to the pain screen.
+    if (!stoppedEarly && choice !== "Khó chịu hơn") maybeInvite();
   };
 
   const goHome = () => { keyboard.hide(); finishAtAuthDestination(flow, routes, "home"); };
@@ -198,6 +199,7 @@ export function ChutEndScreen() {
       ? <>
         <div className="mcy-chut-thanks" role="status">{saved && <p>Cảm ơn bạn đã ghi lại.</p>}{syncShown && <p className="mcy-chut-sync" data-testid="sync-lead" data-status={syncShown}>{msg(state.locale, syncShown === "session" ? "sync.lead" : `sync.${syncShown}Lead`)}</p>}</div>
         {worse && <p className="mcy-chut-rest" data-testid="chut-rest">Nghỉ ngơi cũng là một lựa chọn tốt. Nếu khó chịu kéo dài, hãy hỏi ý kiến người có chuyên môn.</p>}
+        {worse && <button type="button" className="mcy-chut-pain-link mcy-chut-worse-pain" data-testid="chut-end-pain" onClick={() => { keyboard.hide(); flow.push(routes.chutPain); }}>Tôi đang đau hoặc khó chịu<ArrowRightIcon aria-hidden="true" /></button>}
         <WeekBlock week={practice.week} light={worse} />
         {canShare && <button type="button" className="mcy-chut-secondary mcy-chut-share" data-testid="chut-share" onClick={openShare}>Chia sẻ buổi này</button>}
         {canInvite && run && <InviteButton regionId={run.regionId} minutes={inviteMinutes} className="mcy-chut-secondary mcy-chut-invite-friend" />}
@@ -213,7 +215,7 @@ export function ChutEndScreen() {
         <section className="mcy-chut-early" aria-labelledby="chut-early-heading" data-testid="chut-early">
           <div className="mcy-chut-head">
             <span className="mcy-chut-avatar"><BrandMark /></span>
-            <div><h2 id="chut-early-heading">Chút <span className="mcy-chut-role">trợ lý</span></h2><small>Gợi ý theo quy tắc · chưa dùng AI</small></div>
+            <div><h2 id="chut-early-heading">Chút <span className="mcy-chut-role">trợ lý</span></h2><small>Gợi ý theo quy tắc</small></div>
           </div>
           <p className="mcy-chut-early-message">{msg(state.locale, "chut.early.message")}</p>
           {shortNext && <p className="mcy-chut-early-next" data-testid="chut-early-next">{msg(state.locale, "chut.early.next")}</p>}

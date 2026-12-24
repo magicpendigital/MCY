@@ -6,7 +6,7 @@ import { useRoutes } from "../../app/navigation";
 import { useDemo } from "../../app/state";
 import { showsGuestJournal } from "../../app/predicates";
 import { hasStoredAuthSession } from "../../backend/supabase";
-import { DemoNote, Eyebrow } from "../../app/ui/controls";
+import { Eyebrow } from "../../app/ui/controls";
 import { chutRegion, type ChutRegionId } from "../../chut/sequences";
 import { dayLabel } from "../../chut/practiceLog";
 import { ChutCard } from "../chut/ChutCard";
@@ -21,8 +21,8 @@ import { InviteWeekCard } from "../../share/InviteWeekCard";
 import { latestAnswerWorse } from "../../share/invitePrompt";
 import { EarlyAccessHomeCard } from "../../earlyAccess/EarlyAccessEntry";
 
-// X0 (plan 2026-11-29, Owner 29/11): the Chút card is the one main path. A new learner also sees the photo and the three
-// steps; a returning learner sees the last session and this week instead. Check-in stays optional, as a link.
+// X0 (plan 2026-11-29, Owner 29/11): the Chút card is the one main path. A new learner also sees the photo;
+// a returning learner sees the last session and this week instead. Check-in stays optional, as a link.
 export function HomeScreen() {
   const flow = useFlow();
   const routes = useRoutes();
@@ -58,11 +58,8 @@ export function HomeScreen() {
       </>
       : <>
         <div className="mcy-home-photo"><img src="/assets/today-neck-stretch-1200.webp" srcSet="/assets/today-neck-stretch-600.webp 600w, /assets/today-neck-stretch-1200.webp 1200w" sizes="(min-width: 700px) 450px, 100vw" alt="Hình minh họa buổi tập yoga tại nhà" loading="lazy" decoding="async" /><span>Một bài học miễn phí, do bạn tự chọn</span></div>
-        <div className="mcy-section-label">BẠN SẼ ĐI QUA</div>
-        <div className="mcy-steps-list"><div><b>01</b><span>Chọn một vùng ở thẻ Chút</span></div><div><b>02</b><span>Tập theo nhịp của bạn, dừng lúc nào cũng được</span></div><div><b>03</b><span>Ghi nhận nếu bạn muốn</span></div></div>
       </>}
     <button type="button" className="mcy-quiet-link mcy-home-checkin-link" onClick={() => flow.push(routes.checkin)}>{returning ? "Ghi nhận hôm nay" : "Bắt đầu check-in"}</button>
-    <DemoNote>Khi đăng nhập, hồ sơ, lựa chọn quyền và check-in đã đồng ý lưu sẽ được kết nối với tài khoản của bạn.</DemoNote>
     <PracticeOfferSheet entries={practice.entries} account={practice.account} onOpenChange={setOfferOpen} />
     <MeasureAskSheet ready={returning && !offerOpen && !zeroStop} />
   </main></MobileScroll>;

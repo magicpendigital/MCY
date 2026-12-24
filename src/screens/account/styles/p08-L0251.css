@@ -6,3 +6,8 @@
 .mcy-profile-card strong { margin-top: 9px; font: 20px var(--font-editorial); }
 .mcy-reset { display: flex; width: 100%; min-height: 47px; align-items: center; justify-content: center; gap: 7px; margin-top: 25px; border: 1px solid #e4c9b9; border-radius: 13px; background: #fff7f1; color: var(--mcy-clay); font-size: 12px; font-weight: 800; }
 .mcy-reset svg { width: 16px; height: 16px; }
+/* D1-8: real buttons into an account; "Đăng xuất thiết bị này" is the plain button of this card. */
+.mcy-profile-card button { min-height: 44px; font-size: 13px; }
+.mcy-profile-card .mcy-action { min-height: 52px; margin-top: 14px; padding: 12px 18px; background: var(--mcy-clay); color: #fffcf7; font-size: 15px; text-align: center; }
+.mcy-profile-card .mcy-quiet-link { min-height: 44px; margin-top: 4px; color: #425d48; font-size: 14px; text-align: center; text-decoration: underline; text-underline-offset: 3px; }
+.mcy-guest-security .mcy-action { min-height: 52px; margin-top: 10px; }

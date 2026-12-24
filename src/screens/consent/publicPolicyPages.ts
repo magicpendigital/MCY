@@ -8,7 +8,7 @@ import { PRIVACY_POLICY_WEB_URL, TERMS_WEB_URL } from "../account/accountData";
 // stop naming the same page version. Review text, not legal approval.
 export const PUBLIC_POLICY_PAGES = [
   { key: "terms", href: TERMS_WEB_URL, label: "Điều khoản sử dụng (web)", version: "0.2", updated: "23/10/2026", file: "public/terms.html" },
-  { key: "privacy", href: PRIVACY_POLICY_WEB_URL, label: "Chính sách quyền riêng tư (web)", version: "0.8", updated: "21/12/2026", file: "public/privacy.html" },
+  { key: "privacy", href: PRIVACY_POLICY_WEB_URL, label: "Chính sách quyền riêng tư (web)", version: "0.8", updated: "24/12/2026", file: "public/privacy.html" },
 ] as const;
 
 export function publicPolicyVersionLine(page: { version: string; updated: string }): string {

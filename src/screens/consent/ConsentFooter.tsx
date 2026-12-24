@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFlow } from "../../mobile";
 import { useDemo } from "../../app/state";
 import { isCheckinAuthReturn, normalizeAuthDestination } from "../../app/predicates";
+import { checkinCanSave } from "../checkin/checkinSave";
 import { useLearnerContinuation } from "../../app/useLearnerContinuation";
 import { persistConsentChanges, persistCurrentCheckin } from "../../app/persistence";
 import { finishAtAuthDestination, useRoutes } from "../../app/navigation";
@@ -19,7 +20,7 @@ export function ConsentFooter() {
   const captureContinuation = useLearnerContinuation();
   if (actor.current.id !== state.userId || actor.current.signedIn !== state.signedIn) actor.current = { id: state.userId, signedIn: state.signedIn, generation: actor.current.generation + 1 };
   useEffect(() => () => { actor.current.generation++; }, []);
-  const hasTransferDraft = state.onboardingComplete && isCheckinAuthReturn(state.authReturnTo);
+  const hasTransferDraft = state.onboardingComplete && isCheckinAuthReturn(state.authReturnTo) && checkinCanSave(state);
   const continueNext = async (discardDraft = false) => {
     if (!state.termsAccepted || !state.privacyAccepted || saving) return;
     setSaving(true);
@@ -40,11 +41,11 @@ export function ConsentFooter() {
         consentBaseline: saved.consents,
         consentPolicyVersions: saved.policyVersions,
         ...consentSwitchesFromSaved(saved.consents, saved.policyVersions),
-        ...(discardDraft ? { preObservations: [], regions: [], bodyStatus: null, energy: null, pendingCheckinIdempotencyKey: null, pendingCheckinPayload: null } : {}),
+        ...(discardDraft ? { preObservations: [], regions: [], bodyStatus: null, energy: null, pendingCheckinIdempotencyKey: null, pendingCheckinPayload: null, savedCheckin: null } : {}),
       }));
       if (!saved.matchesRequested) { setError("Quyền dữ liệu đã thay đổi. Kiểm tra và chọn lại trước khi tiếp tục."); return; }
       if (state.onboardingComplete) {
-        if (!discardDraft && isCheckinAuthReturn(state.authReturnTo) && state.saveFeedbackConsent) {
+        if (!discardDraft && isCheckinAuthReturn(state.authReturnTo) && state.saveFeedbackConsent && checkinCanSave(state)) {
           await persistCurrentCheckin({ ...state, consentBaseline: saved.consents, consentPolicyVersions: saved.policyVersions, privacyAccepted: true }, setState, "practice_preparation", current);
         }
         if (!current()) return;

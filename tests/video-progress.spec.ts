@@ -78,7 +78,8 @@ test("a lesson played to the end is remembered as watched, and the next lesson i
   await expectNotRecordedExplanation(page);
   await play(page, 40);
   await expect(page.getByTestId("course-complete")).toHaveText("Bạn đã xem hết bài này.");
-  await expect(page.getByTestId("course-tracking-note")).toContainText("không gửi đi");
+  // D1-7 F: the note under the player is gone; the same sentence is in the "i" sheet at the top.
+  await expect(page.getByTestId("course-tracking-note")).toHaveCount(0);
   const stored = JSON.parse((await page.evaluate(() => window.localStorage.getItem("mcy.lessonMemory.v1")))!);
   expect(stored.progress["gentle:01"]).toMatchObject({ completed: true, durationSeconds: 43 });
   expect(stored.progress["gentle:01"].watchedSeconds).toBeGreaterThanOrEqual(36.6);
@@ -97,7 +98,7 @@ test("a lesson played to the end is remembered as watched, and the next lesson i
 test("watching part of a lesson, or skipping to the end, is not recorded as watched", async ({ page }) => {
   await openFirstLesson(page, "fake");
   await play(page, 10);
-  await expect(page.getByTestId("course-tracking-note")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => JSON.parse(window.localStorage.getItem("mcy.lessonMemory.v1") ?? "{}").progress?.["gentle:01"]?.watchedSeconds ?? 0)).toBeGreaterThan(0);
   await expect(page.getByTestId("course-complete")).toHaveCount(0);
   // Seek to the end and finish: a jump of 30 seconds does not count as watched time.
   await page.evaluate(() => {

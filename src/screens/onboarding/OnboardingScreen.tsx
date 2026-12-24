@@ -2,6 +2,7 @@ import { useState } from "react";
 import { KeyboardInput, MobileScroll, useFlow, useKeyboard } from "../../mobile";
 import { useDemo } from "../../app/state";
 import { isCheckinAuthReturn, normalizeAuthDestination } from "../../app/predicates";
+import { checkinCanSave } from "../checkin/checkinSave";
 import { useLearnerContinuation } from "../../app/useLearnerContinuation";
 import { persistCurrentCheckin, persistProfile } from "../../app/persistence";
 import { finishAtAuthDestination, useRoutes } from "../../app/navigation";
@@ -37,7 +38,7 @@ export function OnboardingScreen() {
       } : state;
       await persistProfile(nextState, displayName, nextState.bodyStyle, nextState.locale);
       if (!current()) return;
-      if (!discardDraft && isCheckinAuthReturn(nextState.authReturnTo) && nextState.saveFeedbackConsent) {
+      if (!discardDraft && isCheckinAuthReturn(nextState.authReturnTo) && nextState.saveFeedbackConsent && checkinCanSave(nextState)) {
         await persistCurrentCheckin({ ...nextState, displayName, onboardingComplete: true }, setState, "practice_preparation", current);
       }
       if (!current()) return;
@@ -50,6 +51,7 @@ export function OnboardingScreen() {
           preObservations: [], regions: [], bodyStatus: null, energy: null,
           pendingCheckinIdempotencyKey: null,
           pendingCheckinPayload: null,
+          savedCheckin: null,
         } : {}),
       }));
       const destination = discardDraft ? (isCheckinAuthReturn(state.authReturnTo) ? "discover" : "home") : normalizeAuthDestination(state.authReturnTo);

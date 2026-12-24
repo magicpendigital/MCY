@@ -39,12 +39,14 @@ import { AUTH_SIGN_IN_EVENT, SESSION_RESTORE_RETRY_EVENT } from "./app/events";
 import { latestFeedback, normalizeAuthDestination } from "./app/predicates";
 import { useLearnerContinuation } from "./app/useLearnerContinuation";
 import { snapshotFromDatabase } from "./app/snapshots";
-import { consentStateForDemo } from "./app/persistence";
+import { consentStateForDemo, toLearnerCheckinPayload } from "./app/persistence";
+import { isSavedGuestDraft } from "./app/checkinRecord";
 import { loadGuestJournal, writeGuestJournal } from "./app/guestJournal";
 import { BODY_REGIONS } from "./bodyRegions";
 import { handleNativeAuthUrl } from "./app/auth";
 import { Header } from "./app/ui/Header";
 import { finishAtAuthDestination, HelpRoutesContext, RoutesContext } from "./app/navigation";
+import { AndroidBackButton } from "./app/AndroidBackButton";
 import { FlowRouteFocusManager, withFlowScreenAccessibility } from "./app/accessibility";
 import { BottomNav } from "./app/BottomNav";
 import { WelcomeScreen } from "./screens/welcome/WelcomeScreen";
@@ -105,7 +107,7 @@ const HELP_ARTICLE_ROUTES: Record<HelpArticleId, FlowScreen> = withFlowScreenAcc
 });
 
 const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
-  welcome: { id: "welcome", footer: () => <WelcomeFooter />, footerHeight: 156, render: () => <WelcomeScreen /> },
+  welcome: { id: "welcome", footer: () => <WelcomeFooter />, footerHeight: 184, render: () => <WelcomeScreen /> },
   home: { id: "home", header: () => <Header />, headerHeight: 55, footer: () => <BottomNav />, footerHeight: 68, render: () => <HomeScreen /> },
   checkin: { id: "checkin", header: () => <Header title="Check-in hôm nay" back />, headerHeight: 55, footer: () => <CheckinFooter />, footerHeight: 124, render: () => <CheckinScreen /> },
   dailyPractice: { id: "daily-practice", header: () => <Header title="Buổi học hôm nay" back />, headerHeight: 55, render: () => <PracticeRoute /> },
@@ -132,10 +134,11 @@ const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
   chutSequence: { id: "chut-sequence", header: () => <ChutSequenceHeader />, headerHeight: 55, render: () => <ChutSequenceScreen /> },
   chutEnd: { id: "chut-end", header: () => <Header />, headerHeight: 55, render: () => <ChutEndScreen /> },
   chutPain: { id: "chut-pain", header: () => <Header back />, headerHeight: 55, render: () => <ChutPainScreen /> },
+  chutPainAfterReflection: { id: "chut-pain", header: () => <Header back />, headerHeight: 55, render: () => <ChutPainScreen afterReflection /> },
   // U3 (board AI9 screen 3): a sentence about self-harm, found on the device or by the server, opens the stop screen's self-harm branch.
   chutPainSelfHarm: { id: "chut-pain-self-harm", header: () => <Header back />, headerHeight: 55, render: () => <ChutPainScreen stopKind="self_harm" /> },
   programme: { id: "programme", header: () => <Header back />, headerHeight: 55, render: () => <ProgrammeScreen /> },
-  courseDetail: { id: "course-detail", header: () => <Header title="Khóa học miễn phí" back />, headerHeight: 55, render: () => <CourseDetailRoute /> },
+  courseDetail: { id: "course-detail", header: () => <Header title="Khóa học" back />, headerHeight: 55, render: () => <CourseDetailRoute /> },
   teacherPage: { id: "teacher-page", header: () => <Header title="Giảng viên" back />, headerHeight: 55, render: () => <TeacherRoute /> },
   readingPreview: { id: "reading-preview", header: () => <Header title="Xem trước nội dung" back />, headerHeight: 55, render: () => <ReadingPreviewRoute /> },
   readingLibrary: { id: "reading-library", header: () => <Header title="Bài đọc có hình" back />, headerHeight: 55, render: () => <ReadingLibraryRoute /> },
@@ -224,6 +227,13 @@ function LearnerPrototype() {
     loadedGuestJournal.current = state.guestJournal;
     if (!writeGuestJournal(state.guestJournal)) setState(previous => previous.guestJournalPersistent ? { ...previous, guestJournalPersistent: false } : previous);
   }, [state.guestJournal]);
+  // D1-1: a check-in the guest already saved on this device does not follow into an account (maybe another person's).
+  useEffect(() => {
+    if (!state.signedIn) return;
+    setState(previous => isSavedGuestDraft(previous.savedCheckin?.key, toLearnerCheckinPayload(previous, "standalone", "draft"))
+      ? { ...previous, preObservations: [], regions: [], bodyStatus: null, energy: null, checkinBaselineReady: false, savedCheckin: null }
+      : previous);
+  }, [state.signedIn]);
   const [authInitNonce, setAuthInitNonce] = useState(0);
   const authStarted = useRef(false);
   useEffect(() => {
@@ -232,7 +242,8 @@ function LearnerPrototype() {
     return () => window.removeEventListener(AUTH_SIGN_IN_EVENT, start);
   }, []);
   useLayoutEffect(() => {
-    document.title = state.locale === "en-US" ? "A Little Yoga" : "Một chút yoga";
+    // Same Vietnamese title as index.html (Owner 24/12, D1-9 H2): search engines read the title after the app has drawn.
+    document.title = state.locale === "en-US" ? "A Little Yoga" : "Một chút yoga: bài yoga ngắn, miễn phí, tập tại nhà";
     document.documentElement.lang = state.locale === "en-US" ? "en" : "vi";
   }, [state.locale]);
   useLayoutEffect(() => {
@@ -417,7 +428,7 @@ function LearnerPrototype() {
       void appUrlListener?.remove();
     };
   }, [reviewConsentScreen, authInitNonce]);
-  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite || returningGuest ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><FlowRouteFocusManager /><PracticeCapabilityObserver /><ChutTextCapabilityObserver /><SavedLessonsSync /><MeasureLifecycle /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
+  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite || returningGuest ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><AndroidBackButton /><FlowRouteFocusManager /><PracticeCapabilityObserver /><ChutTextCapabilityObserver /><SavedLessonsSync /><MeasureLifecycle /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
 }
 
 // X2: Hôm nay sits under the sequence, so "Quay lại" lands there. The parameters leave the address bar at once, so a reload

@@ -23,7 +23,7 @@ button { cursor: pointer; }
 .mcy-action.secondary { border: 1px solid var(--mcy-border); background: var(--mcy-paper); box-shadow: none; color: var(--mcy-ink); }
 .mcy-action:disabled { cursor: not-allowed; opacity: .5; }
 .mcy-quiet-link { display: flex; min-height: 44px; width: 100%; align-items: center; justify-content: center; margin: 6px 0 0; border: 0; background: transparent; color: var(--mcy-sage); font-size: 12px; font-weight: 780; text-align: center; }
-.mcy-inline-note, .mcy-info-note { display: flex; align-items: flex-start; gap: 9px; margin: 19px 0; color: #6f7a71; font-size: 11px; line-height: 1.5; }
+.mcy-inline-note, .mcy-info-note { display: flex; align-items: flex-start; gap: 9px; margin: 19px 0; color: #56665a; font-size: 12px; line-height: 1.5; }
 .mcy-inline-note svg, .mcy-info-note svg { width: 15px; height: 15px; flex: none; color: #927a63; }
 .mcy-info-note { margin-top: 18px; padding: 12px; border-radius: 11px; background: #f0f0e9; }
 .mcy-step-count { display: flex; justify-content: space-between; align-items: center; margin: 1px 0 18px; color: var(--mcy-clay); font-size: 10px; font-weight: 850; letter-spacing: .11em; }

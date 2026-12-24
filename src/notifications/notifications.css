@@ -1,6 +1,8 @@
 /* LC1a learner notifications (board "LC1 Học viên · thông báo"). Status is always text; colour only supports it. Touch targets >= 44px.
    iOS 15 safe (INC-001 list: none of the newer selectors, queries, colour functions or viewport units). No animation. */
 .mcy-nf-bell-slot { display: flex; justify-content: flex-end; margin: -6px 0 -38px; }
+/* D1-5: the greeting always leaves room for the bell; without a bell nothing changes. */
+.mcy-nf-bell-slot ~ h1 { padding-right: 56px; }
 .mcy-nf-bell { position: relative; display: inline-flex; width: 44px; height: 44px; min-width: 44px; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--mcy-border); border-radius: 999px; background: #fffdf9; color: var(--color-forest-dark); }
 .mcy-nf-bell svg { width: 20px; height: 20px; }
 .mcy-nf-bell-dot { position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border: 2px solid #fffdf9; border-radius: 50%; background: var(--color-terracotta, #b4593b); }

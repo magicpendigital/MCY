@@ -7,6 +7,7 @@ import { AI_CLIENT_ENABLED } from "../../app/aiClientGate";
 import { DemoNote, Eyebrow } from "../../app/ui/controls";
 import { PUBLIC_POLICY_PAGES, publicPolicyVersionLine } from "./publicPolicyPages";
 import { consentCardVisibility } from "./consentCards";
+import { checkinCanSave } from "../checkin/checkinSave";
 
 export function ConsentScreen() {
   const { state, update } = useDemo();
@@ -20,7 +21,7 @@ export function ConsentScreen() {
   // PL-03 / design board D1-6 (Owner-approved 24/12): see consentCards.ts for which optional cards show and why.
   // Once a card has been shown (the person has it on) it stays for this visit, so withdrawing does not make it vanish under the finger.
   const shown = useRef({ ai: false, marketing: false });
-  const visible = consentCardVisibility({ aiClientEnabled: AI_CLIENT_ENABLED, aiConsent: state.aiConsent, marketingConsent: state.marketingConsent });
+  const visible = consentCardVisibility({ aiClientEnabled: AI_CLIENT_ENABLED, aiConsent: state.aiConsent || state.consentBaseline.ai_processing, marketingConsent: state.marketingConsent || state.consentBaseline.marketing });
   shown.current = { ai: shown.current.ai || visible.ai, marketing: shown.current.marketing || visible.marketing };
   const showAiCard = shown.current.ai, showMarketingCard = shown.current.marketing;
   const purposes = ([
@@ -36,9 +37,9 @@ export function ConsentScreen() {
     <section className="mcy-consent-card required"><span className="mcy-tag">CẦN ĐỂ TIẾP TỤC TRONG APP</span><strong>Điều khoản dịch vụ và thông báo quyền riêng tư</strong><p>Email của bạn đã được xác minh. Đồng ý để tiếp tục sử dụng tài khoản; lựa chọn và phiên bản được ghi thành sự kiện.</p>
       <ul className="mcy-consent-links" data-testid="consent-policy-links">{PUBLIC_POLICY_PAGES.map(page => <li key={page.key}><a href={page.href} target="_blank" rel="noopener noreferrer" data-policy={page.key}><span><u>{page.label}</u><small>{publicPolicyVersionLine(page)}</small></span><ExternalLinkIcon aria-hidden="true" /></a></li>)}</ul>
       <button aria-pressed={requiredAccepted} onClick={() => { update({ termsAccepted: !requiredAccepted, privacyAccepted: !requiredAccepted }); }}><i>{requiredAccepted ? "✓" : ""}</i>{requiredAccepted ? "Đã đồng ý" : "Tôi đã đọc và đồng ý điều khoản sử dụng và chính sách quyền riêng tư."}</button></section>
-    {purposes.map(([key, title, description, value]) => <section className="mcy-consent-card" key={key}><strong>{title}</strong><p>{description}</p><button disabled={key === "teacherShareConsent" && !value} aria-pressed={value} onClick={() => togglePurpose(key)}><i>{value ? "✓" : ""}</i>{key === "teacherShareConsent" && !value ? "Chưa có lớp được kết nối" : value && key === "teacherShareConsent" ? "Rút đồng ý" : value ? "Cho phép" : "Không cho phép"}</button></section>)}
+    {purposes.map(([key, title, description, value]) => <section className="mcy-consent-card" key={key}><strong>{title}</strong><p>{description}</p><button disabled={key === "teacherShareConsent" && !value} aria-pressed={value} onClick={() => togglePurpose(key)}><i>{value ? "✓" : ""}</i>{key === "teacherShareConsent" && !value ? "Chưa có lớp được kết nối" : value && key !== "saveFeedbackConsent" ? "Rút đồng ý" : value ? "Cho phép" : "Không cho phép"}</button></section>)}
     <div className="mcy-form-error subtle">{showAiCard ? "Từ chối AI, bạn vẫn có thể tự chọn video miễn phí. " : ""}Từ chối lưu thì check-in chỉ còn trong phiên và không được ghi vào tài khoản.</div>
-    {state.onboardingComplete && isCheckinAuthReturn(state.authReturnTo) && <div className="mcy-consent-card"><strong>Nháp check-in trong phiên này</strong><p>{state.saveFeedbackConsent ? "Xác nhận tiếp tục sẽ gắn nháp với tài khoản của bạn." : "Bạn chưa cho phép lưu check-in; nháp chỉ dùng trong phiên này."} Nếu không muốn dùng nháp nữa, chọn Bỏ nháp.</p></div>}
+    {state.onboardingComplete && isCheckinAuthReturn(state.authReturnTo) && checkinCanSave(state) && <div className="mcy-consent-card"><strong>Nháp check-in trong phiên này</strong><p>{state.saveFeedbackConsent ? "Xác nhận tiếp tục sẽ gắn nháp với tài khoản của bạn." : "Bạn chưa cho phép lưu check-in; nháp chỉ dùng trong phiên này."} Nếu không muốn dùng nháp nữa, chọn Bỏ nháp.</p></div>}
     <DemoNote>Mỗi thay đổi được ghi thành sự kiện đồng ý riêng của tài khoản. Ngôn ngữ và phiên bản hiển thị được lưu cùng lựa chọn.</DemoNote>
   </main></MobileScroll>;
 }

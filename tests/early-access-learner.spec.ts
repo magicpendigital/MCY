@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { CONSENT_POLICY_VERSIONS, emptyConsentState } from "../src/backend/learnerData";
+import { AI_CLIENT_ENABLED } from "../src/app/aiClientGate";
 
 // E3 wave 2a: the learner side of "Dùng thử sớm" against a fictional mcy-early-access on the isolated .invalid backend.
 // UI evidence only: it proves nothing about the real Edge Function, RLS or the database.
@@ -112,9 +113,13 @@ async function openProfile(page: Page) {
   await expect(page.locator(".mcy-account-home h1")).toHaveText("Chào, Early A.");
 }
 const card = (page: Page) => page.getByTestId("ea-program");
+// D1-7 B (Owner 24/12, OD-15): while the AI client is off, the AI programme is not offered to anyone who is not in it, so the
+// tests that enter as a newcomer cannot start. They run again when AI_CLIENT_ENABLED flips; the tests at the end cover "off".
+const AI_OFF_SKIP = "AI client off for Release 1.0: the AI early-access programme is not offered (D1-7 B)";
 const actions = (calls: Call[]) => calls.map(call => call.action);
 
 test("Hôm nay invites, the learner reads dts-1, joins with a seat, turns contact on and withdraws after confirming", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const fixture = await backend(page);
   await openHome(page);
   const invite = page.getByTestId("ea-home-card");
@@ -168,6 +173,7 @@ test("Hôm nay invites, the learner reads dts-1, joins with a seat, turns contac
 });
 
 test("a full programme puts the learner on the waitlist with a position, and leaving needs no second step", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const fixture = await backend(page, { seatsLeft: 0 });
   await openProfile(page);
   await page.getByRole("button", { name: /Dùng thử sớm.*Đã đủ chỗ · có thể vào hàng chờ/ }).click();
@@ -191,6 +197,7 @@ test("a full programme puts the learner on the waitlist with a position, and lea
 });
 
 test("an unclear join answer keeps the same request id for the next tap", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   let failed = false;
   const fixture = await backend(page, {}, (body, route) => {
     if (body.action !== "join" || failed) return null;
@@ -210,6 +217,7 @@ test("an unclear join answer keeps the same request id for the next tap", async 
 });
 
 test("after an unclear join that did land, a reload drops the kept request: Đăng ký lại later is a new join on the first tap", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   let failed = false;
   const box: { server?: Server } = {};
   const fixture = await backend(page, {}, (body, route) => {
@@ -242,6 +250,7 @@ test("after an unclear join that did land, a reload drops the kept request: Đă
 });
 
 test("a removed and blocked account sees one neutral sentence, no reason and no join button; Hôm nay shows no invite", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const now = Date.now();
   // The real shape: blocked_reenroll exists only on a removed membership.
   const fixture = await backend(page, { blocked: true, membership: {
@@ -263,6 +272,7 @@ test("a removed and blocked account sees one neutral sentence, no reason and no 
 });
 
 test("an unconfirmed email cannot join; resending the confirmation mail is one tap, one request", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const fixture = await backend(page, { emailConfirmed: false });
   await openHome(page);
   await expect.poll(() => actions(fixture.calls)).toContain("status");
@@ -308,6 +318,7 @@ test("a failed status read never blocks Hôm nay and hides both the row and the 
 });
 
 test("a guest sees a sign-in prompt and never calls the early-access function", async ({ page }) => {
+  test.skip(!AI_CLIENT_ENABLED, AI_OFF_SKIP);
   const calls: string[] = [];
   await page.route(origin + "/**", route => { calls.push(route.request().url()); return route.fulfill({ status: 500, json: {} }); });
   await page.goto("/?mode=web");
@@ -318,4 +329,57 @@ test("a guest sees a sign-in prompt and never calls the early-access function", 
   await expect(page.getByRole("button", { name: "Đăng nhập để tham gia" })).toBeVisible();
   await page.screenshot({ path: "test-results/early-access-guest.png" });
   expect(calls.filter(url => url.includes("mcy-early-access"))).toEqual([]);
+});
+
+test("AI off: an open AI programme is not offered on Hôm nay or in Cá nhân to someone who is not in it", async ({ page }) => {
+  test.skip(AI_CLIENT_ENABLED, "checks the Release 1.0 state only");
+  const fixture = await backend(page);
+  await openHome(page);
+  await expect.poll(() => actions(fixture.calls)).toContain("status");
+  await expect(page.getByTestId("chut-card")).toBeVisible();
+  await expect(page.getByTestId("ea-home-card")).toHaveCount(0);
+  await footer(page).getByRole("button", { name: "Cá nhân", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Hướng dẫn và liên hệ/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Dùng thử sớm/ })).toHaveCount(0);
+  expect(fixture.unexpected).toEqual([]);
+});
+
+for (const status of ["active", "waitlist"] as const) test(`AI off: a learner who already has a ${status} place still finds it and can leave`, async ({ page }) => {
+  test.skip(AI_CLIENT_ENABLED, "checks the Release 1.0 state only");
+  const joined = iso(Date.now() - 3 * DAY);
+  const fixture = await backend(page, { membership: {
+    status, joined_at: joined, admitted_at: status === "active" ? joined : null, ended_at: null, allow_contact: true, consent_version: "dts-1", waitlist_position: status === "active" ? null : 3,
+  } });
+  await openProfile(page);
+  await page.getByRole("button", { name: /Dùng thử sớm/ }).click();
+  await expect(card(page)).toHaveAttribute("data-phase", status);
+  await card(page).getByRole("button", { name: status === "active" ? "Rút lui" : "Rời hàng chờ" }).click();
+  if (status === "active") await page.getByTestId("ea-withdraw-sheet").getByRole("button", { name: "Rút lui" }).click();
+  await expect(card(page)).toHaveAttribute("data-phase", "withdrawn");
+  expect(actions(fixture.calls)).toContain(status === "active" ? "withdraw" : "leave_waitlist");
+  await page.getByRole("button", { name: "Quay lại", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Dùng thử sớm/ })).toHaveCount(0);
+  expect(fixture.unexpected).toEqual([]);
+});
+
+// The newcomer tests that cover the contact switch cannot start while AI is off, so an existing member covers it here.
+test("AI off: an active member turns contact off, then withdraws, and only those two writes are sent", async ({ page }) => {
+  test.skip(AI_CLIENT_ENABLED, "checks the Release 1.0 state only");
+  const joined = iso(Date.now() - 3 * DAY);
+  const fixture = await backend(page, { membership: { status: "active", joined_at: joined, admitted_at: joined, ended_at: null, allow_contact: true, consent_version: "dts-1", waitlist_position: null } });
+  await openProfile(page);
+  await page.getByRole("button", { name: /Dùng thử sớm/ }).click();
+  const contact = page.getByTestId("ea-contact");
+  await expect(contact).toHaveAttribute("aria-checked", "true");
+  await contact.click();
+  await expect(contact).toHaveAttribute("aria-checked", "false");
+  expect(fixture.server.membership).toMatchObject({ status: "active", allow_contact: false });
+  await card(page).getByRole("button", { name: "Rút lui" }).click();
+  await page.getByTestId("ea-withdraw-sheet").getByRole("button", { name: "Rút lui" }).click();
+  await expect(card(page)).toHaveAttribute("data-phase", "withdrawn");
+  expect(fixture.calls.filter(call => call.action !== "status")).toEqual([
+    { action: "set_contact", programId: P, allowContact: false },
+    { action: "withdraw", programId: P },
+  ]);
+  expect(fixture.unexpected).toEqual([]);
 });

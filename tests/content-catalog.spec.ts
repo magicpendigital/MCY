@@ -64,7 +64,7 @@ test("the expert-reviewed label shows only when the version's switch is on; off 
     const guidance = page.locator('[data-flow-current="true"]').getByTestId("course-guidance");
     await guidance.scrollIntoViewIfNeeded();
     // U2 (board AI13): the section starts collapsed; open it to read the benefits, cautions and expert note.
-    await guidance.getByRole("button", { name: "Lợi ích và lưu ý" }).click();
+    await guidance.getByRole("button", { name: "Lưu ý an toàn và lợi ích" }).click();
     await expect(guidance).toContainText("Dễ thở hơn");
     await expect(guidance).toContainText("Dừng khi đau");
     if (reviewed) {

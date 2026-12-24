@@ -3,6 +3,8 @@ import { emailLocaleRedirect, normalizeEmailLocale } from '../src/backend/emailL
 import { authRedirectForWorkspace } from '../src/backend/authRouting';
 import { syncEmailLocaleForSession } from '../src/backend/authEmailMetadata';
 import type { Session } from '@supabase/supabase-js';
+import { CONSENT_POLICY_VERSIONS, emptyConsentState } from '../src/backend/learnerData';
+import type { Page } from '@playwright/test';
 
 const origin = 'https://mcy-playwright.invalid';
 const metadataSync = (session: Session, locale: 'vi-VN' | 'en-US') => syncEmailLocaleForSession(session, locale, { url: origin, publishableKey: 'fictional-publishable-key' });
@@ -60,20 +62,23 @@ test('stale SDK locale does not skip an actor-bound server preference update', a
   try { expect(await metadataSync(session, 'en-US')).toBe(true); expect(calls).toBe(1); expect(storedLocale).toBe('en-US'); }
   finally { globalThis.fetch = original; }
 });
-for (const device of ['iphone','pixel-10']) test(`${device} learner email choice survives resend and an 8-digit code is sent intact`, async ({ page }) => {
+for (const device of ['iphone','pixel-10']) test(`${device} learner gets Vietnamese email with no language choice, also on resend, and an 8-digit code is sent intact`, async ({ page }) => {
   await page.route('https://*.supabase.co/**', route => route.abort());
   await page.route(`${origin}/**`, route => route.fulfill({ json: {} }));
   let otpRequests = 0, code = '';
   await page.route(`${origin}/auth/v1/otp**`, route => {
     otpRequests++;
-    expect(route.request().postDataJSON().data).toEqual({ locale: 'en-US' });
-    expect(new URL(route.request().url()).searchParams.get('redirect_to')).toBe(`${new URL(page.url()).origin}/auth/callback?email_locale=en-US`);
+    expect(route.request().postDataJSON().data).toEqual({ locale: 'vi-VN' });
+    expect(new URL(route.request().url()).searchParams.get('redirect_to')).toBe(`${new URL(page.url()).origin}/auth/callback?email_locale=vi-VN`);
     return route.fulfill({ json: {} });
   });
   await page.route(`${origin}/auth/v1/verify`, route => { code = route.request().postDataJSON().token; return route.fulfill({ status:400,json:{ error:'invalid_grant',error_description:'Fictional invalid code' } }); });
+  // D1-7 H: an English choice kept on this device (for example from the staff sign-in) must not reach the Vietnamese app.
+  await page.addInitScript(() => localStorage.setItem('mcy-email-locale', 'en-US'));
   await page.goto(`/?mode=review&device=${device}`);
   await page.getByRole('button',{name:'Tạo tài khoản',exact:true}).click();
-  await page.getByLabel('Ngôn ngữ email / Email language').selectOption('en-US');
+  await expect(page.getByLabel('Địa chỉ email')).toBeVisible();
+  await expect(page.getByText('Email language')).toHaveCount(0);
   await page.getByLabel('Địa chỉ email').fill('fixture@example.test');
   await page.getByRole('button',{name:'Gửi mã xác minh',exact:true}).click();
   await expect(page.getByLabel('Mã xác minh')).toBeVisible();
@@ -83,4 +88,146 @@ for (const device of ['iphone','pixel-10']) test(`${device} learner email choice
   await page.getByRole('button',{name:'Xác minh email',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Mã không hợp lệ');
   expect(code).toBe('12345678'); expect(otpRequests).toBe(2);
+});
+test('the English preview keeps the email language choice and sends it', async ({ page }) => {
+  await page.route('https://*.supabase.co/**', route => route.abort());
+  await page.route(`${origin}/**`, route => route.fulfill({ json: {} }));
+  const sent: Array<{ locale: string; redirect: string | null }> = [];
+  await page.route(`${origin}/auth/v1/otp**`, route => {
+    sent.push({ locale: route.request().postDataJSON().data.locale, redirect: new URL(route.request().url()).searchParams.get('redirect_to') });
+    return route.fulfill({ json: {} });
+  });
+  await page.goto('/?mode=web');
+  await page.locator('.mcy-language-toggle').click();
+  await page.locator('.mcy-welcome-auth button').first().click();
+  const choice = page.getByLabel('Ngôn ngữ email / Email language');
+  await choice.selectOption('vi-VN'); await choice.selectOption('en-US');
+  await page.getByLabel('Địa chỉ email').fill('fixture@example.test');
+  await page.getByRole('button', { name: 'Gửi mã xác minh', exact: true }).click();
+  await expect.poll(() => sent).toEqual([{ locale: 'en-US', redirect: `${new URL(page.url()).origin}/auth/callback?email_locale=en-US` }]);
+});
+
+// D1-7 H hides the email language choice in the Vietnamese app. Hiding it must not rewrite a choice already stored on
+// this device (Owner and teacher sign-in read the same key) or in the account metadata.
+const learnerId = '22222222-2222-4222-8222-222222222222';
+const deviceChoice = (page: Page) => page.evaluate(() => localStorage.getItem('mcy-email-locale'));
+async function learnerAccount(page: Page, metadata: Record<string, unknown>, options: { signedIn?: boolean; device?: string; metadataFails?: boolean } = {}) {
+  const user = { id: learnerId, email: 'locale@example.test', aud: 'authenticated', role: 'authenticated', email_confirmed_at: '2026-01-01T00:00:00Z', app_metadata: {}, user_metadata: metadata, identities: [], created_at: '2026-01-01T00:00:00Z' };
+  const session = { access_token: 'fictional-locale', refresh_token: 'fictional-refresh', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user };
+  const metadataWrites: unknown[] = [];
+  const profileWrites: unknown[] = [];
+  await page.addInitScript(({ signedIn, device, value }) => {
+    if (sessionStorage.getItem('mcy-locale-fixture')) return;
+    sessionStorage.setItem('mcy-locale-fixture', '1');
+    localStorage.setItem('sb-mcy-playwright-auth-token-code-verifier', JSON.stringify('fictional-code-verifier'));
+    if (signedIn) localStorage.setItem('sb-mcy-playwright-auth-token', JSON.stringify(value));
+    if (device) localStorage.setItem('mcy-email-locale', device);
+  }, { signedIn: options.signedIn === true, device: options.device ?? '', value: session });
+  await page.route('https://*.supabase.co/**', route => route.abort('blockedbyclient'));
+  await page.route(`${origin}/**`, route => {
+    const request = route.request(), pathname = new URL(request.url()).pathname;
+    if (pathname.endsWith('/auth/v1/token') || pathname.endsWith('/auth/v1/verify')) return route.fulfill({ json: session });
+    if (pathname.endsWith('/auth/v1/otp')) return route.fulfill({ json: {} });
+    if (pathname.endsWith('/auth/v1/user')) {
+      if (request.method() === 'PUT') metadataWrites.push(request.postDataJSON());
+      if (request.method() === 'PUT' && options.metadataFails) return route.fulfill({ status: 500, json: {} });
+      return route.fulfill({ json: user });
+    }
+    if (pathname.endsWith('/profiles')) {
+      if (request.method() === 'POST') { profileWrites.push(request.postDataJSON()); return route.fulfill({ status: 201, body: '' }); }
+      return route.fulfill({ json: { user_id: learnerId, display_name: 'Locale', locale: 'vi-VN', body_display_preference: 'neutral' } });
+    }
+    if (pathname.endsWith('/get_my_consent_state')) return route.fulfill({ json: { ...emptyConsentState, terms: true, privacy: true, wellbeing_data: true } });
+    if (pathname.endsWith('/get_my_consent_policy_versions')) return route.fulfill({ json: CONSENT_POLICY_VERSIONS });
+    if (pathname.endsWith('/checkins') || pathname.endsWith('/checkin_observations')) return route.fulfill({ json: [] });
+    return route.fulfill({ status: 503, json: { error: 'fixture_unavailable' } });
+  });
+  return { metadataWrites, profileWrites };
+}
+async function signIn(page: Page, method: 'password' | 'code') {
+  await page.goto('/?mode=web');
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  if (method === 'password') await page.getByRole('tab', { name: 'Mật khẩu', exact: true }).click();
+  await page.getByLabel('Địa chỉ email').fill('locale@example.test');
+  if (method === 'password') {
+    await page.getByLabel('Mật khẩu', { exact: true }).fill('a long fictional passphrase');
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  } else {
+    await page.getByRole('button', { name: 'Gửi mã', exact: true }).click();
+    await page.getByLabel('Mã xác minh').fill('12345678');
+    await page.getByRole('button', { name: 'Xác minh email', exact: true }).click();
+  }
+  await expect(page.getByRole('heading', { name: /Chào mừng bạn quay lại|Kiểm tra hộp thư/ })).toHaveCount(0);
+}
+async function saveProfile(page: Page) {
+  await page.goto('/?mode=web');
+  await page.locator('[data-testid="flow-fixed-footer"]').getByRole('button', { name: 'Cá nhân', exact: true }).click();
+  await expect(page.locator('.mcy-account-home h1')).toHaveText('Chào, Locale.');
+  await page.getByRole('button', { name: /Thông tin cá nhân/ }).click();
+  await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
+}
+
+for (const method of ['password', 'code'] as const) {
+  test(`${method} sign-in in the Vietnamese app keeps a stored English email choice`, async ({ page }) => {
+    const fixture = await learnerAccount(page, { locale: 'en-US' }, { device: 'en-US' });
+    await signIn(page, method);
+    await page.waitForLoadState('networkidle');
+    expect(fixture.metadataWrites).toEqual([]);
+    expect(await deviceChoice(page)).toBe('en-US');
+  });
+  test(`${method} sign-in stores Vietnamese for an account with no email choice`, async ({ page }) => {
+    const fixture = await learnerAccount(page, {}, { device: 'en-US' });
+    await signIn(page, method);
+    await expect.poll(() => fixture.metadataWrites).toEqual([{ data: { locale: 'vi-VN' } }]);
+    expect(await deviceChoice(page)).toBe('en-US');
+  });
+}
+test('saving the profile in the Vietnamese app keeps a stored English email choice', async ({ page }) => {
+  const fixture = await learnerAccount(page, { locale: 'en-US' }, { signedIn: true, device: 'en-US' });
+  await saveProfile(page);
+  await expect(page.getByRole('alert')).toHaveText('Hồ sơ đã lưu vào tài khoản.');
+  expect(fixture.profileWrites).toHaveLength(1);
+  expect(fixture.metadataWrites).toEqual([]);
+  expect(await deviceChoice(page)).toBe('en-US');
+});
+test('saving the profile stores Vietnamese for an account with no email choice', async ({ page }) => {
+  const fixture = await learnerAccount(page, {}, { signedIn: true });
+  await saveProfile(page);
+  await expect(page.getByRole('alert')).toHaveText('Hồ sơ đã lưu vào tài khoản.');
+  expect(fixture.metadataWrites).toEqual([{ data: { locale: 'vi-VN' } }]);
+});
+test('the Vietnamese sign-in link keeps a stored English email choice', async ({ page }) => {
+  const fixture = await learnerAccount(page, { locale: 'en-US' }, { device: 'en-US' });
+  await page.goto('/auth/callback?email_locale=vi-VN&code=fictional-code');
+  await expect(page).toHaveURL(`${new URL(page.url()).origin}/`);
+  await page.waitForLoadState('networkidle');
+  expect(fixture.metadataWrites).toEqual([]);
+  expect(await deviceChoice(page)).toBe('en-US');
+});
+test('the Vietnamese sign-in link stores Vietnamese for an account with no email choice', async ({ page }) => {
+  const fixture = await learnerAccount(page, {});
+  await page.goto('/auth/callback?email_locale=vi-VN&code=fictional-code');
+  await expect(page).toHaveURL(`${new URL(page.url()).origin}/`);
+  expect(fixture.metadataWrites).toEqual([{ data: { locale: 'vi-VN' } }]);
+});
+test('an English learner sign-in link is an explicit choice and is stored', async ({ page }) => {
+  const fixture = await learnerAccount(page, { locale: 'vi-VN' }, { device: 'vi-VN' });
+  await page.goto('/auth/callback?email_locale=en-US&code=fictional-code');
+  await expect(page).toHaveURL(`${new URL(page.url()).origin}/`);
+  expect(fixture.metadataWrites).toEqual([{ data: { locale: 'en-US' } }]);
+  expect(await deviceChoice(page)).toBe('en-US');
+});
+// The long message sends people to the email language control, which only the English preview shows.
+test('a failed email language sync is not mentioned where there is no control to redo it', async ({ page }) => {
+  const fixture = await learnerAccount(page, {}, { signedIn: true, metadataFails: true });
+  await saveProfile(page);
+  await expect(page.getByRole('alert')).toHaveText('Hồ sơ đã lưu vào tài khoản.');
+  expect(fixture.metadataWrites).toEqual([{ data: { locale: 'vi-VN' } }]);
+});
+test('a failed email language sync is still mentioned in the English preview, where the choice is shown', async ({ page }) => {
+  await learnerAccount(page, {}, { signedIn: true, metadataFails: true });
+  await saveProfile(page);
+  await page.getByRole('button', { name: 'English · đang hoàn thiện', exact: true }).click();
+  await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Hồ sơ đã lưu. Ngôn ngữ email chưa đồng bộ; bạn có thể chọn lại khi đăng nhập.');
 });

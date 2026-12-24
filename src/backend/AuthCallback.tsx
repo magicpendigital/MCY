@@ -43,8 +43,12 @@ async function completeCallback(): Promise<CallbackResult> {
       return { destination, error: invalidLink };
     }
     const emailLocale = normalizeEmailLocale(initialUrl.searchParams.get("email_locale"));
-    if (emailLocale) {
+    // Staff choose the language on their sign-in page. The Vietnamese learner app has no control, so its vi-VN link
+    // only fills an account that has no choice yet and never replaces the one kept on this device.
+    if (emailLocale && (destination !== "/" || emailLocale === "en-US")) {
       rememberEmailLocale(emailLocale);
+      await syncAuthEmailLocale(session, emailLocale);
+    } else if (emailLocale && !normalizeEmailLocale(session.user.user_metadata?.locale)) {
       await syncAuthEmailLocale(session, emailLocale);
     }
     return { destination, error: null };

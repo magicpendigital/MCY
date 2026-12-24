@@ -49,7 +49,8 @@ async function backend(page: Page, options: { wellbeing?: boolean; practice?: Pr
     if (pathname.endsWith("/teacher-collaboration")) return route.fulfill({ status: 404, json: { error: "collaboration_unavailable" } });
     if (pathname.endsWith("/mcy-early-access")) return route.fulfill({ status: 404, json: { error: "unavailable" } });
     if (pathname.endsWith("/mcy-ai-assistant")) return route.fulfill({ json: { available: false, contractVersion: "reviewed-practice-1" } });
-    if (pathname.endsWith("/content-published/manifest.json")) return route.fulfill({ status: 404, body: "" });
+    // Khám phá (D1-3b tests) also asks for the public reading manifest; a missing file means "nothing published".
+    if (pathname.endsWith("/content-published/manifest.json") || pathname.endsWith("/reading-published/manifest.json")) return route.fulfill({ status: 404, body: "" });
     if (pathname.endsWith("/functions/v1/learner-practice")) {
       const body = request.postDataJSON() as Record<string, unknown>;
       calls.push(body);
@@ -115,6 +116,68 @@ test("with the consent, a Chút session and its answer go to the account under o
   expect(fixture.calls.filter(call => call.action === "list")).toHaveLength(1);
   expect(fixture.unexpected).toEqual([]);
 });
+
+test("D1-3: a signed-in learner also gets the pain link after Khó chịu hơn, and opening it sends nothing", async ({ page }) => {
+  const fixture = await backend(page);
+  await openHome(page);
+  await watchOneAndAnswer(page, "Khó chịu hơn");
+  await expect.poll(() => saves(fixture.calls).length).toBe(2);
+  await current(page).getByTestId("chut-end").getByRole("button", { name: "Tôi đang đau hoặc khó chịu" }).click();
+  await expect(current(page).getByTestId("chut-pain")).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(saves(fixture.calls)).toHaveLength(2);
+  expect(fixture.unexpected).toEqual([]);
+});
+
+// D1-3b (board approved by the Owner 24/12/2026): the pain link after a course video records like "Ghi nhận phản hồi"; the
+// line on the pain screen says only where the answer really is.
+async function worseAfterVideo(page: Page) {
+  await openHome(page);
+  await page.locator('[data-testid="flow-fixed-footer"]').getByRole("button", { name: "Khám phá", exact: true }).click();
+  await current(page).getByRole("button", { name: /Một chút chuyển động nhẹ/ }).first().click();
+  await page.getByRole("button", { name: /Phát bài học/ }).click();
+  // D1-7: a loaded player says nothing, so wait for the video frame and for the loading line to go.
+  await expect(page.locator(".mcy-course-video iframe")).toBeVisible();
+  await expect(page.getByTestId("course-player-status")).toHaveCount(0);
+  const reflect = page.getByRole("button", { name: "Tôi đã thực hành · ghi cảm nhận" });
+  await page.waitForTimeout(800);
+  await reflect.scrollIntoViewIfNeeded();
+  await reflect.click();
+  await current(page).getByRole("button", { name: "Khó chịu hơn", exact: true }).click();
+  await current(page).getByRole("button", { name: "Tôi đang đau hoặc khó chịu" }).dblclick();
+  await expect(current(page).getByTestId("chut-pain")).toBeVisible();
+}
+const painNotice = (page: Page) => current(page).getByTestId("pain-saved-notice");
+
+test("D1-3b: the pain link after a video sends one answer, and says it is in the account once it is", async ({ page }) => {
+  const fixture = await backend(page);
+  await worseAfterVideo(page);
+  await expect(painNotice(page)).toHaveText("Đã lưu vào tài khoản.");
+  await page.waitForTimeout(300);
+  const rows = saves(fixture.calls);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ kind: "lesson", outcome: "worse", regionId: null, day: today() });
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("D1-3b: without a network the pain screen still opens and says the answer waits on this device", async ({ page }) => {
+  await backend(page, { practice: { abort: true } });
+  await worseAfterVideo(page);
+  await expect(painNotice(page)).toHaveText("Đã lưu trên máy này. Sẽ đưa vào tài khoản khi có mạng.");
+  const queued = await page.evaluate(name => JSON.parse(localStorage.getItem(name) ?? "[]"), `mcy.practice.outbox.v1:${A}`);
+  expect(queued).toHaveLength(1);
+  expect(queued[0]).toMatchObject({ kind: "lesson", outcome: "worse" });
+});
+
+for (const [name, options] of [["without the consent", { wellbeing: false }], ["when the server refuses the row", { practice: { status: 403 } }]] as const)
+  test(`D1-3b: ${name} the pain screen opens and claims no save`, async ({ page }) => {
+    const fixture = await backend(page, options);
+    await worseAfterVideo(page);
+    await expect(painNotice(page)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(painNotice(page)).toHaveCount(0);
+    expect(saves(fixture.calls)).toHaveLength("wellbeing" in options ? 0 : 1);
+  });
 
 test("Bỏ qua keeps its promise: the session row goes to the account without an answer", async ({ page }) => {
   const fixture = await backend(page);

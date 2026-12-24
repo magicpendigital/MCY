@@ -99,7 +99,8 @@ test("Hôm nay shows the Chút card with four areas, counts and the approved cop
   await enterAsGuest(page);
   const card = current(page).getByTestId("chut-card");
   await expect(card.getByRole("heading", { name: /Chút/ })).toContainText("trợ lý");
-  await expect(card).toContainText("Gợi ý theo quy tắc · chưa dùng AI");
+  await expect(card).toContainText("Gợi ý theo quy tắc");
+  await expect(card).not.toContainText("chưa dùng AI"); // D1-7 F1
   await expect(card).toContainText("Chào bạn. Hôm nay bạn muốn tập gì?");
   await expect(card).toContainText("Một chạm là bắt đầu. Gợi ý theo vùng bạn chọn, chưa phải chỉ định. Bạn dừng bất cứ lúc nào.");
   await expect(card.getByRole("button", { name: "Tôi đang đau hoặc khó chịu" })).toBeVisible();
@@ -118,7 +119,7 @@ test("Hôm nay shows the Chút card with four areas, counts and the approved cop
   expect(boxes[2]!.y).toBeGreaterThan(boxes[0]!.y);
   expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   // The old lead paragraph is gone. X0 (Owner Q4, 29/11): the shortest-lessons list left Today; Chút is the one main
-  // path, a new learner sees the photo and the steps, and check-in is a quiet link.
+  // path, a new learner sees the photo (the step list left with D1-7 F2), and check-in is a quiet link.
   await expect(current(page).getByText("Chọn một bài ngắn bên dưới để bắt đầu ngay.", { exact: false })).toHaveCount(0);
   await expect(current(page).getByTestId("home-quick-picks")).toHaveCount(0);
   await expect(current(page).getByText("3 BÀI NGẮN NHẤT", { exact: false })).toHaveCount(0);
@@ -137,11 +138,11 @@ test("a chip opens its sequence; the learner presses Play, a clip end counts dow
   await expect(screen).toContainText("Bạn tự bấm Phát ở bài đầu");
   await expect(screen.getByTestId("chut-progress")).toContainText("Bài 1 trên 4");
   await expect(screen.getByTestId("chut-progress")).toContainText(/còn khoảng \d/);
-  await expect(screen).toContainText("Chút: Vì bạn chọn cổ và vai. Gợi ý theo quy tắc, chưa dùng AI. Dừng nếu đau tăng.");
+  await expect(screen).toContainText("Chút: Vì bạn chọn cổ và vai. Gợi ý theo quy tắc. Nghỉ 3 giây giữa các bài. Dừng nếu đau tăng.");
   await expect(screen.getByRole("heading", { name: "SẮP TỚI" })).toBeVisible();
   await expect(screen.locator(".mcy-chut-upcoming li")).toHaveCount(3);
   await expect(screen.getByRole("switch", { name: /Tự chuyển sang bài tiếp/ })).toHaveAttribute("aria-checked", "true");
-  await expect(screen).toContainText("Tắt thì Chút chờ bạn bấm “Bài tiếp”. Lựa chọn này chỉ lưu trên máy này.");
+  await expect(screen).not.toContainText("Tắt thì Chút chờ bạn"); // D1-7 D: one sentence in the line above replaces it
   // Nothing plays until the learner presses Play.
   await expect(screen.locator("iframe")).toHaveCount(0);
   await screen.getByRole("button", { name: /^Phát bài học/ }).click();
@@ -179,7 +180,8 @@ test("a chip opens its sequence; the learner presses Play, a clip end counts dow
   // CL1 screen 7 (Owner 3/12): no question first as if the whole session was done. "Xong, về Hôm nay" comes first, the
   // question is a quiet link that opens exactly the five approved choices; no share, invite or "Lần sau" here.
   const early = end.getByTestId("chut-early");
-  await expect(early).toContainText("Gợi ý theo quy tắc · chưa dùng AI");
+  await expect(early).toContainText("Gợi ý theo quy tắc");
+  await expect(early).not.toContainText("chưa dùng AI");
   await expect(early).toContainText("Dừng lúc nào cũng được. Mình ghi đây là buổi dừng sớm, không tính là tốt hơn hay kém hơn.");
   await expect(early.getByTestId("chut-early-next")).toHaveText("Lần tới, Chút sẽ gợi ý bản ngắn của vùng này. Bạn vẫn chọn vùng khác được.");
   await expect(end.locator(".mcy-chut-choice")).toHaveCount(0);
@@ -234,7 +236,7 @@ test("a chip opens its sequence; the learner presses Play, a clip end counts dow
   // Two taps to the video: the short chip, then Phát.
   await shortChip.click();
   await expect(page.getByText("Cổ và vai · chuỗi 2 bài", { exact: true })).toBeVisible();
-  await expect(current(page).locator("main")).toContainText("Chút: Bản ngắn 2 bài vì lần trước bạn dừng sớm. Gợi ý theo quy tắc, chưa dùng AI. Dừng nếu đau tăng.");
+  await expect(current(page).locator("main")).toContainText("Chút: Bản ngắn 2 bài vì lần trước bạn dừng sớm. Gợi ý theo quy tắc. Nghỉ 3 giây giữa các bài. Dừng nếu đau tăng.");
   await expect(current(page).getByTestId("chut-progress")).toContainText("Bài 1 trên 2");
   await expect(current(page).getByRole("button", { name: /^Phát bài học/ })).toBeVisible();
 });
@@ -393,7 +395,8 @@ test("the account invitation opens after the 2nd session, at most once per run, 
 test("Tạo tài khoản in the invitation opens account creation", async ({ page }) => {
   await page.addInitScript(key => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ version: 1, sessions: 1, invitesShown: 0, nextInviteAt: 2, autoAdvance: true })); }, CHUT_KEY);
   await enterAsGuest(page);
-  await sessionWithAnswer(page, "Hông và chân", "Khó chịu hơn", { full: true });
+  // D1-3 C2 (Owner 24/12/2026): "Khó chịu hơn" no longer opens the invitation, so this session answers "Như cũ".
+  await sessionWithAnswer(page, "Hông và chân", "Như cũ", { full: true });
   await page.getByRole("dialog").getByRole("button", { name: "Tạo tài khoản" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Tài khoản" })).toBeVisible();
@@ -540,7 +543,8 @@ test("CL1 R3 and “Vì sao gợi ý này”: the learner's own answer keeps the
   const sheet = page.getByRole("dialog", { name: "Vì sao gợi ý này" });
   await expect(sheet).toBeVisible();
   const body = sheet.getByTestId("chut-why");
-  await expect(body).toContainText("Gợi ý theo quy tắc · chưa dùng AI");
+  await expect(body).toContainText("Gợi ý theo quy tắc");
+  await expect(body).not.toContainText("chưa dùng AI");
   await expect(body.locator("h3")).toHaveText(["CHÚT ĐÃ DÙNG", "QUY TẮC", "CHÚT KHÔNG DÙNG"]);
   // CL1 (d, Owner 5/12): both real lengths in one line, rounded to the half minute like the chips.
   await expect(body.locator("li")).toHaveText([/^Buổi lần trước: Cổ và vai · (Thứ .+|Chủ nhật) \d+\/\d+$/, "Bạn ghi sau buổi đó: Như cũ", /^Độ dài thật của Lưng: Chuỗi đầy đủ: 4 bài · khoảng \d+(,5)? phút\. Bản ngắn: 2 bài · khoảng \d+(,5)? phút\.$/]);
@@ -616,6 +620,47 @@ test("CL1 (a, Owner 5/12): all four areas today wins over a short version, even 
   await expect(card).toContainText("Hôm nay bạn đã tập cả 4 vùng. Bạn có thể nghỉ, hoặc chọn lại vùng nào cũng được.");
   await expect(card.locator('[data-short="true"]')).toHaveCount(0);
   await expect(card.locator('[data-suggested="true"]')).toHaveCount(0);
+});
+
+// D1-3 (board approved by the Owner 24/12/2026): after "Khó chịu hơn" the way to the pain screen sits right under the rest
+// sentence, and no account invitation covers it (C2). The other answers stay as they were.
+test("D1-3: “Khó chịu hơn” shows the pain link under the rest sentence, keeps the answer, and opens no account invitation", async ({ page }) => {
+  await page.addInitScript(key => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ version: 1, sessions: 1, invitesShown: 0, nextInviteAt: 2, autoAdvance: true })); }, CHUT_KEY);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await enterAsGuest(page);
+  await sessionWithAnswer(page, "Hông và chân", "Khó chịu hơn", { full: true });
+  const end = current(page).getByTestId("chut-end");
+  const link = end.getByRole("button", { name: "Tôi đang đau hoặc khó chịu" });
+  await expect(link).toBeVisible();
+  const box = (await link.boundingBox())!, rest = (await end.getByTestId("chut-rest").boundingBox())!, week = (await end.getByTestId("practice-week").boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.y).toBeGreaterThanOrEqual(rest.y + rest.height);
+  expect(box.y + box.height).toBeLessThanOrEqual(week.y);
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The invitation was not used up either: it may still come after another session.
+  expect(await readJson(page, CHUT_KEY)).toMatchObject({ sessions: 2, invitesShown: 0, nextInviteAt: 2 });
+
+  const before = await readJson(page, "mcy.guest.journal.v1");
+  await link.click();
+  await expect(current(page).getByTestId("chut-pain")).toBeVisible();
+  await page.getByRole("button", { name: "Quay lại", exact: true }).click();
+  await expect(end).toContainText("Cảm ơn bạn đã ghi lại.");
+  await expect(end.getByTestId("chut-rest")).toBeVisible();
+  expect(await readJson(page, "mcy.guest.journal.v1")).toEqual(before);
+  expect(before.entries.map((entry: { outcome: string }) => entry.outcome)).toEqual(["Khó chịu hơn"]);
+});
+
+test("D1-3: the pain link also follows “Khó chịu hơn” after an early stop, and no other answer", async ({ page }) => {
+  await enterAsGuest(page);
+  for (const answer of ["Dễ chịu hơn", "Chưa rõ", "Bỏ qua", "Khó chịu hơn"]) {
+    await sessionWithAnswer(page, "Lưng", answer);
+    const end = current(page).getByTestId("chut-end");
+    await expect(end.getByRole("button", { name: "Xem Hành trình" })).toBeVisible();
+    await expect(end.getByRole("button", { name: "Tôi đang đau hoặc khó chịu" })).toHaveCount(answer === "Khó chịu hơn" ? 1 : 0);
+    await end.getByRole("button", { name: "Xong, về Hôm nay" }).click();
+    await expect(current(page).getByTestId("chut-card")).toBeVisible();
+  }
 });
 
 test("CL1 (b, Owner 5/12): an early stop answered “Chưa rõ” or “Khó chịu hơn” gets neither share nor invite", async ({ page }) => {

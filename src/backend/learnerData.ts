@@ -244,19 +244,19 @@ export async function saveLearnerCheckin(
   client: LearnerClient,
   payload: CheckinPayload,
   expectedUserId: string,
+  signal?: AbortSignal,
 ) {
-  const rows = unwrap(
-    await client.rpc("save_my_checkin_for_current_user_with_current_consent", {
-      p_expected_user_id: expectedUserId,
-      p_local_date: payload.localDate,
-      p_local_timezone: payload.timezone,
-      p_energy_level: payload.energyLevel,
-      p_body_status: payload.bodyStatus,
-      p_capture_type: payload.captureType,
-      p_idempotency_key: payload.idempotencyKey,
-      p_observations: toCheckinObservationRpcPayload(payload.observations),
-    }),
-  ) ?? [];
+  const request = client.rpc("save_my_checkin_for_current_user_with_current_consent", {
+    p_expected_user_id: expectedUserId,
+    p_local_date: payload.localDate,
+    p_local_timezone: payload.timezone,
+    p_energy_level: payload.energyLevel,
+    p_body_status: payload.bodyStatus,
+    p_capture_type: payload.captureType,
+    p_idempotency_key: payload.idempotencyKey,
+    p_observations: toCheckinObservationRpcPayload(payload.observations),
+  });
+  const rows = unwrap(await (signal ? request.abortSignal(signal) : request)) ?? [];
   const row = rows[0];
   if (!row) throw new Error("Supabase did not return the saved check-in.");
   return row;

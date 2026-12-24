@@ -10,7 +10,8 @@ import { AccountRow } from "../app/ui/AccountRow";
 import { backendConfigured } from "../backend/supabase";
 import { msg, type MessageKey } from "../i18n";
 import type { EarlyAccessProgramView } from "../backend/earlyAccessClient";
-import { admissionNotices, fillText, homeCardProgram, visiblePrograms } from "./programView";
+import { AI_CLIENT_ENABLED } from "../app/aiClientGate";
+import { admissionNotices, fillText, homeCardProgram, offeredStatus, visiblePrograms } from "./programView";
 import { markAdmissionsSeen, readSeenAdmissions, useEarlyAccessStatus } from "./earlyAccessApi";
 import "./early-access.css";
 
@@ -29,7 +30,7 @@ function useText() {
   return (key: MessageKey, values?: Record<string, string | number>) => fillText(msg(state.locale, key), values);
 }
 
-/** Cá nhân row: always for a guest (leads to the sign-in prompt), for an account only while a programme is visible. */
+/** Cá nhân row: for a guest while the AI assistant can be tried (every programme so far is about it), for an account only while a programme is visible. */
 export function EarlyAccessProfileRow() {
   const flow = useFlow();
   const routes = useRoutes();
@@ -39,9 +40,9 @@ export function EarlyAccessProfileRow() {
   const snapshot = useEarlyAccessStatus(userId, true);
   if (!backendConfigured) return null;
   const open = () => flow.push(routes.earlyAccess);
-  if (!state.signedIn) return <AccountRow title={t("ea.row.title")} detail={t("ea.row.guest")} onClick={open} />;
+  if (!state.signedIn) return AI_CLIENT_ENABLED ? <AccountRow title={t("ea.row.title")} detail={t("ea.row.guest")} onClick={open} /> : null;
   // Hidden only while nothing is cached: a reload in progress or a failed re-read keeps the row of the last good status.
-  const status = snapshot?.status;
+  const status = snapshot?.status && offeredStatus(snapshot.status, AI_CLIENT_ENABLED);
   if (!status) return null;
   const first = visiblePrograms(status)[0];
   if (!first) return null;
@@ -79,7 +80,7 @@ export function EarlyAccessHomeCard() {
   if (!userId || !status) return null;
   const admitted: EarlyAccessProgramView[] = [];
   shownThisSession.forEach((program, key) => { if (key.indexOf(`${userId}:`) === 0) admitted.push(program); });
-  const invite = homeCardProgram(status);
+  const invite = homeCardProgram(offeredStatus(status, AI_CLIENT_ENABLED));
   if (!admitted.length && !invite) return null;
   const open = () => flow.push(routes.earlyAccess);
   return <>

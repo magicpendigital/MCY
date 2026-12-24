@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { KeyboardInput, MobileScroll, useFlow, useKeyboard } from "../../mobile";
 import { authRedirectUrl, backendConfigured, getSupabaseClient, syncAuthEmailLocale } from "../../backend/supabase";
-import { readEmailLocale, rememberEmailLocale } from "../../backend/emailLocale";
+import { learnerEmailLocale, learnerEmailLocaleToStore, rememberEmailLocale } from "../../backend/emailLocale";
 import { EmailLanguageSelect } from "../../backend/EmailLanguageSelect";
 import { passwordSignInMessage } from "../../backend/passwordAuth";
 import { NATIVE_AUTH_PENDING_KEY } from "../../backend/nativeAuth";
@@ -20,7 +20,7 @@ export function AuthEmailScreen() {
   const keyboard = useKeyboard();
   const { state, update } = useDemo();
   const [email, setEmail] = useState(state.accountEmail);
-  const [emailLocale, setEmailLocale] = useState(() => readEmailLocale(state.locale));
+  const [emailLocale, setEmailLocale] = useState(() => learnerEmailLocale(state.locale));
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   // K1: the two sign-in methods sit side by side; the device remembers the last one used (never the email or password).
@@ -44,7 +44,10 @@ export function AuthEmailScreen() {
       rememberAuthMethod("password");
       update({ authCode: "", signedIn: true, userId: data.user.id, accountEmail: data.user.email ?? email.trim(), backendStatus: "loading", backendError: "" });
       window.dispatchEvent(new Event(AUTH_SIGN_IN_EVENT));
-      if (data.session && !Capacitor.isNativePlatform()) await syncAuthEmailLocale(data.session, readEmailLocale(state.locale));
+      if (data.session && !Capacitor.isNativePlatform()) {
+        const emailLocaleToStore = learnerEmailLocaleToStore(state.locale, data.session.user.user_metadata?.locale);
+        if (emailLocaleToStore) await syncAuthEmailLocale(data.session, emailLocaleToStore);
+      }
     } catch (cause) {
       setError(passwordSignInMessage(cause));
     } finally {
@@ -94,7 +97,7 @@ export function AuthEmailScreen() {
     </div>}
     <label className="mcy-form-field">Email<KeyboardInput inputMode="email" autoComplete="email" aria-label="Địa chỉ email" placeholder="ban@example.com" value={email} onChange={event => { setEmail(event.target.value); setError(""); }} onBlur={() => keyboard.hide()} /></label>
     {usePassword && <PasswordField label="Mật khẩu" autoComplete="current-password" value={password} disabled={sending} onChange={value => { setPassword(value); setError(""); }} />}
-    {!usePassword && <EmailLanguageSelect value={emailLocale} disabled={sending} onChange={locale => { setEmailLocale(locale); rememberEmailLocale(locale); }} />}
+    {!usePassword && state.locale === "en-US" && <EmailLanguageSelect value={emailLocale} disabled={sending} onChange={locale => { setEmailLocale(locale); rememberEmailLocale(locale); }} />}
     {error && <div className="mcy-form-error" role="alert">{error}</div>}
     {!backendConfigured && <div className="mcy-alert">Backend chưa kết nối ở môi trường hiện tại. Bạn vẫn có thể xem và thử luồng khách.</div>}
     <Action disabled={sending || !backendConfigured} onClick={usePassword ? submitPassword : submit}>{usePassword ? (sending ? "Đang đăng nhập…" : "Đăng nhập") : sending ? "Đang gửi…" : create ? "Gửi mã xác minh" : "Gửi mã"}</Action>

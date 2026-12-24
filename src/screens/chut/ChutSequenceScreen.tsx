@@ -3,6 +3,7 @@ import { ArrowRightIcon, PlayIcon } from "@radix-ui/react-icons";
 import { BottomSheet, MobileScroll, useFlow } from "../../mobile";
 import { useRoutes } from "../../app/navigation";
 import { Header } from "../../app/ui/Header";
+import { activeSequence, registerSequence, sequenceHasFinishedClip } from "../../app/backButton";
 import { chutRegion, remainingLabel } from "../../chut/sequences";
 import { chutSequenceFor, type ChutPickSequence } from "../../chut/lessonPool";
 import { localDay } from "../../chut/practiceLog";
@@ -23,13 +24,15 @@ const STALL_MS = 6000;
 const FRAME_TIMEOUT_MS = 12_000;
 
 export function ChutSequenceHeader() {
+  const flow = useFlow();
   const run = useChutRun();
   const region = chutRegion(run?.regionId);
   const { state } = useDemo();
   // 7-day programme: the header names the day, not the area's sequence.
   const title = run?.programmeDay ? formatMessage(state.locale, "programme.header", { day: run.programmeDay })
     : region ? (run && run.clipCount ? `${region.label} · chuỗi ${run.clipCount} bài` : region.label) : "Chút";
-  return <Header title={title} back />;
+  // D1-2 B3 (Owner 24/12/2026): once a clip is finished, the arrow is "Dừng chuỗi", so the session is not lost.
+  return <Header title={title} back onBack={() => { if (sequenceHasFinishedClip()) activeSequence()?.stop(); else flow.pop(); }} />;
 }
 
 function Poster({ youtubeId, title, duration }: { youtubeId: string; title: string; duration: string }) {
@@ -126,6 +129,16 @@ export function ChutSequenceScreen() {
   };
   const finishRef = useRef(finish);
   finishRef.current = finish;
+  const countingDown = useRef(false);
+  countingDown.current = countdown !== null;
+  const stopCountdown = () => { setCountdown(null); setWaiting(true); };
+  // For the header arrow and Android's Back (src/app/backButton.ts).
+  useEffect(() => registerSequence({
+    countingDown: () => countingDown.current,
+    clipsDone: () => seen.current.size,
+    stopCountdown,
+    stop: () => finishRef.current(true),
+  }), []);
 
   // F-P2-09 (board approved by the Owner 21/12/2026): a way to the approved pain screen while a sequence plays. Replacing this
   // screen removes it from the flow, so the video stops (unmount stops the tracker and clears the countdown) and nothing is
@@ -236,7 +249,6 @@ export function ChutSequenceScreen() {
     updateChutMemory(memory => withAutoAdvance(memory, next));
     if (!next && countdown !== null) { setCountdown(null); setWaiting(true); }
   };
-  const stopCountdown = () => { setCountdown(null); setWaiting(true); };
   const showNextButton = started && hasNext && countdown === null && (waiting || !autoAdvance || apiUnavailable || stalled);
   // Without the API the last clip never reports its end, so the learner says when they are done.
   const showDoneButton = started && !hasNext && countdown === null && apiUnavailable;
@@ -245,6 +257,8 @@ export function ChutSequenceScreen() {
   const regionLower = region.label.toLowerCase();
   const programmeDay = run?.programmeDay ?? null;
 
+  // Board D1-7 (D): one sentence replaces the two notes under the switch. It shows only while lessons really move on by themselves.
+  const pauseNote = autoAdvance && !apiUnavailable && clips.length > 1 ? `${msg(state.locale, "chut.pauseNote")} ` : "";
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-chut-page" data-testid="chut-sequence">
     {run?.invited && <p className="mcy-chut-invited" role="note" data-testid="chut-invited">Bạn được rủ tập một chút. Không cần tài khoản.</p>}
     {sequence.fallback && <p className="mcy-chut-fallback" role="note" data-testid="chut-fallback">{programmeDay ? msg(state.locale, "programme.sequence.fallback") : "Mình chưa có bài khớp với lựa chọn này. Đây là vài bài nhẹ nhàng chung."}</p>}
@@ -274,12 +288,11 @@ export function ChutSequenceScreen() {
       </div>
       <button type="button" className="mcy-chut-pain-link" data-testid="chut-sequence-pain" onClick={toPain}>Tôi đang đau hoặc khó chịu<ArrowRightIcon aria-hidden="true" /></button>
       <div className="mcy-chut-toggle">
-        <button type="button" role="switch" aria-checked={autoAdvance} aria-describedby="chut-toggle-help" onClick={toggleAutoAdvance}><span className="mcy-chut-toggle-copy"><strong>Tự chuyển sang bài tiếp</strong><small>Mỗi lần chuyển có 3 giây để bạn dừng.</small></span><span className="mcy-chut-switch" aria-hidden="true"><span /></span></button>
-        <p id="chut-toggle-help">Tắt thì Chút chờ bạn bấm “Bài tiếp”. Lựa chọn này chỉ lưu trên máy này.</p>
+        <button type="button" role="switch" aria-checked={autoAdvance} onClick={toggleAutoAdvance}><span className="mcy-chut-toggle-copy"><strong>Tự chuyển sang bài tiếp</strong></span><span className="mcy-chut-switch" aria-hidden="true"><span /></span></button>
       </div>
       {programmeDay
-        ? <p className="mcy-chut-reason" data-testid="chut-sequence-reason"><b>7 ngày làm quen:</b> {formatMessage(state.locale, "programme.sequence.reason", { day: programmeDay, area: regionLower })}</p>
-        : <p className="mcy-chut-reason" data-testid="chut-sequence-reason"><b>Chút:</b> {sequence.fromPool ? `${sequence.short ? `${msg(state.locale, "chut.shortReason")} ` : ""}${msg(state.locale, "chut.pool.reason")}` : sequence.short ? msg(state.locale, "chut.shortReason") : `Vì bạn chọn ${regionLower}.`} Gợi ý theo quy tắc, chưa dùng AI. Dừng nếu đau tăng.</p>}
+        ? <p className="mcy-chut-reason" data-testid="chut-sequence-reason"><b>7 ngày làm quen:</b> {formatMessage(state.locale, "programme.sequence.reason", { day: programmeDay, area: regionLower, pause: pauseNote })}</p>
+        : <p className="mcy-chut-reason" data-testid="chut-sequence-reason"><b>Chút:</b> {sequence.fromPool ? `${sequence.short ? `${msg(state.locale, "chut.shortReason")} ` : ""}${msg(state.locale, "chut.pool.reason")}` : sequence.short ? msg(state.locale, "chut.shortReason") : `Vì bạn chọn ${regionLower}.`} Gợi ý theo quy tắc. {pauseNote}Dừng nếu đau tăng.</p>}
       {sequence.fromPool && <button type="button" className="mcy-chut-why-link" data-testid="chut-pool-why-link" onClick={() => setWhyOpen(true)}>{msg(state.locale, "chut.pool.whyLink")}</button>}
       {upcoming.length > 0 && <section className="mcy-chut-upcoming" aria-labelledby="chut-upcoming-heading">
         <h3 id="chut-upcoming-heading">SẮP TỚI</h3>
@@ -292,7 +305,7 @@ export function ChutSequenceScreen() {
     </div>}
     <BottomSheet open={whyOpen} onOpenChange={setWhyOpen} title={msg(state.locale, "chut.why.title")} snap={0.72}>
       {sequence.fromPool && <div className="mcy-chut-why" data-testid="chut-pool-why">
-        <small className="mcy-chut-why-tag">Gợi ý theo quy tắc · chưa dùng AI</small>
+        <small className="mcy-chut-why-tag">Gợi ý theo quy tắc</small>
         <h3>{msg(state.locale, "chut.why.usedHeading")}</h3>
         <ul>
           <li>{formatMessage(state.locale, "chut.pool.usedArea", { area: region.label })}</li>

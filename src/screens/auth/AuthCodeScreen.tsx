@@ -3,7 +3,7 @@ import { InfoCircledIcon } from "@radix-ui/react-icons";
 import { Capacitor } from "@capacitor/core";
 import { KeyboardInput, MobileScroll, useFlow, useKeyboard } from "../../mobile";
 import { authRedirectUrl, backendConfigured, getSupabaseClient, syncAuthEmailLocale } from "../../backend/supabase";
-import { readEmailLocale } from "../../backend/emailLocale";
+import { learnerEmailLocale, learnerEmailLocaleToStore } from "../../backend/emailLocale";
 import { NATIVE_AUTH_PENDING_KEY } from "../../backend/nativeAuth";
 import { AUTH_SIGN_IN_EVENT } from "../../app/events";
 import { authErrorMessage } from "../../app/auth";
@@ -32,7 +32,10 @@ export function AuthCodeScreen() {
       if (!client) { setError("Backend chưa được cấu hình cho môi trường này."); return; }
       const { data, error: authError } = await client.auth.verifyOtp({ email: state.accountEmail, token: code, type: "email" });
       if (authError || !data.user) { setError("Mã không hợp lệ hoặc đã hết hạn. Hãy kiểm tra hộp thư và thử lại."); return; }
-      if (data.session && !Capacitor.isNativePlatform()) await syncAuthEmailLocale(data.session, readEmailLocale(state.locale));
+      if (data.session && !Capacitor.isNativePlatform()) {
+        const emailLocaleToStore = learnerEmailLocaleToStore(state.locale, data.session.user.user_metadata?.locale);
+        if (emailLocaleToStore) await syncAuthEmailLocale(data.session, emailLocaleToStore);
+      }
       if (Capacitor.isNativePlatform()) window.localStorage.removeItem(NATIVE_AUTH_PENDING_KEY);
       // K1: a new account is offered an optional password next (Bước 2/3); a returning learner goes straight on.
       const offerPassword = state.authMode === "create" && Boolean(data.session);
@@ -54,7 +57,7 @@ export function AuthCodeScreen() {
       if (native) window.localStorage.setItem(NATIVE_AUTH_PENDING_KEY, String(Date.now()));
       const client = await getSupabaseClient();
       if (!client) return;
-      const emailLocale = readEmailLocale(state.locale);
+      const emailLocale = learnerEmailLocale(state.locale);
       const { error: authError } = await client.auth.signInWithOtp({ email: state.accountEmail, options: { shouldCreateUser: state.authMode === "create", emailRedirectTo: authRedirectUrl("learner", emailLocale), data: { locale: emailLocale } } });
       if (authError) {
         if (native) window.localStorage.removeItem(NATIVE_AUTH_PENDING_KEY);
