@@ -11,6 +11,14 @@ export function hasCurrentAiConsent(state: DemoState) {
   return state.aiConsent
     && state.consentPolicyVersions.ai_processing === CONSENT_POLICY_VERSIONS.ai_processing;
 }
+// D1-6 (Owner 24/12, board D1-6, E3): the AI and news choices are not offered while AI is off in this release and until the
+// privacy policy describes the news emails. Hiding a choice must never take away the way to withdraw it, so a person whose
+// account holds the grant (or whose draft still has it on) keeps seeing it.
+export const NEWS_CONSENT_OFFERED: boolean = false;
+export function showsOptionalConsent(purpose: "ai_processing" | "marketing", state: Pick<DemoState, "consentBaseline" | "aiConsent" | "marketingConsent">) {
+  if (purpose === "ai_processing") return AI_CLIENT_ENABLED || state.consentBaseline.ai_processing || state.aiConsent;
+  return NEWS_CONSENT_OFFERED || state.consentBaseline.marketing || state.marketingConsent;
+}
 export function isCheckinAuthReturn(destination: string) {
   return destination === "discover" || destination === "dialogue";
 }

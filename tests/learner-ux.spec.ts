@@ -657,10 +657,10 @@ test("help center opens topic-specific answers and states that AI inference is o
   await page.getByRole("button", { name: "Quyền riêng tư và đồng ý" }).click();
   await expect(page.getByTestId("flow-current").last().locator(".mcy-account-detail > .mcy-eyebrow")).toHaveText("QUYỀN RIÊNG TƯ");
   await expect(page.getByTestId("flow-current").last()).not.toContainText(/\bL\d{2}\s·/);
-  const aiDisclosure = page.locator(".mcy-toggle-row").filter({ hasText: "Dùng check-in với trợ lý AI" });
-  await expect(aiDisclosure).toContainText("Trợ lý chỉ hoạt động khi máy chủ xác nhận sẵn sàng");
-  await expect(aiDisclosure).toContainText("không gửi hội thoại trước đó");
-  await expect(aiDisclosure.getByRole("button", { name: "Đồng ý" })).toHaveAttribute("aria-pressed", "false");
+  // D1-6 (Owner 24/12, E3 and OD-15): AI is off and the policy does not describe news emails, so neither choice is offered to
+  // someone who never turned it on. tests/consent-screen.spec.ts covers the people who did.
+  await expect(page.locator(".mcy-toggle-row").filter({ hasText: "Dùng check-in với trợ lý AI" })).toHaveCount(0);
+  await expect(page.locator(".mcy-toggle-row").filter({ hasText: "Tin nội dung và marketing" })).toHaveCount(0);
   await expect.poll(() => page.locator(".flow-screen[data-flow-current='true']").evaluate(element => Math.round(element.getBoundingClientRect().left))).toBe(0);
   const activePrivacyScroll = page.locator(".flow-screen[data-flow-current='true'] .mcy-scroll");
   const lastPrivacyToggle = activePrivacyScroll.locator(".mcy-toggle-row").last();
