@@ -24,3 +24,8 @@ Thấy khi đọc mã để vẽ; **chưa sửa, chưa thử trên máy**. Bản
 | Màn đồng ý và onboarding hiện nguyên mã lỗi (ví dụ `account_changed`) và lần lưu không có giới hạn chờ | đọc mã khi sửa | đợt 2 |
 | Email có thể vẫn đi bằng tiếng Anh với tài khoản đã lưu en-US (app Android/iOS; thư bảo mật); lời mời giảng viên có thể ghi đè vi-VN | đọc mã, chưa thử | rà cùng phần email |
 | Chân màn đồng ý phủ lên nội dung khi thông báo lỗi rất dài | kiểm trình duyệt | theo dõi |
+
+## Thấy khi kiểm web thật sau khi gộp PR 16 (24/12, chưa sửa)
+
+- `staff.html` không nằm trong bản build web, nên `https://motchutyoga.magicpendigital.com/staff.html` trả 404. Nút "Mở trang xác minh" của thông báo xác minh hai bước (`src/classes/ClassTwoStepNotice.tsx`) trỏ vào đó; khu Owner mở bằng `/?workspace=owner`. PR 16 không đổi việc định tuyến này (chỉ thêm header).
+- Gọi liên tiếp nhiều trang từ máy chủ đám mây, Vercel trả 403 kiểm tra chống bot (`x-vercel-mitigated: challenge`) cho `terms.html` và `privacy.html`; gọi lại sau đó được 200. Nên xem cấu hình Firewall của Vercel để trợ lý AI và công cụ tìm kiếm không bị chặn (chưa kiểm với bot thật).

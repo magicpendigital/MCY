@@ -23,7 +23,7 @@ test("the four areas keep the Owner-approved order", () => {
   const order = Object.fromEntries(CHUT_REGIONS.map(region => [region.id, region.clips.map(clip => `${clip.courseId}/${clip.lessonId}`)]));
   assert.deepEqual(order, {
     "neck-shoulders": ["gentle/06", "gentle/07", "gentle/11", "gentle/14"],
-    back: ["gentle/04", "gentle/16", "poses/27", "gentle/15"],
+    back: ["gentle/04", "poses/27", "gentle/15", "gentle/01"],
     "hips-legs": ["gentle/12", "gentle/08", "gentle/02"],
     "whole-body": ["gentle/10", "gentle/13", "gentle/09", "gentle/01"],
   });
@@ -42,7 +42,8 @@ test("every clip of every area exists in the bundled free catalogue", () => {
     assert.match(chipSummary(sequence), /^\d bài · ~\d+(,5)? phút$/);
   }
   const back = buildChutSequence(FREE_COURSES, chutRegion("back"));
-  assert.equal(back.clips[2].lesson.title.includes("Bò mèo"), true);
+  assert.equal(back.clips[1].lesson.title.includes("Bò mèo"), true);
+  assert.ok(back.clips.every(clip => clip.lessonId !== "16"), "clip 16 needs a ring (board D1-4)");
 });
 
 test("missing or private clips are skipped; fewer than two left falls back to the gentle pair", () => {

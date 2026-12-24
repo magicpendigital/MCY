@@ -129,8 +129,13 @@ Cấu hình Vercel đề xuất cho S2/S5 (chưa thử): `buildCommand: "npm run
 | 2 | Có: U1 và U5 vào RC2 |
 | 3 | Thay bài |
 | 9 (thẻ "7 ngày") | Theo đề xuất: sau M1 |
+| 4 (trang tĩnh trước M1) | Theo đề xuất: có (chat, câu trả lời thứ hai ngày 24/12) |
+| 5 (tiêu đề, mô tả trang chủ) | Theo đề xuất: dùng chữ ở báo cáo SEO mục 4.4 (đã có trong `index.html`) |
+| 6 (bot huấn luyện AI) | Theo đề xuất: cho; `robots.txt` đang cho mọi bot nên không đổi |
+| 7 (bài đọc lên web, người duyệt có tên) | Có đưa lên web, giảng viên soạn đứng tên; "Các bài học tạo trước đây khi chưa có giảng viên hãy xóa hết" (chat, 24/12, lượt sau). Danh sách xóa chờ Owner xác nhận; phần web cần bản vẽ trước khi viết mã |
+| 8 (kho công khai, ô trang chủ kho) | Theo đề xuất: đổi ô trang chủ sang `https://motchutyoga.magicpendigital.com` (Owner tự đổi trên GitHub; phiên làm việc không được phép). Để kho riêng chưa quyết |
 | Câu chữ ở mục 6 UIUX-REPORT và OD-13 | Đồng ý theo đề xuất |
 | 10 | Giảng viên đồng ý nêu tên, dùng hình trong quảng cáo (bản ghi chính thức vẫn đi qua màn thỏa thuận) |
 
-Owner cho phép vẽ bản vẽ đợt 1 ([kế hoạch](../../../plans/done/2026-12-24-uiux-dot1-ban-ve.md)); ngày 24/12 Owner duyệt bản vẽ ("Duyệt đợt 1 theo đề xuất") nên được viết mã theo [kế hoạch](../../../plans/active/2026-12-24-uiux-dot1-code.md). Còn chờ: câu 4 (trang tĩnh trước M1), 5 (tiêu đề trang chủ, phần khác mục 6.5), 6, 7, 8.
+Owner cho phép vẽ bản vẽ đợt 1 ([kế hoạch](../../../plans/done/2026-12-24-uiux-dot1-ban-ve.md)); ngày 24/12 Owner duyệt bản vẽ ("Duyệt đợt 1 theo đề xuất") nên được viết mã theo [kế hoạch](../../../plans/active/2026-12-24-uiux-dot1-code.md). Câu 4–8 được trả lời sau đó, xem bảng.
 

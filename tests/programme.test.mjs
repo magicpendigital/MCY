@@ -50,7 +50,8 @@ for (const [name, courses] of [["bundled", FREE_COURSES], ["published snapshot",
       assert.equal(day.totalSeconds, day.clips.reduce((total, clip) => total + clip.seconds, 0));
       seen.push(...day.clips.map(ref));
     });
-    assert.equal(new Set(seen).size, seen.length, "a clip is used on two days");
+    // Board D1-4 plan A (Owner 24/12): 01 closes the back list, so it is on day 6 as well as day 7. No other clip repeats.
+    assert.deepEqual(seen.filter((item, index) => seen.indexOf(item) !== index), ["gentle/01"], "a clip is used on two days");
   });
 }
 
