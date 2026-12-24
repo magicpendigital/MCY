@@ -66,6 +66,24 @@ test("tab and home-screen icons exist and show the ivory mark on forest", () => 
   assert.equal(ico.readUInt32LE(14) + ico.readUInt32LE(18), ico.length, "the icon directory points at the whole image");
 });
 
+test("the web app manifest lets a phone add the site to its home screen, with the same name, words and icon", () => {
+  assert.match(index, /<link rel="manifest" href="\/site\.webmanifest"/);
+  const manifest = JSON.parse(read("public", "site.webmanifest"));
+  assert.equal(manifest.name, "Một chút yoga");
+  assert.equal(manifest.short_name, "Một chút yoga");
+  assert.equal(manifest.description, DESCRIPTION);
+  assert.deepEqual([manifest.lang, manifest.id, manifest.start_url, manifest.scope, manifest.display], ["vi", "/", "/", "/", "standalone"]);
+  assert.deepEqual(manifest.icons.map(icon => [icon.src, icon.sizes, icon.purpose]), [
+    ["/icon-192.png", "192x192", "any"],
+    ["/icon-512.png", "512x512", "any"],
+    ["/icon-512.png", "512x512", "maskable"],
+  ]);
+  for (const icon of manifest.icons) {
+    const image = png("public", icon.src.slice(1));
+    assert.equal(`${image.width}x${image.height}`, icon.sizes);
+  }
+});
+
 test("the loading placeholder keeps the thin forest mark on ivory (approved K0), not the tab icon", () => {
   const boot = index.match(/<div class="mcy-boot"[\s\S]*?<\/div>/)?.[0] ?? "";
   assert.doesNotMatch(boot, /favicon/);

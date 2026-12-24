@@ -1,6 +1,7 @@
 // S1 (board D1-9, Owner 24/12): draws the pictures the web page points at, from the approved board and the brand masters.
 //   public/share/og-home.png     1200x630 link preview of the home page
 //   public/apple-touch-icon.png  180x180 home-screen icon, square: the phone rounds the corners
+//   public/icon-192.png, icon-512.png  the same icon at the sizes public/site.webmanifest names (add to home screen)
 //   public/favicon.ico           32x32 tab icon for browsers without SVG icons (iOS 15 Safari), drawn from public/favicon.svg
 // Uses the bundled fonts, no network. Run: npm run assets:web (Windows: MCY_PLAYWRIGHT_CHANNEL=msedge), then look at the result.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -61,8 +62,9 @@ try {
   if (home.length >= 100_000) throw new Error(`og-home.png is ${home.length} bytes; the limit is 100 KB`);
   writeFileSync(at("public/share/og-home.png"), home);
   writeFileSync(at("public/apple-touch-icon.png"), await draw(icon("brand/assets/app-icon-master.svg", 180), 180, 180));
+  for (const size of [192, 512]) writeFileSync(at(`public/icon-${size}.png`), await draw(icon("brand/assets/app-icon-master.svg", size), size, size));
   writeFileSync(at("public/favicon.ico"), ico(await draw(icon("public/favicon.svg", 32), 32, 32, true), 32));
-  console.log(`wrote og-home.png (${home.length} bytes), apple-touch-icon.png and favicon.ico`);
+  console.log(`wrote og-home.png (${home.length} bytes), apple-touch-icon.png, icon-192.png, icon-512.png and favicon.ico`);
 } finally {
   await browser.close();
 }
