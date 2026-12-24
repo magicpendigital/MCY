@@ -86,7 +86,9 @@ for (const width of [320, 390]) {
       await account.getByRole("button", { name: /Quyền riêng tư và đồng ý/ }).click();
       const privacy = current(page).locator(".mcy-account-detail");
       await check(privacy.locator(".mcy-toggle-row > button"), { font: 12, height: 44 });
-      await check(privacy.locator(".mcy-policy-links a"), { font: 12, height: 44, oneLine: true });
+      // The large list (PR 20) puts the version after the name and lets it wrap: the name stays on one line.
+      await check(privacy.locator(".mcy-policy-links a"), { font: 12, height: 44 });
+      await check(privacy.locator(".mcy-policy-links a u"), { font: 12, oneLine: true });
       await check(privacy.locator(".mcy-policy-meta, .mcy-info-note, .mcy-consent-card"), { font: 12 });
     });
 
