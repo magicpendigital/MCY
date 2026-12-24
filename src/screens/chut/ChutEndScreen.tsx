@@ -213,7 +213,7 @@ export function ChutEndScreen() {
         <section className="mcy-chut-early" aria-labelledby="chut-early-heading" data-testid="chut-early">
           <div className="mcy-chut-head">
             <span className="mcy-chut-avatar"><BrandMark /></span>
-            <div><h2 id="chut-early-heading">Chút <span className="mcy-chut-role">trợ lý</span></h2><small>Gợi ý theo quy tắc · chưa dùng AI</small></div>
+            <div><h2 id="chut-early-heading">Chút <span className="mcy-chut-role">trợ lý</span></h2><small>Gợi ý theo quy tắc</small></div>
           </div>
           <p className="mcy-chut-early-message">{msg(state.locale, "chut.early.message")}</p>
           {shortNext && <p className="mcy-chut-early-next" data-testid="chut-early-next">{msg(state.locale, "chut.early.next")}</p>}

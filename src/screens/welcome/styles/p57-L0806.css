@@ -5,8 +5,8 @@
   height:auto;
   flex-direction:column;
   overflow:visible;
-  padding:56px 20px calc(var(--flow-footer-height, 156px) + var(--mobile-safe-area-height) + 18px);
-  padding:clamp(38px, 7svh, 64px) 20px calc(var(--flow-footer-height, 156px) + var(--mobile-safe-area-height) + 18px);
+  padding:56px 20px calc(var(--flow-footer-height, 184px) + var(--mobile-safe-area-height) + 18px);
+  padding:clamp(38px, 7svh, 64px) 20px calc(var(--flow-footer-height, 184px) + var(--mobile-safe-area-height) + 18px);
   background:#f6f0e8;
 }
 .mcy-welcome-top, .mcy-welcome-benefits, .mcy-welcome-quote { flex:none; }

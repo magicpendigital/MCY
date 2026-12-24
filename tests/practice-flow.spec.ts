@@ -211,7 +211,7 @@ test("consent withdrawal through privacy invalidates pending plan and blocks a n
   await page.getByRole("button", { name: /Quyền riêng tư/ }).click();
   const aiPrivacy = page.locator(".mcy-toggle-row").filter({ hasText: "Dùng check-in với trợ lý AI" });
   await aiPrivacy.getByRole("button", { name: /Rút đồng ý/ }).click();
-  await expect(aiPrivacy.getByRole("button", { name: "Đồng ý", exact: true })).toBeVisible(); release();
+  await expect(aiPrivacy.getByRole("button", { name: "Không cho phép", exact: true })).toBeVisible(); release();
   await expect(page.getByRole("region", { name: "Kế hoạch hôm nay" })).toHaveCount(0); expect(calls).toBe(1);
   await page.getByRole("button", { name: "Quay lại", exact: true }).click();
   await page.locator('.flow-fixed-footer').getByRole("button", { name: "Hôm nay", exact: true }).click();

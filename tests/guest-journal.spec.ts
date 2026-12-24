@@ -177,7 +177,7 @@ test("guest entries are hidden from a signed-in account and reappear after signi
   await nav(page, "Cá nhân").click();
   await page.locator(".mcy-account-home").last().getByRole("button", { name: "Đăng xuất thiết bị này", exact: true }).click();
   await page.getByTestId("sign-out-sheet").getByRole("button", { name: "Đăng xuất", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Tạo tài khoản hoặc đăng nhập" }).last()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tạo tài khoản", exact: true }).last()).toBeVisible();
   await nav(page, "Hành trình").click();
   await expect(page.getByText("CHỈ LƯU TRÊN MÁY NÀY", { exact: true })).toBeVisible();
   await expect(page.locator(".mcy-snapshot-list")).toContainText("Cổ");

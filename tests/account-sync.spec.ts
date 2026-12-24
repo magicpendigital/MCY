@@ -212,7 +212,7 @@ test("Q2: sign-out asks first, then takes the account list off this device", asy
   await expect(sheet).toHaveCount(0);
   await signOut();
   await page.getByTestId("sign-out-sheet").getByRole("button", { name: "Đăng xuất", exact: true }).click();
-  await expect(current(page).getByRole("button", { name: "Tạo tài khoản hoặc đăng nhập" })).toBeVisible();
+  await expect(current(page).getByRole("button", { name: "Tạo tài khoản", exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(key => localStorage.getItem(key), ACCOUNT_CACHE)).toBeNull();
   await nav(page, "Hành trình").click();
   await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible();

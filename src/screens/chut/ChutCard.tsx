@@ -92,7 +92,7 @@ export function ChutCard({ suggestion }: { suggestion: ChutSuggestionView }) {
   return <section className="mcy-chut-card" aria-labelledby="chut-card-heading" data-testid="chut-card" data-rule={rule}>
     <div className="mcy-chut-head">
       <span className="mcy-chut-avatar"><BrandMark /></span>
-      <div><h2 id="chut-card-heading">Chút <span className="mcy-chut-role">trợ lý</span></h2><small>{rule === "R1" ? msg(locale, "chut.fixedTag") : "Gợi ý theo quy tắc · chưa dùng AI"}</small></div>
+      <div><h2 id="chut-card-heading">Chút <span className="mcy-chut-role">trợ lý</span></h2><small>{rule === "R1" ? msg(locale, "chut.fixedTag") : "Gợi ý theo quy tắc"}</small></div>
     </div>
     {rule === "R1"
       ? <>
@@ -117,7 +117,7 @@ export function ChutCard({ suggestion }: { suggestion: ChutSuggestionView }) {
     {rule !== "R1" && painLink}
     <BottomSheet open={whyOpen} onOpenChange={setWhyOpen} title={msg(locale, "chut.why.title")} snap={0.72}>
       {suggested && last && lastRegion && <div className="mcy-chut-why" data-testid="chut-why">
-        <small className="mcy-chut-why-tag">Gợi ý theo quy tắc · chưa dùng AI</small>
+        <small className="mcy-chut-why-tag">Gợi ý theo quy tắc</small>
         <h3>{msg(locale, "chut.why.usedHeading")}</h3>
         <ul>
           <li>{formatMessage(locale, "chut.why.lastSession", { area: lastRegion.label, day: dayLabel(last.day) })}</li>

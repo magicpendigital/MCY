@@ -60,20 +60,23 @@ test('stale SDK locale does not skip an actor-bound server preference update', a
   try { expect(await metadataSync(session, 'en-US')).toBe(true); expect(calls).toBe(1); expect(storedLocale).toBe('en-US'); }
   finally { globalThis.fetch = original; }
 });
-for (const device of ['iphone','pixel-10']) test(`${device} learner email choice survives resend and an 8-digit code is sent intact`, async ({ page }) => {
+for (const device of ['iphone','pixel-10']) test(`${device} learner gets Vietnamese email with no language choice, also on resend, and an 8-digit code is sent intact`, async ({ page }) => {
   await page.route('https://*.supabase.co/**', route => route.abort());
   await page.route(`${origin}/**`, route => route.fulfill({ json: {} }));
   let otpRequests = 0, code = '';
   await page.route(`${origin}/auth/v1/otp**`, route => {
     otpRequests++;
-    expect(route.request().postDataJSON().data).toEqual({ locale: 'en-US' });
-    expect(new URL(route.request().url()).searchParams.get('redirect_to')).toBe(`${new URL(page.url()).origin}/auth/callback?email_locale=en-US`);
+    expect(route.request().postDataJSON().data).toEqual({ locale: 'vi-VN' });
+    expect(new URL(route.request().url()).searchParams.get('redirect_to')).toBe(`${new URL(page.url()).origin}/auth/callback?email_locale=vi-VN`);
     return route.fulfill({ json: {} });
   });
   await page.route(`${origin}/auth/v1/verify`, route => { code = route.request().postDataJSON().token; return route.fulfill({ status:400,json:{ error:'invalid_grant',error_description:'Fictional invalid code' } }); });
+  // D1-7 H: an English choice kept on this device (for example from the staff sign-in) must not reach the Vietnamese app.
+  await page.addInitScript(() => localStorage.setItem('mcy-email-locale', 'en-US'));
   await page.goto(`/?mode=review&device=${device}`);
   await page.getByRole('button',{name:'Tạo tài khoản',exact:true}).click();
-  await page.getByLabel('Ngôn ngữ email / Email language').selectOption('en-US');
+  await expect(page.getByLabel('Địa chỉ email')).toBeVisible();
+  await expect(page.getByText('Email language')).toHaveCount(0);
   await page.getByLabel('Địa chỉ email').fill('fixture@example.test');
   await page.getByRole('button',{name:'Gửi mã xác minh',exact:true}).click();
   await expect(page.getByLabel('Mã xác minh')).toBeVisible();
@@ -83,4 +86,21 @@ for (const device of ['iphone','pixel-10']) test(`${device} learner email choice
   await page.getByRole('button',{name:'Xác minh email',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Mã không hợp lệ');
   expect(code).toBe('12345678'); expect(otpRequests).toBe(2);
+});
+test('the English preview keeps the email language choice and sends it', async ({ page }) => {
+  await page.route('https://*.supabase.co/**', route => route.abort());
+  await page.route(`${origin}/**`, route => route.fulfill({ json: {} }));
+  const sent: Array<{ locale: string; redirect: string | null }> = [];
+  await page.route(`${origin}/auth/v1/otp**`, route => {
+    sent.push({ locale: route.request().postDataJSON().data.locale, redirect: new URL(route.request().url()).searchParams.get('redirect_to') });
+    return route.fulfill({ json: {} });
+  });
+  await page.goto('/?mode=web');
+  await page.locator('.mcy-language-toggle').click();
+  await page.locator('.mcy-welcome-auth button').first().click();
+  const choice = page.getByLabel('Ngôn ngữ email / Email language');
+  await choice.selectOption('vi-VN'); await choice.selectOption('en-US');
+  await page.getByLabel('Địa chỉ email').fill('fixture@example.test');
+  await page.getByRole('button', { name: 'Gửi mã xác minh', exact: true }).click();
+  await expect.poll(() => sent).toEqual([{ locale: 'en-US', redirect: `${new URL(page.url()).origin}/auth/callback?email_locale=en-US` }]);
 });

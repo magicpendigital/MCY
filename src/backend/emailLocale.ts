@@ -11,6 +11,10 @@ export function readEmailLocale(appLocale?: AppLocale): AppLocale {
   if (appLocale === 'en-US') return appLocale;
   return typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('en') ? 'en-US' : 'vi-VN';
 }
+/** Learner app (board D1-7, H): the Vietnamese app sends Vietnamese email. Only the English preview offers and keeps a choice. */
+export function learnerEmailLocale(appLocale: AppLocale): AppLocale {
+  return appLocale === 'en-US' ? readEmailLocale(appLocale) : 'vi-VN';
+}
 export function rememberEmailLocale(locale: AppLocale): void {
   try { window.localStorage.setItem(EMAIL_LOCALE_STORAGE_KEY, locale); } catch { /* The request still carries the selected locale. */ }
 }

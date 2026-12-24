@@ -35,7 +35,7 @@ test("an area with enough labelled lessons plays a sequence from the pool and ex
   await openBack(page);
   const screen = current(page).getByTestId("chut-sequence");
   await expect(screen.getByTestId("chut-sequence-reason")).toContainText("Chút chọn các bài hợp vùng bạn vừa chọn, bài nhẹ nhàng đứng trước.");
-  await expect(screen.getByTestId("chut-sequence-reason")).toContainText("Gợi ý theo quy tắc, chưa dùng AI.");
+  await expect(screen.getByTestId("chut-sequence-reason")).toContainText("Gợi ý theo quy tắc.");
   await expect(screen.getByTestId("chut-fallback")).toHaveCount(0);
   await expect(screen.getByTestId("chut-progress")).toContainText("Bài 1 trên 4");
   await expect(screen.locator(".mcy-chut-upcoming li")).toHaveCount(3);

@@ -3,7 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import { newId } from "../compat";
 import type { AppLocale } from "../i18n";
 import { clientChannel, getAccountBoundSupabaseClient, getSupabaseClient, syncAuthEmailLocale } from "../backend/supabase";
-import { normalizeEmailLocale, readEmailLocale, rememberEmailLocale } from "../backend/emailLocale";
+import { learnerEmailLocale, normalizeEmailLocale, rememberEmailLocale } from "../backend/emailLocale";
 import { learnerSessionGeneration } from "../backend/learnerSession";
 import { persistConsentChoices } from "../backend/consentPersistence";
 import { bodyRegionCodes } from "../bodyRegions";
@@ -59,7 +59,7 @@ export async function persistProfile(state: DemoState, displayName: string, body
   if (generation !== learnerSessionGeneration()) return false;
   const emailLocale = Capacitor.isNativePlatform()
     ? normalizeEmailLocale(session.user.user_metadata.locale) ?? locale
-    : locale !== state.locale ? locale : readEmailLocale(state.locale);
+    : locale !== state.locale ? locale : learnerEmailLocale(state.locale);
   rememberEmailLocale(emailLocale);
   return syncAuthEmailLocale(session, emailLocale);
 }
