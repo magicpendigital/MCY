@@ -108,7 +108,7 @@
 .mcy-week-light .mcy-week-dots i.mcy-week-done { border-color: var(--mcy-sage); background: var(--mcy-sage); }
 .mcy-chut-invite small { display: block; margin-top: 4px; color: var(--mcy-muted); font-size: 12px; line-height: 1.45; text-align: center; }
 
-.mcy-chut-fixed-label { display: inline-block; margin: 4px 0 12px; padding: 4px 10px; border-radius: 999px; background: var(--mcy-pale); color: var(--mcy-sage); font-size: 11px; font-weight: 800; }
+.mcy-chut-fixed-label { display: inline-block; margin: 4px 0 12px; padding: 4px 10px; border-radius: 999px; background: var(--mcy-pale); color: var(--mcy-sage); font-size: 12px; font-weight: 800; }
 .mcy-chut-pain p { margin: 0 0 12px; color: var(--mcy-ink); font-size: 14.5px; line-height: 1.55; }
 .mcy-chut-pain .mcy-chut-pain-lead { font: 21px/1.35 var(--font-editorial); }
 .mcy-chut-pain .mcy-chut-secondary { margin-top: 10px; }

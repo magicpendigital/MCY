@@ -1,4 +1,4 @@
-.mcy-reflection-hint { margin:4px 0 19px; color:#738071; font-size:11px; line-height:1.45; }
+.mcy-reflection-hint { margin:4px 0 19px; color:#56665a; font-size:12px; line-height:1.45; }
 .mcy-reflection-regions { display:grid; gap:7px; margin-top:9px; }
 .mcy-reflection-region-row { overflow:hidden; border:1px solid #e5e7df; border-radius:12px; background:#fffdf8; }
 .mcy-reflection-region-row > button:first-child { display:grid; width:100%; grid-template-columns:1fr 1fr 16px; gap:8px; align-items:center; min-height:62px; padding:10px; border:0; background:transparent; color:#2e4336; text-align:left; }

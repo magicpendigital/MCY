@@ -1,5 +1,5 @@
 @media (max-height:680px) and (orientation:portrait) {
-  .flow-fixed-footer:has(.mcy-welcome-footer) { height:clamp(128px,23svh,156px); }
+  .flow-fixed-footer:has(.mcy-welcome-footer) { height:164px; }
   .flow-fixed-footer:has(.mcy-consent-footer) { height:clamp(148px,27svh,164px); }
   .mcy-welcome { padding-top:35px; }
 .mcy-welcome-top .mcy-brand { font-size:30px; font-size:clamp(28px,8.5cqi,32px); }
@@ -12,6 +12,4 @@
   .mcy-welcome-quote { display:none; }
   .mcy-flow-footer.mcy-welcome-footer { padding-top:6px; }
   .mcy-flow-footer.mcy-welcome-footer .mcy-action { min-height:44px; }
-  .mcy-flow-footer.mcy-welcome-footer .mcy-welcome-auth button { min-height:28px; }
-  .mcy-flow-footer.mcy-welcome-footer small { font-size:8px; }
 }

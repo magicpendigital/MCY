@@ -6,6 +6,7 @@
 .mcy-consent-card { margin:11px 0; padding:14px; border:1px solid #e3e7de; border-radius:13px; background:#fffdf8; }
 .mcy-consent-card.required { border-color:#dfc9b6; background:#fbf4e9; }
 .mcy-consent-card > strong { display:block; margin:4px 0 5px; color:#314c38; font-size:12px; line-height:1.4; }
+.mcy-consent-card > .mcy-tag { font-size:12px; }
 .mcy-consent-card p { margin:4px 0 10px; color:#56665a; font-size:12px; line-height:1.55; }
 .mcy-consent-card > button { display:flex; min-height:48px; align-items:center; gap:10px; padding:6px 0; border:0; background:transparent; color:#283d31; font-size:13px; font-weight:800; text-align:left; }
 .mcy-consent-card > button i { display:grid; width:22px; height:22px; flex:none; place-items:center; border:1px solid #8da08b; border-radius:5px; background:#e9efe5; color:#476647; font-size:12px; font-style:normal; }
