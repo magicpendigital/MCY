@@ -312,11 +312,48 @@ test("offline Play shows the retry copy instead of a broken player", async ({ pa
   await openRegion(page, "Lưng");
   await context.setOffline(true);
   await current(page).getByRole("button", { name: /^Phát bài học/ }).click();
-  await expect(current(page).getByRole("alert")).toContainText("Chưa có mạng nên chưa phát được video. Bạn thử lại khi có mạng.");
+  // PL-14 (board PL17-23-14-31, Owner 24/12): the offline line is short and has the retry button only.
+  await expect(current(page).getByRole("alert")).toContainText("Chưa có mạng. Kết nối rồi thử lại.");
+  await expect(current(page).getByRole("link", { name: "Mở trên YouTube" })).toHaveCount(0);
   await expect(current(page).locator("iframe")).toHaveCount(0);
   await context.setOffline(false);
   await current(page).getByRole("button", { name: "Thử lại" }).click();
   await expect(current(page).locator("iframe")).toHaveCount(1);
+});
+
+// PL-14: the player never answers while the network is up (YouTube blocked or slow). After ~3 s a status line says the video is opening;
+// after 12 s the cause is named and the learner can retry or open the video on YouTube.
+async function hangYouTube(page: Page) {
+  await page.route("https://www.youtube-nocookie.com/embed/**", () => undefined);
+  await page.route("https://www.youtube.com/iframe_api", route => route.fulfill({ status: 200, contentType: "text/javascript", body: fakeApi }));
+}
+test("a video that is slow to open says so after 3 seconds, then names YouTube after 12", async ({ page }) => {
+  await page.clock.install();
+  await hangYouTube(page);
+  await enterAsGuest(page);
+  await openRegion(page, "Lưng");
+  await current(page).getByRole("button", { name: /^Phát bài học/ }).click();
+  await expect(current(page).getByText("Đang mở video…")).toHaveCount(0);
+  await page.clock.runFor(3100);
+  await expect(current(page).getByRole("status").filter({ hasText: "Đang mở video…" })).toBeVisible();
+  await expect(current(page).getByText("Chưa mở được video từ YouTube.")).toHaveCount(0);
+  await page.clock.runFor(9000);
+  const alert = current(page).getByRole("alert");
+  await expect(alert).toContainText("Chưa mở được video từ YouTube.");
+  await expect(alert).not.toContainText("Chưa có mạng");
+  await expect(current(page).getByText("Đang mở video…")).toHaveCount(0);
+  const open = alert.getByRole("link", { name: "Mở trên YouTube" });
+  await expect(open).toHaveAttribute("href", /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);
+  await expect(open).toHaveAttribute("target", "_blank");
+  await expect(open).toHaveAttribute("rel", /noopener/);
+  await expect(alert.getByRole("button", { name: "Thử lại" })).toBeVisible();
+  // The way out stays reachable.
+  await expect(current(page).getByRole("button", { name: /Dừng chuỗi/ }).or(current(page).getByText(/đau hoặc khó chịu/i)).first()).toBeVisible();
+  await page.unroute("https://www.youtube-nocookie.com/embed/**");
+  await stubYouTube(page);
+  await alert.getByRole("button", { name: "Thử lại" }).click();
+  await expect(current(page).locator("iframe")).toHaveCount(1);
+  await expect(current(page).getByRole("alert")).toHaveCount(0);
 });
 
 test("a guest answer goes to the device journal and shows in Hành trình; Bỏ qua writes nothing", async ({ page }) => {
