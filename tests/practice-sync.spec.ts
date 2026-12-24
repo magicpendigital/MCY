@@ -136,7 +136,9 @@ async function worseAfterVideo(page: Page) {
   await page.locator('[data-testid="flow-fixed-footer"]').getByRole("button", { name: "Khám phá", exact: true }).click();
   await current(page).getByRole("button", { name: /Một chút chuyển động nhẹ/ }).first().click();
   await page.getByRole("button", { name: /Phát bài học/ }).click();
-  await expect(page.getByTestId("course-player-status")).toBeVisible();
+  // D1-7: a loaded player says nothing, so wait for the video frame and for the loading line to go.
+  await expect(page.locator(".mcy-course-video iframe")).toBeVisible();
+  await expect(page.getByTestId("course-player-status")).toHaveCount(0);
   const reflect = page.getByRole("button", { name: "Tôi đã thực hành · ghi cảm nhận" });
   await page.waitForTimeout(800);
   await reflect.scrollIntoViewIfNeeded();

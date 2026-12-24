@@ -139,7 +139,9 @@ test("with blocked storage Khám phá says the record is temporary", async ({ pa
 async function openReflectionFromLesson(page: Page) {
   await current(page).getByRole("button", { name: /Một chút chuyển động nhẹ/ }).first().click();
   await page.getByRole("button", { name: /Phát bài học/ }).click();
-  await expect(page.getByTestId("course-player-status")).toHaveAttribute("data-state", "frame-loaded");
+  // D1-7: a loaded player says nothing, so wait for the video frame and for the loading line to go.
+  await expect(page.locator(".mcy-course-video iframe")).toBeVisible();
+  await expect(page.getByTestId("course-player-status")).toHaveCount(0);
   const reflect = page.getByRole("button", { name: "Tôi đã thực hành · ghi cảm nhận" });
   await reflect.scrollIntoViewIfNeeded();
   await reflect.click();
