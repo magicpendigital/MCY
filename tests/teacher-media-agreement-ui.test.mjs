@@ -39,10 +39,13 @@ test("the screens read their words from the shared contract and keep none of the
   }
 });
 
-test("the support address stays the literal placeholder and no real address is written", () => {
+test("the support address is the public contact address of the public pages and no other address is written", () => {
   const all = FILES.map(read).join("\n");
-  assert.ok(all.includes("[email hỗ trợ]"));
-  assert.ok(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/.test(all), "no email address in the new sources");
+  const PUBLIC = "magicpendigital@gmail.com";
+  assert.ok(all.includes(PUBLIC));
+  assert.ok(read("public/privacy.html").includes(PUBLIC), "the same address must be the one already on the public pages");
+  const found = all.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/g) || [];
+  assert.ok(found.every((x) => x === PUBLIC), "no other email address in the new sources");
 });
 
 test("the new sources use nothing iOS 15.0 lacks (INC-001)", () => {

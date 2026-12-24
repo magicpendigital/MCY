@@ -1,5 +1,5 @@
--- B10 staff MFA (plan plans/active/2026-12-19-staff-mfa.md, Owner approved 19/12/2026). LOCAL DRAFT, NOT APPLIED: rename to the
--- remote version when the Owner asks for the staging apply (skill mcy-supabase-rollout).
+-- B10 staff MFA (plan plans/active/2026-12-19-staff-mfa.md, Owner approved 19/12/2026). APPLIED to staging on 23/12/2026 as remote
+-- version 20261223171903 (the Owner asked for the staging apply; skill mcy-supabase-rollout); any further change is a new migration.
 --
 -- The aal2 check itself runs in Edge (supabase/functions/_shared/staffMfaGuard.ts): the staff RPCs run as service_role with a
 -- p_actor_id, so no JWT reaches the database. This migration only adds what Edge needs and cannot keep itself:

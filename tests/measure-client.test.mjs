@@ -507,7 +507,7 @@ test('consent copy 0.2 is Phương án A of the review draft, word for word (Own
 test('the copy version matches what the Edge and SQL accept, and nothing there pins another version', async () => {
   const { MEASURE_CONSENT_VERSION } = await import('../supabase/functions/_shared/measureContract.ts');
   assert.match(MEASURE_CONSENT_VERSION_CURRENT, MEASURE_CONSENT_VERSION, 'the Edge contract accepts the version');
-  const sql = await readFile(new URL('../supabase/migrations/20261218090000_anonymous_measurement.sql', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../supabase/migrations/20261223170546_anonymous_measurement.sql', import.meta.url), 'utf8');
   const check = sql.match(/consent_version text not null check \(consent_version ~ '([^']+)'\)/);
   assert.ok(check, 'the SQL install table checks the version shape');
   assert.match(MEASURE_CONSENT_VERSION_CURRENT, new RegExp(check[1]), 'the SQL check accepts the version');

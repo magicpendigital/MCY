@@ -38,3 +38,27 @@ Mở Content Hub (Owner workspace → **Nội dung**), lọc **Trạng thái**, 
 - Đọc manifest công khai thật (PL-35): chưa biết đường chính hiện clip nào.
 - Phát tay 15 clip trên bản Preview (nằm trong danh sách thử RC1).
 - Có phải đồng bộ ngược `content/yoga-library/inventory.json` sau khi duyệt hay không: chưa rõ quy trình, không sửa.
+
+## Số liệu đọc từ staging ngày 23/12/2026 (chỉ đọc; KHÔNG phải bản duyệt của Owner, các ô D1–D3 ở bảng trên vẫn để trống)
+
+Agent chỉ chạy `SELECT` trên `mcy-staging`, không ghi gì. Cả 15 clip có trong kho, tác giả GV1; GV1 đã lưu phiên bản 2 và **đổi tên**, nên Hub hiện tên mới. Phiên bản mới nhất của cả 15 clip đang **đã duyệt (16 và 18/12) và bật hiển thị** (D4 có).
+
+| Khóa | Tên hiện trong Hub (phiên bản 2) |
+|---|---|
+| gentle/01 | Bài tập yoga thư giãn nhẹ |
+| gentle/02 | Bài tập yoga kéo giãn cơ gân khoeo nhẹ |
+| gentle/04 | Bài tập yoga cải thiện tình trạng võng lưng |
+| gentle/06 | 3 cách tập giúp mở vai, lưng trên và cải thiện tình trạng cổ rùa |
+| gentle/07 | Bài tập yoga giúp mở vai, lưng trên với tường hỗ trợ |
+| gentle/08 | Bài tập yoga giúp tăng cường sức mạnh đôi chân |
+| gentle/09 | Bài tập yoga thư giãn nhẹ với gạch hỗ trợ |
+| gentle/10 | Bài tập yoga giúp cải thiện nội tiết tố |
+| gentle/11 | Bài tập giúp cải thiện tình trạng cổ rùa với gạch hỗ trợ |
+| gentle/12 | Bài tập yoga giúp giảm đau thần kinh tọa |
+| gentle/13 | Bài tập yoga giúp trẻ hóa, đẹp da |
+| gentle/14 | Bài tập yoga giúp mở vai cho người hay nằm nghiêng |
+| gentle/15 | Bài tập yoga giúp linh hoạt cột sống với tường hỗ trợ |
+| gentle/16 | Hướng dẫn lăn lưng thư giãn với vòng |
+| poses/27 | Hướng dẫn chuyển động lưng trong tư thế bò mèo |
+
+Còn mở: (1) lời khai của cả 15 bản duyệt chỉ ghi "đã duyệt nhé" / "Ok đã duyệt nhé" ở cả ba ô, chưa nói ai giữ quyền bản quay và cơ sở duyệt (D1, D3); (2) phụ đề không có trong Hub (D2); (3) tên mới mang nghĩa y tế/lợi ích (D6): "giảm đau thần kinh tọa", "cải thiện nội tiết tố", "trẻ hóa, đẹp da", "cải thiện tình trạng võng lưng / cổ rùa". Chưa biết bản duyệt đã ghi có thể ghi lại bằng lời khai đầy đủ hay không (chưa đọc mã luồng duyệt lại).

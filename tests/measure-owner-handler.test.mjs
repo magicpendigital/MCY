@@ -1,5 +1,5 @@
 // P1-1 anonymous measurement, the Owner actions in owner-control-plane (step B5). Fake auth and rpc, fictional figures; fixtures, not
-// staging evidence (the database side is tests/measure-rehearsal.cjs and the draft migration 20261218090000, not applied).
+// staging evidence (the database side is tests/measure-rehearsal.cjs and the migration 20261223170546, applied to staging 23/12/2026).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -298,7 +298,7 @@ test('source: the module calls only service RPCs through the server client, neve
   assert.doesNotMatch(source, /\.from\(|user\.|createClient|service_role|sb_secret_/);
   const plane = await readFile(new URL('../supabase/functions/_shared/ownerControlPlane.ts', import.meta.url), 'utf8');
   assert.match(plane, /handleMeasureOwner\(payload, identity\.user\.id, server\)/);
-  const migration = await readFile(new URL('../supabase/migrations/20261218090000_anonymous_measurement.sql', import.meta.url), 'utf8');
+  const migration = await readFile(new URL('../supabase/migrations/20261223170546_anonymous_measurement.sql', import.meta.url), 'utf8');
   for (const name of OWNER_RPCS) assert.match(migration, new RegExp(`create function public\\.${name}\\(p_actor uuid`));
   assert.match(migration, /p_confirm is distinct from 'delete-all-measurement-data'/);
 });

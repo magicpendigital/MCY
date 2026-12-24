@@ -1,5 +1,5 @@
 // Replays the migration chain applied on mcy-staging (ledger through 20261203141401, then the five AI-chain files of 5/12) and then the
-// LOCAL DRAFT 20261218090000_anonymous_measurement.sql LAST, with fictional platform scaffolding and fictional people (example.test).
+// 20261223170546_anonymous_measurement.sql (applied to staging 23/12/2026) LAST, with fictional platform scaffolding and fictional people (example.test).
 // P1-1 anonymous consented measurement, backend (plan plans/active/2026-12-18-anonymous-measurement-p1-1.md): Owner switch and accepted
 // consent versions, closed event shape, anonymity of the stored rows, limits (per install, per day, new installs), idempotency, withdrawal,
 // lazy retention, Owner aggregates with denominators, effective privileges. Supplements, and is not, live Supabase evidence.
@@ -21,7 +21,7 @@ const later = ['20261023171210_delete_my_account.sql', '20261102173348_reading_p
   '20261203062431_teacher_consent_versions_1203.sql', '20261203141401_entitlements_and_cohorts.sql'];
 const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20261205111434_ai_free_tier_test_consent.sql',
   '20261205111538_ai_layer2_catalog.sql', '20261205111626_ai_free_text_consent.sql'];
-const candidate = '20261218090000_anonymous_measurement.sql';
+const candidate = '20261223170546_anonymous_measurement.sql';
 
 const id = n => `a1000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // Owner, teacher, learner, unknown.

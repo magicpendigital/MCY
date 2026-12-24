@@ -1,5 +1,5 @@
 // P1-1 anonymous measurement, the Owner actions inside `owner-control-plane` (plan plans/active/2026-12-18-anonymous-measurement-p1-1.md,
-// step B5 of plans/active/2026-12-19-completion-plan-m1.md; draft migration 20261218090000, not applied).
+// step B5 of plans/active/2026-12-19-completion-plan-m1.md; migration 20261223170546, applied to staging 23/12/2026).
 // Owner only: every RPC re-checks the actor with private.mcy_live_require_owner, so a teacher, a reviewer or a learner gets 403.
 // The actor always comes from the verified token, never the body; every key outside the per-action list is refused before any call.
 // Small counts: the database itself hides every figure built on 1 to 9 installs (null, "suppressed": "small") and the parts that would

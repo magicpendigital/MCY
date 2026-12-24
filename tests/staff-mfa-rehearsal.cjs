@@ -1,5 +1,5 @@
 // Replays the base staging chain (tests/support/pglite-chain.cjs) and then the B10 staff MFA draft migration
-// 20261219100000_staff_mfa.sql LAST, with fictional users. Checks: it adds two private tables and four service-only definer functions
+// 20261223171903_staff_mfa.sql LAST, with fictional users. Checks: it adds two private tables and four service-only definer functions
 // and changes no existing ACL, RLS or policy; the policy read per role; the Owner's audited two-phase reset (self, non-staff target,
 // teacher caller, concurrent reset, limit, finish by another Owner); revoke_before; the reset ends every session of the target (B11
 // finding 1: a stolen refresh token must not survive a reset); a partial or unrecorded reset never reads as "failed" or "in progress"
@@ -9,7 +9,7 @@
 const { test } = require('node:test');
 const { assert, read, one, newDb, authSessionsStub } = require('./support/pglite-chain.cjs');
 
-const candidate = '20261219100000_staff_mfa.sql'; // local draft, not applied
+const candidate = '20261223171903_staff_mfa.sql'; // applied to staging 23/12/2026
 const id = n => `5f000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const O = id(1), B = id(2), T = id(3), L = id(4), E = id(5), C = id(6), U = id(7);
 const FUNCTIONS = ['mcy_staff_mfa_policy', 'mcy_staff_mfa_reset_begin', 'mcy_staff_mfa_reset_finish', 'mcy_staff_mfa_reset_log'];
