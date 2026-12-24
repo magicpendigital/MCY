@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BODY_REGIONS } from "../src/bodyRegions.ts";
-import { alreadyRecordedToday, checkinKey, checkinSaveFailed, isNetworkFailure, lessonsStep } from "../src/app/checkinRecord.ts";
+import { alreadyRecordedToday, checkinKey, checkinSaveFailed, lessonsStep } from "../src/app/checkinRecord.ts";
 import { appendGuestEntry, parseGuestJournal, serializeGuestJournal } from "../src/app/guestJournal.ts";
 
 // D1-1 (Owner approved 24/12/2026): "Xem bài học" saves a check-in once, before it opens Khám phá. Fictional data only.
@@ -64,11 +64,6 @@ test("the way on without saving appears only after an account save failed", () =
   assert.equal(checkinSaveFailed({ signedIn: true, pendingCheckinPayload: payload(), backendStatus: "loading" }), false);
   assert.equal(checkinSaveFailed({ signedIn: true, pendingCheckinPayload: null, backendStatus: "ready" }), false);
   assert.equal(checkinSaveFailed({ signedIn: false, pendingCheckinPayload: payload(), backendStatus: "ready" }), false);
-});
-
-test("only a request that never got an answer is called a network problem", () => {
-  for (const message of ["TypeError: Failed to fetch", "TypeError: Load failed", "TypeError: NetworkError when attempting to fetch resource.", "AbortError: The operation was aborted."]) assert.equal(isNetworkFailure(new Error(message)), true, message);
-  for (const cause of [new Error("account_changed"), new Error("wellbeing_data consent is required"), "text", null]) assert.equal(isNetworkFailure(cause), false);
 });
 
 // Rollback: a build from before this change reads the same key with the same version and drops entries it cannot parse. The

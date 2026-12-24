@@ -47,8 +47,3 @@ export function alreadyRecordedToday(state: Pick<DemoState, "savedCheckin" | "si
 export function checkinSaveFailed(state: Pick<DemoState, "signedIn" | "pendingCheckinPayload" | "backendStatus">): boolean {
   return state.signedIn && Boolean(state.pendingCheckinPayload) && state.backendStatus !== "loading";
 }
-
-/** The request never got an answer (offline, dropped, timed out), as opposed to a refusal that has its own reason. */
-export function isNetworkFailure(cause: unknown): boolean {
-  return cause instanceof Error && /failed to fetch|load failed|networkerror|fetch failed|aborterror|timeouterror|timed out/i.test(`${cause.name}: ${cause.message}`);
-}

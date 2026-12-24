@@ -346,7 +346,7 @@ test("with blocked storage the pain screen still opens and says the answer is te
 // ---- Signed in ----
 const userId = "66666666-6666-4666-8666-666666666666";
 const SAVE = "/save_my_checkin_for_current_user_with_current_consent";
-async function signIn(page: Page, wellbeing: boolean, onSave: (attempt: number) => "ok" | "fail" | Promise<"ok" | "fail"> = () => "ok") {
+async function signIn(page: Page, wellbeing: boolean, onSave: (attempt: number) => "ok" | "fail" | "refuse" | Promise<"ok" | "fail" | "refuse"> = () => "ok") {
   const saves: Record<string, unknown>[] = [];
   const session = { access_token: "fictional-keep-records-token", token_type: "bearer", expires_in: 604800, expires_at: Math.floor(Date.now() / 1000) + 604800, refresh_token: "fictional-refresh", user: { id: userId, aud: "authenticated", role: "authenticated", email: "keep-records@example.test", email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: {}, user_metadata: {}, identities: [], created_at: "2026-01-01T00:00:00Z" } };
   await page.addInitScript(auth => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(auth)), session);
@@ -355,7 +355,9 @@ async function signIn(page: Page, wellbeing: boolean, onSave: (attempt: number) 
     const path = new URL(request.url()).pathname;
     if (path.endsWith(SAVE)) {
       saves.push(request.postDataJSON() as Record<string, unknown>);
-      if (await onSave(saves.length) === "fail") return route.abort("failed");
+      const outcome = await onSave(saves.length);
+      if (outcome === "fail") return route.abort("failed");
+      if (outcome === "refuse") return route.fulfill({ status: 403, json: { code: "42501", message: "Current consent required before saving check-ins" } });
       return route.fulfill({ json: [{ checkin_id: `66000000-0000-4000-8000-00000000000${saves.length}`, created_at: new Date().toISOString() }] });
     }
     if (path.endsWith("/profiles")) return route.fulfill({ json: { user_id: userId, display_name: "Keep Records", locale: "vi-VN", body_display_preference: "neutral" } });
@@ -484,3 +486,41 @@ test("Xem bài học while Chỉ ghi lại is still saving opens Khám phá with
   await expect(discover(page)).toBeVisible();
   expect(saves).toHaveLength(1);
 });
+
+// The session ran out and there is no network: nothing can even be sent. The learner still gets the way on.
+async function loseSessionAndNetwork(page: Page) {
+  await page.route("https://mcy-playwright.invalid/**", route => route.abort("internetdisconnected"));
+  await page.evaluate(() => {
+    const key = "sb-mcy-playwright-auth-token";
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!) as object, expires_at: Math.floor(Date.now() / 1000) - 60 }));
+  });
+}
+const networkLine = "Chưa lưu được check-in: Kiểm tra mạng rồi thử lại.";
+for (const button of ["Xem bài học", "Chỉ ghi lại"]) {
+  test(`signed in, session expired and offline: ${button} says why in plain words and offers the way on`, async ({ page }) => {
+    await page.clock.install();
+    const saves = await signIn(page, true);
+    await openCheckin(page);
+    await chooseStatus(page, "Mệt");
+    await loseSessionAndNetwork(page);
+    await footer(page).getByRole("button", { name: button, exact: true }).click();
+    // The auth client retries the refresh for about half a minute before it gives up.
+    await expect.poll(async () => { await page.clock.runFor(5_000); return page.locator(".mcy-form-error").count(); }).toBe(1);
+    await expect(page.locator(".mcy-form-error")).toHaveText(networkLine);
+    await footer(page).getByRole("button", { name: "Xem bài học, chưa lưu" }).click();
+    await expect(discover(page)).toBeVisible();
+    await expect(notice(page)).toHaveCount(0);
+    expect(saves).toEqual([]);
+  });
+}
+
+for (const button of ["Xem bài học", "Chỉ ghi lại"]) {
+  test(`a refused save never shows the server's own text (${button})`, async ({ page }) => {
+    await signIn(page, true, () => "refuse");
+    await openCheckin(page);
+    await chooseStatus(page, "Mệt");
+    await footer(page).getByRole("button", { name: button, exact: true }).click();
+    await expect(page.locator(".mcy-form-error")).toHaveText(networkLine);
+    await expect(footer(page).getByRole("button", { name: "Xem bài học, chưa lưu" })).toBeVisible();
+  });
+}

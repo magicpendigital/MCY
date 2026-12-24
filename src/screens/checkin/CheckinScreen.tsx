@@ -16,7 +16,7 @@ import { RegionEditor } from "../../app/body/RegionEditor";
 import { useRoutes } from "../../app/navigation";
 import { checkinPainNotice, hasCheckinBaseline, showsGuestJournal } from "../../app/predicates";
 import { CHECKIN_LESSONS_EVENT, CHECKIN_SAVE_EVENT, SESSION_RESTORE_RETRY_EVENT } from "../../app/events";
-import { alreadyRecordedToday, checkinKey, checkinSaveFailed, isNetworkFailure, lessonsStep, type CheckinNotice } from "../../app/checkinRecord";
+import { alreadyRecordedToday, checkinKey, checkinSaveFailed, lessonsStep, type CheckinNotice } from "../../app/checkinRecord";
 import { hasStoredAuthSession } from "../../backend/supabase";
 import { checkinInviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, updateChutMemory } from "../../chut/chutMemory";
 import { checkinCanSave } from "./checkinSave";
@@ -139,9 +139,9 @@ export function CheckinScreen() {
         pendingCheckinIdempotencyKey: null,
         pendingCheckinPayload: null,
       }));
-    } catch (cause) {
+    } catch {
       if (!current()) return;
-      setSaveError(cause instanceof Error ? cause.message : "Chưa lưu được check-in. Kiểm tra mạng rồi thử lại.");
+      setSaveError(msg(locale, "checkin.saveFailedNetwork"));
       setSaving(null);
       return;
     }
@@ -169,10 +169,11 @@ export function CheckinScreen() {
       if (!remote) return;
       if (!sameDraftAs(state)) { setSaveNotice(previousConfirmed); return; }
       openLessons("account");
-    } catch (cause) {
+    } catch {
+      // Never the thrown text: it is an internal code or the server's own English wording.
       if (!current()) return;
       setSaving(null);
-      setSaveError(cause instanceof Error && !isNetworkFailure(cause) ? cause.message : msg(locale, "checkin.saveFailedNetwork"));
+      setSaveError(msg(locale, "checkin.saveFailedNetwork"));
     }
   };
   const lessons = (): boolean => {

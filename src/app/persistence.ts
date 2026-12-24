@@ -101,18 +101,26 @@ export async function persistCurrentCheckin(
   if (!canDispatch() || !state.signedIn || !state.userId || !state.saveFeedbackConsent) return null;
   const expectedUserId = state.userId;
   const generation = learnerSessionGeneration();
-  const client = await getAccountBoundSupabaseClient(expectedUserId);
-  if (generation !== learnerSessionGeneration() || !canDispatch()) return null;
   const payload = state.pendingCheckinPayload ?? toLearnerCheckinPayload(state, captureType, state.pendingCheckinIdempotencyKey ?? newId());
   const idempotencyKey = payload.idempotencyKey;
   const current = (previous: DemoState) => generation === learnerSessionGeneration() && isCurrentLearnerSession(previous.signedIn, previous.userId, expectedUserId);
-  setState(previous => current(previous)
-    ? { ...previous, pendingCheckinIdempotencyKey: idempotencyKey, pendingCheckinPayload: payload, backendStatus: "loading", backendError: "" }
-    : previous);
   let saved: Awaited<ReturnType<typeof saveLearnerCheckin>>;
-  try { saved = await saveLearnerCheckin(client, payload, expectedUserId); } catch (cause) {
-    // The record stays pending for a retry, but the rest of the app must not keep waiting for an answer that will not come.
-    setState(previous => current(previous) && previous.pendingCheckinIdempotencyKey === idempotencyKey && previous.backendStatus === "loading" ? { ...previous, backendStatus: "ready" } : previous);
+  try {
+    const client = await getAccountBoundSupabaseClient(expectedUserId);
+    if (generation !== learnerSessionGeneration() || !canDispatch()) return null;
+    setState(previous => current(previous)
+      ? { ...previous, pendingCheckinIdempotencyKey: idempotencyKey, pendingCheckinPayload: payload, backendStatus: "loading", backendError: "" }
+      : previous);
+    saved = await saveLearnerCheckin(client, payload, expectedUserId);
+  } catch (cause) {
+    const stillHere = canDispatch();
+    setState(previous => {
+      if (!current(previous)) return previous;
+      // The record stays pending for a retry, but the rest of the app must not keep waiting for an answer that will not come.
+      if (previous.pendingCheckinIdempotencyKey === idempotencyKey) return previous.backendStatus === "loading" ? { ...previous, backendStatus: "ready" } : previous;
+      // Nothing could be sent (the session ran out while offline): keep the record all the same, so the way on is offered.
+      return stillHere && !previous.pendingCheckinPayload ? { ...previous, pendingCheckinIdempotencyKey: idempotencyKey, pendingCheckinPayload: payload } : previous;
+    });
     throw cause;
   }
   if (generation !== learnerSessionGeneration()) return null;
