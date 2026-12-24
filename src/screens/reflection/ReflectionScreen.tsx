@@ -5,6 +5,8 @@ import { BottomSheet, KeyboardTextarea, MobileScroll, useKeyboard } from "../../
 import { BODY_REGIONS, isPairedBodyRegion, removeBodyObservation, replaceBodyObservation, type BodyRegion, type BodySide } from "../../bodyRegions";
 import type { Observation, Outcome, Pace } from "../../app/model";
 import { useDemo } from "../../app/state";
+import { showsGuestJournal } from "../../app/predicates";
+import { hasStoredAuthSession } from "../../backend/supabase";
 import { Choice, DemoNote } from "../../app/ui/controls";
 import { BodyMap } from "../../app/body/BodyMap";
 import { RegionEditor } from "../../app/body/RegionEditor";
@@ -13,6 +15,8 @@ export function ReflectionScreen() {
   const keyboard = useKeyboard();
   const { state, update, setState } = useDemo();
   const locale = state.locale;
+  // A guest's answer is kept on this device (D1-1); with blocked storage it lasts for this app opening only, as for a check-in.
+  const noteScope = !showsGuestJournal(state, hasStoredAuthSession()) ? "reflection.noteScope" : state.guestJournalPersistent ? "reflection.guestNoteScope" : "checkin.guestSaveSessionOnly";
   const beforeObservations = state.reflectionBeforeObservations;
   const [editing, setEditing] = useState<BodyRegion | null>(null);
   const [editingStoredSide, setEditingStoredSide] = useState<BodySide | undefined>();
@@ -45,7 +49,7 @@ export function ReflectionScreen() {
     <section className="mcy-field-section"><h2>{msg(locale, "reflection.overall")} <small>{msg(locale, "reflection.optional")}</small></h2><div className="mcy-reflection-grid">{(["Dễ chịu hơn", "Như cũ", "Khó chịu hơn", "Chưa rõ"] as Exclude<Outcome, null>[]).map(value => <Choice key={value} selected={state.outcome === value} onClick={() => update({ outcome: value })}>{guidedChoiceLabel(locale, value)}</Choice>)}</div></section>
     <section className="mcy-field-section compact"><h2>{msg(locale, "reflection.pace")} <small>{msg(locale, "reflection.optional")}</small></h2><div className="mcy-chip-grid">{(["Vừa", "Hơi nhanh", "Hơi chậm"] as Exclude<Pace, null>[]).map(value => <Choice key={value} selected={state.pace === value} onClick={() => update({ pace: value })}>{guidedChoiceLabel(locale, value)}</Choice>)}</div></section>
     {state.outcome === "Khó chịu hơn" ? <div className="mcy-alert">{msg(locale, "reflection.alert")}</div> : null}
-    <label className="mcy-note-label">{msg(locale, "reflection.notePrompt")} <small>{msg(locale, "reflection.noteScope")}</small><KeyboardTextarea placeholder={msg(locale, "reflection.notePlaceholder")} value={state.note} onChange={event => update({ note: event.target.value })} onBlur={() => keyboard.hide()} /></label>
+    <label className="mcy-note-label">{msg(locale, "reflection.notePrompt")} <small>{msg(locale, noteScope)}</small><KeyboardTextarea placeholder={msg(locale, "reflection.notePlaceholder")} value={state.note} onChange={event => update({ note: event.target.value })} onBlur={() => keyboard.hide()} /></label>
     <DemoNote>{msg(locale, "reflection.note")}</DemoNote>
     <RegionEditor region={editing} current={current} suggestedSide={suggestedSide} onSave={saveRegion} onClose={closeEditor} onDelete={removeRegion} />
     <BottomSheet open={chooseNewRegion} onOpenChange={setChooseNewRegion} title={msg(locale, "reflection.chooseRegion")} description={msg(locale, "reflection.newRegionHelp")} snap={0.48}><div className="mcy-picker-list">{BODY_REGIONS.map(region => <button key={region} onClick={() => { setChooseNewRegion(false); openRegion(region); }}>{regionLabel(locale, region)}</button>)}</div></BottomSheet>

@@ -74,6 +74,7 @@ export const suites = {
     "test:owner-withdrawal-ui",
     "test:teacher-migration-contract",
     "test:guest-journal",
+    "test:checkin-record",
     "test:chut",
     "test:chut-rules",
     "test:chut-resolve",

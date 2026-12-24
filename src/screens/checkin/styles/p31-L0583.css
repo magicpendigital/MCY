@@ -37,3 +37,7 @@
 .mcy-checkin-page .mcy-checkin-pain-notice .mcy-checkin-pain-sentence { margin: 0 0 12px; }
 .mcy-checkin-page .mcy-checkin-pain-notice .mcy-chut-secondary { gap: 8px; }
 .mcy-checkin-page .mcy-checkin-pain-notice .mcy-chut-secondary svg { width: 18px; height: 18px; flex: none; }
+/* D1-1 (Owner-approved board 24/12/2026): after a failed account save the footer gains one quiet row, "Xem bài học, chưa lưu". It grows upwards from the fixed slot, and the page keeps the same room at its end. */
+.mcy-flow-footer.mcy-checkin-footer.mcy-checkin-footer-failed { position: absolute; right: 0; bottom: 0; left: 0; height: auto; }
+.mcy-flow-footer.mcy-checkin-footer .mcy-checkin-footer-options button.mcy-checkin-unsaved { grid-column: 1 / -1; min-height: 44px; }
+.mcy-checkin-page.mcy-checkin-page-failed::after { display: block; height: 52px; content: ""; }

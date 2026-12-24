@@ -104,3 +104,6 @@
   .mcy-course-scroll-hint { display:flex; align-items:center; gap:6px; margin:-1px 0 9px; color:var(--mcy-muted); font-size:13px; line-height:1.35; }
   .mcy-course-scroll-hint svg { width:15px; height:15px; flex:none; color:var(--mcy-forest); }
 }
+/* D1-1: "Đã lưu trên máy này." above Khám phá, a few seconds after "Xem bài học" saved the check-in. */
+.mcy-checkin-saved-notice { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 11px 14px; border: 1px solid var(--color-forest); border-radius: 14px; background: var(--color-sage-soft); color: var(--color-forest-dark); font: 500 13px/1.4 var(--font-sans); }
+.mcy-checkin-saved-notice svg { width: 16px; height: 16px; flex: none; }

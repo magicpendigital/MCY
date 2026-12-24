@@ -50,6 +50,7 @@ export function OnboardingScreen() {
           preObservations: [], regions: [], bodyStatus: null, energy: null,
           pendingCheckinIdempotencyKey: null,
           pendingCheckinPayload: null,
+          savedCheckin: null,
         } : {}),
       }));
       const destination = discardDraft ? (isCheckinAuthReturn(state.authReturnTo) ? "discover" : "home") : normalizeAuthDestination(state.authReturnTo);

@@ -1,7 +1,9 @@
 import { msg } from "../../i18n";
 import { useFlow, useKeyboard } from "../../mobile";
 import { useDemo } from "../../app/state";
-import { savedReflectionState } from "../../app/reflectionSave";
+import { savedGuestReflectionState, savedReflectionState } from "../../app/reflectionSave";
+import { showsGuestJournal } from "../../app/predicates";
+import { hasStoredAuthSession } from "../../backend/supabase";
 import { Action } from "../../app/ui/controls";
 import { useRoutes } from "../../app/navigation";
 import { newId } from "../../compat";
@@ -21,7 +23,7 @@ export function ReflectionFooter() {
     // X3: a course lesson marked as practised goes to the account as a date and the answer only (no note, no areas).
     const practiceId = newId();
     if (practiceSyncEligible(state)) sendPracticeRows(state.userId, [lessonAccountEntry(practiceId, localDay(recordedAt), skip ? "skipped" : outcomeCode(state.outcome), recordedAt.toISOString())]);
-    setState(previous => savedReflectionState(previous, skip, recordedAt, practiceId));
+    setState(previous => showsGuestJournal(previous, hasStoredAuthSession()) ? savedGuestReflectionState(previous, skip, recordedAt) : savedReflectionState(previous, skip, recordedAt, practiceId));
     flow.replace(routes.sync);
   };
   return <div className="mcy-flow-footer"><button className="mcy-quiet-link" onClick={() => save(true)}>{msg(locale, "reflection.skip")}</button><Action onClick={() => save(false)}>{msg(locale, "reflection.save")}</Action></div>;
