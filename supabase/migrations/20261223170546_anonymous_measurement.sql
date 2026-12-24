@@ -1,7 +1,6 @@
 -- P1-1 anonymous consented measurement, backend (plan plans/active/2026-12-18-anonymous-measurement-p1-1.md; Owner decision 30/11 "vào 1.0,
--- trước 1.0"; kế hoạch chủ 17/12). LOCAL DRAFT: not applied anywhere. The file name is a temporary local version after the newest
--- applied migration (20261214074758); when the Owner asks for the staging apply it is renamed to the remote version the connector
--- creates and the rehearsal is rerun (skill mcy-supabase-rollout, section 4). Nothing is collected until the Owner turns the switch on.
+-- trước 1.0"; kế hoạch chủ 17/12). APPLIED to staging on 23/12/2026 as remote version 20261223170546 (the Owner asked for the staging apply;
+-- skill mcy-supabase-rollout); any further change is a new migration. Nothing is collected until the Owner turns the switch on.
 --
 -- What it stores and why (the list is closed; every rule below is repeated in the CHECKs, in the ingest RPC and at the Edge,
 -- supabase/functions/_shared/measureContract.ts):

@@ -203,7 +203,7 @@ test('source hygiene: the contract carries nothing iOS 15.0 lacks and the handle
 });
 
 test('contract numbers match the migration the database enforces', async () => {
-  const sql = await readFile(new URL('../supabase/migrations/20261218090000_anonymous_measurement.sql', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../supabase/migrations/20261223170546_anonymous_measurement.sql', import.meta.url), 'utf8');
   const lists = {
     names: [...MEASURE_EVENT_NAMES], platforms: [...MEASURE_PLATFORMS], sources: [...MEASURE_LESSON_SOURCES], kinds: [...MEASURE_SHARE_KINDS],
   };
@@ -226,7 +226,7 @@ test('contract numbers match the migration the database enforces', async () => {
 // (3) row locks. Every function that deletes events or installs must take the purge lock before its first delete, and nothing may take a
 // per-install lock after the purge lock. Real concurrency (two connections) is CHƯA KIỂM until the staging apply.
 test('lock order: every deleter takes the purge lock before it deletes, and the per-install lock always comes first', async () => {
-  const sql = await readFile(new URL('../supabase/migrations/20261218090000_anonymous_measurement.sql', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../supabase/migrations/20261223170546_anonymous_measurement.sql', import.meta.url), 'utf8');
   const body = name => {
     const start = sql.search(new RegExp(`create function ${name.replace('.', '\\.')}\\(`));
     assert.ok(start >= 0, `${name} exists`);

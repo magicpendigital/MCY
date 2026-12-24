@@ -188,7 +188,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       const contactLog = await handleOwnerContactCopyLog(payload, identity.user.id, server);
       if (contactLog) return reply(contactLog);
 
-      // P1-1 anonymous measurement (draft migration 20261218090000, not applied): Owner only, re-checked inside every RPC.
+      // P1-1 anonymous measurement (migration 20261223170546, applied to staging 23/12/2026): Owner only, re-checked inside every RPC.
       const measure = await handleMeasureOwner(payload, identity.user.id, server);
       if (measure) return reply(measure);
 

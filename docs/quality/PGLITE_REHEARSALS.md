@@ -53,7 +53,7 @@ Các tệp `tests/*-rehearsal.cjs` dựng chuỗi migration của staging trong 
 | `practice-admission-rehearsal.cjs` | PASS |  |
 | `reading-publication-rehearsal.cjs` | PASS |  |
 | `saved-by-account-rehearsal.cjs` | PASS |  |
-| `staff-mfa-rehearsal.cjs` | PASS 7/7 (19/12/2026, sửa B11) | Bản nháp migration cục bộ B10 `20261219100000_staff_mfa.sql`, chưa áp lên staging; chạy lại sau khi đổi tên về phiên bản remote. Bảng `auth.sessions`/`refresh_tokens`/`mfa_amr_claims` là bản mô phỏng theo GoTrue (`authSessionsStub` trong `tests/support/pglite-chain.cjs`, chỉ nạp ở rehearsal này), không chứng minh hành vi GoTrue thật. Không có yếu tố Auth hay token thật: cổng `aal2` được kiểm ở `tests/staff-mfa-guard.test.mjs`. |
+| `staff-mfa-rehearsal.cjs` | PASS 7/7 (19/12/2026, sửa B11) | Migration B10 `20261223171903_staff_mfa.sql` (đã áp staging 23/12/2026, phiên bản remote; cùng nội dung đã diễn tập). Bảng `auth.sessions`/`refresh_tokens`/`mfa_amr_claims` là bản mô phỏng theo GoTrue (`authSessionsStub` trong `tests/support/pglite-chain.cjs`, chỉ nạp ở rehearsal này), không chứng minh hành vi GoTrue thật. Không có yếu tố Auth hay token thật: cổng `aal2` được kiểm ở `tests/staff-mfa-guard.test.mjs`. |
 | `teacher-certificates-public-rehearsal.cjs` | PASS |  |
 | `teacher-certificates-rehearsal.cjs` | PASS |  |
 | `teacher-collaboration-rehearsal.cjs` | FAIL | đỏ, **mới ghi 15/12**: "ai free-tier consent: drift in public.record_my_consent (… chain is not supported)" |

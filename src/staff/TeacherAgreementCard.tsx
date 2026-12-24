@@ -9,9 +9,9 @@ import "./teacher-agreement.css";
 
 // TM4 (Owner approved 21/12/2026): "Cá nhân" in the teacher sidebar. The agreement card shows what the teacher agreed to and lets
 // them withdraw part B, withdraw part A (which also withdraws B, Owner decision Q4) or agree to part B later (Q5). Every change is a
-// server write; the card shows only what the server answered. The support address is the literal placeholder until the Owner supplies it.
+// server write; the card shows only what the server answered. The support address is the public contact address of the public pages (Owner 23/12/2026).
 
-const SUPPORT = "[email hỗ trợ]";
+const SUPPORT = "magicpendigital@gmail.com";
 const OFFLINE = "Chưa gửi được vì mạng đang gián đoạn nên chưa xác nhận được lựa chọn của bạn đã ghi hay chưa. Kiểm tra mạng rồi bấm \"Thử lại\"; bấm lại không ghi trùng.";
 const STALE = "Thỏa thuận vừa được cập nhật nên lựa chọn của bạn chưa được ghi. Hãy đọc lại bản mới nhất rồi chọn lại.";
 const FAILED = "Chưa ghi được lựa chọn của bạn. Hãy thử lại sau ít phút.";
