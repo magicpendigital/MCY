@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { ExternalLinkIcon } from "@radix-ui/react-icons";
 import { MobileScroll } from "../../mobile";
 import { useDemo } from "../../app/state";
@@ -18,7 +19,11 @@ export function ConsentScreen() {
   };
   const requiredAccepted = state.termsAccepted && state.privacyAccepted;
   // PL-03 / design board D1-6 (Owner-approved 24/12): see consentCards.ts for which optional cards show and why.
-  const { ai: showAiCard, marketing: showMarketingCard } = consentCardVisibility({ aiClientEnabled: AI_CLIENT_ENABLED, aiConsent: state.aiConsent || state.consentBaseline.ai_processing, marketingConsent: state.marketingConsent || state.consentBaseline.marketing });
+  // Once a card has been shown (the person has it on) it stays for this visit, so withdrawing does not make it vanish under the finger.
+  const shown = useRef({ ai: false, marketing: false });
+  const visible = consentCardVisibility({ aiClientEnabled: AI_CLIENT_ENABLED, aiConsent: state.aiConsent || state.consentBaseline.ai_processing, marketingConsent: state.marketingConsent || state.consentBaseline.marketing });
+  shown.current = { ai: shown.current.ai || visible.ai, marketing: shown.current.marketing || visible.marketing };
+  const showAiCard = shown.current.ai, showMarketingCard = shown.current.marketing;
   const purposes = ([
     ...(showAiCard ? [["aiConsent", "Cho phép AI hỗ trợ trao đổi ngắn", "Trợ lý chỉ hoạt động khi máy chủ xác nhận sẵn sàng cho phiên của bạn. Khi bạn xác nhận lựa chọn và đồng ý AI hiện hành, chỉ thời lượng, năng lượng, mục tiêu, mã vùng và sở thích hiện tại được gửi tới dịch vụ AI bên ngoài. Không gửi hội thoại trước đó, tên/email, ghi chú tự do hoặc feedback lịch sử. AI chỉ chọn nội dung đã duyệt, không tạo động tác hoặc chẩn đoán. Bạn có thể rút đồng ý bất cứ lúc nào. Nội dung quyền riêng tư vẫn là bản rà soát, chưa phải văn bản pháp lý cuối cùng.", state.aiConsent] as const] : []),
     ["saveFeedbackConsent", "Lưu check-in cơ thể", "Cho phép lưu các lần check-in và ghi chú để xem trong Hành trình, cùng các buổi tập và câu trả lời sau buổi vào tài khoản. Ghi chú sau buổi chỉ giữ trong phiên.", state.saveFeedbackConsent] as const,

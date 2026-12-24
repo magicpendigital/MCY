@@ -86,7 +86,14 @@ Owner 24/12 (chat): "Duyệt mặc định" cho câu 1 đến câu 4 theo đề 
 ## Progress
 - [x] 1 Bản vẽ: D1-6 trên canvas (tên bảng ghi Owner duyệt 24/12); câu 1 đến 4 "Duyệt mặc định" (chat 24/12)
 - [x] 2 Phần 1 mã + test (nhánh `claude/focused-brown-g5n4bx`; `src/screens/consent/`, hai tệp CSS, `tests/consent-policy.spec.ts`)
-- [ ] 3 PR Phần 1 gộp
-- [ ] 4 Phần 2 migration + PGlite
-- [ ] 5 Áp staging (khi Owner yêu cầu)
-- [ ] 6 PLAN.md + chuyển `plans/done/`
+- [x] 3 PR Phần 1 gộp (merge commit `7f58e7a`, Owner 24/12 "Đồng ý Gộp PR #19 vào main")
+- [x] 4 Phần 2 migration + PGlite (`20261224081450_consent_terms_0_2_privacy_0_8.sql`, `tests/consent-version-0-2-rehearsal.cjs` PASS 4/4)
+- [x] 5 Áp staging (Owner 24/12 "Đồng ý privacy.html, terms.html và áp staging"; version từ xa `20261224081450`, đọc lại danh mục: 5 hàm đổi đúng, không còn mã 0.1, ACL/definer/search_path giữ nguyên, md5 của mọi hàm khác không đổi, số dòng sổ đồng ý không đổi). Chưa chạy: ghi thử của người học thật trên staging
+- [x] 6a Màn Cá nhân → Quyền riêng tư theo D1-6 mục 3 (Owner 24/12 "Màn cá nhân theo phương án đề xuất"): ẩn hàng AI và tin nội dung khi chưa bật (ai đã bật vẫn thấy để rút, giữ trong lượt xem), nhãn "Cho phép / Không cho phép" nút 44 px, hai liên kết 44 px có dòng phiên bản, bỏ hai câu "bản rà soát" chỉ ở màn này (xem ghi chú dưới)
+- [ ] 6 Gộp PR Phần 2 + màn Cá nhân (chờ lệnh gộp của Owner) rồi PLAN.md + chuyển `plans/done/`
+
+## Ghi chú Phần 2 và màn Cá nhân (24/12)
+- **Cửa sổ lỗi:** từ lúc áp migration, staging đòi `terms-review-0.2` và `privacy-review-0.8`. Bản Preview của `main` (client còn gửi 0.1) và bản RC1/1.0.7 không lưu được check-in, buổi tập hay yêu cầu AI cho tới khi PR này gộp (client gửi 0.2/0.8) hoặc bản cũ được cập nhật. Owner đã chấp nhận ở câu 3.
+- **Hai câu "bản rà soát":** bản vẽ D1-6 ghi chỉ bỏ "Nội dung sẽ được cập nhật khi chính sách chính thức được phê duyệt" và "Điều khoản, quyền riêng tư và AI: bản rà soát, chưa phải văn bản pháp lý cuối cùng" khi Owner đã duyệt bản 0.8 và 0.2. Owner đã nói "Đồng ý privacy.html, terms.html" nên đã bỏ cả hai ở màn Cá nhân. Câu "Chưa có quyền giáo viên được cấp" giữ nguyên. Nếu Owner chưa muốn bỏ, đảo lại là sửa hai dòng.
+- **Người đã bật AI/tin nội dung:** giữ hàng với nút "Rút đồng ý" (đề xuất của bản vẽ); người chưa bật không thấy. Không tắt hộ phía máy chủ.
+- **Chưa thêm** câu báo "điều khoản đã cập nhật" cho người cũ (bản vẽ cũng chưa thêm).

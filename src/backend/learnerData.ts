@@ -23,8 +23,8 @@ export type ConsentPolicyVersions = Partial<Record<ConsentPurpose, string>>;
 // These are version IDs for the current Vietnamese review text, not a claim
 // that the text has completed legal review. Bump each ID when its copy changes.
 export const REQUIRED_CONSENT_POLICY_VERSIONS = {
-  terms: "terms-review-0.1",
-  privacy: "privacy-review-0.1",
+  terms: "terms-review-0.2",
+  privacy: "privacy-review-0.8",
 } as const;
 
 // Versioned separately because model processing is optional and can be revoked

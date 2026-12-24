@@ -3,7 +3,7 @@
 // fictional ledger on the .invalid backend, so every write the screen makes is recorded here. UI evidence only: it proves
 // nothing about the SQL consent check. The "record" tests describe what was sent BEFORE this change and must keep passing.
 import { expect, test, type Page } from "@playwright/test";
-import { CONSENT_POLICY_VERSIONS, emptyConsentState, type ConsentPurpose } from "../src/backend/learnerData";
+import { CONSENT_POLICY_VERSIONS, emptyConsentState, REQUIRED_CONSENT_POLICY_VERSIONS, type ConsentPurpose } from "../src/backend/learnerData";
 import { AI_CLIENT_ENABLED } from "../src/app/aiClientGate";
 import { installLearner, learnerId, makeNotify, openProfile, origin } from "./support/notificationsFake";
 
@@ -34,7 +34,7 @@ async function installLedger(page: Page, ledger: Ledger) {
 const sorted = (writes: Write[]) => writes.slice().sort((a, b) => a.purpose.localeCompare(b.purpose));
 const write = (purpose: ConsentPurpose, action: "granted" | "revoked", version = CONSENT_POLICY_VERSIONS[purpose] as string): Write =>
   ({ purpose, action, version, source: "onboarding", channel: "web" });
-const required = [write("privacy", "granted", "privacy-review-0.1"), write("terms", "granted", "terms-review-0.1")];
+const required = [write("privacy", "granted", REQUIRED_CONSENT_POLICY_VERSIONS.privacy), write("terms", "granted", REQUIRED_CONSENT_POLICY_VERSIONS.terms)];
 
 const agree = (page: Page) => page.locator(".mcy-consent-card.required button");
 const card = (page: Page, title: string) => page.locator(".mcy-consent-card").filter({ hasText: title });
@@ -52,10 +52,10 @@ async function openPrivacy(page: Page) {
   await expect(page.getByRole("heading", { name: "Mỗi mục đích có phạm vi riêng." })).toBeVisible();
 }
 
-test("record: agreeing writes only terms and privacy, with the same version codes as before", async ({ page }) => {
+test("record: agreeing writes only terms and privacy, with the required version codes", async ({ page }) => {
   const writes = await installLedger(page, {});
   await openConsent(page);
-  // PL-03 (PR 19) words the button; the recorded code is still 0.1.
+  // PL-03 (PR 19) words the button; the codes it records are those of PR 20 (0.2 / 0.8).
   await expect(agree(page)).toHaveText("Tôi đã đọc và đồng ý điều khoản sử dụng và chính sách quyền riêng tư.");
   await agree(page).click();
   await goOn(page);
@@ -227,22 +227,22 @@ test("Quyền riêng tư hides AI and news for people who never turned them on, 
   await expect(page.getByText("Tin nội dung và marketing")).toHaveCount(0);
   await expect(page.locator(".mcy-toggle-row").filter({ hasText: "Lưu phản hồi để dùng về sau" }).getByRole("button")).toHaveText(/Cho phép/);
   await expect(page.locator(".mcy-toggle-row").filter({ hasText: "Đồng ý chia sẻ với giáo viên" }).getByRole("button")).toHaveText("Không cho phép");
-  // E1: these two lines go only when the Owner confirms that the public texts are approved.
+  // The two "review copy" lines went with PR 20, after the Owner approved the public texts.
   const panel = page.locator(".mcy-page").last();
-  await expect(panel).toContainText("Nội dung sẽ được cập nhật khi chính sách chính thức được phê duyệt.");
-  await expect(panel).toContainText("Điều khoản, quyền riêng tư và AI: bản rà soát, chưa phải văn bản pháp lý cuối cùng");
+  await expect(panel).not.toContainText("chính sách chính thức được phê duyệt");
+  await expect(panel).not.toContainText("chưa phải văn bản pháp lý cuối cùng");
 });
 
-test("Quyền riêng tư lets someone who has news on withdraw once, and do not offer it again", async ({ page }) => {
+test("Quyền riêng tư lets someone who has AI or news on withdraw, and keeps the row for this visit", async ({ page }) => {
   test.skip(AI_CLIENT_ENABLED, "checks the Release 1.0 state only");
   const writes = await installLedger(page, current("terms", "privacy", "wellbeing_data", "marketing", "ai_processing"));
   await openPrivacy(page);
-  for (const title of ["Dùng check-in với trợ lý AI", "Tin nội dung và marketing"]) {
+  for (const [title, offered] of [["Dùng check-in với trợ lý AI", "Đồng ý"], ["Tin nội dung và marketing", "Cho phép"]]) {
     const button = page.locator(".mcy-toggle-row").filter({ hasText: title }).getByRole("button");
     await expect(button).toHaveText(/Rút đồng ý/);
     await button.click();
-    await expect(button).toHaveText("Không cho phép");
-    await expect(button).toBeDisabled();
+    await expect(button).toHaveText(offered);
+    await expect(button).toHaveAttribute("aria-pressed", "false");
   }
   const settings = (purpose: ConsentPurpose) => ({ ...write(purpose, "revoked"), source: "settings" });
   expect(writes).toEqual([settings("ai_processing"), settings("marketing")]);
@@ -261,8 +261,8 @@ test("Nhắc tập shows the same news purpose only while it is on, with its sav
   const row = page.locator(".mcy-toggle-row").filter({ hasText: "Email cập nhật nội dung" });
   await expect(row.getByRole("button")).toHaveAttribute("aria-pressed", "true");
   await row.getByRole("button").click();
-  await expect(row.getByRole("button")).toHaveText("Không cho phép");
-  await expect(row.getByRole("button")).toBeDisabled();
+  await expect(row.getByRole("button")).toHaveText("Cho phép");
+  await expect(row.getByRole("button")).toHaveAttribute("aria-pressed", "false");
   expect(writes).toEqual([{ ...write("marketing", "revoked"), source: "settings" }]);
   await openReminders();
   await expect(row).toHaveCount(0);

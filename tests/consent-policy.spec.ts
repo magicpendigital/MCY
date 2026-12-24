@@ -103,6 +103,16 @@ test("the version shown next to each consent link is the version at the top of t
   expect(PUBLIC_POLICY_PAGES.map(page => new URL(page.href).pathname)).toEqual(["/terms.html", "/privacy.html"]);
 });
 
+test("the required consent ids name the page versions the consent screen shows (PL-03 part 2)", () => {
+  const [terms, privacy] = PUBLIC_POLICY_PAGES;
+  expect(REQUIRED_CONSENT_POLICY_VERSIONS.terms).toBe(`terms-review-${terms.version}`);
+  expect(REQUIRED_CONSENT_POLICY_VERSIONS.privacy).toBe(`privacy-review-${privacy.version}`);
+  // The server (migration 20261224081450) names the same ids: the migration text and the client constants must not drift apart.
+  const sql = readFileSync("supabase/migrations/20261224081450_consent_terms_0_2_privacy_0_8.sql", "utf8");
+  expect(sql).toContain(`v_new_terms constant text := '${REQUIRED_CONSENT_POLICY_VERSIONS.terms}'`);
+  expect(sql).toContain(`v_new_privacy constant text := '${REQUIRED_CONSENT_POLICY_VERSIONS.privacy}'`);
+});
+
 test("optional consent cards hide while they do nothing, and stay visible for a person who already switched them on", () => {
   expect(consentCardVisibility({ aiClientEnabled: false, aiConsent: false, marketingConsent: false })).toEqual({ ai: false, marketing: false });
   expect(consentCardVisibility({ aiClientEnabled: true, aiConsent: false, marketingConsent: false })).toEqual({ ai: true, marketing: false });

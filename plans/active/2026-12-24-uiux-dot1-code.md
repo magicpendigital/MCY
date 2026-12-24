@@ -101,3 +101,5 @@ Lựa chọn khi viết mã, Owner có thể đổi:
 - [x] 6 Đẩy và báo cáo
 
 **Gộp với PR 19 (24/12).** `main` đã có phần 1 của PL-03 (cùng bản vẽ D1-6) nên màn đồng ý theo PR 19: hai liên kết kèm số phiên bản, chữ nút "Tôi đã đọc và đồng ý…" / "Đã đồng ý" (khác chữ "phiên bản 0.1" trên bản vẽ; Owner chọn trong phiên PL-03). Giữ của đợt 1: chân màn đồng ý không tràn, ẩn khung nháp khi nháp không có gì để lưu, nút "Rút đồng ý" cho thẻ đang bật, thẻ AI và tin vẫn hiện khi máy chủ ghi là đang bật. Ngày trang quyền riêng tư trong `publicPolicyPages.ts` đổi thành 24/12/2026.
+
+**Gộp với PR 20 (24/12).** PR 20 (PL-03 phần 2) đã đổi mã đồng ý sang 0.2/0.8, áp staging và sửa màn Cá nhân → Quyền riêng tư (D1-6 mục 3); màn đó theo PR 20. Giữ thêm của đợt 1: hàng "Email cập nhật nội dung" ở Nhắc tập chỉ hiện khi đang bật (cùng cách với màn Quyền riêng tư), đổi lựa chọn tin cũng đổi `emailUpdates`. Bỏ `PublicTextLinks` (không còn nơi dùng).

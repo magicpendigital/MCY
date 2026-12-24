@@ -22,7 +22,7 @@ async function learner(page: Page, handle: (route: Route, body: any) => Promise<
     }
     if (path.endsWith("/profiles")) { const isB = route.request().headers().authorization?.endsWith("fictional-b-token"); return route.fulfill({ json: { id: isB ? "77777777-7777-4777-8777-777777777777" : actor, display_name: isB ? "B fixture" : "UI fixture", locale: "vi-VN", preferences: {} } }); }
     if (path.endsWith("/get_my_consent_state")) return route.fulfill({ json: { terms: true, privacy: true, ai_processing: true, wellbeing_data: false } });
-    if (path.endsWith("/get_my_consent_policy_versions")) return route.fulfill({ json: { terms: "terms-review-0.1", privacy: "privacy-review-0.1", ai_processing: "ai-processing-review-1.0" } });
+    if (path.endsWith("/get_my_consent_policy_versions")) return route.fulfill({ json: { terms: "terms-review-0.2", privacy: "privacy-review-0.8", ai_processing: "ai-processing-review-1.0" } });
     if (path.endsWith("/checkins")) return route.fulfill({ json: [] });
     if (path.endsWith("/owner-control-plane")) return route.fulfill({ status: 403, json: { error: "content_review_access_required" } });
     // Khám phá asks once for the public reading manifest; a missing file means "nothing published".

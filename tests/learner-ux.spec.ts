@@ -657,10 +657,23 @@ test("help center opens topic-specific answers and states that AI inference is o
   await page.getByRole("button", { name: "Quyền riêng tư và đồng ý" }).click();
   await expect(page.getByTestId("flow-current").last().locator(".mcy-account-detail > .mcy-eyebrow")).toHaveText("QUYỀN RIÊNG TƯ");
   await expect(page.getByTestId("flow-current").last()).not.toContainText(/\bL\d{2}\s·/);
-  // D1-6 (Owner 24/12, E3 and OD-15): AI is off and the policy does not describe news emails, so neither choice is offered to
-  // someone who never turned it on. tests/consent-screen.spec.ts covers the people who did.
-  await expect(page.locator(".mcy-toggle-row").filter({ hasText: "Dùng check-in với trợ lý AI" })).toHaveCount(0);
-  await expect(page.locator(".mcy-toggle-row").filter({ hasText: "Tin nội dung và marketing" })).toHaveCount(0);
+  // PL-03 (design board D1-6, section 3): while AI is off for this release and the person never turned it on, the AI row and the
+  // marketing row are not shown; the choices that remain read "Không cho phép" in 44 px buttons, and each policy link names its version.
+  const privacyScreen = page.getByTestId("flow-current").last();
+  await expect(privacyScreen.locator(".mcy-toggle-row").filter({ hasText: "Dùng check-in với trợ lý AI" })).toHaveCount(0);
+  await expect(privacyScreen.locator(".mcy-toggle-row").filter({ hasText: "Tin nội dung và marketing" })).toHaveCount(0);
+  await expect(privacyScreen).not.toContainText("chưa phải văn bản pháp lý cuối cùng");
+  await expect(privacyScreen).not.toContainText("Nội dung sẽ được cập nhật khi chính sách chính thức được phê duyệt");
+  const saveRow = privacyScreen.locator(".mcy-toggle-row").filter({ hasText: "Lưu phản hồi để dùng về sau" });
+  await expect(saveRow.getByRole("button", { name: "Không cho phép" })).toHaveAttribute("aria-pressed", "false");
+  expect((await saveRow.getByRole("button").boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const policyLinks = privacyScreen.getByTestId("privacy-policy-links").getByRole("link");
+  await expect(policyLinks).toHaveCount(2);
+  await expect(policyLinks.nth(0)).toContainText("Chính sách quyền riêng tư (web)");
+  await expect(policyLinks.nth(0)).toContainText("Phiên bản 0.8");
+  await expect(policyLinks.nth(1)).toContainText("Điều khoản sử dụng (web)");
+  await expect(policyLinks.nth(1)).toContainText("Phiên bản 0.2");
+  for (const link of await policyLinks.all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await expect.poll(() => page.locator(".flow-screen[data-flow-current='true']").evaluate(element => Math.round(element.getBoundingClientRect().left))).toBe(0);
   const activePrivacyScroll = page.locator(".flow-screen[data-flow-current='true'] .mcy-scroll");
   const lastPrivacyToggle = activePrivacyScroll.locator(".mcy-toggle-row").last();
