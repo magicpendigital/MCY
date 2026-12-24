@@ -25,6 +25,7 @@ Các tệp `tests/*-rehearsal.cjs` dựng chuỗi migration của staging trong 
 | `ai-layer2-catalog-rehearsal.cjs` | PASS |  |
 | `body-status-migration-rehearsal.cjs` | PASS |  |
 | `chut-lesson-pool-rehearsal.cjs` | PASS |  |
+| `consent-version-0-2-rehearsal.cjs` | PASS 4/4 (24/12/2026, PGlite 0.6.4, Linux) | PL-03 phần 2: migration `20261224081450_consent_terms_0_2_privacy_0_8.sql` (đổi mã đồng ý bắt buộc sang `terms-review-0.2` và `privacy-review-0.8` ở năm hàm máy chủ). Chứng minh: chỉ năm hàm đổi; người còn ở mã 0.1 bị từ chối ở hai hàm lưu check-in, cổng buổi tập và cổng AI; cần cả hai mã mới; drift guard từ chối hàm đã đổi, mã xuất hiện hai lần, hàm thứ sáu và lần chạy thứ hai. Không phải bằng chứng staging thật. |
 | `content-display-rehearsal.cjs` | PASS |  |
 | `content-foundation-rehearsal.cjs` | PASS |  |
 | `content-list-labels-rehearsal.cjs` | PASS |  |

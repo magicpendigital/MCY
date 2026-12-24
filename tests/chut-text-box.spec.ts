@@ -48,7 +48,7 @@ async function learner(page: Page, capability: Capability, options: { interpret?
     }
     if (path.endsWith("/profiles")) return route.fulfill({ json: { id: actor, display_name: "UI fixture", locale: "vi-VN", preferences: {} } });
     if (path.endsWith("/get_my_consent_state")) return route.fulfill({ json: { terms: true, privacy: true, ai_processing: options.aiConsent !== false, wellbeing_data: false, ...(options.ledgerFreeText === undefined ? {} : { ai_free_text: options.ledgerFreeText }) } });
-    if (path.endsWith("/get_my_consent_policy_versions")) return route.fulfill({ json: { terms: "terms-review-0.1", privacy: "privacy-review-0.1", ai_processing: "ai-processing-review-1.0", ...(options.ledgerFreeText ? { ai_free_text: VERSION } : {}) } });
+    if (path.endsWith("/get_my_consent_policy_versions")) return route.fulfill({ json: { terms: "terms-review-0.2", privacy: "privacy-review-0.8", ai_processing: "ai-processing-review-1.0", ...(options.ledgerFreeText ? { ai_free_text: VERSION } : {}) } });
     if (path.endsWith("/checkins")) return route.fulfill({ json: [] });
     if (path.endsWith("/owner-control-plane")) return route.fulfill({ status: 403, json: { error: "content_review_access_required" } });
     if (path.endsWith("/reading-published/manifest.json") || path.endsWith("/content-published/manifest.json")) return route.fulfill({ status: 404, body: "" });

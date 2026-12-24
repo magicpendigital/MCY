@@ -6,4 +6,8 @@
 .mcy-toggle-row > button.on { border-color:#cad9c9; background:#e7eee4; color:#4d6a50; }
 .mcy-toggle-row > button i { font-style:normal; }
 .mcy-toggle { min-height:35px; margin-top:7px; padding:7px 10px; border:1px solid #dfe6dc; border-radius:8px; background:#fffdf8; color:#536f55; font-size:10px; font-weight:800; }
-.mcy-policy-meta { display:grid; gap:6px; margin:14px 0; padding:11px 12px; border-radius:9px; background:#f3f2ea; color:#798477; font-size:9px; }
+.mcy-policy-meta { display:grid; gap:6px; margin:14px 0; padding:11px 12px; border-radius:9px; background:#f3f2ea; color:#56665a; font-size:12px; }
+/* PL-03 (design board D1-6, section 3): privacy panel rows with a 44 px choice button and 12 px label. */
+.mcy-toggle-row.large > button { min-width:92px; min-height:44px; padding:6px 10px; color:#283d31; border-color:#bdc8bb; font-size:12px; line-height:1.25; text-align:center; }
+.mcy-toggle-row.large > button.on { border-color:#cad9c9; background:#e7eee4; color:#4d6a50; }
+

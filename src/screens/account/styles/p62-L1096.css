@@ -5,3 +5,8 @@
 .mcy-action.danger:disabled { opacity: .45; }
 .mcy-policy-links { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 8px; }
 .mcy-policy-links a { color: var(--color-terracotta-action, #8e4b35); font-size: var(--text-small); font-weight: 700; text-underline-offset: 3px; }
+.mcy-policy-links.large { flex-direction:column; flex-wrap:nowrap; gap:0; margin:4px 0 8px; padding:0; list-style:none; }
+.mcy-policy-links.large a { display:flex; align-items:center; flex-wrap:wrap; gap:0 8px; min-height:44px; text-decoration:none; }
+.mcy-policy-links.large u { font-size:13px; text-underline-offset:3px; }
+.mcy-policy-links.large small { color:#56665a; font-size:12px; font-weight:400; }
+
