@@ -82,9 +82,9 @@ Lựa chọn khi viết mã, Owner có thể đổi:
 - Gộp PR vào `main`: chỉ khi Owner yêu cầu.
 
 ## Progress
-- [ ] 1 U1, U2, U5, U6
-- [ ] 2 U3, U4, U7, U8
-- [ ] 3 S1, S2
-- [ ] 4 Gộp và chạy đủ cổng
-- [ ] 5 Rà độc lập, kiểm thử
-- [ ] 6 Đẩy và báo cáo
+- [x] 1 U1, U2, U5, U6
+- [x] 2 U3, U4, U7, U8
+- [x] 3 S1, S2
+- [x] 4 Gộp và chạy đủ cổng
+- [x] 5 Rà độc lập, kiểm thử
+- [x] 6 Đẩy và báo cáo
