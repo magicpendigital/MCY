@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — 7 ngày lấy bài của giảng viên, gỡ 14 bài đọc cũ
 
-Trạng thái: đã duyệt (24/12) cho việc làm; Owner xem danh sách 14 bài và cho gộp PR 24 ngày 24/12 (chat: "Gộp PR 24"). Đã gộp `9892a2c`, CI `main` xanh. Owner 25/12 (chat): "Tôi thấy nội dung chương trình 7 ngày ok." Còn bước 3: 9 bài đọc vẫn đang bật (đọc máy chủ 25/12). Lập trước khi sửa code; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md).
+Trạng thái: đã duyệt (24/12) và xong (25/12). PR 24 gộp `9892a2c`; Owner 25/12 (chat): "Tôi thấy nội dung chương trình 7 ngày ok"; Owner đã tắt bài đọc ở "Hiển thị cho học viên", danh sách công khai `reading-published/manifest.json` rỗng (đọc máy chủ 25/12). Lập trước khi sửa code; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md).
 
 ## 1. Mục tiêu
 Owner 24/12 (chat): "Bài đọc xóa, bài video chuyển sang tài khoản giảng viên" và "Có thể cập nhật lại danh sách chương trình 7 ngày từ các bài giảng của tài khoản Giảng viên". Đọc máy chủ staging ngày 24/12: 58/58 bài video đang hiện, 7 khóa và 14 bài đọc đã đứng tên giảng viên Huyền My; còn 1 bài đứng tên MCY tên "test", không hiện.
@@ -58,9 +58,9 @@ Xét: không đổi giao diện, lưu trữ, API, vai trò, đồng ý, runtime 
 
 ## 12. Cần duyệt
 - Đã duyệt 24/12: danh sách 14 bài và gộp PR 24 vào `main`.
-- Có giữ quy tắc "không bao giờ xóa phiên bản" hay viết migration xóa hẳn 14 bài đọc (không lấy lại được).
+- Không xóa gì: 14 bài đọc còn trong máy chủ và mã, không hiện cho học viên. Máy chủ còn ba dòng "bật" cũ (đặt trước lần duyệt lại) nên không tính.
 
 ## Progress
 - [x] 1
 - [x] 2
-- [ ] 3
+- [x] 3
