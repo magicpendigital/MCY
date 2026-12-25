@@ -5,6 +5,10 @@
 --   * private.mcy_reading_publication gets a second switch, web_visible (default off), dated by web_updated_at. Switching the app off
 --     switches the web off (trigger), so the web decision never outlives the app decision it was made on. A later review hides the
 --     page until the Owner switches it on again, as in the app.
+--   * The web switch belongs to the lesson: when the app switch of one version changes, or its web switch is set, the other versions
+--     leave the web, so an older page cannot return by itself when a newer version is switched off.
+--   * A teacher's withdrawal (of B, or of A) also switches their pages off. Like content removed from the app, a page comes back only
+--     through the Owner's switch, never by agreeing again.
 --   * A unit may be on the web only while ALL of these hold, evaluated live on every read (nothing to re-sync after a withdrawal,
 --     a role change or an account deletion): web switch on, app switch on (both set after the latest review), approved at that exact
 --     version, written by an active teacher with a public name, and that teacher's part B in force on an agreement text that has the
@@ -24,7 +28,7 @@ begin
      or pg_catalog.to_regprocedure('private.mcy_teacher_agreement_is_teacher(uuid)') is null
      or pg_catalog.to_regprocedure('private.mcy_content_review_actor(uuid)') is null
      or pg_catalog.to_regprocedure('private.mcy_content_review_validate(jsonb)') is null
-     or pg_catalog.to_regclass('private.mcy_content_versions') is null then
+     or pg_catalog.to_regclass('private.mcy_content_versions') is null or pg_catalog.to_regclass('private.mcy_teacher_agreements') is null then
     raise exception 'reading_web_drift: a required object is missing' using errcode = '55000';
   end if;
   if exists (select 1 from pg_catalog.pg_attribute a where a.attrelid = 'private.mcy_reading_publication'::regclass
@@ -49,6 +53,30 @@ begin
 end $$;
 create trigger mcy_reading_publication_web_guard before insert or update on private.mcy_reading_publication
   for each row execute function private.mcy_reading_publication_web_guard();
+
+create function private.mcy_reading_publication_web_one_version() returns trigger language plpgsql set search_path = '' as $$
+declare changed boolean;
+begin
+  if tg_op = 'INSERT' then changed := new.visible; else changed := old.visible is distinct from new.visible; end if;
+  if changed then
+    update private.mcy_reading_publication p set web_visible = false
+      where p.candidate_id = new.candidate_id and p.content_version <> new.content_version and p.web_visible;
+  end if;
+  return null;
+end $$;
+create trigger mcy_reading_publication_web_one_version after insert or update on private.mcy_reading_publication
+  for each row execute function private.mcy_reading_publication_web_one_version();
+
+-- No filter on web_visible: the update must wait for a set_web that holds the row, then switch it off.
+create function private.mcy_reading_web_after_withdraw() returns trigger language plpgsql set search_path = '' as $$
+begin
+  update private.mcy_reading_publication p set web_visible = false
+    from private.mcy_content_items i
+    where i.item_id = p.candidate_id and i.kind = 'reading_unit' and i.author_id = new.user_id;
+  return null;
+end $$;
+create trigger mcy_reading_web_after_withdraw after insert on private.mcy_teacher_agreements
+  for each row when (new.event_kind = 'withdraw' or not new.part_b) execute function private.mcy_reading_web_after_withdraw();
 
 alter table private.mcy_reading_publication_events drop constraint mcy_reading_publication_events_kind_check;
 alter table private.mcy_reading_publication_events add constraint mcy_reading_publication_events_kind_check
@@ -132,7 +160,8 @@ begin
     from private.mcy_reading_web_rows() w), '[]'::jsonb);
 end $$;
 
--- Turning the web on needs the app switch, a named author and the author's consent; turning it off is always allowed.
+-- Turning the web on needs the app switch, a named author and the author's consent; turning it off is always allowed (the daily
+-- change limit applies to turning on only).
 create function public.mcy_reading_publication_set_web(p_actor_id uuid, p_candidate jsonb, p_web boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v private.mcy_content_review_states%rowtype; cur private.mcy_reading_publication%rowtype; w record; receipt jsonb; had boolean;
@@ -142,7 +171,7 @@ begin
   if p_candidate->>'scope' <> 'learning_reading' or p_web is null then raise exception using errcode = '22023', message = 'invalid_publication'; end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('mcy-reading-publication', 0));
   if private.mcy_content_review_actor(p_actor_id) <> 'owner' then raise exception using errcode = '42501', message = 'owner_access_required'; end if;
-  if (select pg_catalog.count(*) from private.mcy_reading_publication_events e
+  if p_web and (select pg_catalog.count(*) from private.mcy_reading_publication_events e
       where e.actor_id = p_actor_id and e.occurred_at > pg_catalog.clock_timestamp() - interval '24 hours') >= 200 then
     raise exception using errcode = 'PT429', message = 'reading_publication_limit_reached';
   end if;
@@ -161,6 +190,8 @@ begin
     if not found or w.author_name is null then raise exception using errcode = 'PT409', message = 'reading_web_author_missing'; end if;
     if not w.consent then raise exception using errcode = 'PT409', message = 'reading_web_consent_missing'; end if;
   end if;
+  update private.mcy_reading_publication p set web_visible = false
+    where p.candidate_id = v.candidate_id and p.content_version <> v.content_version and p.web_visible;
   if not had or (cur.web_visible = p_web and (not p_web or cur.web_updated_at >= v.updated_at)) then
     return pg_catalog.jsonb_build_object('candidate_id', v.candidate_id, 'content_version', v.content_version, 'web_visible', p_web, 'unchanged', true);
   end if;
@@ -172,7 +203,8 @@ begin
   return receipt;
 end $$;
 
-revoke all on function private.mcy_reading_publication_web_guard(), private.mcy_reading_web_consent(uuid), private.mcy_reading_web_rows()
+revoke all on function private.mcy_reading_publication_web_guard(), private.mcy_reading_publication_web_one_version(),
+  private.mcy_reading_web_after_withdraw(), private.mcy_reading_web_consent(uuid), private.mcy_reading_web_rows()
   from public, anon, authenticated, service_role;
 revoke all on function public.mcy_reading_web_allowed(), public.mcy_reading_web_state(uuid),
   public.mcy_reading_publication_set_web(uuid, jsonb, boolean) from public, anon, authenticated;

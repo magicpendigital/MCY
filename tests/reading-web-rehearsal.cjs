@@ -40,10 +40,10 @@ async function fixture() {
 
 const asService = db => db.exec('set role service_role;');
 const asOwner = db => db.exec('reset role;');
-const review = (db, decision, revision) => one(db, `select public.mcy_content_review_save($1::uuid,$2::jsonb,$3::int,$4,'Fictional qualification text','Fictional review basis text','Fictional rights basis text',$5::jsonb) as v`,
-  [O, JSON.stringify(unit), revision, decision, JSON.stringify(readingChecks)]);
-const setApp = (db, visible) => one(db, `select public.mcy_reading_publication_set($1::uuid,$2::jsonb,$3::boolean,'allow') as v`, [O, JSON.stringify(unit), visible]).then(r => r.v);
-const setWeb = (db, web, actor = O) => one(db, 'select public.mcy_reading_publication_set_web($1::uuid,$2::jsonb,$3::boolean) as v', [actor, JSON.stringify(unit), web]).then(r => r.v);
+const review = (db, decision, revision, u = unit) => one(db, `select public.mcy_content_review_save($1::uuid,$2::jsonb,$3::int,$4,'Fictional qualification text','Fictional review basis text','Fictional rights basis text',$5::jsonb) as v`,
+  [O, JSON.stringify(u), revision, decision, JSON.stringify(readingChecks)]);
+const setApp = (db, visible, u = unit) => one(db, `select public.mcy_reading_publication_set($1::uuid,$2::jsonb,$3::boolean,'allow') as v`, [O, JSON.stringify(u), visible]).then(r => r.v);
+const setWeb = (db, web, actor = O, u = unit) => one(db, 'select public.mcy_reading_publication_set_web($1::uuid,$2::jsonb,$3::boolean) as v', [actor, JSON.stringify(u), web]).then(r => r.v);
 const allowed = db => one(db, 'select public.mcy_reading_web_allowed() as v').then(r => r.v);
 const state = db => one(db, 'select public.mcy_reading_web_state($1::uuid) as v', [O]).then(r => r.v);
 async function agreement(db, event, partA, partB, version = 'teacher-media-0.2') {
@@ -65,7 +65,8 @@ test('the migration stores the shared 0.2 text, makes it current and opens nothi
     assert.equal(stored.web_reading_clause, true);
     assert.equal((await one(db, `select web_reading_clause as v from private.mcy_teacher_agreement_versions where version_id='teacher-media-0.1'`)).v, false);
     const publicFns = ['mcy_reading_web_allowed()', 'mcy_reading_web_state(uuid)', 'mcy_reading_publication_set_web(uuid,jsonb,boolean)'];
-    const privateFns = ['mcy_reading_publication_web_guard()', 'mcy_reading_web_consent(uuid)', 'mcy_reading_web_rows()'];
+    const privateFns = ['mcy_reading_publication_web_guard()', 'mcy_reading_publication_web_one_version()', 'mcy_reading_web_after_withdraw()',
+      'mcy_reading_web_consent(uuid)', 'mcy_reading_web_rows()'];
     for (const [schema, fns, service] of [['public', publicFns, true], ['private', privateFns, false]]) for (const fn of fns) {
       for (const role of ['anon', 'authenticated']) assert.equal((await one(db, `select has_function_privilege($1,$2,'execute') as ok`, [role, `${schema}.${fn}`])).ok, false, `${role} ${fn}`);
       assert.equal((await one(db, `select has_function_privilege('service_role',$1,'execute') as ok`, [`${schema}.${fn}`])).ok, service, `service_role ${fn}`);
@@ -97,14 +98,16 @@ test('the web switch needs the app switch, a named author and part B with the we
     assert.equal((await setWeb(db, true)).unchanged, true);
     assert.deepEqual((await allowed(db)).map(r => [r.candidate_id, r.content_version, r.author_name]), [[unit.id, unit.version, 'Fictional Teacher Lan']]);
 
-    // Withdrawing part B takes the page away without any write by the Owner; agreeing again brings it back.
-    await agreement(db, 'withdraw', false, true);
-    assert.deepEqual(await allowed(db), []);
-    await agreement(db, 'agree', true, true);
-    assert.equal((await allowed(db)).length, 1);
-    await agreement(db, 'withdraw', true, true);
-    assert.deepEqual(await allowed(db), []);
-    await agreement(db, 'agree', true, true);
+    // Withdrawing part B (or A) takes the page away without any write by the Owner; agreeing again does not bring it back.
+    for (const [partA, partB] of [[false, true], [true, true]]) {
+      await agreement(db, 'withdraw', partA, partB);
+      assert.deepEqual(await allowed(db), []);
+      assert.equal((await state(db))[0].web_on, false);
+      await agreement(db, 'agree', true, true);
+      assert.deepEqual(await allowed(db), [], 'only the Owner switch brings a page back');
+      await setWeb(db, true);
+      assert.equal((await allowed(db)).length, 1);
+    }
 
     // The author stops being an active teacher.
     await asOwner(db); await db.query(`update public.teachers set active=false where user_id=$1`, [T]); await asService(db);
@@ -134,7 +137,51 @@ test('the web switch needs the app switch, a named author and part B with the we
     assert.equal((await setWeb(db, false)).unchanged, true);
     assert.deepEqual(await allowed(db), []);
     await asOwner(db);
-    assert.equal((await one(db, `select count(*)::int as n from private.mcy_reading_publication_events where kind='web'`)).n, 4);
+    assert.equal((await one(db, `select count(*)::int as n from private.mcy_reading_publication_events where kind='web'`)).n, 6);
+  } finally { await db.close(); }
+});
+
+test('an older version does not come back on the web when the newer one is switched off', async () => {
+  const db = await fixture();
+  try {
+    const next = { ...unit, version: hex('b') };
+    await db.query(`insert into private.mcy_content_versions(item_id,seq,content_hash,title,payload,status,created_by) values($1,2,$2,$3,'{}'::jsonb,'submitted',$4)`, [next.id, next.version, next.title, T]);
+    await asService(db);
+    await agreement(db, 'agree', true, true);
+    await review(db, 'approved', 0);
+    await setApp(db, true);
+    await setWeb(db, true);
+    await review(db, 'approved', 0, next);
+    await setApp(db, true, next);
+    assert.deepEqual(await allowed(db), [], 'switching the newer version on in the app takes the older page off');
+    await setWeb(db, true, O, next);
+    assert.deepEqual((await allowed(db)).map(r => r.content_version), [next.version]);
+    await setApp(db, false, next);
+    assert.deepEqual(await allowed(db), []);
+    // With both versions on in the app, putting one on the web takes the other off, and off means no version.
+    await setWeb(db, true);
+    await setApp(db, true, next);
+    await setWeb(db, true);
+    await setWeb(db, true, O, next);
+    assert.deepEqual((await allowed(db)).map(r => r.content_version), [next.version]);
+    await setWeb(db, false, O, next);
+    assert.deepEqual(await allowed(db), []);
+  } finally { await db.close(); }
+});
+
+test('the daily change limit never blocks switching a page off', async () => {
+  const db = await fixture();
+  try {
+    await asService(db);
+    await agreement(db, 'agree', true, true);
+    await review(db, 'approved', 0);
+    await setApp(db, true);
+    await setWeb(db, true);
+    await asOwner(db);
+    await db.query(`insert into private.mcy_reading_publication_events(actor_id,kind,payload,occurred_at) select $1::uuid,'web','{}'::jsonb,now() from generate_series(1,200)`, [O]);
+    await asService(db);
+    assert.equal((await setWeb(db, false)).web_visible, false);
+    await denied(() => setWeb(db, true), 'PT429');
   } finally { await db.close(); }
 });
 

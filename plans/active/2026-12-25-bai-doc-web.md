@@ -62,6 +62,7 @@ Owner 24/12: đưa bài đọc lên web, giảng viên soạn đứng tên. Owne
 - Chữ đồng ý chưa được tư vấn pháp lý.
 - Tốc độ, trợ năng, iOS 15 của trang chưa đo vì chưa có trang.
 - Đến khi có bài do giảng viên soạn, web chưa có bài nào.
+- Công tắc web theo bài, không theo bản: bật/tắt một bản mới trong ứng dụng thì bản cũ rời web. Giảng viên rút đồng ý thì trang tắt hẳn, Owner phải bật lại (cùng quy tắc với nội dung đã gỡ khỏi ứng dụng). Giảng viên bị ngưng hoạt động rồi mở lại thì trang hiện lại.
 - Trang đã bật bị gỡ sau tối đa khoảng 5 phút (bộ nhớ CDN 270 giây + 30 giây).
 - `reading-web` không có giới hạn tần suất riêng ngoài bộ nhớ 30 giây.
 
@@ -78,6 +79,8 @@ Owner 24/12: đưa bài đọc lên web, giảng viên soạn đứng tên. Owne
 1. Áp migration `20261225180000` lên staging (đọc lại quyền, đổi tên tệp theo phiên bản remote).
 2. Triển khai Edge `teacher-control-plane`, `owner-control-plane`, `teacher-collaboration`, `reading-web`.
 3. Gộp PR 32 (web cập nhật). Giữa bước 1 và 3 màn thỏa thuận giảng viên báo chưa tải được; học viên không bị ảnh hưởng.
+
+Ngay trước bước 1: đếm lại bản ghi đồng ý (25/12 là 0). Nếu đã có, giảng viên đó phải đồng ý lại sau bước 3.
 
 Trước bài đầu tiên lên web: rà mục giảng viên trong `public/privacy.html` (Owner ra lệnh riêng).
 

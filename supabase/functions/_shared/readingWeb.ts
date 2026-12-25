@@ -33,13 +33,19 @@ export async function readingWebUnits(server: ReadingWebServer): Promise<Reading
 export function createReadingWebHandler(deps: { server: () => ReadingWebServer; now?: () => number }) {
   const now = deps.now ?? Date.now;
   let memo: { at: number; body: string } | null = null;
+  let loading: Promise<void> | null = null; // one read at a time, however many requests arrive when the memo expires
   const reply = (status: number, body: string, cache: string) => new Response(body, { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": cache, "x-content-type-options": "nosniff" } });
   return async (request: Request): Promise<Response> => {
     if (request.method !== "GET") return reply(405, '{"error":"method_not_allowed"}', "no-store");
     if (!memo || now() - memo.at >= MEMO_MS) {
-      try { memo = { at: now(), body: JSON.stringify({ v: 1, units: await readingWebUnits(deps.server()) }) }; }
-      catch { memo = null; return reply(503, '{"error":"reading_web_unavailable"}', "no-store"); }
+      loading ??= (async () => {
+        try { memo = { at: now(), body: JSON.stringify({ v: 1, units: await readingWebUnits(deps.server()) }) }; }
+        catch { memo = null; }
+        finally { loading = null; }
+      })();
+      await loading;
     }
+    if (!memo) return reply(503, '{"error":"reading_web_unavailable"}', "no-store");
     return reply(200, memo.body, "public, max-age=30");
   };
 }

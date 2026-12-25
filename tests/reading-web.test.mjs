@@ -51,6 +51,10 @@ test("the public list: GET only, a short memory, no details when something fails
   at = 30_000; await get(handler);
   assert.equal(e.calls.filter(c => c === "mcy_reading_web_allowed").length, 2);
   assert.equal((await get(handler, undefined, "POST")).status, 405);
+  at = 60_000;
+  const together = await Promise.all([get(handler), get(handler), get(handler)]);
+  assert.deepEqual(together.map(r => r.status), [200, 200, 200]);
+  assert.equal(e.calls.filter(c => c === "mcy_reading_web_allowed").length, 3, "requests that arrive together share one read");
   const missing = await get(createReadingWebHandler(edge({ file: { data: null, error: { statusCode: "404", message: "Object not found" } } })));
   assert.deepEqual((await missing.json()).units, []);
   for (const broken of [edge({ rpcError: { message: "secret detail" } }), edge({ file: { data: null, error: { statusCode: "500", message: "boom" } } })]) {
