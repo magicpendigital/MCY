@@ -69,10 +69,15 @@ jobs:
           BUNDLE=com.magicpendigital.motchutyoga
           # Replaces the web page inside this throwaway simulator build only.
           cp scripts/ios-probe/index.html "$APP/public/index.html"
+          # The wrapper case is served from this runner; let this throwaway build load it over plain http.
+          python3 -m http.server 8080 --directory scripts/ios-probe/wrapper > /dev/null 2>&1 &
+          /usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity dict' \
+            -c 'Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true' \
+            -c 'Add :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent bool true' "$APP/Info.plist"
           xcrun simctl uninstall "$DEVICE" "$BUNDLE"
           xcrun simctl install "$DEVICE" "$APP"
           xcrun simctl launch "$DEVICE" "$BUNDLE"
-          sleep 25
+          sleep 40
           xcrun simctl io "$DEVICE" screenshot shots/04-youtube-probe.png
       - name: Compare Roboto with the iOS system font
         run: |

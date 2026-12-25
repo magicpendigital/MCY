@@ -5,47 +5,73 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>MCY iOS video probe (CI only, never shipped)</title>
   <style>
-    body { margin: 0; padding: env(safe-area-inset-top) 12px 12px; font: 14px/1.4 -apple-system, sans-serif; background: #fffcf7; color: #283d31; }
-    iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
-    pre { white-space: pre-wrap; word-break: break-all; }
+    body { margin: 0; padding: env(safe-area-inset-top) 12px 12px; font: 12px/1.35 -apple-system, sans-serif; background: #fffcf7; color: #283d31; }
+    h4 { margin: 8px 0 4px; }
+    iframe { display: block; width: 62%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+    pre { margin: 4px 0; white-space: pre-wrap; word-break: break-all; font-size: 11px; }
   </style>
 </head>
 <body>
-  <h3>YouTube embed probe</h3>
-  <div id="player"></div>
-  <pre id="log"></pre>
+  <pre id="origin"></pre>
+  <div id="cases"></div>
   <script>
-    // Same embed URL and referrer policy as CourseDetailScreen.tsx, so the simulator shows what a lesson would show.
-    var log = document.getElementById("log");
-    function say(line) { log.textContent += line + "\n"; }
-    var host = "https://www.youtube-nocookie.com";
-    var frame = document.createElement("iframe");
-    frame.title = "probe";
-    frame.referrerPolicy = "strict-origin-when-cross-origin";
-    frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-    frame.src = host + "/embed/rWl5ySBsrG0?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=" + encodeURIComponent(window.location.origin);
-    var seen = {};
-    var timer;
-    window.addEventListener("message", function (event) {
-      if (event.origin !== host) return;
-      var data;
-      try { data = JSON.parse(event.data); } catch (error) { return; }
-      var name = data.event;
-      var state = data.info && typeof data.info === "object" ? data.info.playerState : data.info;
-      var line = name === "onError" ? "onError " + state : name === "onStateChange" ? "onStateChange " + state : name;
-      if (!seen[line]) { seen[line] = true; say(line); }
-      if (name) clearInterval(timer);
+    // Which way of embedding a lesson video plays from the app origin? Every case autoplays muted, so "PLAYING" means
+    // frames are really advancing. A is what the app does today (CourseDetailScreen.tsx); D goes through a wrapper page
+    // that has an http(s) address of its own and passes the player messages both ways.
+    var nocookie = "https://www.youtube-nocookie.com";
+    var app = window.location.origin;
+    var site = "https://motchutyoga.magicpendigital.com";
+    var video = "rWl5ySBsrG0";
+    var query = "?autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1";
+    // The workflow serves wrapper.html from the runner; the simulator shares its localhost.
+    var wrapper = "http://localhost:8080";
+    var cases = [
+      { label: "A. nhúng thẳng (hiện nay)", peer: nocookie, src: nocookie + "/embed/" + video + query + "&origin=" + encodeURIComponent(app) },
+      { label: "B. thêm widget_referrer", peer: nocookie, src: nocookie + "/embed/" + video + query + "&origin=" + encodeURIComponent(app) + "&widget_referrer=" + encodeURIComponent(site) },
+      { label: "C. youtube.com thay nocookie", peer: "https://www.youtube.com", src: "https://www.youtube.com/embed/" + video + query + "&origin=" + encodeURIComponent(app) },
+      { label: "D. qua trang trung gian http", peer: wrapper, src: wrapper + "/wrapper.html?v=" + video + "&app=" + encodeURIComponent(app) }
+    ];
+    document.getElementById("origin").textContent = "origin " + app;
+    var states = { "-1": "unstarted", "0": "ended", "1": "PLAYING", "2": "paused", "3": "buffering", "5": "cued" };
+    cases.forEach(function (item) {
+      var title = document.createElement("h4");
+      title.textContent = item.label;
+      var frame = document.createElement("iframe");
+      frame.title = item.label;
+      frame.referrerPolicy = "strict-origin-when-cross-origin";
+      frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+      var log = document.createElement("pre");
+      var seen = {};
+      var timer;
+      function say(line) { if (!seen[line]) { seen[line] = true; log.textContent += line + " · "; } }
+      window.addEventListener("message", function (event) {
+        if (event.source !== frame.contentWindow || event.origin !== item.peer) return;
+        var data;
+        try { data = JSON.parse(event.data); } catch (error) { return; }
+        var info = data.info;
+        if (data.event === "onError") say("onError " + info);
+        else if (data.event === "onStateChange") say("state " + (states[info] || info));
+        else if (data.event) say(data.event);
+        if (info && typeof info === "object") {
+          if (info.playerState !== undefined) say("state " + (states[info.playerState] || info.playerState));
+          if (info.currentTime > 1) say("thời gian chạy > 1s");
+        }
+        if (data.event) clearInterval(timer);
+      });
+      frame.addEventListener("load", function () {
+        say("iframe load");
+        var tries = 0;
+        timer = setInterval(function () {
+          frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), item.peer);
+          if (++tries > 30) clearInterval(timer);
+        }, 500);
+      });
+      frame.src = item.src;
+      var box = document.getElementById("cases");
+      box.appendChild(title);
+      box.appendChild(frame);
+      box.appendChild(log);
     });
-    frame.addEventListener("load", function () {
-      say("iframe load");
-      var tries = 0;
-      timer = setInterval(function () {
-        frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), host);
-        if (++tries > 20) clearInterval(timer);
-      }, 500);
-    });
-    say("origin " + window.location.origin);
-    document.getElementById("player").appendChild(frame);
   </script>
 </body>
 </html>
