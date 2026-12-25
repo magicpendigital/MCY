@@ -30,7 +30,7 @@ Repository → Settings → Environments → New environment `ios-release` → b
 ## 3. Đẩy bản lên TestFlight
 Actions → **MCY iOS TestFlight** → Run workflow (nhánh `main`), nhập phiên bản (ví dụ `1.0.0`) → duyệt environment. Số bản dựng tự tăng theo số lần chạy. Ghi một dòng vào [RELEASE_LEDGER](RELEASE_LEDGER.md).
 
-Lần đầu có thể lỗi ở bước ký; gửi nhật ký của bước đó (không chứa khóa).
+Quy trình này **chưa chạy lần nào**. Bước đóng gói cố ý không ký (ký lúc đó đòi phải đăng ký một iPhone); việc ký cho App Store diễn ra ở bước đẩy, trên máy chủ chứng chỉ của Apple. Lần đầu có thể lỗi ở bước đẩy; gửi nhật ký của bước đó (không chứa khóa).
 
 Sau khi bản xử lý xong: trả lời câu hỏi **mã hóa xuất khẩu** (app chỉ dùng HTTPS thông thường; bạn là người khai) → thêm người thử nội bộ (chính bạn, không cài được nếu chưa có iPhone) → nhóm người thử ngoài cần **Beta App Review** và ghi chú đăng nhập như [tài khoản người duyệt](REVIEWER_ACCOUNT.vi.md).
 
@@ -39,7 +39,7 @@ Sau khi bản xử lý xong: trả lời câu hỏi **mã hóa xuất khẩu** (
 2. **Phát một video bài học** (mở "Cổ và vai" rồi bấm Phát); xoay ngang khi xem.
 3. Đăng nhập bằng mã email hoặc liên kết, quay lại đúng app.
 4. Vuốt từ mép trái để lùi; cuộn Khám phá có mượt như Safari không.
-5. Bàn phím không che ô nhập; chia sẻ thẻ rồi "Lưu ảnh".
+5. Bàn phím không che ô nhập; ở thẻ chia sẻ, thêm ảnh bằng "Chụp ảnh" rồi "Lưu ảnh" (app không được tắt).
 
 ## 5. Trang App Store (bản nháp, Owner duyệt trước khi dùng)
 | Trường | Nháp |

@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — UI/UX đúng nền tảng cho Android và iOS, đưa iOS lên TestFlight và App Store
 
-Trạng thái: chờ duyệt. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-25-ios-android-uiux.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: đang làm — Owner duyệt 25/12/2026 (chat: tài khoản cá nhân; không có máy Mac và iPhone iOS 16+; đồng ý bản 1.0 chỉ iPhone; "duyệt kế hoạch, triển khai full phase G"). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-25-ios-android-uiux.md`.
 
 ## 1. Mục tiêu
 Owner 25/12: "Tôi mới đăng ký tài khoản Apple Developer, sẽ được duyệt trong 2 ngày làm việc. Rà soát PLAN.md và việc đang làm, rồi lên phương án tối ưu UI/UX cho Android và iOS: ngôn ngữ thiết kế phù hợp và cập nhật công nghệ mới."
@@ -120,8 +120,8 @@ Tài liệu này **bổ sung** đợt rà soát [UI/UX 23/12](../../docs/status/
 6. Đẩy nhánh, gộp `main`, TestFlight, nộp App Store: mỗi việc cần lệnh riêng.
 
 ## Progress
-- [ ] G0 sửa dự án iOS và biểu tượng
-- [ ] G1 cổng dừng trên iPhone thật
-- [ ] G2 thích ứng nền tảng
-- [ ] G3 giá trị app cài
-- [ ] G4 TestFlight và App Store
+- [x] G0 sửa dự án iOS và biểu tượng (chỉ kiểm tệp; **chưa dựng trên macOS**)
+- [ ] G1 cổng dừng. Không có iPhone iOS 16+ nên thay bằng giả lập trên CI (`ios-simulator.yml`: mở app, biểu tượng, thử nhúng YouTube, so chữ); **viết xong, chưa chạy** (cần đẩy nhánh). Giả lập không thay được máy thật: video, đăng nhập bằng liên kết, vuốt lùi, cuộn vẫn CHƯA CHẠY cho tới khi có người thử dùng iPhone iOS 16+
+- [ ] G2 thích ứng nền tảng. Xong: hết lòi nội dung dưới thanh tab, nền màn khởi động Android 12+, rung nhẹ, thanh giờ không đè trên giả lập Android 17 (chưa cần SystemBars), cỡ chữ 130% ổn ở sáu màn. Chờ: chữ iOS và Dynamic Type (duyệt bản vẽ); cuộn gốc (cần bằng chứng máy thật rồi mới đụng runtime); I7 nằm trong runtime bảo vệ
+- [ ] G3 giá trị app cài: [bản vẽ nháp](../../docs/design/2026-12-25-g2-g3-de-xuat.html) nhắc tập và đọc khi mất mạng, chờ Owner duyệt, chưa code
+- [ ] G4 TestFlight và App Store: có [quy trình](../../.github/workflows/ios-testflight.yml), [hướng dẫn và nháp mô tả](../../docs/release/IOS_TESTFLIGHT.vi.md); chờ Apple duyệt, bí mật do Owner nhập, người thử; chưa chạy

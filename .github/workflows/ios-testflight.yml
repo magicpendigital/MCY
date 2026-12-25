@@ -65,10 +65,13 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           (umask 077 && printf '%s\n' "$ASC_KEY_P8" > "$KEY")
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          # Archive unsigned: automatic signing at this step wants a development profile, which needs a registered
+          # iPhone (the team has none) and adds a new certificate on every fresh runner. The export step below signs
+          # for the App Store in Apple's cloud. The app has no entitlements file to lose.
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            "${AUTH[@]}" -quiet archive
+            CODE_SIGNING_ALLOWED=NO -quiet archive
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <plist version="1.0"><dict>

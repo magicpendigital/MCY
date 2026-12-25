@@ -74,6 +74,22 @@ jobs:
           xcrun simctl launch "$DEVICE" "$BUNDLE"
           sleep 25
           xcrun simctl io "$DEVICE" screenshot shots/04-youtube-probe.png
+      - name: Compare Roboto with the iOS system font
+        run: |
+          APP=build/ios/Build/Products/Debug-iphonesimulator/App.app
+          BUNDLE=com.magicpendigital.motchutyoga
+          cp scripts/ios-probe/fonts.html "$APP/public/index.html"
+          for F in roboto-latin-400 roboto-vietnamese-400 roboto-latin-700 roboto-vietnamese-700; do
+            cp "node_modules/@fontsource/roboto/files/$F-normal.woff2" "$APP/public/"
+          done
+          for F in source-serif-4-latin-400 source-serif-4-vietnamese-400; do
+            cp "node_modules/@fontsource/source-serif-4/files/$F-normal.woff2" "$APP/public/"
+          done
+          xcrun simctl uninstall "$DEVICE" "$BUNDLE"
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl launch "$DEVICE" "$BUNDLE"
+          sleep 10
+          xcrun simctl io "$DEVICE" screenshot shots/05-fonts.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

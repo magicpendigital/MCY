@@ -72,6 +72,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Cho phép dùng máy ảnh khi bạn muốn chụp một tấm ảnh để ghép vào thẻ chia sẻ.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Cho phép thêm ảnh để lưu thẻ chia sẻ của bạn vào thư viện ảnh.</string>
 	<key>UIUserInterfaceStyle</key>

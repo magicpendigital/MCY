@@ -16,7 +16,9 @@ test("iOS 1.0 is iPhone only, Vietnamese, light appearance, arm64", () => {
   assert.doesNotMatch(plist, /~ipad/);
 });
 
-test("saving a share card has a photo-library reason, so iOS does not kill the app", () => {
+test("the share card photo has camera and photo-library reasons, so iOS does not kill the app", () => {
+  // <input type="file" accept="image/*"> offers "Take Photo"; saving the card offers "Save Image".
+  assert.ok(value("NSCameraUsageDescription")?.length > 10);
   assert.ok(value("NSPhotoLibraryAddUsageDescription")?.length > 10);
 });
 
