@@ -18,6 +18,7 @@ import { approxMinutes as minutesOf } from "../../chut/sequences";
 import { InviteButton } from "../../share/InviteButton";
 import { buildProgrammeDay } from "../../chut/programme";
 import { chutRunSource, trackMeasureOnce } from "../../measure/measure";
+import { hapticDone } from "../../app/haptics";
 
 const COUNTDOWN_SECONDS = 3;
 const STALL_MS = 6000;
@@ -129,6 +130,7 @@ export function ChutSequenceScreen() {
     // CL1 screen 8 (Owner 3/12): Hôm nay then says so once, in a status line.
     if (stoppedByLearner && watched === 0) { showZeroStopNotice(); flow.replace(routes.home); return; }
     finishChutRun({ total: clips.length, watched, endedEarly, seconds: watchedClips.reduce((total, item) => total + item.seconds, 0) });
+    if (!endedEarly) hapticDone();
     flow.replace(routes.chutEnd);
   };
   const finishRef = useRef(finish);

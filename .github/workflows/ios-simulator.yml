@@ -1,0 +1,82 @@
+name: MCY iOS simulator
+
+# Builds the iOS app on a macOS runner and runs it in the simulator, because the team has no Mac or iOS 16+ iPhone.
+# A simulator result is not a device result: report real-iPhone checks as CHƯA CHẠY.
+# Uses no secrets and signs nothing.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'capacitor.config.ts'
+      - 'package.json'
+      - 'scripts/ios-probe/**'
+      - '.github/workflows/ios-simulator.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync ios
+      - name: Build for the simulator (unsigned)
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Boot an iPhone simulator
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone 17 \(' | grep -oE '[0-9A-F-]{36}')
+          test -n "$DEVICE"
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+      - name: Launch the app and take screenshots
+        run: |
+          mkdir -p shots
+          APP=build/ios/Build/Products/Debug-iphonesimulator/App.app
+          BUNDLE=com.magicpendigital.motchutyoga
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl launch "$DEVICE" "$BUNDLE"
+          sleep 1
+          xcrun simctl io "$DEVICE" screenshot shots/01-launch.png
+          sleep 20
+          xcrun simctl io "$DEVICE" screenshot shots/02-first-screen.png
+          xcrun simctl terminate "$DEVICE" "$BUNDLE"
+          sleep 2
+          xcrun simctl io "$DEVICE" screenshot shots/03-home-screen-icon.png
+      - name: Probe YouTube playback from the app origin
+        run: |
+          APP=build/ios/Build/Products/Debug-iphonesimulator/App.app
+          BUNDLE=com.magicpendigital.motchutyoga
+          # Replaces the web page inside this throwaway simulator build only.
+          cp scripts/ios-probe/index.html "$APP/public/index.html"
+          xcrun simctl uninstall "$DEVICE" "$BUNDLE"
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl launch "$DEVICE" "$BUNDLE"
+          sleep 25
+          xcrun simctl io "$DEVICE" screenshot shots/04-youtube-probe.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ios-simulator-screenshots
+          path: shots/
+          retention-days: 14

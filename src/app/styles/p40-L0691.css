@@ -13,6 +13,9 @@
 .mcy-flow-footer.mcy-welcome-footer small { display:block; margin-top:6px; color:#56665a; font-size:12px; line-height:1.4; text-align:center; }
 .mobile-app-viewport:not([data-platform="android"]) .flow-fixed-footer:has(.mcy-welcome-footer, .mcy-consent-footer) { background:var(--color-canvas); }
 .mobile-app-viewport:not([data-platform="android"]) .flow-fixed-footer:has(.mcy-welcome-footer, .mcy-consent-footer)::after { position:absolute; top:100%; right:0; left:0; height:var(--device-safe-area-bottom,0px); background:var(--color-canvas); content:""; pointer-events:none; }
+/* Installed app and phone browsers: the footer sits above the system gesture strip (Android 15+ draws edge to edge), so paint the
+   strip too or page content shows through under the tab bar. Declared after the welcome rule, which keeps its own canvas colour. */
+.mobile-app-viewport[data-native="true"] .flow-fixed-footer::after, .mobile-app-viewport[data-runtime-mode="web"] .flow-fixed-footer::after { position:absolute; top:100%; right:0; left:0; height:var(--device-safe-area-bottom,0px); background:var(--color-surface); content:""; pointer-events:none; }
 .mcy-form-field { display:flex; flex-direction:column; gap:8px; margin:17px 0; color:var(--mcy-ink); font-size:12px; font-weight:780; }
 .mcy-form-field input, .mcy-form-field textarea { width:100%; min-height:49px; padding:11px 13px; border:1px solid #dfe5da; border-radius:11px; outline-color:#879a7f; background:var(--mcy-paper); color:var(--mcy-ink); font-size:16px; }
 .mcy-form-field textarea { min-height:100px; resize:vertical; line-height:1.5; }

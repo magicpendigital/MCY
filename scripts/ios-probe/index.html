@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>MCY iOS video probe (CI only, never shipped)</title>
+  <style>
+    body { margin: 0; padding: env(safe-area-inset-top) 12px 12px; font: 14px/1.4 -apple-system, sans-serif; background: #fffcf7; color: #283d31; }
+    iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+    pre { white-space: pre-wrap; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h3>YouTube embed probe</h3>
+  <div id="player"></div>
+  <pre id="log"></pre>
+  <script>
+    // Same embed URL and referrer policy as CourseDetailScreen.tsx, so the simulator shows what a lesson would show.
+    var log = document.getElementById("log");
+    function say(line) { log.textContent += line + "\n"; }
+    var host = "https://www.youtube-nocookie.com";
+    var frame = document.createElement("iframe");
+    frame.title = "probe";
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+    frame.src = host + "/embed/rWl5ySBsrG0?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=" + encodeURIComponent(window.location.origin);
+    var seen = {};
+    var timer;
+    window.addEventListener("message", function (event) {
+      if (event.origin !== host) return;
+      var data;
+      try { data = JSON.parse(event.data); } catch (error) { return; }
+      var name = data.event;
+      var state = data.info && typeof data.info === "object" ? data.info.playerState : data.info;
+      var line = name === "onError" ? "onError " + state : name === "onStateChange" ? "onStateChange " + state : name;
+      if (!seen[line]) { seen[line] = true; say(line); }
+      if (name) clearInterval(timer);
+    });
+    frame.addEventListener("load", function () {
+      say("iframe load");
+      var tries = 0;
+      timer = setInterval(function () {
+        frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), host);
+        if (++tries > 20) clearInterval(timer);
+      }, 500);
+    });
+    say("origin " + window.location.origin);
+    document.getElementById("player").appendChild(frame);
+  </script>
+</body>
+</html>
