@@ -105,7 +105,7 @@ Tài liệu này **bổ sung** đợt rà soát [UI/UX 23/12](../../docs/status/
 - `npm run check:ios15`, `npm run test:unit`, `npm run test:runtime`; dựng iOS trên macOS; thử máy thật ghi PASS/FAIL/CHƯA CHẠY.
 
 ## 11. Rủi ro còn lại
-- Mức cao: video iOS (I2) chưa thử; nếu cả trang trung gian cũng hỏng phải đổi cách phát video. G1 đặt sớm để biết trước khi đầu tư.
+- Mức cao: video iOS (I2) **đã xác nhận hỏng** khi nhúng thẳng (giả lập, 26/12); trang trung gian mới qua được bước kiểm địa chỉ, chưa thấy video chạy. Nếu trên máy thật vẫn hỏng phải đổi cách phát video.
 - Mức cao: Apple có thể từ chối theo 4.2 dù đã thêm G3.
 - Không có bằng chứng iOS 15.0; iPhone 15.8 chỉ thử được bản web hoặc bản cài trực tiếp từ Mac.
 - Làm song song có thể kéo sức khỏi RC2 và Closed testing; khi đụng nhau, Android đi trước.
@@ -121,7 +121,7 @@ Tài liệu này **bổ sung** đợt rà soát [UI/UX 23/12](../../docs/status/
 
 ## Progress
 - [x] G0 sửa dự án iOS và biểu tượng (chỉ kiểm tệp; **chưa dựng trên macOS**)
-- [ ] G1 cổng dừng. Không có iPhone iOS 16+ nên thay bằng giả lập trên CI (`ios-simulator.yml`: mở app, biểu tượng, thử nhúng YouTube, so chữ); **viết xong, chưa chạy** (cần đẩy nhánh). Giả lập không thay được máy thật: video, đăng nhập bằng liên kết, vuốt lùi, cuộn vẫn CHƯA CHẠY cho tới khi có người thử dùng iPhone iOS 16+
+- [ ] G1 cổng dừng, **đang chặn**. Không có iPhone iOS 16+ nên dùng giả lập trên CI (`ios-simulator.yml`). Kết quả 26/12: app dựng, mở, biểu tượng đúng; **I2 xác nhận: lỗi 153** khi nhúng thẳng (kể cả thêm `widget_referrer` hoặc dùng `youtube.com`); qua trang trung gian http: hết 153, sự kiện đi hai chiều, dừng ở "confirm you’re not a bot" nên chưa thấy video chạy. Việc tiếp: trang trung gian trên tên miền MCY (R3, chờ Owner đồng ý), rồi xác nhận trên iPhone thật. Đăng nhập bằng liên kết, vuốt lùi, cuộn: CHƯA CHẠY
 - [ ] G2 thích ứng nền tảng. Xong: hết lòi nội dung dưới thanh tab, nền màn khởi động Android 12+, rung nhẹ, thanh giờ không đè trên giả lập Android 17 (chưa cần SystemBars), cỡ chữ 130% ổn ở sáu màn. Chờ: chữ iOS và Dynamic Type (duyệt bản vẽ); cuộn gốc (cần bằng chứng máy thật rồi mới đụng runtime); I7 nằm trong runtime bảo vệ
 - [ ] G3 giá trị app cài: [bản vẽ nháp](../../docs/design/2026-12-25-g2-g3-de-xuat.html) nhắc tập và đọc khi mất mạng, chờ Owner duyệt, chưa code
 - [ ] G4 TestFlight và App Store: có [quy trình](../../.github/workflows/ios-testflight.yml), [hướng dẫn và nháp mô tả](../../docs/release/IOS_TESTFLIGHT.vi.md); chờ Apple duyệt, bí mật do Owner nhập, người thử; chưa chạy
