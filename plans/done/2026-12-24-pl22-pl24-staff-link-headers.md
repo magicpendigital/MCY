@@ -73,4 +73,4 @@ Xét: iOS 15 (header không đụng mã client), Android (Capacitor tải tệp 
 - [x] 2. PL-22
 - [x] 3. PL-24 header
 - [x] 4. mailto
-- [ ] 5. Cổng và PR (cổng cục bộ PASS; CI và kiểm Preview chờ)
+- [x] 5. Cổng và PR (cổng cục bộ PASS; CI xanh, gộp PR 25 `d0da342` 24/12). Kiểm header trên Vercel Preview: CHƯA CHẠY (ghi ở `PLAN.md`)
