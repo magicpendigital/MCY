@@ -5,6 +5,7 @@ import {readingUnitCandidates} from '../supabase/functions/_shared/readingUnitCa
 import {reviewChecks} from '../supabase/functions/_shared/contentReviewContract.ts';
 import {databaseReadingUnits,mergeReadingUnits,newestPerUnit,loadReadingUnits} from '../supabase/functions/_shared/readingUnitSource.ts';
 import {evaluateUnit,imageCoverage,internalWording,learnerCaption,projectUnit,syncPublication,unitPath,imagePath,MANIFEST_PATH,PREVIEW_BUCKET,PUBLISHED_BUCKET} from '../supabase/functions/_shared/readingPublication.ts';
+import {handleContentReview} from '../supabase/functions/_shared/contentReview.ts';
 
 const byId=id=>readingUnitCandidates.find(c=>c.id===id);
 const cobra=byId('reading-cobra'),lunge=byId('reading-high-lunge'),crow=byId('reading-low-crow');
@@ -261,4 +262,45 @@ test('the review queue is read in chunks of at most 25 candidates and merged',as
   const h=harness({dbUnits:many});await h.run({action:'read_reading_publication'});
   const reads=h.calls.filter(c=>c.name==='mcy_content_review_read');
   assert.ok(reads.length>=2);assert.ok(reads.every(c=>c.args.p_candidates.length<=25));
+});
+
+test('the web switch is the Owner\'s, mirrors the database refusals and is left out when the database has no web switch', async () => {
+  const rows = [{ candidate_id: cobra.id, content_version: cobra.version, web_on: false, author_name: 'Fictional Teacher', consent: true }];
+  const run = async (body, { web = { data: rows, error: null }, set = { data: { web_visible: true }, error: null }, canAssign = true } = {}) => {
+    const calls = [];
+    const server = { rpc: async (name, args) => {
+      calls.push([name, args]);
+      if (name === 'mcy_reading_unit_versions') return { data: [], error: null };
+      if (name === 'mcy_content_review_read') return { data: { can_assign: canAssign, items: args.p_candidates.map(c => ({ candidate_id: c.id, content_version: c.version, state: { decision: 'approved', revision: 1 } })) }, error: null };
+      if (name === 'mcy_reading_publication_snapshot') return { data: snap(), error: null };
+      if (name === 'mcy_reading_web_state') return web;
+      if (name === 'mcy_reading_publication_set_web') return set;
+      throw new Error(`unexpected rpc ${name}`);
+    } };
+    const result = await handleContentReview(body, actor, server);
+    return { ...result, calls };
+  };
+  const read = await run({ action: 'read_reading_publication' });
+  const listed = read.body.units.find(u => u.id === cobra.id);
+  assert.deepEqual(listed.web, { on: false, author: 'Fictional Teacher', blocker: null });
+  assert.equal(read.body.units.find(u => u.id === crow.id).web.blocker, 'not_shown');
+  const noConsent = await run({ action: 'read_reading_publication' }, { web: { data: [{ ...rows[0], consent: false }], error: null } });
+  assert.equal(noConsent.body.units.find(u => u.id === cobra.id).web.blocker, 'no_consent');
+  const oldDatabase = await run({ action: 'read_reading_publication' }, { web: { data: null, error: { code: 'PGRST202' } } });
+  assert.equal(oldDatabase.status, 200);
+  assert.equal(oldDatabase.body.units.some(u => 'web' in u), false);
+  const reviewer = await run({ action: 'read_reading_publication' }, { canAssign: false });
+  assert.equal(reviewer.calls.some(([name]) => name === 'mcy_reading_web_state'), false);
+
+  const on = { action: 'set_reading_web', candidateId: cobra.id, contentVersion: cobra.version, web: true };
+  const saved = await run(on);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.calls.at(-1), ['mcy_reading_publication_set_web', { p_actor_id: actor, p_candidate: { id: cobra.id, version: cobra.version, scope: cobra.scope, title: cobra.title }, p_web: true }]);
+  assert.equal((await run(on, { canAssign: false })).status, 403);
+  for (const message of ['reading_web_app_off', 'reading_web_author_missing', 'reading_web_consent_missing']) {
+    const refused = await run(on, { set: { data: null, error: { code: 'PT409', message } } });
+    assert.equal(refused.status, 409); assert.deepEqual(refused.body, { error: message });
+  }
+  assert.equal((await run(on, { set: { data: null, error: { code: 'XX000', message: 'internal detail' } } })).body.error, 'reading_publication_result_uncertain');
+  for (const bad of [{ ...on, web: 'yes' }, { ...on, visible: true }, { ...on, contentVersion: 'f'.repeat(64) }]) assert.equal((await run(bad)).status, 400);
 });

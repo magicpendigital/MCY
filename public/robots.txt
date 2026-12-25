@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://motchutyoga.magicpendigital.com/sitemap.xml
+Sitemap: https://motchutyoga.magicpendigital.com/sitemap-bai-doc.xml

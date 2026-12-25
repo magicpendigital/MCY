@@ -1,4 +1,4 @@
-// Teacher media agreement 'teacher-media-0.1' (plan plans/active/2026-12-20-teacher-media-agreement.md, steps 2-3): the shared
+// Teacher media agreement 'teacher-media-0.2' (0.1 plus one part B paragraph, Owner 25/12; plan plans/active/2026-12-25-bai-doc-web.md; first version: plan plans/active/2026-12-20-teacher-media-agreement.md, steps 2-3): the shared
 // contract is the Owner-approved draft text word for word, its hash is the one the migration stores, and the teacher control plane
 // actions validate, gate (B10 MFA), map errors and refuse unexpected answers. Offline: fake clients, fictional example.test users.
 // The database behaviour itself is in tests/teacher-media-agreement-rehearsal.cjs (PGlite, not in CI).
@@ -19,8 +19,9 @@ import {
 } from "../supabase/functions/_shared/teacherMediaAgreementContract.ts";
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const draft = read("docs/release/drafts/teacher-media-agreement-0.1-draft.vi.md");
-const migration = read("supabase/migrations/20261222024433_teacher_media_agreement.sql");
+const draft = read("docs/release/drafts/teacher-media-agreement-0.2.vi.md");
+const migration = read("supabase/migrations/20261225180000_reading_web_publication.sql");
+const firstMigration = read("supabase/migrations/20261222024433_teacher_media_agreement.sql");
 
 const STAGING_URL = "https://mhumbczqrzutdnraafhs.supabase.co";
 const TEACHER_ID = "22222222-2222-4222-8222-222222222222";
@@ -47,7 +48,7 @@ test("every text part is the approved draft section 2, word for word", () => {
     assert.ok(plainSection.includes(part), `not in the draft verbatim: ${part.slice(0, 60)}`);
   }
   assert.equal(TEACHER_MEDIA_AGREEMENT_TEXT.partA.paragraphs.length, 2);
-  assert.equal(TEACHER_MEDIA_AGREEMENT_TEXT.partB.paragraphs.length, 2);
+  assert.equal(TEACHER_MEDIA_AGREEMENT_TEXT.partB.paragraphs.length, 3);
   assert.equal(TEACHER_MEDIA_AGREEMENT_TEXT.common.length, 6);
 });
 
@@ -58,31 +59,35 @@ test("the hash constant is SHA-256 of the canonical text, and the migration stor
   assert.ok(stored, "migration embeds the text");
   assert.equal(stored[1], canonical, "migration text = shared contract text");
   assert.ok(migration.includes(`<> '${HASH}'`), "migration refuses a different hash");
+  // Version 0.1 stays what teachers agreed to: its stored text is never edited, and 0.2 only adds the one part B paragraph.
+  const first = firstMigration.match(/\$agreement\$([\s\S]*?)\$agreement\$/)[1];
+  assert.equal(createHash("sha256").update(first, "utf8").digest("hex"), "b6b1331f07432234cc115fbfeb38d93149b55288f6f0ad5ee4600d4111cc02d7");
+  assert.equal(canonical.replace(`${TEACHER_MEDIA_AGREEMENT_TEXT.partB.paragraphs[1]}\n`, ""), first);
   assert.ok(migration.includes(`'${V}'`));
   assert.doesNotMatch(canonical, /\*\*|Cần người có chuyên môn|Owner xác nhận/, "no markdown or reviewer notes in the stored text");
 });
 
 test("the migration keeps the agreed boundaries", () => {
-  assert.match(migration, /revoke all on table private\.mcy_teacher_agreement_versions, private\.mcy_teacher_agreement_current, private\.mcy_teacher_agreements\s+from public, anon, authenticated, service_role;/);
-  assert.match(migration, /errcode = 'PT409', message = 'agreement_version_stale'/);
-  assert.match(migration, /errcode = 'PT409', message = 'agreement_text_changed'/);
+  assert.match(firstMigration, /revoke all on table private\.mcy_teacher_agreement_versions, private\.mcy_teacher_agreement_current, private\.mcy_teacher_agreements\s+from public, anon, authenticated, service_role;/);
+  assert.match(firstMigration, /errcode = 'PT409', message = 'agreement_version_stale'/);
+  assert.match(firstMigration, /errcode = 'PT409', message = 'agreement_text_changed'/);
   // One per-user lock (the auth.users row) for every agreement writer. The only advisory locks are the Owner's 'remove' decision,
   // which hides through the LC3 path and so takes its locks in its order (display config, then the item), and nothing else.
-  const decide = migration.match(/create function public\.mcy_teacher_agreement_withdrawal_decide\([\s\S]*?\nend \$\$;/);
+  const decide = firstMigration.match(/create function public\.mcy_teacher_agreement_withdrawal_decide\([\s\S]*?\nend \$\$;/);
   assert.ok(decide, "the decide function exists");
-  assert.doesNotMatch(migration.replace(decide[0], ""), /pg_advisory/, "no advisory lock outside the Owner's decision");
+  assert.doesNotMatch(firstMigration.replace(decide[0], ""), /pg_advisory/, "no advisory lock outside the Owner's decision");
   assert.deepEqual([...decide[0].matchAll(/pg_advisory_xact_lock\(pg_catalog\.hashtextextended\('([a-z-]+)/g)].map(m => m[1]),
     ["mcy-display-config", "mcy-content-item"], "the LC3 lock order");
-  assert.match(migration, /values \('teacher_media_agreement_required',[\s\S]*?false\);/, "switch ships OFF");
+  assert.match(firstMigration, /values \('teacher_media_agreement_required',[\s\S]*?false\);/, "switch ships OFF");
   // The withdraw hook only opens a review case: it hides nothing and never raises (its own failures are caught and audited).
-  const hook = migration.match(/create function private\.mcy_teacher_agreement_after_withdraw_a\([\s\S]*?\nend \$\$;/);
+  const hook = firstMigration.match(/create function private\.mcy_teacher_agreement_after_withdraw_a\([\s\S]*?\nend \$\$;/);
   assert.ok(hook, "the hook exists");
   assert.doesNotMatch(hook[0], /mcy_td_hide_items|raise exception/, "the hook hides nothing and raises nothing");
   assert.match(hook[0], /exception when others then/, "the hook's own failures are swallowed");
-  assert.doesNotMatch(migration, /errcode = '(40001|40P01)'/);
-  assert.doesNotMatch(migration, /@(?!example\.test)[a-z0-9-]+\.[a-z]/i, "no real address");
+  assert.doesNotMatch(firstMigration, /errcode = '(40001|40P01)'/);
+  assert.doesNotMatch(firstMigration, /@(?!example\.test)[a-z0-9-]+\.[a-z]/i, "no real address");
   for (const fn of ["mcy_teacher_agreement_record", "mcy_teacher_agreement_status", "mcy_teacher_agreement_list", "mcy_teacher_agreement_invite_notice"]) {
-    assert.match(migration, new RegExp(`create function public\\.${fn}\\([\\s\\S]*?security definer set search_path = ''`), fn);
+    assert.match(firstMigration, new RegExp(`create function public\\.${fn}\\([\\s\\S]*?security definer set search_path = ''`), fn);
   }
 });
 
@@ -91,7 +96,7 @@ test("contract validators accept only consistent states", () => {
   assert.equal(isTeacherAgreementState(NONE), true);
   assert.equal(isTeacherAgreementState(state({ status: "agreed_a_b", part_b: true })), true);
   assert.equal(isTeacherAgreementState(state({ status: "withdrawn_a", part_a: false })), true);
-  assert.equal(isTeacherAgreementState(state({ status: "needs_reagree", current_version: "teacher-media-0.2" })), true);
+  assert.equal(isTeacherAgreementState(state({ status: "needs_reagree", current_version: "teacher-media-0.3" })), true);
   for (const bad of [state({ extra: 1 }), state({ status: "agreed_a", part_b: true }), state({ part_a: false, part_b: true }),
     state({ status: "agreed_a", agreed_version: "teacher-media-0.0" }), state({ status: "none" }), state({ current_text_hash: "x" }),
     state({ status: "unknown" }), state({ last_event_at: "yesterday" }), null, [], "agreed"]) {
@@ -172,15 +177,15 @@ test("bad requests are 400 invalid_agreement before any agreement RPC; another t
     record({ request_id: "not-a-uuid" }), record({ version_id: "v1" }), withdraw({ part: "ab" }), withdraw({ request_id: undefined })]) {
     assert.deepEqual(await h.call(body), { status: 400, body: { error: "invalid_agreement" } }, JSON.stringify(body));
   }
-  assert.deepEqual(await h.call(record({ version_id: "teacher-media-0.2" })), { status: 409, body: { error: "agreement_version_stale" } });
+  assert.deepEqual(await h.call(record({ version_id: "teacher-media-0.3" })), { status: 409, body: { error: "agreement_version_stale" } });
   assert.equal(h.calls.filter(c => c.name.startsWith("mcy_teacher_agreement")).length, 0);
 });
 
 test("a withdrawal never depends on the build's text: another version is sent on, and a differing database text still answers 200", async () => {
-  const other = state({ status: "needs_reagree", part_b: false, current_version: "teacher-media-0.2", current_text_hash: "e".repeat(64) });
+  const other = state({ status: "needs_reagree", part_b: false, current_version: "teacher-media-0.3", current_text_hash: "e".repeat(64) });
   const h = harness({ responses: { mcy_teacher_agreement_record: { data: { changed: true, agreement: other }, error: null } } });
-  assert.deepEqual(await h.call(withdraw({ part: "b", version_id: "teacher-media-0.2" })), { status: 200, body: { changed: true, agreement: other } });
-  assert.deepEqual([h.calls.at(-1).args.p_event, h.calls.at(-1).args.p_version_id, h.calls.at(-1).args.p_text_hash], ["withdraw", "teacher-media-0.2", HASH]);
+  assert.deepEqual(await h.call(withdraw({ part: "b", version_id: "teacher-media-0.3" })), { status: 200, body: { changed: true, agreement: other } });
+  assert.deepEqual([h.calls.at(-1).args.p_event, h.calls.at(-1).args.p_version_id, h.calls.at(-1).args.p_text_hash], ["withdraw", "teacher-media-0.3", HASH]);
   // An agreement to the same differing text is not reported as a success.
   const agreed = harness({ responses: { mcy_teacher_agreement_record: { data: { changed: true, agreement: other }, error: null } } });
   assert.deepEqual(await agreed.call(record()), { status: 503, body: { error: "agreement_text_unavailable" } });
@@ -208,7 +213,7 @@ test("database refusals map to the agreed codes; unknown failures and odd answer
     const h = harness({ responses: { mcy_teacher_agreement_record: { data, error: null } } });
     assert.deepEqual(await h.call(record()), { status: 503, body: { error: "teacher_service_unavailable" } });
   }
-  const other = harness({ responses: { mcy_teacher_agreement_status: { data: state({ status: "needs_reagree", current_version: "teacher-media-0.2" }), error: null } } });
+  const other = harness({ responses: { mcy_teacher_agreement_status: { data: state({ status: "needs_reagree", current_version: "teacher-media-0.3" }), error: null } } });
   assert.deepEqual(await other.call({ action: "get_agreement_status" }), { status: 503, body: { error: "agreement_text_unavailable" } }, "database text differs from this build");
   const noSecret = harness({ env: { MCY_TEACHER_INVITE_HASH_SECRET: "short" } });
   assert.deepEqual(await noSecret.call({ action: "get_agreement_status" }), { status: 503, body: { error: "teacher_service_unavailable" } });

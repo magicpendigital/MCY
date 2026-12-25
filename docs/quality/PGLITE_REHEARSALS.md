@@ -53,6 +53,7 @@ Các tệp `tests/*-rehearsal.cjs` dựng chuỗi migration của staging trong 
 | `owner-roster-rehearsal.cjs` | PASS |  |
 | `practice-admission-rehearsal.cjs` | PASS |  |
 | `reading-publication-rehearsal.cjs` | PASS |  |
+| `reading-web-rehearsal.cjs` | PASS 3/3 (25/12/2026, Linux, Node 22, PGlite 0.6.4) | Migration `20261225180000_reading_web_publication.sql`, **chưa áp**: công tắc web, đồng ý phần B 0.2, rút lại có hiệu lực ngay, quyền hàm. Chuỗi: LC3 tới `20261222024433`. Người dùng giả. Chạy lại sau khi đổi tên về phiên bản remote. |
 | `saved-by-account-rehearsal.cjs` | PASS |  |
 | `staff-mfa-rehearsal.cjs` | PASS 7/7 (19/12/2026, sửa B11) | Migration B10 `20261223171903_staff_mfa.sql` (đã áp staging 23/12/2026, phiên bản remote; cùng nội dung đã diễn tập). Bảng `auth.sessions`/`refresh_tokens`/`mfa_amr_claims` là bản mô phỏng theo GoTrue (`authSessionsStub` trong `tests/support/pglite-chain.cjs`, chỉ nạp ở rehearsal này), không chứng minh hành vi GoTrue thật. Không có yếu tố Auth hay token thật: cổng `aal2` được kiểm ở `tests/staff-mfa-guard.test.mjs`. |
 | `teacher-certificates-public-rehearsal.cjs` | PASS |  |

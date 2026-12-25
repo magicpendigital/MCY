@@ -3,7 +3,10 @@
 // teacherMediaAgreement.ts and the staff page (step 4). No imports, so Deno, Vite and the Node tests all load it; nothing here may use
 // an API that iOS 15.0 Safari lacks (INC-001).
 //
-// The text is section 2 of docs/release/drafts/teacher-media-agreement-0.1-draft.vi.md, word for word (tests/teacher-media-agreement
+// Version 0.2 (Owner "Duyệt theo đề xuất" 25/12/2026, plan plans/active/2026-12-25-bai-doc-web.md) adds one part B paragraph about
+// reading lessons on the public web; migration 20261225180000_reading_web_publication.sql stores it and is NOT applied yet.
+//
+// The text is section 2 of docs/release/drafts/teacher-media-agreement-0.2.vi.md, word for word (tests/teacher-media-agreement
 // .test.mjs checks every line against the draft). Left out on purpose, because they are notes to the Owner and not words for the
 // teacher: the bold markers (**), the layout note "Phần chung (hiện dưới hai ô chọn):", and the two review notes in brackets
 // "(Cần người có chuyên môn pháp lý duyệt câu này.)" and "(Owner xác nhận điều này đúng.)". Changing any word is a new version id.
@@ -12,7 +15,7 @@
 // carries that server-computed hash. TEACHER_MEDIA_AGREEMENT_TEXT_HASH is the same value, so the Edge can refuse to serve a text the
 // database does not hold (a deploy mismatch), and the client never sends a hash.
 
-export const TEACHER_MEDIA_AGREEMENT_VERSION = "teacher-media-0.1";
+export const TEACHER_MEDIA_AGREEMENT_VERSION = "teacher-media-0.2";
 
 export const TEACHER_MEDIA_AGREEMENT_TEXT = {
   title: "Cho phép Một chút yoga dùng hình ảnh của bạn",
@@ -28,6 +31,7 @@ export const TEACHER_MEDIA_AGREEMENT_TEXT = {
     heading: "Phần B. Không bắt buộc: giới thiệu và truyền thông",
     paragraphs: [
       "Tôi đồng ý để Một chút yoga dùng tên, ảnh chân dung và hình ảnh trích từ video bài học của tôi (không dùng giọng nói riêng ngoài video đã xuất bản) để giới thiệu ứng dụng và khoá học: trên trang cửa hàng ứng dụng (như Google Play), trang web và kênh mạng xã hội của Một chút yoga.",
+      "Tôi cũng đồng ý để bài đọc tôi soạn, sau khi Owner duyệt và bật, được đăng trên trang web công khai của Một chút yoga, có ghi tên tôi. Máy tìm kiếm và trợ lý AI có thể đọc và trích lại. Khi tôi rút phần B, trang được gỡ; bản đã bị sao chép ở nơi khác có thể không gỡ hết.",
       "Tôi hiểu: nếu không chọn mục này, bài học của tôi vẫn hiện trong ứng dụng như phần A.",
     ],
   },
@@ -54,7 +58,7 @@ export function teacherMediaAgreementCanonicalText(text: typeof TEACHER_MEDIA_AG
 }
 
 /** SHA-256 (hex) of the UTF-8 canonical text, as the database computes it. */
-export const TEACHER_MEDIA_AGREEMENT_TEXT_HASH = "b6b1331f07432234cc115fbfeb38d93149b55288f6f0ad5ee4600d4111cc02d7";
+export const TEACHER_MEDIA_AGREEMENT_TEXT_HASH = "61d6967e522589ba35cd436ce48fe980d079deba904b59e8350018270153f2c2";
 
 export const TEACHER_AGREEMENT_STATUSES = ["agreed_a_b", "agreed_a", "none", "withdrawn_a", "needs_reagree"] as const;
 export type TeacherAgreementStatus = typeof TEACHER_AGREEMENT_STATUSES[number];
