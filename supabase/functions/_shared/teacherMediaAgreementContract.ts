@@ -4,7 +4,7 @@
 // an API that iOS 15.0 Safari lacks (INC-001).
 //
 // Version 0.2 (Owner "Duyệt theo đề xuất" 25/12/2026, plan plans/active/2026-12-25-bai-doc-web.md) adds one part B paragraph about
-// reading lessons on the public web; migration 20261225180000_reading_web_publication.sql stores it and is NOT applied yet.
+// reading lessons on the public web; migration 20261226083959_reading_web_publication.sql stores it (applied to staging 26/12/2026).
 //
 // The text is section 2 of docs/release/drafts/teacher-media-agreement-0.2.vi.md, word for word (tests/teacher-media-agreement
 // .test.mjs checks every line against the draft). Left out on purpose, because they are notes to the Owner and not words for the
