@@ -73,12 +73,15 @@ Owner 24/12: đưa bài đọc lên web, giảng viên soạn đứng tên. Owne
 - Câu 2: tắt bài thì trang mất trong vài phút bằng một hàm máy chủ Vercel (đề xuất), thay cho dựng lúc xuất bản web như kế hoạch đã duyệt.
 - Câu 3: thêm câu về bài đọc trên web vào phần B của thỏa thuận (đề xuất).
 - Câu 4: thêm "Bài đọc mới" cho giảng viên (đề xuất) hay viết lại một bài cũ.
-- Áp migration, triển khai Edge, gộp: mỗi việc cần Owner yêu cầu riêng.
+- 4 chỉnh sửa bổ sung trên bản vẽ, Owner duyệt 25/12 (“Duyệt chỉnh sửa”); mã đối chiếu và sửa 26/12: lối “Mở ứng dụng” ở đầu trang bài trên điện thoại (từ 360 px), nhãn hình như trong ứng dụng, thứ tự lý do khi công tắc mờ (ứng dụng → đồng ý → tên), chữ khi giảng viên rút đồng ý.
+- Áp migration, triển khai Edge, gộp: **Owner yêu cầu cả ba ngày 26/12** (gộp khi CI xanh). Chưa làm bước nào: phiên đám mây chưa triển khai được Edge.
 
 ## 13. Thứ tự bật (làm liền một lượt)
 1. Áp migration `20261225180000` lên staging (đọc lại quyền, đổi tên tệp theo phiên bản remote).
 2. Triển khai Edge `teacher-control-plane`, `owner-control-plane`, `teacher-collaboration`, `reading-web`.
 3. Gộp PR 32 (web cập nhật). Giữa bước 1 và 3 màn thỏa thuận giảng viên báo chưa tải được; học viên không bị ảnh hưởng.
+
+Không làm riêng bước nào: Edge mới trên CSDL cũ cũng so sai bản thỏa thuận (503 `agreement_text_unavailable`), nên chỉ bắt đầu bước 1 khi bước 2 chạy được ngay.
 
 Ngay trước bước 1: đếm lại bản ghi đồng ý (25/12 là 0). Nếu đã có, giảng viên đó phải đồng ý lại sau bước 3.
 

@@ -89,6 +89,9 @@ test("a lesson page carries the whole lesson, the author, the safety line and th
   for (const line of ["Dừng khi cần", "Đau thì dừng lại.", "Bài đọc để tham khảo khi tự tập, không phải tư vấn y khoa.", "Dành cho ai", "Một chiếc ghế vững",
     "Lựa chọn nhẹ hơn", "Riêng bước này, dừng khi", "Mở ứng dụng Một chút yoga", "Tập cùng video trong ứng dụng, không cần tài khoản.", "Các bài đọc khác"]) assert.ok(text.includes(line), line);
   assert.ok(text.indexOf("Dừng khi cần") < text.indexOf("<figure>"), "stop guidance comes before images and steps");
+  assert.match(text, /<span class="badge">CÓ HÌNH<\/span>/);
+  assert.match(text, /<a class="app top" href="\/">Mở ứng dụng<\/a>/);
+  assert.match(lessonPage({ ...listed, images: "partial" }, unit, sha => sha), /<span class="badge">MỘT PHẦN CÓ HÌNH<\/span>/);
   assert.equal(text.match(/HÌNH AI/g).length, text.match(/<figure>/g).length);
   assert.ok(text.includes(`${BASE}/storage/v1/object/public/reading-published/${IMG}.webp`));
   assert.ok(text.includes(`<link rel="canonical" href="https://motchutyoga.magicpendigital.com/bai-doc/reading-one">`));

@@ -44,11 +44,13 @@ $pre$;
 -- 1. The web switch.
 alter table private.mcy_reading_publication
   add column web_visible boolean not null default false,
-  add column web_updated_at timestamptz;
+  add column web_updated_at timestamptz,
+  add column web_withdrawn_at timestamptz; -- set when a teacher's withdrawal took a page down; cleared when it is switched on again
 
 create function private.mcy_reading_publication_web_guard() returns trigger language plpgsql set search_path = '' as $$
 begin
   if not new.visible then new.web_visible := false; end if;
+  if new.web_visible then new.web_withdrawn_at := null; end if;
   return new;
 end $$;
 create trigger mcy_reading_publication_web_guard before insert or update on private.mcy_reading_publication
@@ -70,7 +72,8 @@ create trigger mcy_reading_publication_web_one_version after insert or update on
 -- No filter on web_visible: the update must wait for a set_web that holds the row, then switch it off.
 create function private.mcy_reading_web_after_withdraw() returns trigger language plpgsql set search_path = '' as $$
 begin
-  update private.mcy_reading_publication p set web_visible = false
+  update private.mcy_reading_publication p set web_visible = false,
+      web_withdrawn_at = case when p.web_visible then pg_catalog.clock_timestamp() else p.web_withdrawn_at end
     from private.mcy_content_items i
     where i.item_id = p.candidate_id and i.kind = 'reading_unit' and i.author_id = new.user_id;
   return null;
@@ -127,14 +130,16 @@ end $$;
 
 -- One row per approved reading-unit version in the database (registry-only units have no author and never reach the web).
 create function private.mcy_reading_web_rows()
-returns table (candidate_id text, content_version text, app_on boolean, web_on boolean, author_name text, consent boolean, changed_at timestamptz)
+returns table (candidate_id text, content_version text, app_on boolean, web_on boolean, author_name text, consent boolean,
+  withdrawn boolean, changed_at timestamptz)
 language sql stable set search_path = '' as $$
   select s.candidate_id, s.content_version,
     coalesce(p.visible and p.updated_at >= s.updated_at, false),
     coalesce(p.web_visible and p.web_updated_at >= s.updated_at, false),
     case when i.author_kind = 'teacher' and i.author_id is not null and private.mcy_teacher_agreement_is_teacher(i.author_id)
       then (select nullif(pg_catalog.btrim(t.public_name), '') from public.teachers t where t.user_id = i.author_id and t.active) end,
-    case when i.author_kind = 'teacher' and i.author_id is not null then private.mcy_reading_web_consent(i.author_id) else false end,
+    case when i.author_kind = 'teacher' and i.author_id is not null then private.mcy_reading_web_consent(i.author_id) end, -- null: no teacher wrote it, so there is nobody to ask
+    p.web_withdrawn_at is not null,
     s.updated_at
   from private.mcy_content_review_states s
   join private.mcy_content_items i on i.item_id = s.candidate_id and i.kind = 'reading_unit'
@@ -155,12 +160,13 @@ create function public.mcy_reading_web_state(p_actor_id uuid) returns jsonb lang
 begin
   if private.mcy_content_review_actor(p_actor_id) <> 'owner' then raise exception using errcode = '42501', message = 'owner_access_required'; end if;
   return coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('candidate_id', w.candidate_id,
-      'content_version', w.content_version, 'web_on', w.web_on, 'author_name', w.author_name, 'consent', w.consent)
+      'content_version', w.content_version, 'web_on', w.web_on, 'author_name', w.author_name, 'consent', w.consent,
+      'withdrawn', w.withdrawn)
       order by w.candidate_id, w.content_version)
     from private.mcy_reading_web_rows() w), '[]'::jsonb);
 end $$;
 
--- Turning the web on needs the app switch, a named author and the author's consent; turning it off is always allowed (the daily
+-- Turning the web on needs the app switch, the author's consent and a named author, reported in that order (board BD-3); turning it off is always allowed (the daily
 -- change limit applies to turning on only).
 create function public.mcy_reading_publication_set_web(p_actor_id uuid, p_candidate jsonb, p_web boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -187,8 +193,9 @@ begin
     if not had or not cur.visible or cur.updated_at < v.updated_at then raise exception using errcode = 'PT409', message = 'reading_web_app_off'; end if;
     select r.author_name, r.consent into w from private.mcy_reading_web_rows() r
       where r.candidate_id = v.candidate_id and r.content_version = v.content_version;
-    if not found or w.author_name is null then raise exception using errcode = 'PT409', message = 'reading_web_author_missing'; end if;
-    if not w.consent then raise exception using errcode = 'PT409', message = 'reading_web_consent_missing'; end if;
+    if not found then raise exception using errcode = 'PT409', message = 'reading_web_author_missing'; end if;
+    if w.consent is false then raise exception using errcode = 'PT409', message = 'reading_web_consent_missing'; end if;
+    if w.author_name is null then raise exception using errcode = 'PT409', message = 'reading_web_author_missing'; end if;
   end if;
   update private.mcy_reading_publication p set web_visible = false
     where p.candidate_id = v.candidate_id and p.content_version <> v.content_version and p.web_visible;

@@ -140,10 +140,19 @@ async function readReadingPublication(items: Record<string, unknown>[], canSetDe
       id: c.id, version: c.version, seq: c.seq ?? 0, title: c.title, decision: state.decision, steps: c.unit.steps.length,
       images: result.coverage.state, switchOn: result.visible, textOnlyMode: result.mode, show, reason: superseded ? "superseded" : result.reason,
       contentReady: projectUnit(c).ok,
-      ...(web ? { web: { on: row?.web_on === true, author, blocker: !show ? "not_shown" : !author ? "no_author" : row?.consent !== true ? "no_consent" : null } } : {}),
+      ...(web ? { web: { on: row?.web_on === true, author, blocker: webBlocker(show, author, row) } } : {}),
     };
   });
   return { status: 200, body: { units, defaultTextOnlyAllowed: snapshot.default_text_only_allowed, canSetDefault } };
+}
+
+// The one reason a greyed web switch shows, in the order of board BD-3: the app switch, then the author's consent (with its own
+// wording when a withdrawal took the page down), then the author's name. consent is null when no teacher wrote the lesson.
+function webBlocker(show: boolean, author: string | null, row: Record<string, unknown> | undefined): string | null {
+  if (!show) return "not_shown";
+  if (row?.consent === false) return row.withdrawn === true ? "withdrawn" : "no_consent";
+  if (!author) return "no_author";
+  return row?.consent === true ? null : "no_consent";
 }
 
 async function readingWebState(actor: string, server: Server): Promise<Record<string, unknown>[] | null> {

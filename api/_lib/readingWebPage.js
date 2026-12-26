@@ -35,6 +35,8 @@ a{color:#8e4b35;text-underline-offset:3px}a:focus-visible{outline:3px solid #283
 header{display:flex;align-items:center;justify-content:space-between;max-width:1060px;margin:0 auto;padding:6px 20px;border-bottom:1px solid #e2e4db}
 .brand{display:flex;align-items:center;min-height:44px;color:#283d31;font-size:18px;text-decoration:none}.brand svg{margin-right:8px;flex:none}
 header nav{display:flex}header nav a{display:flex;align-items:center;min-height:44px;margin-left:22px;font-size:14px;font-weight:500}header nav a.app{display:none}
+@media (max-width:399px){header{padding-left:16px;padding-right:16px}header nav a{margin-left:14px}}
+@media (min-width:360px){header nav a.app.top{display:flex}}
 .crumb{margin:14px 0 0;color:#56665a;font-size:13px}.crumb a{display:inline-block;padding:12px 2px;color:#56665a}
 .kicker{margin:6px 0 0;color:#8e4b35;font-size:12px;font-weight:500;letter-spacing:.12em}
 h1{margin:8px 0 10px;font-size:29px;font-weight:400;line-height:1.22}
@@ -83,7 +85,10 @@ ${body}
 `;
 }
 
-const header = () => `<header><a class="brand" href="/">${MARK(24)}${SITE}</a><nav aria-label="Chính"><a href="/bai-doc">Bài đọc</a><a class="app" href="/">Mở ứng dụng</a></nav></header>`;
+// A lesson page offers "Mở ứng dụng" at the top on a phone too (board BD-1); the list and the notices only on a wide screen (BD-2).
+const header = (lesson = false) => `<header><a class="brand" href="/">${MARK(24)}${SITE}</a><nav aria-label="Chính"><a href="/bai-doc">Bài đọc</a><a class="app${lesson ? " top" : ""}" href="/">Mở ứng dụng</a></nav></header>`;
+// The same three labels as in the app.
+const IMAGE_LABEL = { complete: "CÓ HÌNH", partial: "MỘT PHẦN CÓ HÌNH", none: "CHỈ CHỮ" };
 const footer = () => `<footer><a href="/privacy.html">Quyền riêng tư</a><a href="/terms.html">Điều khoản</a><a href="/delete-account.html">Xóa tài khoản</a><div>${SITE} · Vạn chút an yên · Magicpen Digital</div></footer>`;
 
 function figure(image, imageUrl, lazy) {
@@ -99,6 +104,7 @@ export function lessonPage(entry, unit, imageUrl) {
   const description = `Bài đọc của ${entry.author}: ${count} bước, có dấu hiệu dừng.`;
   const images = unit.steps.flatMap(step => Array.isArray(step.images) ? step.images : []);
   const textOnly = images.length === 0;
+  const label = textOnly ? IMAGE_LABEL.none : IMAGE_LABEL[entry.images];
   const updated = viDate(entry.updatedAt);
   const prepare = [...list(unit.prerequisites), ...list(unit.preparation)];
   const stops = list(unit.stopGuidance);
@@ -117,14 +123,14 @@ export function lessonPage(entry, unit, imageUrl) {
     "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [["Trang chủ", `${ORIGIN}/`], ["Bài đọc", `${ORIGIN}/bai-doc`], [unit.title, `${ORIGIN}${path}`]]
       .map(([name, item], index) => ({ "@type": "ListItem", position: index + 1, name, item })),
   }];
-  const body = `${header()}
+  const body = `${header(true)}
 <main class="wrap${textOnly ? " text" : ""}">
 <p class="crumb"><a href="/">Trang chủ</a> › <a href="/bai-doc">Bài đọc</a></p>
 <article>
 <p class="kicker">BÀI ĐỌC</p>
 <h1>${esc(unit.title)}</h1>
 <p class="by">Người soạn: <b>${esc(entry.author)}</b>${updated ? ` · cập nhật ${updated}` : ""} · ${count} bước</p>
-${textOnly ? '<p><span class="badge">CHỈ CHỮ</span></p>' : ""}
+${label ? `<p><span class="badge">${label}</span></p>` : ""}
 ${unit.intro ? `<p class="intro">${esc(unit.intro)}</p>` : ""}
 <div class="stop"><b>Dừng khi cần</b><p>${esc(stops.join(" "))}</p></div>
 <p class="soft">Bài đọc để tham khảo khi tự tập, không phải tư vấn y khoa.</p>

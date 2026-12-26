@@ -5,7 +5,7 @@ import { getAccountBoundSupabaseClient } from "../backend/supabase";
 export type TextOnlyMode = "inherit" | "allow" | "require";
 export type PublicationReason = "ok" | "superseded" | "not_approved" | "switch_off" | "needs_images" | "copy_pass" | "media_unverified" | "media_copy_failed" | "upload_failed";
 // "Trên web công khai" (Owner board BD-3): sent only to the Owner, and only when the database has the web switch.
-export type WebBlocker = "not_shown" | "no_author" | "no_consent";
+export type WebBlocker = "not_shown" | "no_consent" | "withdrawn" | "no_author";
 export type PublicationWeb = { on: boolean; author: string | null; blocker: WebBlocker | null };
 export type PublicationUnit = {
   id: string; version: string; seq: number; title: string; decision: string; steps: number; images: "complete" | "partial" | "none";
@@ -21,7 +21,7 @@ const plain = (value: unknown): value is Record<string, unknown> => Boolean(valu
 function readWeb(value: unknown): PublicationWeb | undefined {
   if (!plain(value)) return undefined;
   const author = typeof value.author === "string" && value.author ? value.author : null;
-  const blocker = value.blocker === "not_shown" || value.blocker === "no_author" || value.blocker === "no_consent" ? value.blocker : null;
+  const blocker = value.blocker === "not_shown" || value.blocker === "no_author" || value.blocker === "no_consent" || value.blocker === "withdrawn" ? value.blocker : null;
   return { on: value.on === true, author, blocker };
 }
 

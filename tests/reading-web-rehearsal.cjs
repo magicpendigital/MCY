@@ -98,6 +98,17 @@ test('the web switch needs the app switch, a named author and part B with the we
     assert.equal((await setWeb(db, true)).unchanged, true);
     assert.deepEqual((await allowed(db)).map(r => [r.candidate_id, r.content_version, r.author_name]), [[unit.id, unit.version, 'Fictional Teacher Lan']]);
 
+    // Board BD-3 order: the author's consent is reported before a missing name.
+    await asOwner(db); await db.query(`update public.teachers set public_name=' ' where user_id=$1`, [T]); await asService(db);
+    await conflict(() => setWeb(db, true), 'reading_web_author_missing');
+    await agreement(db, 'withdraw', false, true);
+    await conflict(() => setWeb(db, true), 'reading_web_consent_missing');
+    assert.equal((await state(db))[0].withdrawn, true, 'the withdrawal took a live page down');
+    await asOwner(db); await db.query(`update public.teachers set public_name='Fictional Teacher Lan' where user_id=$1`, [T]); await asService(db);
+    await agreement(db, 'agree', true, true);
+    await setWeb(db, true);
+    assert.equal((await state(db))[0].withdrawn, false);
+
     // Withdrawing part B (or A) takes the page away without any write by the Owner; agreeing again does not bring it back.
     for (const [partA, partB] of [[false, true], [true, true]]) {
       await agreement(db, 'withdraw', partA, partB);
@@ -137,7 +148,7 @@ test('the web switch needs the app switch, a named author and part B with the we
     assert.equal((await setWeb(db, false)).unchanged, true);
     assert.deepEqual(await allowed(db), []);
     await asOwner(db);
-    assert.equal((await one(db, `select count(*)::int as n from private.mcy_reading_publication_events where kind='web'`)).n, 6);
+    assert.equal((await one(db, `select count(*)::int as n from private.mcy_reading_publication_events where kind='web'`)).n, 7);
   } finally { await db.close(); }
 });
 

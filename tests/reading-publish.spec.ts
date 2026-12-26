@@ -124,6 +124,7 @@ test("the Owner puts a lesson on the public web with its own switch, after a con
     unit(cobra, { switchOn: true, show: true, reason: "ok", web: web() }),
     unit(crow, { web: web({ blocker: "not_shown" }) }),
     unit(readingUnitCandidates.find(c => c.id === "reading-cow-face")!, { switchOn: true, show: true, reason: "ok", web: web({ blocker: "no_consent" }) }),
+    unit(readingUnitCandidates.find(c => c.id !== cobra.id && c.id !== crow.id && c.id !== "reading-cow-face")!, { switchOn: true, show: true, reason: "ok", web: web({ blocker: "withdrawn" }) }),
   ], defaultTextOnlyAllowed: false };
   const calls = await backend(page, state, async (body, route) => {
     if (body.action !== "set_reading_web") return route.fulfill({ status: 400, json: { error: "invalid_request" } });
@@ -133,7 +134,8 @@ test("the Owner puts a lesson on the public web with its own switch, after a con
   });
   await open(page);
   const rows = page.locator(".mcy-rp2-row");
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(3)).toContainText("Đã gỡ khỏi web: giảng viên rút đồng ý phần B. Bật lại khi giảng viên đồng ý lại.");
   const webSwitch = (n: number) => rows.nth(n).getByRole("switch", { name: /Trên web công khai/ });
   await expect(rows.nth(1)).toContainText("Bật trong ứng dụng trước.");
   await expect(webSwitch(1)).toBeDisabled();

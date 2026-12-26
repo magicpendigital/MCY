@@ -20,6 +20,7 @@ const webBlockText: Record<WebBlocker, string> = {
   not_shown: "Bài chưa hiện trong ứng dụng.",
   no_author: "Chưa có tên người soạn từ tài khoản đã kích hoạt.",
   no_consent: "Giảng viên chưa đồng ý đăng bài lên web.",
+  withdrawn: "Đã gỡ khỏi web: giảng viên rút đồng ý phần B. Bật lại khi giảng viên đồng ý lại.",
 };
 const APP_FIRST = "Bật trong ứng dụng trước.";
 const WEB_PAGES = "https://motchutyoga.magicpendigital.com/bai-doc/";

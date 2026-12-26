@@ -286,6 +286,12 @@ test('the web switch is the Owner\'s, mirrors the database refusals and is left 
   assert.equal(read.body.units.find(u => u.id === crow.id).web.blocker, 'not_shown');
   const noConsent = await run({ action: 'read_reading_publication' }, { web: { data: [{ ...rows[0], consent: false }], error: null } });
   assert.equal(noConsent.body.units.find(u => u.id === cobra.id).web.blocker, 'no_consent');
+  // Board BD-3 order: consent comes before a missing name, and a withdrawal that took a page down says so.
+  for (const [patch, expected] of [[{ consent: false, author_name: null }, 'no_consent'], [{ consent: false, withdrawn: true }, 'withdrawn'],
+    [{ consent: null, author_name: null }, 'no_author'], [{ consent: true, author_name: null }, 'no_author']]) {
+    const answer = await run({ action: 'read_reading_publication' }, { web: { data: [{ ...rows[0], ...patch }], error: null } });
+    assert.equal(answer.body.units.find(u => u.id === cobra.id).web.blocker, expected, expected);
+  }
   const oldDatabase = await run({ action: 'read_reading_publication' }, { web: { data: null, error: { code: 'PGRST202' } } });
   assert.equal(oldDatabase.status, 200);
   assert.equal(oldDatabase.body.units.some(u => 'web' in u), false);
