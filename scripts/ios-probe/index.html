@@ -31,6 +31,9 @@
     var sayDirect = logger("direct-log"), sayPage = logger("page-log");
     var direct = document.getElementById("direct"), page = document.getElementById("page");
     direct.src = "https://www.youtube-nocookie.com/embed/" + first + "?autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1&origin=" + encodeURIComponent(window.location.origin);
+    // The same question the app asks on load (youtubeEmbed.ts): only the real page answers it.
+    window.addEventListener("message", function (event) { if (event.source === page.contentWindow && event.data === "mcy-player") sayPage("trang trả lời"); });
+    page.addEventListener("load", function () { page.contentWindow.postMessage("mcy-player?", "https://localhost:8443"); });
     page.src = "https://localhost:8443/player.html?enablejsapi=1#v=" + first;
     window.onYouTubeIframeAPIReady = function () {
       var states = { "-1": "unstarted", "0": "ended", "1": "PLAYING", "2": "paused", "3": "buffering", "5": "cued" };

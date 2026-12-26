@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
-import { IOS_PLAYER_PAGE, youtubeEmbedSrc } from "../src/courses/youtubeEmbed.ts";
+import { IOS_PLAYER_PAGE, PLAYER_PAGE_ANSWER, PLAYER_PAGE_ASK, whenPlayerFrameLoads, youtubeEmbedSrc } from "../src/courses/youtubeEmbed.ts";
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const app = "capacitor://localhost";
@@ -63,6 +63,36 @@ test("the player page relays messages only between the app and the YouTube frame
   send({ source: youtubeWindow, origin: "https://example.com", data: "frame-navigated-away" });
   assert.deepEqual(toApp, [["from-youtube", app]]);
   assert.deepEqual(toYoutube, [["from-app", youtube]]);
+});
+
+test("the app treats the player page as loaded only when the page answers, so a 404 ends in the fallback", () => {
+  const origin = new URL(IOS_PLAYER_PAGE).origin;
+  const asked = [], listeners = new Set();
+  let loads = 0;
+  const contentWindow = { postMessage: (data, target) => asked.push([data, target]) };
+  globalThis.window = { addEventListener: (_, handler) => listeners.add(handler), removeEventListener: (_, handler) => listeners.delete(handler), setTimeout: () => 0 };
+  try {
+    whenPlayerFrameLoads({ src: `${youtube}/embed/abcdefghijk?autoplay=1`, contentWindow }, () => { loads += 1; });
+    assert.deepEqual([loads, asked.length, listeners.size], [1, 0, 0], "a YouTube frame is loaded at its load event, as before");
+    whenPlayerFrameLoads({ src: youtubeEmbedSrc("abcdefghijk", "", "ios"), contentWindow }, () => { loads += 1; });
+    assert.deepEqual(asked, [[PLAYER_PAGE_ASK, origin]]);
+    assert.equal(loads, 1, "the load event alone is not enough");
+    const [listen] = listeners;
+    listen({ source: contentWindow, origin: "https://example.com", data: PLAYER_PAGE_ANSWER });
+    listen({ source: {}, origin, data: PLAYER_PAGE_ANSWER });
+    assert.equal(loads, 1);
+    listen({ source: contentWindow, origin, data: PLAYER_PAGE_ANSWER });
+    assert.deepEqual([loads, listeners.size], [2, 0]);
+  } finally {
+    delete globalThis.window;
+  }
+});
+
+test("the player page answers the app's question itself and does not pass it to YouTube", () => {
+  const { send, toApp, toYoutube, parent } = page({ hash: "#v=abcdefghijk" });
+  send({ source: parent, origin: app, data: PLAYER_PAGE_ASK });
+  assert.deepEqual(toApp, [[PLAYER_PAGE_ANSWER, app]]);
+  assert.deepEqual(toYoutube, []);
 });
 
 test("the web server lets only the app frame the player page, and the page only YouTube", () => {

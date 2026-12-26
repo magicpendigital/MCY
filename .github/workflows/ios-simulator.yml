@@ -78,7 +78,8 @@ jobs:
           xcrun simctl keychain "$DEVICE" add-root-cert "$RUNNER_TEMP/cert.pem"
           node scripts/ios-probe/serve.mjs "$RUNNER_TEMP/key.pem" "$RUNNER_TEMP/cert.pem" > "$RUNNER_TEMP/serve.log" 2>&1 &
           sleep 2
-          curl --fail --silent --show-error --cacert "$RUNNER_TEMP/cert.pem" -o /dev/null -D - https://localhost:8443/player.html
+          curl --fail --silent --show-error --cacert "$RUNNER_TEMP/cert.pem" -o /dev/null -D - https://localhost:8443/player.html \
+            || { cat "$RUNNER_TEMP/serve.log"; exit 1; }
           xcrun simctl uninstall "$DEVICE" "$BUNDLE"
           xcrun simctl install "$DEVICE" "$APP"
           xcrun simctl launch "$DEVICE" "$BUNDLE"

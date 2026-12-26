@@ -14,7 +14,7 @@ import { loadCatalog } from "./contentSnapshot";
 import { LESSON_AREAS, LESSON_LENGTHS, lessonAreas, lessonLength } from "./lessonFinder";
 import { getSavedScope, isLessonCompleted, isLessonOpened, isLessonSaved, recordLessonOpened, recordLessonProgress, useLessonMemory, type LessonRef } from "./lessonMemory";
 import { trackPlayback } from "./youtubeProgress";
-import { youtubeEmbedSrc } from "./youtubeEmbed";
+import { whenPlayerFrameLoads, youtubeEmbedSrc } from "./youtubeEmbed";
 import { saveOrLimit, SavedLimitSheet } from "../sync/SavedLessonsParts";
 import { lessonThumbnailUrl } from "./lessonThumbnail";
 import type { PublishedTeacher } from "../../supabase/functions/_shared/contentManifestTypes";
@@ -180,7 +180,7 @@ export default function CourseDetailScreen({
     <section className="mcy-course-featured" ref={featuredRef} aria-label={locale === "en-US" ? "Selected lesson" : "Bài học đang chọn"}>
       <div className={`mcy-course-video mcy-course-video-${lesson.orientation}`} data-testid="course-video">
         {isLessonPlayerOpen && (lesson.visibility === "public" || lesson.visibility === "unlisted")
-          ? <iframe key={`${lesson.id}-${playerReloadCount}`} data-load-attempt={playerReloadCount} title={lesson.title} src={youtubeEmbedSrc(lesson.youtubeId, `autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`)} loading="eager" allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" onLoad={() => { setPlayerStatus("frame-loaded"); setPlayerHelpOpen(false); }} allowFullScreen />
+          ? <iframe key={`${lesson.id}-${playerReloadCount}`} data-load-attempt={playerReloadCount} title={lesson.title} src={youtubeEmbedSrc(lesson.youtubeId, `autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`)} loading="eager" allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" onLoad={event => whenPlayerFrameLoads(event.currentTarget, () => { setPlayerStatus("frame-loaded"); setPlayerHelpOpen(false); })} allowFullScreen />
           : <button className="mcy-course-play" type="button" onClick={() => { setPlayerHelpOpen(false); setPlayerReloadCount(0); setPlayerStatus("loading"); setPlayingLessonId(lesson.id); recordLessonOpened(lessonRef); trackMeasure("lesson_start", { source: measureSource }); }} aria-label={`${locale === "en-US" ? "Play lesson" : "Phát bài học"}: ${lesson.title}`}>
             <div className="mcy-course-video-poster" aria-hidden="true"><LessonThumb key={lesson.id} youtubeId={lesson.youtubeId} /><span>{course.title}</span><strong>{lesson.title}</strong><small>{lesson.duration}</small></div>
             <span><PlayIcon />{locale === "en-US" ? "Play in app" : "Học ngay trong ứng dụng"}</span>
