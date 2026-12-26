@@ -19,7 +19,7 @@ Nguồn quyết định của Owner: 25/12 "Duyệt theo đề xuất" (bốn c�
 
 ## 3. Phạm vi sửa
 - Staff (giảng viên và Owner): `src/staff/ReadingEditor.tsx` (dùng lại cho "bài mới"), `src/staff/TeacherContentPanel.tsx`, màn Owner duyệt bài (`src/staff/ContentReviewPanel.tsx`, `ContentHubPanel.tsx`), thêm màn tải và xem hình trong bài; `src/library/readingPublicationApi.ts` nếu manifest cần tên hình.
-- Backend: một migration mới sau `20261225180000` (mở tạo bài đọc cho giảng viên, hàm bỏ nháp, hàm "xóa hẳn" cho Owner, bảng hình trong bài, hàm dọn mồ côi); `supabase/functions/_shared/contentWorkspace.ts`, `contentWorkspaceContract.ts` (cho phép sửa danh sách hình trong bài mới, hiện đang khóa); Edge `teacher-control-plane`, `owner-control-plane`, có thể một hàm dọn định kỳ; bucket `teacher-private` (thêm WebP, hạ giới hạn cỡ cho hình bài) theo mẫu ảnh chân dung (`teacherPortraits.ts`).
+- Backend: một migration mới sau `20261226083959` (mở tạo bài đọc cho giảng viên, hàm bỏ nháp, hàm "xóa hẳn" cho Owner, bảng hình trong bài, hàm dọn mồ côi); `supabase/functions/_shared/contentWorkspace.ts`, `contentWorkspaceContract.ts` (cho phép sửa danh sách hình trong bài mới, hiện đang khóa); Edge `teacher-control-plane`, `owner-control-plane`, có thể một hàm dọn định kỳ; bucket `teacher-private` (thêm WebP, hạ giới hạn cỡ cho hình bài) theo mẫu ảnh chân dung (`teacherPortraits.ts`).
 - Tests: `tests/*.test.mjs`, `tests/*-rehearsal.cjs`, một spec Playwright; thêm vào danh sách `unit` trong `scripts/run-suite.mjs`.
 - Mức rủi ro cao nhất: **R3** theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì migration, quyền tạo nội dung, lối xóa hẹp qua khóa bảo vệ lịch sử và kho tệp mới.
 - Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): canvas "Một chút yoga — hiện trạng, phân tích và đề xuất", trang "Trang bài đọc trên web", BD-5 và BD-6, Owner duyệt 26/12 ("Duyệt theo đề xuất").
@@ -62,7 +62,7 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 ## 8. Các bước
 | Bước | Nội dung | Ai làm (agent/mca) | Cỡ |
 |---|---|---|---|
-| 1 | Đọc lại quyền hiệu lực của migration trang web và thử màn thỏa thuận; đổi tên tệp migration về phiên bản remote `20261226083959` (do phiếu trang web, chỉ ghi nhận ở đây) | agent | S |
+| 1 | Đọc lại quyền hiệu lực của migration trang web; đổi tên tệp migration về phiên bản remote `20261226083959`; màn thỏa thuận thật do Owner thử | agent | S |
 | 2 | PR A: migration + hàm máy chủ cho **tạo bài** và **bỏ nháp** (+ "Xóa hẳn" của Owner, nhật ký), rehearsal PGlite | agent | L |
 | 3 | PR A: màn "Bài đọc mới", nút "Bỏ nháp", hộp xác nhận, trạng thái, test | agent | M |
 | 4 | PR B: bảng hình trong bài, đường tải lên kho riêng, bucket (WebP, cỡ), rehearsal | agent | L |
@@ -100,7 +100,7 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 
 ## Progress
 - [x] 1a Đọc staging 26/12 (chỉ đọc): migration trang web đã áp (`20261226083959`), 4 hàm Edge đã triển khai
-- [ ] 1b Đọc lại quyền hiệu lực, thử màn thỏa thuận, đổi tên tệp migration
+- [x] 1b Đọc lại quyền hiệu lực trên staging (26/12, chỉ đọc: PASS) và đổi tên tệp migration về `20261226083959`; **chưa thử màn thỏa thuận thật; PGlite chạy lại PASS 5/5; chưa gọi Edge không token (mạng chặn host)**
 - [ ] 2 PR A: migration và hàm máy chủ (tạo bài, bỏ nháp, xóa hẳn)
 - [ ] 3 PR A: màn "Bài đọc mới" và "Bỏ nháp"
 - [ ] 4 PR B: bảng hình và đường tải lên

@@ -1,4 +1,4 @@
-// Replays the staging chain through the teacher media agreement, then 20261225180000_reading_web_publication.sql, with fictional
+// Replays the staging chain through the teacher media agreement, then 20261226083959_reading_web_publication.sql, with fictional
 // users. Checks: preconditions, grants and RLS, the web switch (Owner only, needs the app switch, a named author and consent), live
 // revocation (app off, new review, withdrawal, author deactivated) and the agreement moving to 0.2.
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
@@ -11,7 +11,7 @@ const { lc3Db } = require('./support/lc3d-chain.cjs');
 const later = ['20261211190055_lc3d_owner_teacher_content_list.sql', '20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql',
   '20261212122817_lc3d_content_list_leaver_id.sql', '20261213015031_content_list_labels_missing.sql', '20261214074758_chut_lesson_pool.sql',
   '20261222024433_teacher_media_agreement.sql'];
-const candidate = '20261225180000_reading_web_publication.sql';
+const candidate = '20261226083959_reading_web_publication.sql';
 const O = '8a000000-0000-4000-8000-000000000001', T = '8a000000-0000-4000-8000-000000000002', L = '8a000000-0000-4000-8000-000000000003';
 const unit = { id: 'reading-fictional-web', scope: 'learning_reading', title: 'Fictional web reading', version: hex('a') };
 const checks = Object.fromEntries(['accessibility', 'actualDurationChecked', 'audienceScope', 'contentAccuracy', 'expertiseConfirmed', 'rightsConfirmed', 'stopGuidance', 'vietnameseAudioReady'].map(k => [k, true]));
