@@ -17,4 +17,4 @@ createServer({ key: await readFile(key), cert: await readFile(cert) }, async (re
   response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   response.setHeader("Content-Type", files[path]);
   response.end(await readFile(new URL(`public${path}`, root)));
-}).listen(Number(port));
+}).listen(Number(port), () => console.log(`serving the player page on https://localhost:${port}`));
