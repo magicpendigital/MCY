@@ -15,6 +15,7 @@ export const suites = {
     "test:skills",
     "test:agents-size",
     "test:ios-project",
+    "test:ios-player",
     "test:rehearsal-doc",
     "test:dependency-security",
     "test:checkin-migration-contract",

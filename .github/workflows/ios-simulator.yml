@@ -12,6 +12,8 @@ on:
       - 'capacitor.config.ts'
       - 'package.json'
       - 'scripts/ios-probe/**'
+      - 'public/player.*'
+      - 'vercel.json'
       - '.github/workflows/ios-simulator.yml'
 
 permissions:
@@ -69,15 +71,18 @@ jobs:
           BUNDLE=com.magicpendigital.motchutyoga
           # Replaces the web page inside this throwaway simulator build only.
           cp scripts/ios-probe/index.html "$APP/public/index.html"
-          # The wrapper case is served from this runner; let this throwaway build load it over plain http.
-          python3 -m http.server 8080 --directory scripts/ios-probe/wrapper > /dev/null 2>&1 &
-          /usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity dict' \
-            -c 'Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true' \
-            -c 'Add :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent bool true' "$APP/Info.plist"
+          # The iOS app plays videos through public/player.html. Serve that page over https from this runner, with a
+          # certificate only this throwaway simulator trusts, so the real page and headers are tested before they are live.
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -keyout "$RUNNER_TEMP/key.pem" \
+            -out "$RUNNER_TEMP/cert.pem" -addext 'subjectAltName=DNS:localhost' -addext 'extendedKeyUsage=serverAuth'
+          xcrun simctl keychain "$DEVICE" add-root-cert "$RUNNER_TEMP/cert.pem"
+          node scripts/ios-probe/serve.mjs "$RUNNER_TEMP/key.pem" "$RUNNER_TEMP/cert.pem" > "$RUNNER_TEMP/serve.log" 2>&1 &
+          sleep 2
+          curl --fail --silent --show-error --cacert "$RUNNER_TEMP/cert.pem" -o /dev/null -D - https://localhost:8443/player.html
           xcrun simctl uninstall "$DEVICE" "$BUNDLE"
           xcrun simctl install "$DEVICE" "$APP"
           xcrun simctl launch "$DEVICE" "$BUNDLE"
-          sleep 40
+          sleep 45
           xcrun simctl io "$DEVICE" screenshot shots/04-youtube-probe.png
       - name: Compare Roboto with the iOS system font
         run: |

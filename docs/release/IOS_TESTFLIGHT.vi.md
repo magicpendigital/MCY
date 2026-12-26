@@ -28,6 +28,7 @@ Repository → Settings → Environments → New environment `ios-release` → b
 | Variable | `VITE_SUPABASE_PUBLISHABLE_KEY` | khóa **công khai** (publishable), không phải service role |
 
 ## 3. Đẩy bản lên TestFlight
+Video trong app iOS phát qua `https://motchutyoga.magicpendigital.com/player.html`: trang này phải đã lên mạng (đã gộp `main` và Vercel dựng xong) trước khi người thử mở bản cài.
 Actions → **MCY iOS TestFlight** → Run workflow (nhánh `main`), nhập phiên bản (ví dụ `1.0.0`) → duyệt environment. Số bản dựng tự tăng theo số lần chạy. Ghi một dòng vào [RELEASE_LEDGER](RELEASE_LEDGER.md).
 
 Quy trình này **chưa chạy lần nào**. Bước đóng gói cố ý không ký (ký lúc đó đòi phải đăng ký một iPhone); việc ký cho App Store diễn ra ở bước đẩy, trên máy chủ chứng chỉ của Apple. Lần đầu có thể lỗi ở bước đẩy; gửi nhật ký của bước đó (không chứa khóa).

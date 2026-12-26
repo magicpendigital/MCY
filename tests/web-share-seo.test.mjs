@@ -162,9 +162,21 @@ const REPORT_ONLY = [
   "form-action 'self'",
 ].join("; ");
 
+// The one enforced content policy: /player.html, the video frame of the installed iOS app (not a learner page, never indexed by
+// its own meta tag). Only the app may frame it and it may load nothing but its script and the YouTube player.
+const PLAYER_PAGE = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'unsafe-inline'",
+  "frame-src https://www.youtube-nocookie.com",
+  "frame-ancestors capacitor://localhost",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+
 test("the header set is exactly the reviewed one, with the reviewed values", () => {
   const keys = new Set(vercel.headers.flatMap(entry => entry.headers.map(header => header.key)));
-  assert.deepEqual([...keys].sort(), ["Cache-Control", "Content-Security-Policy-Report-Only", "Referrer-Policy", "X-Content-Type-Options", "X-Frame-Options", "X-Robots-Tag"]);
+  assert.deepEqual([...keys].sort(), ["Cache-Control", "Content-Security-Policy", "Content-Security-Policy-Report-Only", "Referrer-Policy", "X-Content-Type-Options", "X-Frame-Options", "X-Robots-Tag"]);
   const all = rule("/(.*)");
   assert.equal(headerOf(all, "X-Content-Type-Options"), "nosniff");
   assert.equal(headerOf(all, "Referrer-Policy"), "strict-origin-when-cross-origin");
@@ -172,7 +184,9 @@ test("the header set is exactly the reviewed one, with the reviewed values", () 
 });
 
 test("no enforcing content policy and no framing rule on the learner pages", () => {
-  assert.equal(vercel.headers.some(entry => headerOf(entry, "Content-Security-Policy")), false);
+  const enforced = vercel.headers.filter(entry => headerOf(entry, "Content-Security-Policy"));
+  assert.deepEqual(enforced.map(entry => [entry.source, entry.has ?? null, headerOf(entry, "Content-Security-Policy")]), [["/player.html", null, PLAYER_PAGE]]);
+  assert.match(read("public", "player.html"), /<meta name="robots" content="noindex"/);
   assert.equal(headerOf(rule("/(.*)"), "X-Frame-Options"), undefined);
 });
 

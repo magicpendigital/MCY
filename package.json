@@ -98,6 +98,7 @@
     "test:invite-prompt": "node --test tests/invite-prompt.test.mjs",
     "test:agents-size": "node --test tests/agents-size.test.mjs",
     "test:ios-project": "node --test tests/ios-project.test.mjs",
+    "test:ios-player": "node --test tests/ios-player.test.mjs",
     "test:rehearsal-doc": "node --test tests/rehearsal-doc.test.mjs",
     "test:programme": "node --test tests/programme.test.mjs",
     "test:reading-publication-rehearsal": "node --test tests/reading-publication-rehearsal.cjs tests/glute-region-rehearsal.cjs",

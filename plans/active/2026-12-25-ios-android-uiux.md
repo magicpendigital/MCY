@@ -77,7 +77,7 @@ Tài liệu này **bổ sung** đợt rà soát [UI/UX 23/12](../../docs/status/
 
 ## 6. Bảo mật
 - Chứng chỉ ký, khóa App Store Connect API: Owner tự tạo và tự nhập vào kho bí mật CI; không vào chat, mã hay tệp. Repo đang công khai: job ký không chạy cho PR từ fork.
-- Trang trung gian video (nếu cần): chỉ nhận mã video đúng định dạng, chỉ nhúng `youtube-nocookie`, giới hạn nơi được đóng khung, không nhận `postMessage` từ nguồn lạ.
+- Trang trung gian video (Owner đồng ý làm 26/12: "Làm trang trung gian"), `public/player.html` + `player.js`: chỉ nhận mã video đúng định dạng, chỉ nhúng `youtube-nocookie`, chỉ app iOS được đóng khung (CSP `frame-ancestors capacitor://localhost`), mở thẳng thì trang trống, chỉ chuyển tin giữa app và khung YouTube. Mã video nằm sau dấu `#` nên không vào nhật ký máy chủ; máy chủ web chỉ thấy có một iPhone tải trang khi người dùng bấm Phát. Chỉ app iOS đi đường này; web và Android nhúng thẳng như cũ. Không đổi gì người dùng thấy, nên không cần bản vẽ. Trang lên mạng khi nhánh gộp vào `main`.
 - Plugin mới chỉ lấy từ `@capacitor/*` chính thức; chạy `npm audit`.
 
 ## 7. Hoàn tác

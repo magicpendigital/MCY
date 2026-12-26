@@ -5,73 +5,58 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>MCY iOS video probe (CI only, never shipped)</title>
   <style>
-    body { margin: 0; padding: env(safe-area-inset-top) 12px 12px; font: 12px/1.35 -apple-system, sans-serif; background: #fffcf7; color: #283d31; }
+    body { margin: 0; padding: env(safe-area-inset-top) 12px 12px; font: 13px/1.4 -apple-system, sans-serif; background: #fffcf7; color: #283d31; }
     h4 { margin: 8px 0 4px; }
-    iframe { display: block; width: 62%; aspect-ratio: 16 / 9; border: 0; background: #000; }
-    pre { margin: 4px 0; white-space: pre-wrap; word-break: break-all; font-size: 11px; }
+    iframe { display: block; width: 82%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+    pre { margin: 4px 0; white-space: pre-wrap; word-break: break-all; font-size: 12px; }
   </style>
 </head>
 <body>
   <pre id="origin"></pre>
-  <div id="cases"></div>
+  <h4>A. nhúng thẳng (cách web và Android đang dùng)</h4>
+  <iframe id="direct" title="direct" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <pre id="direct-log"></pre>
+  <h4>B. qua player.html, điều khiển bằng YT.Player như app</h4>
+  <iframe id="page" title="page" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <pre id="page-log"></pre>
   <script>
-    // Which way of embedding a lesson video plays from the app origin? Every case autoplays muted, so "PLAYING" means
-    // frames are really advancing. A is what the app does today (CourseDetailScreen.tsx); D goes through a wrapper page
-    // that has an http(s) address of its own and passes the player messages both ways.
-    var nocookie = "https://www.youtube-nocookie.com";
-    var app = window.location.origin;
-    var site = "https://motchutyoga.magicpendigital.com";
-    var video = "rWl5ySBsrG0";
-    var query = "?autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1";
-    // The workflow serves wrapper.html from the runner; the simulator shares its localhost.
-    var wrapper = "http://localhost:8080";
-    var cases = [
-      { label: "A. nhúng thẳng (hiện nay)", peer: nocookie, src: nocookie + "/embed/" + video + query + "&origin=" + encodeURIComponent(app) },
-      { label: "B. thêm widget_referrer", peer: nocookie, src: nocookie + "/embed/" + video + query + "&origin=" + encodeURIComponent(app) + "&widget_referrer=" + encodeURIComponent(site) },
-      { label: "C. youtube.com thay nocookie", peer: "https://www.youtube.com", src: "https://www.youtube.com/embed/" + video + query + "&origin=" + encodeURIComponent(app) },
-      { label: "D. qua trang trung gian http", peer: wrapper, src: wrapper + "/wrapper.html?v=" + video + "&app=" + encodeURIComponent(app) }
-    ];
-    document.getElementById("origin").textContent = "origin " + app;
-    var states = { "-1": "unstarted", "0": "ended", "1": "PLAYING", "2": "paused", "3": "buffering", "5": "cued" };
-    cases.forEach(function (item) {
-      var title = document.createElement("h4");
-      title.textContent = item.label;
-      var frame = document.createElement("iframe");
-      frame.title = item.label;
-      frame.referrerPolicy = "strict-origin-when-cross-origin";
-      frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-      var log = document.createElement("pre");
-      var seen = {};
-      var timer;
-      function say(line) { if (!seen[line]) { seen[line] = true; log.textContent += line + " · "; } }
-      window.addEventListener("message", function (event) {
-        if (event.source !== frame.contentWindow || event.origin !== item.peer) return;
-        var data;
-        try { data = JSON.parse(event.data); } catch (error) { return; }
-        var info = data.info;
-        if (data.event === "onError") say("onError " + info);
-        else if (data.event === "onStateChange") say("state " + (states[info] || info));
-        else if (data.event) say(data.event);
-        if (info && typeof info === "object") {
-          if (info.playerState !== undefined) say("state " + (states[info.playerState] || info.playerState));
-          if (info.currentTime > 1) say("thời gian chạy > 1s");
-        }
-        if (data.event) clearInterval(timer);
+    // B is what the installed app does: the frame is public/player.html with the video in the fragment, and the official
+    // IFrame API (youtubeProgress.ts) attaches to it. The workflow serves that page over https on the runner.
+    var first = "rWl5ySBsrG0", second = "KtMlgK2cjsU";
+    document.getElementById("origin").textContent = "origin " + window.location.origin;
+    function logger(id) {
+      var box = document.getElementById(id), seen = {};
+      return function (line) { if (!seen[line]) { seen[line] = true; box.textContent += line + " · "; } };
+    }
+    var sayDirect = logger("direct-log"), sayPage = logger("page-log");
+    var direct = document.getElementById("direct"), page = document.getElementById("page");
+    direct.src = "https://www.youtube-nocookie.com/embed/" + first + "?autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1&origin=" + encodeURIComponent(window.location.origin);
+    page.src = "https://localhost:8443/player.html?enablejsapi=1#v=" + first;
+    window.onYouTubeIframeAPIReady = function () {
+      var states = { "-1": "unstarted", "0": "ended", "1": "PLAYING", "2": "paused", "3": "buffering", "5": "cued" };
+      function watch(frame, say, then) {
+        var player = new YT.Player(frame, { events: {
+          onReady: function () {
+            say("onReady");
+            player.playVideo();
+            setInterval(function () { if (player.getCurrentTime() > 1) say("thời gian chạy > 1s (" + Math.round(player.getDuration()) + "s)"); }, 1000);
+            if (then) setTimeout(function () { then(player); }, 15000);
+          },
+          onStateChange: function (event) { say("state " + (states[event.data] || event.data)); },
+          onError: function (event) { say("onError " + event.data); }
+        } });
+      }
+      watch(direct, sayDirect);
+      watch(page, sayPage, function (player) {
+        sayPage("đổi bài");
+        player.loadVideoById(second);
+        setTimeout(function () { sayPage("bài đang tải " + player.getVideoData().video_id); }, 8000);
       });
-      frame.addEventListener("load", function () {
-        say("iframe load");
-        var tries = 0;
-        timer = setInterval(function () {
-          frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), item.peer);
-          if (++tries > 30) clearInterval(timer);
-        }, 500);
-      });
-      frame.src = item.src;
-      var box = document.getElementById("cases");
-      box.appendChild(title);
-      box.appendChild(frame);
-      box.appendChild(log);
-    });
+    };
+    var api = document.createElement("script");
+    api.src = "https://www.youtube.com/iframe_api";
+    api.onerror = function () { sayDirect("iframe_api blocked"); };
+    document.head.appendChild(api);
   </script>
 </body>
 </html>

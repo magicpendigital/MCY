@@ -12,6 +12,7 @@ import { useDemo } from "../../app/state";
 import { formatMessage, msg } from "../../i18n";
 import { loadChutMemory, updateChutMemory, withAutoAdvance } from "../../chut/chutMemory";
 import { controlSequencePlayer, type SequencePlayer } from "../../courses/youtubeProgress";
+import { youtubeEmbedSrc } from "../../courses/youtubeEmbed";
 import { recordLessonOpened, recordLessonProgress } from "../../courses/lessonMemory";
 import { lessonThumbnailUrl } from "../../courses/lessonThumbnail";
 import { approxMinutes as minutesOf } from "../../chut/sequences";
@@ -280,7 +281,7 @@ export function ChutSequenceScreen() {
     {clip ? <>
       <div ref={frameHolder} className={`mcy-chut-video mcy-chut-video-${(started && frameClip ? frameClip : clip).lesson.orientation}`} data-testid="chut-video">
         {started && frameClip && !offline && !unreachable
-          ? <iframe key={frameKey} data-clip={frameClip.lessonId} title={frameClip.lesson.title} src={`https://www.youtube-nocookie.com/embed/${frameClip.lesson.youtubeId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`} loading="eager" allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" onLoad={() => setLoadedFrame(frameKey)} allowFullScreen />
+          ? <iframe key={frameKey} data-clip={frameClip.lessonId} title={frameClip.lesson.title} src={youtubeEmbedSrc(frameClip.lesson.youtubeId, `autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`)} loading="eager" allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" onLoad={() => setLoadedFrame(frameKey)} allowFullScreen />
           : <button type="button" className="mcy-chut-play" onClick={play} aria-label={`Phát bài học: ${clip.lesson.title}`}>
             <Poster youtubeId={clip.lesson.youtubeId} title={clip.lesson.title} duration={clip.lesson.duration} />
             <span className="mcy-chut-play-label"><PlayIcon aria-hidden="true" />Phát</span>
