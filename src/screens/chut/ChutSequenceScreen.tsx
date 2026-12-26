@@ -12,12 +12,14 @@ import { useDemo } from "../../app/state";
 import { formatMessage, msg } from "../../i18n";
 import { loadChutMemory, updateChutMemory, withAutoAdvance } from "../../chut/chutMemory";
 import { controlSequencePlayer, type SequencePlayer } from "../../courses/youtubeProgress";
+import { whenPlayerFrameLoads, youtubeEmbedSrc } from "../../courses/youtubeEmbed";
 import { recordLessonOpened, recordLessonProgress } from "../../courses/lessonMemory";
 import { lessonThumbnailUrl } from "../../courses/lessonThumbnail";
 import { approxMinutes as minutesOf } from "../../chut/sequences";
 import { InviteButton } from "../../share/InviteButton";
 import { buildProgrammeDay } from "../../chut/programme";
 import { chutRunSource, trackMeasureOnce } from "../../measure/measure";
+import { hapticDone } from "../../app/haptics";
 
 const COUNTDOWN_SECONDS = 3;
 const STALL_MS = 6000;
@@ -129,6 +131,7 @@ export function ChutSequenceScreen() {
     // CL1 screen 8 (Owner 3/12): Hôm nay then says so once, in a status line.
     if (stoppedByLearner && watched === 0) { showZeroStopNotice(); flow.replace(routes.home); return; }
     finishChutRun({ total: clips.length, watched, endedEarly, seconds: watchedClips.reduce((total, item) => total + item.seconds, 0) });
+    if (!endedEarly) hapticDone();
     flow.replace(routes.chutEnd);
   };
   const finishRef = useRef(finish);
@@ -278,7 +281,7 @@ export function ChutSequenceScreen() {
     {clip ? <>
       <div ref={frameHolder} className={`mcy-chut-video mcy-chut-video-${(started && frameClip ? frameClip : clip).lesson.orientation}`} data-testid="chut-video">
         {started && frameClip && !offline && !unreachable
-          ? <iframe key={frameKey} data-clip={frameClip.lessonId} title={frameClip.lesson.title} src={`https://www.youtube-nocookie.com/embed/${frameClip.lesson.youtubeId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`} loading="eager" allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" onLoad={() => setLoadedFrame(frameKey)} allowFullScreen />
+          ? <iframe key={frameKey} data-clip={frameClip.lessonId} title={frameClip.lesson.title} src={youtubeEmbedSrc(frameClip.lesson.youtubeId, `autoplay=1&playsinline=1&rel=0&modestbranding=1&fs=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`)} loading="eager" allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" onLoad={event => whenPlayerFrameLoads(event.currentTarget, () => setLoadedFrame(frameKey))} allowFullScreen />
           : <button type="button" className="mcy-chut-play" onClick={play} aria-label={`Phát bài học: ${clip.lesson.title}`}>
             <Poster youtubeId={clip.lesson.youtubeId} title={clip.lesson.title} duration={clip.lesson.duration} />
             <span className="mcy-chut-play-label"><PlayIcon aria-hidden="true" />Phát</span>

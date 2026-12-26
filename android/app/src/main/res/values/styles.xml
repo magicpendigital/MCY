@@ -18,5 +18,7 @@
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
+        <!-- Android 12+ draws its own splash (launcher icon on a flat colour); without this it uses a system lavender tint. -->
+        <item name="windowSplashScreenBackground">#FFFCF7</item>
     </style>
 </resources>
