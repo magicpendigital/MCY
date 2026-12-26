@@ -117,3 +117,44 @@ test("server refusals are shown in plain words", async ({ page }) => {
   await page.getByRole("alertdialog").getByRole("button", { name: "Bật cho học viên" }).click();
   await expect(page.getByRole("alert")).toContainText("chưa được duyệt ở phiên bản hiện tại");
 });
+
+test("the Owner puts a lesson on the public web with its own switch, after a confirmation, and sees why when it cannot", async ({ page }) => {
+  const web = (patch: Record<string, unknown> = {}) => ({ on: false, author: "Giảng viên Mẫu", blocker: null, ...patch });
+  const state = { units: [
+    unit(cobra, { switchOn: true, show: true, reason: "ok", web: web() }),
+    unit(crow, { web: web({ blocker: "not_shown" }) }),
+    unit(readingUnitCandidates.find(c => c.id === "reading-cow-face")!, { switchOn: true, show: true, reason: "ok", web: web({ blocker: "no_consent" }) }),
+    unit(readingUnitCandidates.find(c => c.id !== cobra.id && c.id !== crow.id && c.id !== "reading-cow-face")!, { switchOn: true, show: true, reason: "ok", web: web({ blocker: "withdrawn" }) }),
+  ], defaultTextOnlyAllowed: false };
+  const calls = await backend(page, state, async (body, route) => {
+    if (body.action !== "set_reading_web") return route.fulfill({ status: 400, json: { error: "invalid_request" } });
+    const target = state.units.find(u => u.id === body.candidateId)!;
+    Object.assign(target, { web: web({ on: body.web }) });
+    return route.fulfill({ json: { receipt: { ok: true } } });
+  });
+  await open(page);
+  const rows = page.locator(".mcy-rp2-row");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(3)).toContainText("Đã gỡ khỏi web: giảng viên rút đồng ý phần B. Bật lại khi giảng viên đồng ý lại.");
+  const webSwitch = (n: number) => rows.nth(n).getByRole("switch", { name: /Trên web công khai/ });
+  await expect(rows.nth(1)).toContainText("Bật trong ứng dụng trước.");
+  await expect(webSwitch(1)).toBeDisabled();
+  await expect(rows.nth(2)).toContainText("Giảng viên chưa đồng ý đăng bài lên web.");
+  await expect(webSwitch(2)).toBeDisabled();
+
+  await expect(webSwitch(0)).toHaveAttribute("aria-checked", "false");
+  await webSwitch(0).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("ghi tên Giảng viên Mẫu");
+  await expect(dialog).toContainText("máy tìm kiếm và trợ lý AI");
+  expect(calls.filter(c => c.action === "set_reading_web")).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Đưa lên web" }).click();
+  await expect(webSwitch(0)).toHaveAttribute("aria-checked", "true");
+  await expect(rows.nth(0).getByRole("link", { name: "Xem trang" })).toHaveAttribute("href", `https://motchutyoga.magicpendigital.com/bai-doc/${cobra.id}`);
+  await webSwitch(0).click();
+  await expect(webSwitch(0)).toHaveAttribute("aria-checked", "false");
+  expect(calls.filter(c => c.action === "set_reading_web")).toEqual([
+    { action: "set_reading_web", candidateId: cobra.id, contentVersion: cobra.version, web: true },
+    { action: "set_reading_web", candidateId: cobra.id, contentVersion: cobra.version, web: false },
+  ]);
+});

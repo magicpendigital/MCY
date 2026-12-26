@@ -4,7 +4,7 @@ import type { OwnerControlPlaneDependencies } from "./ownerControlPlane.ts";
 import { reviewChecks } from "./contentReviewContract.ts";
 import { evaluateUnit, projectUnit, syncPublication, type PublishableUnit, type PublicationSnapshot, type PublicationStorage, type SyncResult, type TextOnlyMode } from "./readingPublication.ts";
 
-const actions = ["read_content_review", "read_reading_preview", "save_content_review", "assign_content_reviewer", "read_reading_publication", "set_reading_publication", "sync_reading_publication"];
+const actions = ["read_content_review", "read_reading_preview", "save_content_review", "assign_content_reviewer", "read_reading_publication", "set_reading_publication", "sync_reading_publication", "set_reading_web"];
 const allowedKeys: Record<string, string[]> = {
   read_content_review: ["action"],
   read_reading_preview: ["action", "candidateId"],
@@ -13,6 +13,7 @@ const allowedKeys: Record<string, string[]> = {
   read_reading_publication: ["action"],
   sync_reading_publication: ["action"],
   set_reading_publication: ["action", "candidateId", "contentVersion", "visible", "textOnlyMode", "defaultTextOnlyAllowed"],
+  set_reading_web: ["action", "candidateId", "contentVersion", "web"],
 };
 // Private bucket holding the reviewed-draft reading images, addressed by the exact SHA-256 of each file.
 const PREVIEW_BUCKET = "reading-preview";
@@ -61,6 +62,7 @@ export async function handleContentReview(payload: Record<string, unknown>, acto
     return syncResponse(await syncPublished(actor, server), {});
   }
   if (action === "set_reading_publication") return setReadingPublication(payload, queue.items as Record<string, unknown>[], Boolean(queue.can_assign), actor, server, readingUnits);
+  if (action === "set_reading_web") return setReadingWeb(payload, queue.items as Record<string, unknown>[], Boolean(queue.can_assign), actor, server, readingUnits);
   const candidate = allCandidates.find(c => c.id === payload.candidateId && c.version === payload.contentVersion);
   if (!candidate || !id.test(candidate.id) || !Number.isInteger(payload.expectedRevision) || Number(payload.expectedRevision) < 0) return { status: 400, body: { error: "invalid_request" } };
   if (!(queue.items as Record<string, unknown>[]).some(item => item.candidate_id === candidate.id && item.content_version === candidate.version)) return { status: 403, body: { error: "content_review_access_required" } };
@@ -127,15 +129,52 @@ async function readReadingPublication(items: Record<string, unknown>[], canSetDe
   // Only the newest shown version of a unit is published (see syncPublication), so an older one that is still switched on says so.
   const newest = new Map<string, number>();
   for (const { c, result } of evaluated) if (result.show && result.projection?.ok) newest.set(c.id, Math.max(newest.get(c.id) ?? 0, c.seq ?? 0));
+  // The public web switch is the Owner's alone; a database without it (or a failed read) simply leaves the web rows out.
+  const web = canSetDefault ? await readingWebState(actor, server) : null;
   const units = evaluated.map(({ c, state, result }) => {
     const superseded = result.show && (c.seq ?? 0) < (newest.get(c.id) ?? 0);
+    const show = superseded ? false : result.show;
+    const row = web?.find(r => r.candidate_id === c.id && r.content_version === c.version);
+    const author = typeof row?.author_name === "string" ? row.author_name : null;
     return {
       id: c.id, version: c.version, seq: c.seq ?? 0, title: c.title, decision: state.decision, steps: c.unit.steps.length,
-      images: result.coverage.state, switchOn: result.visible, textOnlyMode: result.mode, show: superseded ? false : result.show, reason: superseded ? "superseded" : result.reason,
+      images: result.coverage.state, switchOn: result.visible, textOnlyMode: result.mode, show, reason: superseded ? "superseded" : result.reason,
       contentReady: projectUnit(c).ok,
+      ...(web ? { web: { on: row?.web_on === true, author, blocker: webBlocker(show, author, row) } } : {}),
     };
   });
   return { status: 200, body: { units, defaultTextOnlyAllowed: snapshot.default_text_only_allowed, canSetDefault } };
+}
+
+// The one reason a greyed web switch shows, in the order of board BD-3: the app switch, then the author's consent (with its own
+// wording when a withdrawal took the page down), then the author's name. consent is null when no teacher wrote the lesson.
+function webBlocker(show: boolean, author: string | null, row: Record<string, unknown> | undefined): string | null {
+  if (!show) return "not_shown";
+  if (row?.consent === false) return row.withdrawn === true ? "withdrawn" : "no_consent";
+  if (!author) return "no_author";
+  return row?.consent === true ? null : "no_consent";
+}
+
+async function readingWebState(actor: string, server: Server): Promise<Record<string, unknown>[] | null> {
+  try {
+    const { data, error } = await server.rpc("mcy_reading_web_state", { p_actor_id: actor });
+    return !error && Array.isArray(data) ? data.filter(plain) : null;
+  } catch { return null; }
+}
+
+// "Trên web công khai": the database checks the app switch, the author's name and the author's consent; nothing is copied or synced,
+// because the public list (Edge reading-web) is computed from the database on every read.
+const webRefusals = ["reading_web_app_off", "reading_web_author_missing", "reading_web_consent_missing"];
+async function setReadingWeb(payload: Record<string, unknown>, items: Record<string, unknown>[], isOwner: boolean, actor: string, server: Server, readingUnits: readonly PublishableUnit[]): Promise<Result> {
+  const candidate = typeof payload.candidateId === "string" && id.test(payload.candidateId)
+    ? readingUnits.find(c => c.id === payload.candidateId && c.version === payload.contentVersion) : undefined;
+  if (!candidate || typeof payload.web !== "boolean") return { status: 400, body: { error: "invalid_request" } };
+  if (!isOwner) return { status: 403, body: { error: "owner_access_required" } };
+  if (!admitted(items, candidate)) return { status: 403, body: { error: "content_review_access_required" } };
+  const { data, error } = await server.rpc("mcy_reading_publication_set_web", { p_actor_id: actor, p_candidate: meta(candidate), p_web: payload.web });
+  if (error?.code === "PT409" && webRefusals.includes(error.message ?? "")) return { status: 409, body: { error: error.message } };
+  if (error || !plain(data)) return publicationError(error);
+  return { status: 200, body: { receipt: data } };
 }
 
 const textModes: readonly TextOnlyMode[] = ["inherit", "allow", "require"];

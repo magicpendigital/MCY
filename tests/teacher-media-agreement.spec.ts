@@ -82,7 +82,7 @@ async function open(page: Page, s: Fake, viewport?: { width: number; height: num
       if (s.delayMs) await new Promise(done => setTimeout(done, s.delayMs));
       const failure = s.next; s.next = "";
       if (failure === "drop_before") return route.abort("failed");
-      if (failure === "stale") { s.version = "teacher-media-0.2"; return reply(route, 409, { error: "agreement_version_stale" }); }
+      if (failure === "stale") { s.version = "teacher-media-0.3"; return reply(route, 409, { error: "agreement_version_stale" }); }
       if (failure === "text_changed") { s.hash = "0".repeat(64); return reply(route, 409, { error: "agreement_text_changed" }); }
       if (failure === "unavailable") return reply(route, 503, { error: "agreement_text_unavailable" });
       if (body.version_id !== s.version) return reply(route, 409, { error: "agreement_version_stale" });
