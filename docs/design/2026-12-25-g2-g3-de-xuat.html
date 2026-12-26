@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCY · Bản nháp G2, G3</title>
+<style>
+  body { margin: 0; padding: 24px; background: #efeee8; color: #283d31; font: 14px/1.52 Roboto, -apple-system, "Segoe UI", sans-serif; }
+  h1, h2, .serif { font-family: "Source Serif 4", "Noto Serif", "Times New Roman", serif; font-weight: 400; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 21px; margin: 32px 0 8px; }
+  .note { max-width: 760px; margin: 4px 0; color: #56665a; }
+  .row { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+  figure { margin: 0; width: 280px; } figcaption { font-weight: 700; margin-bottom: 6px; }
+  .phone { height: 560px; border: 1px solid #bdc8bb; border-radius: 32px; background: #fffcf7; overflow: hidden; display: flex; flex-direction: column; }
+  .top { padding: 18px 16px 10px; border-bottom: 1px solid #e2e4db; text-align: center; font-size: 17px; }
+  .body { flex: 1; padding: 16px; position: relative; }
+  .list { border-top: 1px solid #e2e4db; } .list div { display: flex; justify-content: space-between; gap: 8px; padding: 12px 4px; border-bottom: 1px solid #e2e4db; min-height: 20px; }
+  .list small, .muted { color: #56665a; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fffdf9; border-radius: 24px 24px 0 0; border-top: 1px solid #bdc8bb; padding: 16px; box-shadow: 0 -8px 24px #25372d14; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; } .chips span { border: 1px solid #6b766d; border-radius: 999px; min-width: 24px; padding: 10px 8px; text-align: center; font-size: 12px; } .chips .on { background: #e8eee4; font-weight: 700; }
+  .time { border: 1px solid #6b766d; border-radius: 14px; text-align: center; font-size: 30px; padding: 10px; margin: 8px 0; }
+  .btn { display: block; text-align: center; padding: 13px; margin-top: 10px; border-radius: 999px; background: #8e4b35; color: #fffcf7; font-weight: 700; }
+  .link { display: block; text-align: center; padding: 12px; font-weight: 700; text-decoration: underline; }
+  .system { margin: 90px 8px 0; border: 2px dashed #6b766d; border-radius: 16px; padding: 18px; text-align: center; background: #fff; }
+  .banner { background: #25372d; color: #fffcf7; border-radius: 16px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; }
+  .info { background: #f5e8dd; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+  table { border-collapse: collapse; max-width: 920px; background: #fffdf9; } th, td { border: 1px solid #bdc8bb; padding: 7px 10px; text-align: left; vertical-align: top; }
+</style>
+</head>
+<body>
+<h1>Bản nháp G2, G3 · chờ Owner duyệt</h1>
+<p class="note">25/12/2026. Chữ trên các khung là <b>nháp</b>, chưa chốt. Chưa đưa lên canvas thiết kế vì canvas đang để công khai; Owner đồng ý thì mới đưa lên. Chưa viết code cho phần nào dưới đây.</p>
+
+<h2>1. Nhắc tập do người dùng tự đặt (G3)</h2>
+<p class="note">Mặc định tắt. Không streak, không thúc ép, không nhắc lại khi bỏ lỡ. Thông báo do máy tự hẹn, không gửi dữ liệu ra ngoài. Chỉ có trong app cài (bản web không hiện hàng này).</p>
+<div class="row">
+  <figure><figcaption>A. Lần đầu: đang tắt</figcaption><div class="phone"><div class="top serif">Một chút yoga</div><div class="body">
+    <p class="muted">CÁ NHÂN</p><div class="list"><div><span><b>Thông tin cá nhân</b></span><span>→</span></div><div><span><b>Nhắc tập</b><br><small>Đang tắt</small></span><span>→</span></div><div><span><b>Điều được nhớ</b></span><span>→</span></div></div></div></div></figure>
+  <figure><figcaption>B. Chọn ngày và giờ</figcaption><div class="phone"><div class="top serif">Một chút yoga</div><div class="body"><div class="sheet">
+    <div class="serif" style="font-size:20px">Nhắc tôi tập</div><p class="muted">Bạn chọn ngày và giờ. Đổi hoặc tắt bất cứ lúc nào.</p>
+    <div class="time">07:00</div><div class="chips"><span class="on">T2</span><span>T3</span><span class="on">T4</span><span>T5</span><span class="on">T6</span><span>T7</span><span>CN</span></div>
+    <span class="btn">Bật nhắc</span><span class="link">Để sau</span></div></div></div></figure>
+  <figure><figcaption>C. Máy hỏi quyền (chỉ sau khi bấm Bật)</figcaption><div class="phone"><div class="top serif">Một chút yoga</div><div class="body">
+    <div class="system">Hộp xin quyền thông báo <b>của hệ điều hành</b><br><small>Không tự vẽ; không hỏi lúc mở app.</small></div></div></div></figure>
+  <figure><figcaption>D. Máy đang chặn</figcaption><div class="phone"><div class="top serif">Một chút yoga</div><div class="body"><div class="sheet">
+    <div class="serif" style="font-size:20px">Chưa bật được nhắc</div><p>Máy đang chặn thông báo của Một chút yoga. Bạn có thể mở lại trong phần Cài đặt của máy.</p><span class="btn">Đã hiểu</span></div></div></div></figure>
+  <figure><figcaption>E. Đang bật (lần sau mở lại)</figcaption><div class="phone"><div class="top serif">Nhắc tập</div><div class="body">
+    <div class="banner"><b>Một chút yoga</b><br>Đến giờ bạn đã hẹn. Một chút là đủ.</div>
+    <div class="list"><div><span><b>07:00</b><br><small>T2, T4, T6</small></span><span>Đang bật</span></div></div><span class="btn">Đổi ngày giờ</span><span class="link">Tắt nhắc</span>
+    <p class="muted">Khung tối ở trên là mẫu thông báo sẽ hiện ngoài app.</p></div></div></figure>
+  <figure><figcaption>F. Lỗi và trạng thái chờ</figcaption><div class="phone"><div class="top serif">Nhắc tập</div><div class="body">
+    <div class="info">Chưa đặt được nhắc. Bạn thử lại.</div><span class="btn">Thử lại</span>
+    <p class="muted">Khi đang đặt: nút đổi thành "Đang đặt…" và khóa. Chưa chọn ngày nào: nút "Bật nhắc" khóa. Chỉ có một nhắc nên không có trạng thái đầy. Giảm chuyển động: khung chọn hiện ngay, không trượt.</p></div></div></figure>
+</div>
+
+<h2>2. Đọc bài khi mất mạng (G3)</h2>
+<p class="note">Hiện trạng đọc trong mã: bài đọc tải từ máy chủ mỗi lần mở, không có bản lưu, nên mất mạng là không đọc được. Đề xuất: giữ trên máy 5 bài mở gần nhất, <b>chỉ chữ</b>; có mạng thì luôn lấy bản mới, bài đã bị tắt thì xóa bản lưu.</p>
+<div class="row">
+  <figure><figcaption>A. Mất mạng, có bản lưu</figcaption><div class="phone"><div class="top serif">Đọc thêm</div><div class="body"><div class="info">Đang mất mạng. Đây là bản đã lưu trên máy ngày 24/12; hình sẽ hiện khi có mạng.</div><div class="serif" style="font-size:22px">Tên bài đọc</div><p class="muted">Nội dung bước 1…</p></div></div></figure>
+  <figure><figcaption>B. Mất mạng, chưa lưu</figcaption><div class="phone"><div class="top serif">Đọc thêm</div><div class="body"><div class="info">Cần mạng để mở bài này lần đầu.</div><span class="btn">Thử lại</span></div></div></figure>
+</div>
+<p class="note"><b>Owner cần biết trước khi duyệt:</b> nếu bạn tắt một bài (vì sai), máy đang mất mạng vẫn xem được bản cũ cho tới khi có mạng lại.</p>
+
+<h2>3. Cỡ chữ và kiểu chữ (G2)</h2>
+<p class="note">Đã xem trên giả lập Android 17 ở cỡ chữ 130%: Hôm nay, Hành trình, Khám phá, Cá nhân, check-in, chuỗi bài đều không thấy chữ bị cắt hay đè.</p>
+<table>
+  <tr><th>Đề xuất</th><th>Người dùng thấy gì</th><th>Cần gì</th></tr>
+  <tr><td>iOS theo cỡ chữ của máy, trần 130%</td><td>Ai đặt chữ to trên iPhone thì app cũng to theo</td><td>Plugin <code>@capacitor/text-zoom</code>; thử trên giả lập</td></tr>
+  <tr><td>Android: đặt cùng trần 130%</td><td>Máy đặt chữ cực lớn (tới 200%) không làm vỡ bố cục</td><td>Trần là đánh đổi trợ năng: bỏ trần nếu Owner muốn, khi đó phải sửa bố cục</td></tr>
+  <tr><td>iOS dùng chữ hệ thống thay Roboto (tiêu đề serif giữ nguyên)</td><td>Chữ quen mắt như app iPhone khác</td><td>Xem ảnh <code>05-fonts.png</code> do giả lập iOS chụp rồi mới quyết (Windows không có chữ này)</td></tr>
+</table>
+
+<h2>Rà soát bản vẽ</h2>
+<table>
+  <tr><th>Mục</th><th>Kết quả</th></tr>
+  <tr><td>Khách mới</td><td>Không bị hỏi quyền hay thêm bước nào trước khi tập: đạt</td></tr>
+  <tr><td>Người tập đều</td><td>Từ Cá nhân tới bật nhắc: 3 chạm (hàng, chọn, Bật) cộng hộp quyền: đạt</td></tr>
+  <tr><td>Người đang đau, thận trọng</td><td>Câu nhắc không thúc ép, không hứa kết quả; đường "Tôi đang đau" không đổi: đạt</td></tr>
+  <tr><td>Giáo viên, Owner</td><td>Không đổi màn nhân sự. Owner cần chấp nhận đánh đổi ở mục 2</td></tr>
+  <tr><td>Truy cập</td><td>Vùng chạm ≥ 44 px khi code, trạng thái có chữ chứ không chỉ màu; nhãn đọc màn hình: cần đo</td></tr>
+  <tr><td>Hiệu năng</td><td>Plugin nhắc chỉ có trong app cài, nạp khi mở màn này; bản lưu bài đọc chỉ chữ: cần đo dung lượng gói và máy Air1 Ultra</td></tr>
+  <tr><td>Dữ liệu và bảo mật</td><td>Giờ nhắc nằm trên máy; bài đọc là nội dung công khai. Android cần quyền thông báo (13 trở lên), phải cập nhật bản khai Data safety và trang quyền riêng tư nếu có chữ liên quan. Mức R2</td></tr>
+</table>
+</body>
+</html>

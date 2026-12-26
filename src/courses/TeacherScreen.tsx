@@ -10,6 +10,7 @@ import { portraitPublicBucket } from "../../supabase/functions/_shared/teacherPo
 import { certificatePublicBucket } from "../../supabase/functions/_shared/teacherCertificateContract";
 import { lessonThumbnailUrl } from "./lessonThumbnail";
 import { formatMessage, type AppLocale, type MessageKey } from "../i18n";
+import { youtubeEmbedSrc } from "./youtubeEmbed";
 
 // Wave B3 (Owner 29/11, mock approved on the B4 canvas): the teacher page a learner opens from a course. Only what the published
 // snapshot holds: the Owner-approved profile text, the verify badge, the certificates the teacher chose to show (slice C3, Owner 2/12)
@@ -133,7 +134,7 @@ export function TeacherPageView({ teacher: t, courses, active = true, onOpenCour
     {t.expertise.length > 0 && <ul className="mcy-teacher-chips" aria-label={tt(locale, "teacher.expertiseAria")}>{t.expertise.map(e => <li key={e}>{expertiseLabel(e)}</li>)}</ul>}
     {t.intro_video_id && <div className="mcy-teacher-video" data-testid="teacher-video">
       {videoOpen
-        ? <iframe title={tt(locale, "teacher.introVideoTitle", { name: t.name })} src={`https://www.youtube-nocookie.com/embed/${t.intro_video_id}?autoplay=1&playsinline=1&rel=0&modestbranding=1`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
+        ? <iframe title={tt(locale, "teacher.introVideoTitle", { name: t.name })} src={youtubeEmbedSrc(t.intro_video_id, "autoplay=1&playsinline=1&rel=0&modestbranding=1")} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
         : <button type="button" onClick={() => setVideoOpen(true)}>{thumb && <img src={thumb} alt="" loading="lazy" decoding="async" draggable={false} referrerPolicy="no-referrer" />}<span><PlayIcon aria-hidden="true" />{tt(locale, "teacher.introVideo")}</span></button>}
     </div>}
     {certificates.length > 0 && <section className="mcy-teacher-section" aria-labelledby="teacher-certs-heading" data-testid="teacher-certificates">

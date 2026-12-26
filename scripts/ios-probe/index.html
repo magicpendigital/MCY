@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>MCY iOS video probe (CI only, never shipped)</title>
+  <style>
+    body { margin: 0; padding: env(safe-area-inset-top) 12px 12px; font: 13px/1.4 -apple-system, sans-serif; background: #fffcf7; color: #283d31; }
+    h4 { margin: 8px 0 4px; }
+    iframe { display: block; width: 82%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+    pre { margin: 4px 0; white-space: pre-wrap; word-break: break-all; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <pre id="origin"></pre>
+  <h4>A. nhúng thẳng (cách web và Android đang dùng)</h4>
+  <iframe id="direct" title="direct" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <pre id="direct-log"></pre>
+  <h4>B. qua player.html, điều khiển bằng YT.Player như app</h4>
+  <iframe id="page" title="page" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <pre id="page-log"></pre>
+  <script>
+    // B is what the installed app does: the frame is public/player.html with the video in the fragment, and the official
+    // IFrame API (youtubeProgress.ts) attaches to it. The workflow serves that page over https on the runner.
+    var first = "rWl5ySBsrG0", second = "KtMlgK2cjsU";
+    document.getElementById("origin").textContent = "origin " + window.location.origin;
+    function logger(id) {
+      var box = document.getElementById(id), seen = {};
+      return function (line) { if (!seen[line]) { seen[line] = true; box.textContent += line + " · "; } };
+    }
+    var sayDirect = logger("direct-log"), sayPage = logger("page-log");
+    var direct = document.getElementById("direct"), page = document.getElementById("page");
+    direct.src = "https://www.youtube-nocookie.com/embed/" + first + "?autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1&origin=" + encodeURIComponent(window.location.origin);
+    // The same question the app asks on load (youtubeEmbed.ts): only the real page answers it.
+    window.addEventListener("message", function (event) { if (event.source === page.contentWindow && event.data === "mcy-player") sayPage("trang trả lời"); });
+    page.addEventListener("load", function () { page.contentWindow.postMessage("mcy-player?", "https://localhost:8443"); });
+    page.src = "https://localhost:8443/player.html?enablejsapi=1#v=" + first;
+    window.onYouTubeIframeAPIReady = function () {
+      var states = { "-1": "unstarted", "0": "ended", "1": "PLAYING", "2": "paused", "3": "buffering", "5": "cued" };
+      function watch(frame, say, then) {
+        var player = new YT.Player(frame, { events: {
+          onReady: function () {
+            say("onReady");
+            player.playVideo();
+            setInterval(function () { if (player.getCurrentTime() > 1) say("thời gian chạy > 1s (" + Math.round(player.getDuration()) + "s)"); }, 1000);
+            if (then) setTimeout(function () { then(player); }, 15000);
+          },
+          onStateChange: function (event) { say("state " + (states[event.data] || event.data)); },
+          onError: function (event) { say("onError " + event.data); }
+        } });
+      }
+      watch(direct, sayDirect);
+      watch(page, sayPage, function (player) {
+        sayPage("đổi bài");
+        player.loadVideoById(second);
+        setTimeout(function () { sayPage("bài đang tải " + player.getVideoData().video_id); }, 8000);
+      });
+    };
+    var api = document.createElement("script");
+    api.src = "https://www.youtube.com/iframe_api";
+    api.onerror = function () { sayDirect("iframe_api blocked"); };
+    document.head.appendChild(api);
+  </script>
+</body>
+</html>

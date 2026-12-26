@@ -22,6 +22,7 @@ import { checkinInviteEligible, inviteShownInThisRun, loadChutMemory, markInvite
 import { checkinCanSave } from "./checkinSave";
 import { CheckinPainNotice } from "./CheckinPainNotice";
 import { trackMeasure } from "../../measure/measure";
+import { hapticSelect } from "../../app/haptics";
 
 // One screen for everyone: body areas or one overall state, then find lessons or save the check-in.
 // Energy and minutes stay in the model (older records keep them) but are no longer asked; a saved check-in sends energy as null.
@@ -56,6 +57,7 @@ export function CheckinScreen() {
     setEditingStoredSide(storedSide);
     setSuggestedSide(preferredSide ?? current?.side ?? "unspecified");
     setEditing(region);
+    hapticSelect();
   };
   const closeRegion = () => { setEditing(null); setEditingStoredSide(undefined); setSuggestedSide(undefined); };
   const saveObservation = (observation: Observation) => setState(previous => {

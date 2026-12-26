@@ -1,0 +1,109 @@
+name: MCY iOS simulator
+
+# Builds the iOS app on a macOS runner and runs it in the simulator, because the team has no Mac or iOS 16+ iPhone.
+# A simulator result is not a device result: report real-iPhone checks as CHƯA CHẠY.
+# Uses no secrets and signs nothing.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'capacitor.config.ts'
+      - 'package.json'
+      - 'scripts/ios-probe/**'
+      - 'public/player.*'
+      - 'vercel.json'
+      - '.github/workflows/ios-simulator.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync ios
+      - name: Build for the simulator (unsigned)
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Boot an iPhone simulator
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone 17 \(' | grep -oE '[0-9A-F-]{36}')
+          test -n "$DEVICE"
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+      - name: Launch the app and take screenshots
+        run: |
+          mkdir -p shots
+          APP=build/ios/Build/Products/Debug-iphonesimulator/App.app
+          BUNDLE=com.magicpendigital.motchutyoga
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl launch "$DEVICE" "$BUNDLE"
+          sleep 1
+          xcrun simctl io "$DEVICE" screenshot shots/01-launch.png
+          sleep 20
+          xcrun simctl io "$DEVICE" screenshot shots/02-first-screen.png
+          xcrun simctl terminate "$DEVICE" "$BUNDLE"
+          sleep 2
+          xcrun simctl io "$DEVICE" screenshot shots/03-home-screen-icon.png
+      - name: Probe YouTube playback from the app origin
+        run: |
+          APP=build/ios/Build/Products/Debug-iphonesimulator/App.app
+          BUNDLE=com.magicpendigital.motchutyoga
+          # Replaces the web page inside this throwaway simulator build only.
+          cp scripts/ios-probe/index.html "$APP/public/index.html"
+          # The iOS app plays videos through public/player.html. Serve that page over https from this runner, with a
+          # certificate only this throwaway simulator trusts, so the real page and headers are tested before they are live.
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -keyout "$RUNNER_TEMP/key.pem" \
+            -out "$RUNNER_TEMP/cert.pem" -addext 'subjectAltName=DNS:localhost' -addext 'extendedKeyUsage=serverAuth'
+          xcrun simctl keychain "$DEVICE" add-root-cert "$RUNNER_TEMP/cert.pem"
+          node scripts/ios-probe/serve.mjs "$RUNNER_TEMP/key.pem" "$RUNNER_TEMP/cert.pem" > "$RUNNER_TEMP/serve.log" 2>&1 &
+          # Node needs a few seconds to start on a cold runner: retry until the port answers.
+          curl --retry 30 --retry-delay 1 --retry-connrefused --fail --silent --show-error --cacert "$RUNNER_TEMP/cert.pem" -o /dev/null -D - https://localhost:8443/player.html \
+            || { cat "$RUNNER_TEMP/serve.log"; exit 1; }
+          xcrun simctl uninstall "$DEVICE" "$BUNDLE"
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl launch "$DEVICE" "$BUNDLE"
+          sleep 45
+          xcrun simctl io "$DEVICE" screenshot shots/04-youtube-probe.png
+      - name: Compare Roboto with the iOS system font
+        run: |
+          APP=build/ios/Build/Products/Debug-iphonesimulator/App.app
+          BUNDLE=com.magicpendigital.motchutyoga
+          cp scripts/ios-probe/fonts.html "$APP/public/index.html"
+          for F in roboto-latin-400 roboto-vietnamese-400 roboto-latin-700 roboto-vietnamese-700; do
+            cp "node_modules/@fontsource/roboto/files/$F-normal.woff2" "$APP/public/"
+          done
+          for F in source-serif-4-latin-400 source-serif-4-vietnamese-400; do
+            cp "node_modules/@fontsource/source-serif-4/files/$F-normal.woff2" "$APP/public/"
+          done
+          xcrun simctl uninstall "$DEVICE" "$BUNDLE"
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl launch "$DEVICE" "$BUNDLE"
+          sleep 10
+          xcrun simctl io "$DEVICE" screenshot shots/05-fonts.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ios-simulator-screenshots
+          path: shots/
+          retention-days: 14

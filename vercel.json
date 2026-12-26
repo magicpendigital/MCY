@@ -22,6 +22,12 @@
       "has": [{ "type": "query", "key": "workspace" }],
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }, { "key": "X-Frame-Options", "value": "DENY" }]
     },
+    {
+      "source": "/player.html",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com; frame-ancestors capacitor://localhost; base-uri 'none'; form-action 'none'" }
+      ]
+    },
     { "source": "/staff.html", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }, { "key": "X-Frame-Options", "value": "DENY" }] },
     { "source": "/auth/callback", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }, { "key": "X-Frame-Options", "value": "DENY" }] },
     {

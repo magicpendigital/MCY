@@ -30,6 +30,8 @@ Quy ước: "Mã hóa khi truyền" = HTTPS tới Supabase/Vercel. Bên xử lý
 | 20 | Vị trí, danh bạ, lịch, âm thanh, tệp, SMS, lịch sử duyệt, thông tin tài chính, ID quảng cáo | Không | — | — | — | — | — | `AndroidManifest.xml`: chỉ `uses-permission INTERNET` (đã đọc dòng 47); không SDK quảng cáo. **Đọc lại manifest gộp của AAB cuối** (chưa kiểm) |
 | 21 | Báo lỗi/crash tự động | Không có SDK báo lỗi (theo hồ sơ Play); chưa tự kiểm lại | — | — | — | — | — | Hồ sơ Play 1.3 "Chẩn đoán". **[CHƯA KIỂM: grep `package.json`, `android/app/build.gradle` tìm SDK crash/analytics]** |
 
+**Cập nhật 25/12/2026:** nhánh iOS/Android thêm rung nhẹ (`@capacitor/haptics`), nên bản Android kế tiếp có thêm quyền thường `android.permission.VIBRATE` (không hỏi người dùng, không thu thập dữ liệu). Câu "chỉ có `INTERNET`" ở dòng 2 và 20 đúng tới RC1, không còn đúng từ bản có thay đổi này: đọc lại manifest gộp trước khi khai.
+
 ## 2. Phần "Bảo mật" của biểu mẫu
 - Mã hóa khi truyền: Có (HTTPS). Căn cứ: các URL Supabase/Vercel; **chưa kiểm** bằng bắt gói.
 - Cách yêu cầu xóa: (a) trong ứng dụng: Cá nhân → Bảo mật tài khoản → Xóa tài khoản; Cá nhân → Quyền riêng tư và đồng ý → Xóa dữ liệu đã lưu (xóa một phần, không xóa tài khoản); (b) URL `https://motchutyoga.magicpendigital.com/delete-account.html` (miền Production còn chờ quyết B1/B2). Căn cứ: `privacy.html` mục 5; `delete-account.html`.

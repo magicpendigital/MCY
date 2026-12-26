@@ -1,0 +1,51 @@
+// The iOS project cannot be built on the team's machines, so the settings a store upload depends on are locked here.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const plist = read("ios/App/App/Info.plist");
+const project = read("ios/App/App.xcodeproj/project.pbxproj");
+const value = key => plist.match(new RegExp(`<key>${key}</key>\\s*<(?:string>([^<]*)</string|(true|false)/)`))?.slice(1).find(Boolean);
+
+test("iOS 1.0 is iPhone only, Vietnamese, light appearance, arm64", () => {
+  assert.equal([...project.matchAll(/TARGETED_DEVICE_FAMILY = ([^;]+);/g)].every(match => match[1] === "1"), true);
+  assert.equal(value("CFBundleDevelopmentRegion"), "vi");
+  assert.equal(value("UIUserInterfaceStyle"), "Light");
+  assert.match(plist, /<key>UIRequiredDeviceCapabilities<\/key>\s*<array>\s*<string>arm64<\/string>/);
+  assert.doesNotMatch(plist, /~ipad/);
+});
+
+test("the share card photo has camera and photo-library reasons, so iOS does not kill the app", () => {
+  // <input type="file" accept="image/*"> offers "Take Photo"; saving the card offers "Save Image".
+  assert.ok(value("NSCameraUsageDescription")?.length > 10);
+  assert.ok(value("NSPhotoLibraryAddUsageDescription")?.length > 10);
+});
+
+test("the privacy manifest is bundled and declares no tracking", () => {
+  const manifest = read("ios/App/App/PrivacyInfo.xcprivacy");
+  assert.match(manifest, /<key>NSPrivacyTracking<\/key>\s*<false\/>/);
+  assert.match(manifest, /NSPrivacyAccessedAPICategoryFileTimestamp/);
+  assert.match(project, /PrivacyInfo\.xcprivacy in Resources \*\/,/);
+});
+
+test("every Capacitor plugin in package.json is linked into the iOS package", () => {
+  const swift = read("ios/App/CapApp-SPM/Package.swift");
+  const { dependencies } = JSON.parse(read("package.json"));
+  const platform = new Set(["@capacitor/android", "@capacitor/core", "@capacitor/ios"]);
+  for (const name of Object.keys(dependencies).filter(name => name.startsWith("@capacitor/") && !platform.has(name))) {
+    assert.ok(swift.includes(`node_modules/${name}"`), `${name} is missing from Package.swift: run npx cap sync ios`);
+  }
+  assert.doesNotMatch(swift, /\\/, "Package.swift paths must use forward slashes (cap sync on Windows)");
+});
+
+test("the CI probe page is never part of the app", () => {
+  assert.doesNotMatch(read("index.html"), /ios-probe/);
+  assert.doesNotMatch(read("capacitor.config.ts"), /ios-probe/);
+});
+
+test("the Android launcher icon has a themed layer", () => {
+  for (const name of ["ic_launcher", "ic_launcher_round"]) {
+    assert.match(read(`android/app/src/main/res/mipmap-anydpi-v26/${name}.xml`), /<monochrome android:drawable="@drawable\/ic_launcher_monochrome"\/>/);
+  }
+});
