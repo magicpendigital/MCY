@@ -129,10 +129,14 @@ const vercel = JSON.parse(read("vercel.json"));
 const rule = source => vercel.headers.find(entry => entry.source === source && !entry.has);
 const headerOf = (entry, key) => entry?.headers.find(header => header.key.toLowerCase() === key.toLowerCase())?.value;
 
-test("vercel.json keeps the public addresses: two rewrites, no cleanUrls, no redirects", () => {
+test("vercel.json keeps the public addresses: the sign-in, tap and reading-page rewrites, no cleanUrls, no redirects", () => {
   assert.deepEqual(vercel.rewrites, [
     { source: "/auth/callback", destination: "/" },
     { source: "/tap/:topic", destination: "/tap/:topic.html" },
+    // Reading lessons on the web (plans/active/2026-12-25-bai-doc-web.md): rendered by api/bai-doc.js, checked in tests/reading-web.test.mjs.
+    { source: "/bai-doc", destination: "/api/bai-doc" },
+    { source: "/bai-doc/:id", destination: "/api/bai-doc?id=:id" },
+    { source: "/sitemap-bai-doc.xml", destination: "/api/bai-doc?view=sitemap" },
   ]);
   for (const key of ["cleanUrls", "trailingSlash", "redirects", "routes"]) assert.equal(vercel[key], undefined, key);
 });

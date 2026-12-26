@@ -1,9 +1,12 @@
 {
-  "buildCommand": "npm run build",
+  "buildCommand": "npm run build && node scripts/copy-web-page-fonts.mjs",
   "outputDirectory": "dist/client",
   "rewrites": [
     { "source": "/auth/callback", "destination": "/" },
-    { "source": "/tap/:topic", "destination": "/tap/:topic.html" }
+    { "source": "/tap/:topic", "destination": "/tap/:topic.html" },
+    { "source": "/bai-doc", "destination": "/api/bai-doc" },
+    { "source": "/bai-doc/:id", "destination": "/api/bai-doc?id=:id" },
+    { "source": "/sitemap-bai-doc.xml", "destination": "/api/bai-doc?view=sitemap" }
   ],
   "headers": [
     {

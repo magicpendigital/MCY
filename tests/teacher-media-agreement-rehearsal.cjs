@@ -2,7 +2,7 @@
 // 20261127031613_teacher_control_plane_rpcs.sql (which creates mcy_teacher_accept_own_invite, unchanged on staging since), and then
 // the teacher media agreement draft migration 20261222024433_teacher_media_agreement.sql LAST, with fictional users
 // (example.test addresses, fake hashes). Checks: what it adds and that it widens nothing; effective privileges (TRUNCATE and PUBLIC
-// included); the stored text and its server-computed hash equal the shared contract; the activation switch OFF keeps the old
+// included); the stored 0.1 text and its server-computed hash are the frozen 0.1 text; the activation switch OFF keeps the old
 // behaviour and ON refuses a new activation without part A of the current version; every actor (invitee, teacher, Owner, learner,
 // stranger, wrong address); agree / withdraw / withdraw A takes B / no-op / replay / stale version / text change; append-only rows
 // and the account-deletion cascade; the Owner list; the audit carries role, scope and version only; the drift guard; the write
@@ -85,7 +85,7 @@ async function fixture() {
 }
 
 const svc = async (db, sql, args = []) => { await db.exec('set role service_role;'); try { return (await db.query(sql, args)).rows[0].v; } finally { await db.exec('reset role;'); } };
-// The text hash the screen of this build showed (the shared contract's constant); the version 0.1 text hash.
+// The version 0.1 text hash, the one the 0.1 screen showed (frozen).
 const TEXT_HASH = 'b6b1331f07432234cc115fbfeb38d93149b55288f6f0ad5ee4600d4111cc02d7';
 const record = (db, actor, hash, event, a, b, source = 'personal', request = crypto.randomUUID(), version = V1, textHash = TEXT_HASH) =>
   svc(db, 'select public.mcy_teacher_agreement_record($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9::uuid) as v', [actor, hash, event, version, textHash, a, b, source, request]);
@@ -169,17 +169,15 @@ test('the candidate adds three private tables and service-only RPCs, and widens 
   } finally { await db.close(); }
 });
 
-test('the stored text and its server-computed hash are exactly the shared contract', async () => {
-  const c = await loadContract();
+// This chain ends at 0.1. The shared contract has moved on (0.2, reading-web-rehearsal.cjs checks it against its migration), so the
+// 0.1 text is pinned here by its frozen hash.
+test('the stored 0.1 text and its server-computed hash are exactly the frozen 0.1 text', async () => {
   const { db } = await fixture();
   try {
     const v = await one(db, `select body, text_hash from private.mcy_teacher_agreement_versions where version_id=$1`, [V1]);
-    const canonical = c.teacherMediaAgreementCanonicalText();
-    assert.equal(v.body, canonical);
+    const canonical = v.body;
     assert.equal(v.text_hash, crypto.createHash('sha256').update(canonical, 'utf8').digest('hex'));
-    assert.equal(v.text_hash, c.TEACHER_MEDIA_AGREEMENT_TEXT_HASH);
-    assert.equal(TEXT_HASH, c.TEACHER_MEDIA_AGREEMENT_TEXT_HASH, 'the rehearsal sends the build hash');
-    assert.equal(c.TEACHER_MEDIA_AGREEMENT_VERSION, V1);
+    assert.equal(v.text_hash, TEXT_HASH, 'the rehearsal sends the 0.1 hash');
     assert.equal((await one(db, 'select version_id from private.mcy_teacher_agreement_current')).version_id, V1);
     // A version never changes, is never deleted, and its hash cannot be supplied by the writer.
     await denied(() => db.query(`update private.mcy_teacher_agreement_versions set body=body||'x' where version_id=$1`, [V1]), '42501');
@@ -253,7 +251,7 @@ test('teacher: agree, add B, refuse dropping B by agreeing, withdraw B, withdraw
   const { db } = await fixture();
   try {
     assert.deepEqual(await status(db, T), { status: 'none', part_a: false, part_b: false, agreed_version: null, current_version: V1,
-      current_text_hash: (await loadContract()).TEACHER_MEDIA_AGREEMENT_TEXT_HASH, required: false, last_event_at: null });
+      current_text_hash: TEXT_HASH, required: false, last_event_at: null });
     let r = await record(db, T, null, 'agree', true, false, 'first_screen', req(30));
     assert.deepEqual([r.changed, r.agreement.status, r.agreement.part_a, r.agreement.part_b], [true, 'agreed_a', true, false]);
     r = await record(db, T, null, 'agree', true, false, 'first_screen', req(30));

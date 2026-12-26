@@ -32,6 +32,11 @@ verify_jwt = false
 [functions.mcy-measure]
 verify_jwt = false
 
+# Reading lessons on the web (plans/active/2026-12-25-bai-doc-web.md): the fourth public function. GET only, no input, returns only what
+# the public lesson pages show (published lessons with a second web switch and the author's consent). Not deployed until the Owner asks.
+[functions.reading-web]
+verify_jwt = false
+
 [functions.learner-practice]
 verify_jwt = true
 
