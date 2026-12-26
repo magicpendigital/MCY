@@ -47,13 +47,14 @@ test("the migration's guard: service role only, security definer, empty search_p
 test("which actions are guarded, and for whom", () => {
   for (const action of ["save_draft", "save_content", "submit_content", "profile_save", "profile_submit", "profile_save_send",
     "portrait_begin", "portrait_finish", "certificate_begin", "certificate_finish", "certificate_redacted_begin",
-    "certificate_redacted_finish", "live_session_save", "live_proposal_save"]) {
+    "certificate_redacted_finish", "live_session_save", "live_proposal_save", "create_reading_unit"]) {
     assert.deepEqual(mediaAgreementTarget(action, { teacherId: OTHER_ID, itemId: "t-x" }), SELF, `${action}: always the caller, never a body id`);
   }
   assert.deepEqual(mediaAgreementTarget("certificate_public_set", { show: true }), SELF);
   assert.equal(mediaAgreementTarget("certificate_public_set", { show: false }), null, "hiding a certificate is a withdrawal");
   assert.deepEqual(mediaAgreementTarget("set_visibility", { itemId: "t-lesson-1", visible: true }), { subjectId: null, itemId: "t-lesson-1" });
   assert.equal(mediaAgreementTarget("set_visibility", { itemId: "t-lesson-1", visible: false }), null, "hiding a lesson stays possible");
+  assert.equal(mediaAgreementTarget("discard_draft", { itemId: "reading-x" }), null, "removing a draft stays possible");
   assert.equal(mediaAgreementTarget("set_visibility", { itemId: "Bad Id", visible: true }), null, "an invalid id is left to the handler's 400");
   assert.deepEqual(mediaAgreementTarget("review_content", { itemId: "t-lesson-1", decision: "approved" }), { subjectId: null, itemId: "t-lesson-1" });
   for (const decision of ["changes_requested", "withdrawn"]) assert.equal(mediaAgreementTarget("review_content", { itemId: "t-lesson-1", decision }), null);

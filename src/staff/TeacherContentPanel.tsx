@@ -9,19 +9,22 @@ import { LessonLabelsSummary } from "./LessonLabelsSummary";
 import { HelpToggle } from "./TeacherGuide";
 import { CourseWizard, blankCourse, guidanceOf, guidanceProblem, guidanceToText, validLocalCourse, type CourseChoice, type CourseForm, type CourseStep } from "./CourseWizard";
 import { TeacherHome, type HomeRow } from "./TeacherHome";
-import { ReadingEditor, type ReadingChoice } from "./ReadingEditor";
+import { ReadingEditor, blankReading, type ReadingChoice } from "./ReadingEditor";
+import { AiDialog } from "./AiDialog";
+import { newId } from "../compat";
 import { ReadingUnitPreview } from "./ReadingUnitPreview";
 import type { ReadingUnitContent } from "../../supabase/functions/_shared/readingUnitCandidates";
 import { readLocal, removeLocal } from "./localDraft";
 import { READ_ONLY_REASON, ReadOnlyReason, readOnlyProps } from "./TeacherAgreementNotices";
 import { announceAgreementRequired } from "./teacherAgreementApi";
 import "./owner.css";
+import "./owner-ai.css";
 import "./teacher-wave-a.css";
 
 // A teacher's own video lessons (phase 3): write, save a new version, send it to the Owner, read the Owner's notes. The teacher
 // sees and edits only their own lessons; the Owner decides whether and where anything shows in the app. The name shown with a
 // lesson comes from the activated teacher profile, never from what is typed here.
-type Row = { item_id: string; kind: string; author_kind?: string; author_label: string | null; seq: number; title: string; status: "draft" | "submitted"; labels_missing?: unknown; review: { decision: "pending" | "approved" | "changes_requested" | "withdrawn"; revision: number } };
+type Row = { item_id: string; kind: string; origin?: string; approved_seq?: number | null; author_kind?: string; author_label: string | null; seq: number; title: string; status: "draft" | "submitted"; labels_missing?: unknown; review: { decision: "pending" | "approved" | "changes_requested" | "withdrawn"; revision: number } };
 type Version = { item_id: string; kind?: string; seq: number; latest_seq: number; title: string; payload: Record<string, unknown>; status: "draft" | "submitted"; review: { decision: string } };
 type Note = { seq: number; note: string; at: string };
 // Wave A (Owner 29/11): a lesson is written in the four-step LessonWizard and a course in the four-step CourseWizard; both keep
@@ -41,9 +44,18 @@ const errorText: Record<string, string> = {
   course_input: "Khóa cần tên, mô tả và ít nhất một bài video của bạn.",
   content_item_not_found: "Không tìm thấy bài này.",
   youtube_input: "Chưa nhận ra video YouTube. Dán link của video (ví dụ youtube.com/watch?v=… hoặc youtu.be/…) hoặc mã 11 ký tự.",
+  // Board BD-5: new reading lessons and dropping drafts that were never sent.
+  reading_unit_limit_reached: "Bạn đã đạt giới hạn số bài. Liên hệ Owner nếu cần thêm.",
+  reading_create_disabled: "Chưa tạo được bài đọc mới lúc này. Liên hệ Owner.",
+  draft_already_sent: "Bản này đã gửi Owner nên không xóa được. Bạn có thể nhờ Owner tắt bài.",
+  content_was_shown: "Bài này đã từng hiện cho học viên nên không xóa được. Bạn có thể nhờ Owner tắt bài.",
   // TM10: the server's agreement guard refused the write; nothing was saved and what was typed stays in the editor.
   media_agreement_required: READ_ONLY_REASON,
 };
+// A save that can safely be pressed again (the server keeps one lesson per request) says so instead of locking the screen.
+const unsentText = "Kiểm tra mạng rồi thử lại. Chữ bạn đã gõ vẫn còn trên màn.";
+const unremovedText = "Chưa xóa được. Chưa mất gì cả. Kiểm tra mạng rồi thử lại.";
+type ReadingState = { allowed: boolean; authorName: string | null; count: number; limit: number };
 // W1 / T1 (Owner 28/11): the server's tracking answer for the teacher's own items. Never names the reviewer.
 type Track = { item_id: string; kind: string; shown_seq: number | null; on_app: boolean; history: { event: "submit" | "review"; seq: number | null; at: string; decision?: string }[]; courses: { item_id: string; title: string | null; own: boolean; shown: boolean }[] };
 const validTrack = (t: unknown): t is Track => !!t && typeof t === "object" && typeof (t as Track).item_id === "string" && typeof (t as Track).on_app === "boolean"
@@ -56,7 +68,7 @@ const statusLabel = (r: { status: Row["status"]; review: { decision: string } })
 
 // `readOnly` (board TM3, Owner 21/12): the teacher has not agreed to part A of the image agreement. Creating, editing, sending and resuming
 // are switched off here with the reason shown; the server guard refuses the same writes (409 media_agreement_required, mapped to the reason).
-export default function TeacherContentPanel({ userId, view = "lessons", onView = () => undefined, readOnly = false }: { userId: string; view?: TeacherView; onView?: (view: TeacherView | "guide") => void; readOnly?: boolean }) {
+export default function TeacherContentPanel({ userId, view = "lessons", active = true, onView = () => undefined, readOnly = false }: { userId: string; view?: TeacherView; active?: boolean; onView?: (view: TeacherView | "guide") => void; readOnly?: boolean }) {
   const [tracking, setTracking] = useState<Map<string, Track> | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [tab, setTab] = useState<"content" | "tracking">("content");
@@ -73,17 +85,22 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [courseWork, setCourseWork] = useState<Work<CourseForm, CourseStep> | null>(null);
-  // E2 (Owner 30/11): a reading unit the teacher owns is edited, never created; the editor holds the version being edited.
-  const [readingWork, setReadingWork] = useState<{ unit: ReadingUnitContent; title: string; id: string; seq: number; approved: boolean; nonce: number } | null>(null);
+  // E2 (Owner 30/11): the editor holds the version being edited. A new lesson (board BD-5) has a requestId and no id yet.
+  const [readingWork, setReadingWork] = useState<{ unit: ReadingUnitContent; title: string; id: string; seq: number; approved: boolean; nonce: number; requestId?: string } | null>(null);
+  // Null until a server that knows these actions answers: then nothing new shows.
+  const [readingState, setReadingState] = useState<ReadingState | null>(null);
+  const [discarding, setDiscarding] = useState<Row | null>(null);
+  const [role, setRole] = useState("");
+  const failedCode = useRef("");
   const refreshLocal = () => { setLocalLesson(readLocalLesson(userId)); setLocalCourse(readLocal(userId, "course", validLocalCourse)); };
   const pending = useRef(false);
   const generation = useRef(0);
   const account = useRef(userId); account.current = userId;
   const kindOf = (v: Version) => v.kind ?? rows?.find(r => r.item_id === v.item_id)?.kind ?? "video_lesson";
 
-  const call = useCallback(async (body: Record<string, unknown>, write: boolean) => {
+  const call = useCallback(async (body: Record<string, unknown>, write: boolean, retrySafe?: string) => {
     if (pending.current) return null;
-    pending.current = true; setBusy(true); setError("");
+    pending.current = true; setBusy(true); setError(""); failedCode.current = "";
     const tick = ++generation.current, actor = userId;
     const valid = () => tick === generation.current && account.current === actor;
     try {
@@ -97,14 +114,17 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
         if (response instanceof Response) { try { code = (await response.clone().json()).error ?? ""; } catch { /* unknown */ } }
         if (!valid()) return null;
         announceAgreementRequired(code);
+        failedCode.current = errorText[code] ? code : "unknown";
         if (errorText[code]) { setError(errorText[code]); if (code === "content_conflict") setStale(true); return null; }
+        if (retrySafe) { setError(retrySafe); return null; }
         if (write) setStale(true);
         setError(write ? "Chưa xác định thao tác đã được lưu hay chưa. Tải lại để đối chiếu; không tự gửi lại." : "Chưa đọc được dữ liệu từ máy chủ. Thử tải lại.");
         return null;
       }
       return (data ?? {}) as Record<string, unknown>;
     } catch {
-      if (valid()) { if (write) setStale(true); setError("Chưa kết nối được máy chủ."); }
+      failedCode.current = "unknown";
+      if (valid()) { if (write && !retrySafe) setStale(true); setError(retrySafe ?? "Chưa kết nối được máy chủ."); }
       return null;
     } finally { if (valid()) { pending.current = false; setBusy(false); } }
   }, [userId]);
@@ -137,6 +157,17 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     } catch { /* notes stay unknown */ }
     if (account.current === actor) setOwnerNotes(found);
   }, [userId]);
+  // Read silently: an older server refuses the action, and the screen stays as it was.
+  const loadReadingState = useCallback(async () => {
+    const actor = userId;
+    try {
+      const client = await getAccountBoundSupabaseClient(actor);
+      const { data, error: failure } = await client.functions.invoke("owner-control-plane", { body: { action: "reading_new_state" } });
+      if (account.current !== actor) return;
+      const d = !failure && data && typeof data === "object" ? data as { allowed?: unknown; author_name?: unknown; count?: unknown; limit?: unknown } : null;
+      setReadingState(d && typeof d.allowed === "boolean" ? { allowed: d.allowed, authorName: typeof d.author_name === "string" ? d.author_name : null, count: Number(d.count) || 0, limit: Number(d.limit) || 0 } : null);
+    } catch { if (account.current === actor) setReadingState(null); }
+  }, [userId]);
   const loadList = useCallback(async () => {
     const data = await call({ action: "list_content" }, false);
     if (data && Array.isArray(data.items)) {
@@ -144,10 +175,13 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
       // (review and bulk review need it, and live in the Content Hub), so for the Owner role teacher-authored items are dropped here.
       const ownerView = data.role === "owner";
       const items = (data.items as Row[]).filter(r => (r.kind === "video_lesson" || r.kind === "course_group" || r.kind === "reading_unit") && !(ownerView && r.author_kind === "teacher"));
-      setRows(items); setStale(false); void loadTracking(); void loadOwnerNotes(items);
+      setRows(items); setRole(String(data.role)); setStale(false); void loadTracking(); void loadOwnerNotes(items);
     }
   }, [call, loadTracking, loadOwnerNotes]);
   useEffect(() => { void loadList(); return () => { generation.current++; pending.current = false; }; }, [userId, loadList]);
+  // Asked only on the two pages that offer a new reading lesson, and again after each list so the count stays right.
+  const needsReadingState = role === "teacher" && active && (view === "lessons" || view === "readings");
+  useEffect(() => { if (needsReadingState) void loadReadingState(); }, [needsReadingState, rows, loadReadingState]);
 
   const open = async (itemId: string, keepNotice = false, showTab: "content" | "tracking" = "content") => {
     if (!keepNotice) setNotice("");
@@ -205,8 +239,22 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     close(); setNotice(message); await loadList(); await open(receipt.item_id, true);
     return receipt.item_id;
   };
+  // Board BD-5: the lesson is created by the server. Pressing again after a lost answer writes to the same lesson.
+  const sendNewReading = async (unit: ReadingUnitContent, title: string, choice: ReadingChoice, requestId: string) => {
+    const saved = await call({ action: "create_reading_unit", title, payload: unit as unknown as Record<string, unknown>, requestId }, true, unsentText);
+    const receipt = saved?.receipt as { item_id?: string; seq?: number } | undefined;
+    if (!receipt || typeof receipt.item_id !== "string" || !Number.isInteger(receipt.seq)) return;
+    let message = "Đã lưu phiên bản mới (nháp). Owner chưa thấy cho tới khi bạn gửi.";
+    if (choice === "submit") {
+      const sent = await call({ action: "submit_content", itemId: receipt.item_id, expectedSeq: receipt.seq }, true, unsentText);
+      if (!sent?.receipt) return;
+      message = "Đã gửi Owner duyệt. Bài chưa hiện cho học viên. Khi Owner duyệt hoặc ghi chú, bạn thấy ở đây.";
+    }
+    setReadingWork(null); setNotice(message); await loadList(); await open(receipt.item_id, true);
+  };
   const sendReading = async (unit: ReadingUnitContent, title: string, choice: ReadingChoice) => {
     if (stale || readOnly || !readingWork) return;
+    if (readingWork.requestId) { await sendNewReading(unit, title, choice, readingWork.requestId); return; }
     const { id, seq } = readingWork;
     await commit("reading_unit", null, id, seq, title, unit as unknown as Record<string, unknown>, choice === "submit",
       (itemId, saved) => setReadingWork(w => w ? { ...w, id: itemId, seq: saved, nonce: ++nonce.current } : w), () => setReadingWork(null));
@@ -228,6 +276,42 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
   const resumeLesson = () => { if (readOnly) return; const d = readLocalLesson(userId); if (!d) { refreshLocal(); return; } setVersion(null); setCourseWork(null); setLessonWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("lessons"); };
   const resumeCourse = () => { if (readOnly) return; const d = readLocal(userId, "course", validLocalCourse); if (!d) { refreshLocal(); return; } setVersion(null); setLessonWork(null); setCourseWork({ initial: d.form, step: d.step, nonce: ++nonce.current }); setNotice(""); setError(""); onView("courses"); };
   const dropLocal = (name: "lesson" | "course") => { removeLocal(userId, name); refreshLocal(); };
+  const canWriteReading = readingState?.allowed === true;
+  const startReading = () => {
+    if (readOnly || !readingState?.allowed) return;
+    setNotice(""); setError("");
+    if (readingWork?.requestId) { onView("readings"); return; } // a new lesson being typed is never replaced
+    if (readingState.count >= readingState.limit) { setError(errorText.reading_unit_limit_reached); onView("readings"); return; }
+    setVersion(null); setLessonWork(null); setCourseWork(null);
+    setReadingWork({ unit: blankReading, title: "", id: "", seq: 0, approved: false, requestId: newId(), nonce: ++nonce.current }); onView("readings");
+  };
+  // The last version the teacher sent, so the screen can say what dropping the draft removes. Null when it cannot be known.
+  const sentSeqOf = (r: Row): number | null => {
+    if (r.seq === 1) return 0;
+    const history = tracking?.get(r.item_id)?.history;
+    const sent = Math.max(r.approved_seq ?? 0, ...(history ?? []).filter(h => h.event === "submit").map(h => h.seq ?? 0));
+    return history || sent ? sent : null;
+  };
+  const canDiscard = (r: Row) => readingState !== null && r.kind === "reading_unit" && r.status === "draft" && r.origin !== "imported";
+  const discard = async () => {
+    const row = discarding;
+    if (!row) return;
+    const done = await call({ action: "discard_draft", itemId: row.item_id, expectedSeq: row.seq }, true, unremovedText);
+    const code = failedCode.current;
+    setDiscarding(null);
+    const receipt = done?.receipt as { item_removed?: boolean; removed_versions?: number; latest_seq?: number } | undefined;
+    let message = receipt ? (receipt.item_removed ? "Đã bỏ nháp. Đã xóa 1 bài." : `Đã bỏ nháp. Đã xóa ${receipt.removed_versions} bản nháp; bản ${receipt.latest_seq} giữ nguyên.`) : "";
+    if (!receipt) {
+      if (code !== "unknown") return;
+      // The answer was lost: read the list before saying whether anything went.
+      const list = await call({ action: "list_content" }, false);
+      if (!list || !Array.isArray(list.items)) { setStale(true); setError("Chưa biết bản nháp đã được bỏ chưa. Tải lại để đối chiếu."); return; }
+      const now = (list.items as Row[]).find(x => x.item_id === row.item_id);
+      if (now && now.seq >= row.seq) { setError(unremovedText); return; }
+      message = "Đã bỏ nháp.";
+    }
+    setVersion(null); setReadingWork(null); setNotice(message); await loadList();
+  };
   const viewOf = (kind: string): TeacherView => kind === "course_group" ? "courses" : kind === "reading_unit" ? "readings" : "lessons";
   const fixItem = async (r: HomeRow) => { if (readOnly) return; onView(viewOf(r.kind)); const v = await open(r.item_id); if (v) edit(v); };
   const titleOf = (lessonId: string) => lessons.find(l => l.item_id === lessonId)?.title ?? lessonId;
@@ -262,7 +346,8 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     <div className="owner-row-head" aria-hidden="true"><span>Tên</span><span>Duyệt</span><span>Trên app</span></div>
     <ul className="owner-hub-list owner-hub-columns" aria-label={name}>{filtered(list).map(r => <li key={r.item_id}>
       <button type="button" aria-pressed={version?.item_id === r.item_id} disabled={busy} onClick={() => void open(r.item_id)}>
-        <strong>{r.title}{r.kind === "video_lesson" && tagOf(r) && <small className={`tw-row-tag${tagOf(r)?.complete ? "" : " is-waiting"}`} data-testid="row-labels-tag">{tagOf(r)?.text}</small>}</strong><span data-col="review">{reviewText(r)} · bản {r.seq}</span><span data-col="app">{appText(r)}</span></button></li>)}</ul>
+        <strong>{r.title}{r.kind === "video_lesson" && tagOf(r) && <small className={`tw-row-tag${tagOf(r)?.complete ? "" : " is-waiting"}`} data-testid="row-labels-tag">{tagOf(r)?.text}</small>}</strong><span data-col="review">{reviewText(r)} · bản {r.seq}</span><span data-col="app">{appText(r)}</span></button>
+      {canDiscard(r) && <button type="button" className="tw-row-discard" disabled={busy || stale} aria-label={`${(sentSeqOf(r) ?? 0) > 0 ? `Bỏ bản nháp ${r.seq}` : "Bỏ nháp"} · ${r.title}`} onClick={() => setDiscarding(r)}>{(sentSeqOf(r) ?? 0) > 0 ? `Bỏ bản nháp ${r.seq}` : "Bỏ nháp"}</button>}</li>)}</ul>
     {list.length > 0 && filtered(list).length === 0 && <p className="owner-hub-note">Không có mục nào ở trạng thái “{filterLabel[filter]}”.</p>}
   </>;
   const filterBox = <label className="owner-field owner-filter">Lọc theo trạng thái<select value={filter} onChange={e => setFilter(e.target.value as Filter)}>
@@ -279,7 +364,21 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     busy={busy} stale={stale} authorLabel={label} onError={setError} onSend={(c, choice) => void sendCourse(c, choice)} onClose={() => { setCourseWork(null); setError(""); refreshLocal(); }} /></>;
 
   const readingForm = readingWork && <ReadingEditor key={readingWork.nonce} initial={readingWork.unit} title={readingWork.title} seq={readingWork.seq} approved={readingWork.approved}
-    ownerNote={ownerNoteOf(readingWork.id)} busy={busy} stale={stale} onError={setError} onSend={(u, t, choice) => void sendReading(u, t, choice)} onClose={() => { setReadingWork(null); setError(""); }} />;
+    ownerNote={ownerNoteOf(readingWork.id)} busy={busy} stale={stale} create={readingWork.requestId ? { authorName: readingState?.authorName ?? label, failure: error } : undefined}
+    onError={setError} onSend={(u, t, choice) => void sendReading(u, t, choice)} onClose={() => { const wasNew = !!readingWork.requestId; setReadingWork(null); setError(""); if (wasNew) void loadList(); }} />;
+  const writingNew = view === "readings" && !!readingWork?.requestId;
+
+  // Board BD-5, "Bỏ nháp": the safe choice is first and has the focus.
+  const discardFloor = discarding ? sentSeqOf(discarding) : null;
+  const discardDialog = discarding && <AiDialog titleId="tw-discard-title" lock={busy} onCancel={() => setDiscarding(null)}
+    title={discardFloor ? `Bỏ bản nháp ${discarding.seq}?` : `Bỏ bản nháp “${discarding.title}”?`}>
+    <p>{discardFloor === 0 ? "Bài sẽ bị xóa khỏi hệ thống. Không khôi phục được."
+      : discardFloor === null ? "Chỉ những bản chưa gửi Owner bị xóa; nếu bài chưa gửi lần nào thì cả bài bị xóa. Không khôi phục được."
+      : `${discardFloor === discarding.seq - 1 ? `Chỉ bản ${discarding.seq} bị xóa.` : `Chỉ các bản nháp sau bản ${discardFloor} bị xóa.`} ${tracking?.get(discarding.item_id)?.on_app && tracking.get(discarding.item_id)?.shown_seq === discardFloor ? `Bản ${discardFloor} đang dùng giữ nguyên, người đọc không thấy thay đổi.` : `Bản ${discardFloor} đã gửi Owner giữ nguyên.`}`}</p>
+    <div className="ai-dialog-actions">
+      <button type="button" className="owner-primary tw-dialog-button" data-safe disabled={busy} onClick={() => setDiscarding(null)}>Giữ lại</button>
+      <button type="button" className="ai-btn-danger tw-dialog-button" disabled={busy} onClick={() => void discard()}>{discardFloor ? `Bỏ bản nháp ${discarding.seq}` : "Bỏ nháp"}</button></div>
+  </AiDialog>;
 
   const trackingDetail = <section aria-label="Theo dõi bài sau khi gửi">
     {!tracking ? <p className="owner-hub-note" data-testid="tracking-unavailable">Máy chủ chưa trả dữ liệu theo dõi (cần bản cập nhật máy chủ). Không đoán bài có đang hiện hay không.</p>
@@ -319,6 +418,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
           <LessonLabelsSummary payload={version.payload} audience="teacher" />
           <p className="owner-hub-note">Bài chỉ tới học viên khi nằm trong một khóa đã được Owner duyệt và bật hiển thị.{" "}
             <button type="button" disabled={busy || stale} {...readOnlyProps(readOnly, "tma-why-detail")} onClick={() => { if (readOnly) return; startCourse([version.item_id]); onView("courses"); }}>Tạo khóa với bài này</button></p></>}
+      {isReading && readingState && version.status !== "draft" && <p className="owner-hub-note" data-testid="reading-sent-note">{version.review.decision === "approved" ? "Owner đã duyệt. Owner quyết có hiện trong ứng dụng hay không. Muốn lên web: bạn đồng ý phần B, Owner bật “Trên web công khai”. " : ""}Bản này đã gửi Owner nên không xóa được. Bạn có thể nhờ Owner tắt bài.</p>}
       <section aria-label="Ghi chú của Owner"><h4>Ghi chú của Owner</h4>
         {notes.length === 0 ? <p className="owner-hub-note">Owner chưa có ghi chú cho bài này.</p> : <ul>{notes.map((n, i) => <li key={i}><strong>Phiên bản {n.seq}:</strong> {n.note}</li>)}</ul>}</section>
     </>}
@@ -348,12 +448,14 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
       onResumeLesson={resumeLesson} onResumeCourse={resumeCourse} onDropLocal={dropLocal} readOnly={readOnly} />}
     {view === "lessons" && <div className="owner-panel-heading"><div><h2>Bài video của tôi</h2>
       <p>Bạn soạn và gửi bài cho Owner duyệt. Owner quyết định bài có hiện trong ứng dụng hay không. Bạn chỉ thấy bài của chính mình.</p></div>
-      <button type="button" className="owner-primary" disabled={busy} {...readOnlyProps(readOnly, "tma-why-heading")} onClick={startLesson}>Soạn bài mới</button>{readOnly && <ReadOnlyReason id="tma-why-heading" />}</div>}
+      <span className="tw-todo-actions">{canWriteReading && <button type="button" className="tw-button" disabled={busy} {...readOnlyProps(readOnly, "tma-why-heading")} onClick={startReading}>Bài đọc mới</button>}
+      <button type="button" className="owner-primary" disabled={busy} {...readOnlyProps(readOnly, "tma-why-heading")} onClick={startLesson}>Soạn bài mới</button></span>{readOnly && <ReadOnlyReason id="tma-why-heading" />}</div>}
     {view === "courses" && <div className="owner-panel-heading"><div><h2>Khóa học của tôi</h2>
       <p>Gom các bài video của bạn thành một khóa miễn phí, theo thứ tự học. Khóa và từng bài trong khóa đều cần Owner duyệt và bật hiển thị; học viên chỉ thấy những bài đã duyệt.</p></div>
       <button type="button" className="owner-primary" disabled={busy || (!readOnly && lessons.length === 0)} {...readOnlyProps(readOnly, "tma-why-heading")} onClick={() => startCourse([])}>Tạo khóa mới</button>{readOnly && <ReadOnlyReason id="tma-why-heading" />}</div>}
     {view === "readings" && <div className="owner-panel-heading"><div><h2>Bài đọc của tôi</h2>
-      <p>Các bài đọc do bạn phụ trách. Bạn sửa chữ và thứ tự các bước, rồi gửi Owner duyệt. Bản đã duyệt đang hiện vẫn giữ nguyên cho tới khi Owner duyệt và bật bản mới. Bạn không tạo bài đọc mới ở đây.</p></div></div>}
+      <p>Các bài đọc do bạn phụ trách. {canWriteReading ? "Bạn viết bài mới hoặc sửa chữ và thứ tự các bước" : "Bạn sửa chữ và thứ tự các bước"}, rồi gửi Owner duyệt. Bản đã duyệt đang hiện vẫn giữ nguyên cho tới khi Owner duyệt và bật bản mới.{canWriteReading ? "" : " Bạn không tạo bài đọc mới ở đây."}</p></div>
+      {canWriteReading && !readingWork && <><button type="button" className="owner-primary" disabled={busy} {...readOnlyProps(readOnly, "tma-why-heading")} onClick={startReading}>Bài đọc mới</button>{readOnly && <ReadOnlyReason id="tma-why-heading" />}</>}</div>}
     {view === "tracking" && <div className="owner-panel-heading"><div><h2>Theo dõi</h2>
       <p>Bài và khóa của bạn sau khi gửi: kết quả duyệt, có đang hiện trong ứng dụng không, lần gửi gần nhất. Bấm tên để xem lịch sử.</p></div></div>}
     {view === "lessons" && <details className="owner-howto" open={rows !== null && lessons.length === 0}><summary>Cách đưa một bài video lên</summary>
@@ -367,7 +469,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
     {view === "courses" && localCard("course")}
     {view === "lessons" && <p className="owner-hub-note" data-testid="author-label">{label ? `Tên hiển thị với học viên: ${label} (lấy từ hồ sơ giảng viên đã kích hoạt của bạn). Học viên chỉ thấy tên khi bạn có ít nhất một chứng chỉ được Owner nhận.` : "Chưa có tên hiển thị: tên chỉ hiện khi hồ sơ giảng viên của bạn đã được kích hoạt và có ít nhất một chứng chỉ được Owner nhận."}</p>}
     {busy && <p role="status">Đang đối chiếu với máy chủ…</p>}
-    {error && <p className="owner-error" role="alert">{error}</p>}
+    {error && !writingNew && <p className="owner-error" role="alert">{error}</p>}
     {notice && <p className="owner-success" role="status">{notice}</p>}
     {stale && <p className="owner-inline-warning" role="alert">Cần tải lại trước khi lưu tiếp. <button type="button" onClick={() => { setError(""); void (async () => { await loadList(); if (version) await open(version.item_id); })(); }}>Tải lại</button></p>}
 
@@ -390,7 +492,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
 
     {view === "readings" && <div className={`owner-split${workOpen ? " is-open" : ""}${readingWork ? " is-wizard" : ""}`}>
       <div className="owner-split-list">
-        {rows && readings.length === 0 && <p className="owner-hub-note">Chưa có bài đọc nào được giao cho bạn.</p>}
+        {rows && readings.length === 0 && !readingWork && <p className="owner-hub-note">{canWriteReading ? "Bạn chưa có bài đọc nào. Bấm “Bài đọc mới” để bắt đầu." : "Chưa có bài đọc nào được giao cho bạn."}</p>}
         {readings.length > 0 && <>{filterBox}{listOf(readings, "Bài đọc của tôi")}</>}
       </div>
       {work}
@@ -404,5 +506,6 @@ export default function TeacherContentPanel({ userId, view = "lessons", onView =
             <th scope="row"><button type="button" disabled={busy} onClick={() => { onView(viewOf(r.kind)); void open(r.item_id, false, "tracking"); }}>{r.title}</button></th>
             <td>{r.kind === "course_group" ? "Khóa" : r.kind === "reading_unit" ? "Bài đọc" : "Bài"}</td><td>{reviewText(r)} · bản {r.seq}</td><td>{appText(r)}</td><td>{sent ? when(sent) : tracking ? "Chưa gửi" : "Chưa rõ"}</td></tr>; })}</tbody></table>}
     </>}
+    {discardDialog}
   </section>;
 }

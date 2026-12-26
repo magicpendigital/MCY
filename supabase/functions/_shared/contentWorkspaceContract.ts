@@ -1,5 +1,5 @@
 // Strict payload shapes for content saved through the workspace. The database stores any jsonb object of the right size;
-// this contract is what makes a saved version well-formed. Reading units are not authored here: they reach the store by import.
+// this contract is what makes a saved version well-formed. Reading units come from the import or from a teacher's new lesson (BD-5).
 export const contentKinds = ["video_lesson", "course_group", "reading_unit", "screen_text"] as const;
 export type ContentKind = typeof contentKinds[number];
 // Kinds a person can write through save_content; a teacher may write video lessons and courses, and new versions of a reading unit they own (the database enforces this too).
@@ -107,7 +107,9 @@ const readingKeys = ["unitId", "revision", "locale", "title", "intro", "audience
 const stepKeys = ["id", "order", "title", "body", "detail", "entry", "exit", "alternative", "stopCue", "mediaIds"];
 const stepId = /^[a-z0-9_-]{1,40}$/;
 export const readingLimits = { steps: 40, title: 200, body: 2000, other: 1500, listItems: 12, listItemLength: 500 } as const;
-const safeText = (v: unknown, min: number, max: number) => str(v, min, max) && !/[<>]/.test(v as string) && !/(https?:|www\.)/i.test(v as string);
+/** Text a learner reads carries no markup and no web address. The editor uses it to name the field that breaks the rule. */
+export const hasLinkOrTag = (text: string): boolean => /[<>]/.test(text) || /(https?:|www\.)/i.test(text);
+const safeText = (v: unknown, min: number, max: number) => str(v, min, max) && !hasLinkOrTag(v as string);
 // An optional text may be absent or an empty string (the registry writes "" for a step without an entry/exit pose).
 const optText = (v: unknown, max: number) => v === undefined || v === "" || safeText(v, 1, max);
 const textOrList = (v: unknown) => v === undefined || v === "" || safeText(v, 1, readingLimits.other) || (Array.isArray(v) && v.length <= readingLimits.listItems && v.every(t => safeText(t, 1, readingLimits.listItemLength)));
@@ -140,6 +142,15 @@ const same = (a: unknown, b: unknown): boolean => {
   if (plain(a) && plain(b)) { const ka = Object.keys(a).filter(k => a[k] !== undefined), kb = Object.keys(b).filter(k => b[k] !== undefined); return ka.length === kb.length && ka.every(k => same(a[k], b[k])); }
   return false;
 };
+
+// A new reading lesson (board BD-5): the teacher sends the text only. The id, revision, language and the (empty) media list are set
+// by the database, so a request that names any of them is refused, as is a step that points at media.
+export const newReadingKeys = ["title", "intro", "audience", "prerequisites", "preparation", "stopGuidance", "learningObjectives", "steps"];
+export function validNewReadingUnit(payload: unknown): boolean {
+  if (!plain(payload) || !onlyKeys(payload, newReadingKeys)) return false;
+  if (!Array.isArray(payload.steps) || payload.steps.some(s => !plain(s) || "mediaIds" in s || "entry" in s || "exit" in s)) return false;
+  return validReadingUnit({ ...payload, unitId: "new", revision: "r1", locale: "vi-VN", media: [] });
+}
 
 // What a new version of a reading unit may change compared with the version before it: the learner-facing text and the steps' order,
 // number and wording. Identity, language, production notes, the media list and every existing step's media/entry/exit stay as they were.

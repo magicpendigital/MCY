@@ -70,6 +70,7 @@ Các tệp `tests/*-rehearsal.cjs` dựng chuỗi migration của staging trong 
 | `teacher-profile-save-send-rehearsal.cjs` | PASS |  |
 | `teacher-public-pages-rehearsal.cjs` | PASS |  |
 | `teacher-reading-units-rehearsal.cjs` | PASS |  |
+| `teacher-reading-new-rehearsal.cjs` | PASS 11/11 (26/12/2026, Linux, PGlite) | Migration `20261226120000_teacher_reading_new.sql`, **chưa áp staging**: giảng viên tạo bài đọc mới, bỏ nháp chưa gửi, Owner xóa hẳn bài chưa từng hiện |
 | `teacher-tracking-rehearsal.cjs` | PASS |  |
 
 ## Giữ trang này đúng
