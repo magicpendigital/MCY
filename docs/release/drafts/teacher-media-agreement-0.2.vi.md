@@ -1,6 +1,6 @@
 # Thỏa thuận hình ảnh giảng viên — bản 0.2
 
-Trạng thái: **Owner duyệt câu thêm vào phần B trong chat 25/12/2026 ("Duyệt theo đề xuất", câu 3 của [phiếu trang bài đọc web](../../../plans/active/2026-12-25-bai-doc-web.md), bảng BD-3).** Phần còn lại giữ nguyên chữ 0.1 đã duyệt 21/12. Đã vào mã; migration `20261225180000_reading_web_publication.sql` **chưa áp**. Đây không phải ý kiến pháp lý: cần người có chuyên môn pháp lý đọc.
+Trạng thái: **Owner duyệt câu thêm vào phần B trong chat 25/12/2026 ("Duyệt theo đề xuất", câu 3 của [phiếu trang bài đọc web](../../../plans/active/2026-12-25-bai-doc-web.md), bảng BD-3).** Phần còn lại giữ nguyên chữ 0.1 đã duyệt 21/12. Đã vào mã; migration `20261226083959_reading_web_publication.sql` đã áp staging 26/12/2026 (bản 0.2 đang hiện hành). Đây không phải ý kiến pháp lý: cần người có chuyên môn pháp lý đọc.
 
 ## 1. Đổi gì so với 0.1
 

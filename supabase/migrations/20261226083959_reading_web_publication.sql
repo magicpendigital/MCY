@@ -1,6 +1,6 @@
 -- Reading lessons on the public web (plan plans/active/2026-12-25-bai-doc-web.md, step 3; Owner "Duyệt theo đề xuất" 25/12/2026,
--- boards BD-1..BD-4). NOT applied to staging yet: applying it, and deploying the Edge build that goes with it, each need the Owner's
--- request (skill mcy-supabase-rollout). Expand-only.
+-- boards BD-1..BD-4). APPLIED to staging mhumbczqrzutdnraafhs on 26/12/2026 on the Owner's request (remote version 20261226083959; apply
+-- content md5 cf160582af5730fcc8c3156e5c41c329 before this header edit), never `supabase db push`. Expand-only.
 --
 --   * private.mcy_reading_publication gets a second switch, web_visible (default off), dated by web_updated_at. Switching the app off
 --     switches the web off (trigger), so the web decision never outlives the app decision it was made on. A later review hides the

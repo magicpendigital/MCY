@@ -74,10 +74,10 @@ Owner 24/12: đưa bài đọc lên web, giảng viên soạn đứng tên. Owne
 - Câu 3: thêm câu về bài đọc trên web vào phần B của thỏa thuận (đề xuất).
 - Câu 4: thêm "Bài đọc mới" cho giảng viên (đề xuất) hay viết lại một bài cũ.
 - 4 chỉnh sửa bổ sung trên bản vẽ, Owner duyệt 25/12 (“Duyệt chỉnh sửa”); mã đối chiếu và sửa 26/12: lối “Mở ứng dụng” ở đầu trang bài trên điện thoại (từ 360 px), nhãn hình như trong ứng dụng, thứ tự lý do khi công tắc mờ (ứng dụng → đồng ý → tên), chữ khi giảng viên rút đồng ý.
-- Áp migration, triển khai Edge, gộp: **Owner yêu cầu cả ba ngày 26/12** (gộp khi CI xanh). Chưa làm bước nào: phiên đám mây chưa triển khai được Edge.
+- Áp migration, triển khai Edge, gộp: **Owner yêu cầu cả ba ngày 26/12** (gộp khi CI xanh). **Đã làm đủ ngày 26/12** (mục Progress).
 
 ## 13. Thứ tự bật (làm liền một lượt)
-1. Áp migration `20261225180000` lên staging (đọc lại quyền, đổi tên tệp theo phiên bản remote).
+1. Áp migration (nay là `20261226083959`) lên staging (đọc lại quyền, đổi tên tệp theo phiên bản remote).
 2. Triển khai Edge `teacher-control-plane`, `owner-control-plane`, `teacher-collaboration`, `reading-web`.
 3. Gộp PR 32 (web cập nhật). Giữa bước 1 và 3 màn thỏa thuận giảng viên báo chưa tải được; học viên không bị ảnh hưởng.
 
@@ -88,6 +88,7 @@ Ngay trước bước 1: đếm lại bản ghi đồng ý (25/12 là 0). Nếu 
 Trước bài đầu tiên lên web: rà mục giảng viên trong `public/privacy.html` (Owner ra lệnh riêng).
 
 ## Progress
+- 26/12: áp migration (remote `20261226083959`, nội dung khớp md5; bản thỏa thuận hiện hành 0.2; 0 bản ghi đồng ý), Owner triển khai `owner-control-plane` v60, `teacher-control-plane` v20, `teacher-collaboration` v21, `reading-web` v1, gộp PR 32 (`d9231bb`). Gọi không đăng nhập: ba hàm 401, `reading-web` 200 danh sách rỗng.
 - [x] 1 (25/12)
 - [x] 2 (25/12)
 - [x] 3 (25/12, chưa áp)
