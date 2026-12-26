@@ -1,6 +1,6 @@
 import type { OwnerControlPlaneDependencies } from "./ownerControlPlane.ts";
 import { reviewChecks } from "./contentReviewContract.ts";
-import { authorableKinds, readingEditProblem, validDisplayConfig, validPayload, validNewReadingUnit } from "./contentWorkspaceContract.ts";
+import { authorableKinds, readingEditProblem, validDisplayConfig, validPayload, validNewReadingUnit, contentByteLimit, hasLinkOrTag, newReadingBytes, storedBytes } from "./contentWorkspaceContract.ts";
 import { readingUnitCandidates } from "./readingUnitCandidates.ts";
 import { videoCatalogItems } from "./videoCatalogCandidates.ts";
 import { publishSnapshotConverging, republishSnapshot, type SnapshotSource } from "./contentPublication.ts";
@@ -145,7 +145,8 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
   }
   if (action === "create_reading_unit") {
     if (typeof payload.title !== "string" || payload.title.trim().length < 1 || payload.title.length > 200 || typeof payload.requestId !== "string" || !uuid.test(payload.requestId)
-      || !validNewReadingUnit(payload.payload) || JSON.stringify(payload.payload).length > 20000) return { status: 400, body: { error: "invalid_content" } };
+      || hasLinkOrTag(payload.title) || !validNewReadingUnit(payload.payload) || JSON.stringify(payload.payload).length > 20000
+      || newReadingBytes(payload.payload as Record<string, unknown>, payload.title.trim()) > contentByteLimit) return { status: 400, body: { error: "invalid_content" } };
     const { data, error } = await server.rpc("mcy_reading_unit_create", { p_actor_id: actor, p_title: payload.title.trim(), p_payload: payload.payload, p_request_id: payload.requestId });
     return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data, published: false } };
   }
@@ -165,7 +166,8 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
     if (typeof kind !== "string" || !authorableKinds.includes(kind as never) || typeof payload.title !== "string" || payload.title.trim().length < 1 || payload.title.length > 200
       || !natural(payload.expectedSeq, 0)
       || (payload.itemId !== undefined && payload.itemId !== null && (typeof payload.itemId !== "string" || !itemId.test(payload.itemId)))
-      || !validPayload(kind, payload.payload) || JSON.stringify(payload.payload).length > 20000) return { status: 400, body: { error: "invalid_content" } };
+      || !validPayload(kind, payload.payload) || JSON.stringify(payload.payload).length > 20000
+      || storedBytes(payload.payload) > contentByteLimit || (kind === "reading_unit" && hasLinkOrTag(String(payload.title)))) return { status: 400, body: { error: "invalid_content" } };
     // A reading unit is only ever edited here (the import or create_reading_unit makes it). A new version may change the text and the
     // steps' order and number; identity, language, the media list and the existing steps' media stay as the previous version had them.
     if (kind === "reading_unit") {

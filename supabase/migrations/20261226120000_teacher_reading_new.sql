@@ -86,11 +86,25 @@ $$;
 -- 5. RPCs.
 create function public.mcy_reading_create_state(p_actor_id uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare r text;
+declare r text; sent jsonb; shown jsonb;
 begin
   r := private.mcy_content_review_actor(p_actor_id);
-  if r <> 'teacher' or not private.mcy_reading_create_enabled() then return pg_catalog.jsonb_build_object('allowed', false); end if;
-  return pg_catalog.jsonb_build_object('allowed', true,
+  if r <> 'teacher' then return pg_catalog.jsonb_build_object('allowed', false); end if;
+  -- The last version of each own lesson that reached the Owner, so the screen can say what dropping a draft removes.
+  select coalesce(pg_catalog.jsonb_object_agg(x.item_id, x.seq), '{}'::jsonb) into sent from (
+    select v.item_id, pg_catalog.max(v.seq) as seq from private.mcy_content_versions v
+    join private.mcy_content_items i on i.item_id = v.item_id
+    where i.kind = 'reading_unit' and i.author_kind = 'teacher' and i.author_id = p_actor_id and v.status = 'submitted'
+    group by v.item_id) x;
+  -- And the version readers have now, if any.
+  select coalesce(pg_catalog.jsonb_object_agg(x.item_id, x.seq), '{}'::jsonb) into shown from (
+    select v.item_id, pg_catalog.max(v.seq) as seq from private.mcy_content_versions v
+    join private.mcy_content_items i on i.item_id = v.item_id
+    join private.mcy_reading_publication p on p.candidate_id = v.item_id and p.content_version = v.content_hash and (p.visible or p.web_visible)
+    where i.kind = 'reading_unit' and i.author_kind = 'teacher' and i.author_id = p_actor_id and v.status = 'submitted'
+    group by v.item_id) x;
+  if not private.mcy_reading_create_enabled() then return pg_catalog.jsonb_build_object('allowed', false, 'sent', sent, 'shown', shown); end if;
+  return pg_catalog.jsonb_build_object('allowed', true, 'sent', sent, 'shown', shown,
     'author_name', (select nullif(pg_catalog.btrim(t.public_name), '') from public.teachers t where t.user_id = p_actor_id and t.active),
     'count', (select pg_catalog.count(*) from private.mcy_content_items i where i.kind = 'reading_unit' and i.author_kind = 'teacher' and i.author_id = p_actor_id),
     'limit', private.mcy_reading_unit_limit());
@@ -103,7 +117,7 @@ begin
   r := private.mcy_content_review_actor(p_actor_id);
   if r <> 'teacher' then raise exception using errcode = '42501', message = 'content_kind_not_allowed'; end if;
   if p_request_id is null or p_title is null or pg_catalog.length(pg_catalog.btrim(p_title)) not between 1 and 200
-     or p_payload is null or pg_catalog.jsonb_typeof(p_payload) <> 'object' or pg_catalog.octet_length(p_payload::text) > 24000
+     or p_payload is null or pg_catalog.jsonb_typeof(p_payload) <> 'object'
      or pg_catalog.jsonb_typeof(p_payload->'steps') is distinct from 'array'
      or pg_catalog.jsonb_array_length(p_payload->'steps') not between 1 and 40
      or coalesce(p_payload->'stopGuidance', '""'::jsonb) in ('""'::jsonb, '[]'::jsonb, 'null'::jsonb)
@@ -120,6 +134,8 @@ begin
     where e.actor_id = p_actor_id and e.kind = 'save' and e.payload->>'request_id' = p_request_id::text limit 1;
   id := coalesce(prior, private.mcy_content_prefix('reading_unit') || pg_catalog.substr(pg_catalog.replace(pg_catalog.gen_random_uuid()::text, '-', ''), 1, 16));
   body := p_payload || pg_catalog.jsonb_build_object('unitId', id, 'revision', 'r1', 'locale', 'vi-VN', 'media', '[]'::jsonb, 'title', pg_catalog.btrim(p_title));
+  -- The same limit a later save applies to the stored text.
+  if pg_catalog.octet_length(body::text) > 24000 then raise exception using errcode = '22023', message = 'invalid_content'; end if;
   if prior is not null then
     select coalesce(pg_catalog.max(v.seq), 0) into cur from private.mcy_content_versions v where v.item_id = prior;
     return public.mcy_content_save_version(p_actor_id, prior, 'reading_unit', p_title, body, cur);
@@ -181,6 +197,11 @@ begin
   get diagnostics removed = row_count;
   perform pg_catalog.set_config('mcy.content_remove', '', true);
   if whole then
+    -- What the Owner may have attached to a draft they had not been sent (never shown: checked above).
+    delete from private.mcy_content_share_events e where e.item_id = p_item_id;
+    delete from private.mcy_content_shares s where s.item_id = p_item_id;
+    delete from private.mcy_content_expert_review x where x.item_id = p_item_id;
+    delete from private.mcy_content_visibility c where c.item_id = p_item_id;
     delete from private.mcy_content_items i where i.item_id = p_item_id;
   end if;
   insert into private.mcy_content_events(actor_id, item_id, seq, kind, payload)

@@ -76,6 +76,10 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 | 6 | Đo thật: tốc độ trang có hình, dung lượng kho trước và sau, hình trên điện thoại Android và iPhone cũ, TalkBack (CHƯA CHẠY cho tới khi làm) | Owner + agent | M |
 | 7 | Áp migration, triển khai Edge, gộp từng PR: mỗi việc cần lệnh riêng của Owner | Owner ra lệnh, agent làm | S |
 
+### Rà độc lập PR A (26/12)
+Đã sửa: chữ bài mới bị mất khi chuyển trang hoặc bấm “Đóng”; giới hạn độ dài theo byte; hộp “Bỏ nháp” nêu đúng bản đã gửi; không gọi bài đã gửi là nháp; bỏ nháp được bài Owner đã ẩn; tên bài chứa đường link bị từ chối; bản sửa bị trả về chữ cũ khi gửi lỗi (tìm thêm khi sửa).
+Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên một thẻ cũ mở sẵn của chính giảng viên đó có thể gửi chữ mới hơn chữ đang hiện trên thẻ. Owner vẫn duyệt đúng chữ đã gửi.
+
 ### Khác với BD-5 (Owner cần xem, 26/12)
 - Ứng dụng có hai trang "Bài video của tôi" và "Bài đọc của tôi", không phải một danh sách chung; nút video giữ tên "Soạn bài mới", dòng bài không đổi thành "Bài đọc · bản N".
 - Màn "Bài đọc mới" có đủ các ô của màn "Sửa bài đọc" (hình vẽ lược Mục tiêu, Điều kiện, Chi tiết thêm).

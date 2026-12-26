@@ -288,6 +288,9 @@ test('create_reading_unit refuses identity, media, links and incomplete text bef
     createReading({ payload: newUnit({ steps: [{ id: 's1', order: 1, title: 'Bước', body: 'Chữ', mediaIds: [] }] }) }),
     createReading({ payload: newUnit({ steps: [{ id: 's1', order: 1, title: 'Bước', body: 'Xem https://vi-du.test' }] }) }),
     createReading({ payload: newUnit({ intro: '<b>đậm</b>' }) }),
+    createReading({ title: '<b>đậm</b>' }), createReading({ title: 'Xem www.vi-du.test' }),
+    // under 20000 characters, but over the 24000 bytes the database stores
+    createReading({ payload: newUnit({ steps: Array.from({ length: 8 }, (_, n) => ({ id: `s${n}`, order: n + 1, title: 'Bước', body: 'ữ'.repeat(1100) })) }) }),
   ];
   for (const body of bad) { const h = harness(); const r = await h.run(body); assert.equal(r.status, 400, JSON.stringify(body)); assert.equal(h.calls.length, 0); }
 });

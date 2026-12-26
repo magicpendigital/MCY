@@ -59,7 +59,7 @@ const fails = (run, code, message) => assert.rejects(run, error => error.code ==
 test('the switch is off after the migration and creating is refused until the Owner turns it on', async () => {
   const db = await fixture({ on: false });
   try {
-    assert.deepEqual(await state(db, T), { allowed: false });
+    assert.deepEqual(await state(db, T), { allowed: false, sent: {}, shown: {} });
     await fails(create(db, T), '42501', 'reading_create_disabled');
     assert.equal(await count(db, 'select count(*) as n from private.mcy_content_items'), 0);
   } finally { await db.close(); }
@@ -68,7 +68,7 @@ test('the switch is off after the migration and creating is refused until the Ow
 test('an active teacher creates a lesson in their own name; the database sets the identity', async () => {
   const db = await fixture();
   try {
-    assert.deepEqual(await state(db, T), { allowed: true, author_name: 'Fictional Teacher Lan', count: 0, limit: 30 });
+    assert.deepEqual(await state(db, T), { allowed: true, author_name: 'Fictional Teacher Lan', count: 0, limit: 30, sent: {}, shown: {} });
     assert.deepEqual(await state(db, O), { allowed: false });
     const made = await create(db, T, crypto.randomUUID(), '  Thở khi ngồi  ');
     assert.match(made.item_id, /^reading-[0-9a-f]{16}$/);
@@ -216,6 +216,38 @@ test('imported and saved lessons count as shown; other kinds are refused', async
       values('reading-moved',1,$1,'Bài nhập','{}'::jsonb,'draft','imported',$2)`, ['b'.repeat(64), T]);
     await fails(discard(db, T, 'reading-moved', 1), 'PT409', 'content_was_shown');
     assert.equal(await versions(db, 'reading-moved'), 1); assert.equal(await versions(db, made.item_id), 1);
+  } finally { await db.close(); }
+});
+
+test('the state says which version was sent and which one readers have, to its own teacher only', async () => {
+  const db = await fixture();
+  try {
+    const made = await create(db, T);
+    await submit(db, T, made.item_id, 1);
+    const unit = await approve(db, made.item_id);
+    await setApp(db, unit, true);
+    await save(db, T, made.item_id, 1);
+    await submit(db, T, made.item_id, 2);
+    await save(db, T, made.item_id, 2, 'Bài thử', 'Sửa lần hai.');
+    const mine = await state(db, T);
+    assert.deepEqual(mine.sent, { [made.item_id]: 2 }); assert.deepEqual(mine.shown, { [made.item_id]: 1 });
+    assert.deepEqual((await state(db, U)).sent, {});
+    // Still answered with the switch off, because dropping a draft stays possible.
+    await db.query(`update private.feature_flags set enabled = false where flag_key = 'teacher_reading_create'`);
+    assert.deepEqual(await state(db, T), { allowed: false, sent: { [made.item_id]: 2 }, shown: { [made.item_id]: 1 } });
+    assert.equal((await discard(db, T, made.item_id, 3)).latest_seq, 2);
+  } finally { await db.close(); }
+});
+
+test('a never shown lesson can be dropped even after the Owner hid or shared it; the stored size limit holds on create', async () => {
+  const db = await fixture();
+  try {
+    const made = await create(db, T);
+    await db.query('insert into private.mcy_content_visibility(item_id,content_hash,visible,updated_by) select item_id,content_hash,false,$2 from private.mcy_content_versions where item_id = $1', [made.item_id, O]);
+    assert.equal((await discard(db, T, made.item_id, 1)).item_removed, true);
+    const long = { ...body(), steps: Array.from({ length: 8 }, (_, n) => ({ id: `s${n}`, order: n + 1, title: 'Bước', body: 'ữ'.repeat(1100) })) };
+    await fails(create(db, T, crypto.randomUUID(), 'Bài dài', long), '22023', 'invalid_content');
+    assert.equal(await count(db, 'select count(*) as n from private.mcy_content_items'), 0);
   } finally { await db.close(); }
 });
 

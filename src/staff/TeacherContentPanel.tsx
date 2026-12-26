@@ -9,7 +9,7 @@ import { LessonLabelsSummary } from "./LessonLabelsSummary";
 import { HelpToggle } from "./TeacherGuide";
 import { CourseWizard, blankCourse, guidanceOf, guidanceProblem, guidanceToText, validLocalCourse, type CourseChoice, type CourseForm, type CourseStep } from "./CourseWizard";
 import { TeacherHome, type HomeRow } from "./TeacherHome";
-import { ReadingEditor, blankReading, type ReadingChoice } from "./ReadingEditor";
+import { ReadingEditor, blankReading, hasTypedText, type ReadingChoice, type ReadingDraft } from "./ReadingEditor";
 import { AiDialog } from "./AiDialog";
 import { newId } from "../compat";
 import { ReadingUnitPreview } from "./ReadingUnitPreview";
@@ -55,7 +55,7 @@ const errorText: Record<string, string> = {
 // A save that can safely be pressed again (the server keeps one lesson per request) says so instead of locking the screen.
 const unsentText = "Kiểm tra mạng rồi thử lại. Chữ bạn đã gõ vẫn còn trên màn.";
 const unremovedText = "Chưa xóa được. Chưa mất gì cả. Kiểm tra mạng rồi thử lại.";
-type ReadingState = { allowed: boolean; authorName: string | null; count: number; limit: number };
+type ReadingState = { allowed: boolean; authorName: string | null; count: number; limit: number; sent: Record<string, number>; shown: Record<string, number> };
 // W1 / T1 (Owner 28/11): the server's tracking answer for the teacher's own items. Never names the reviewer.
 type Track = { item_id: string; kind: string; shown_seq: number | null; on_app: boolean; history: { event: "submit" | "review"; seq: number | null; at: string; decision?: string }[]; courses: { item_id: string; title: string | null; own: boolean; shown: boolean }[] };
 const validTrack = (t: unknown): t is Track => !!t && typeof t === "object" && typeof (t as Track).item_id === "string" && typeof (t as Track).on_app === "boolean"
@@ -80,6 +80,11 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
   const [localCourse, setLocalCourse] = useState(() => readLocal(userId, "course", validLocalCourse));
   const [ownerNotes, setOwnerNotes] = useState<Map<string, string>>(new Map());
   const nonce = useRef(0);
+  // Text typed in the reading editor, and the new lesson it belongs to. Both live only until the page is reloaded.
+  const drafts = useRef(new Map<string, ReadingDraft>());
+  const newLesson = useRef<{ requestId: string; created: string | null } | null>(null);
+  const forgetNewLesson = () => { if (newLesson.current) drafts.current.delete(newLesson.current.requestId); newLesson.current = null; };
+  useEffect(() => () => { drafts.current.clear(); newLesson.current = null; }, [userId]);
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
   const [error, setError] = useState("");
@@ -164,8 +169,9 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
       const client = await getAccountBoundSupabaseClient(actor);
       const { data, error: failure } = await client.functions.invoke("owner-control-plane", { body: { action: "reading_new_state" } });
       if (account.current !== actor) return;
-      const d = !failure && data && typeof data === "object" ? data as { allowed?: unknown; author_name?: unknown; count?: unknown; limit?: unknown } : null;
-      setReadingState(d && typeof d.allowed === "boolean" ? { allowed: d.allowed, authorName: typeof d.author_name === "string" ? d.author_name : null, count: Number(d.count) || 0, limit: Number(d.limit) || 0 } : null);
+      const d = !failure && data && typeof data === "object" ? data as { allowed?: unknown; author_name?: unknown; count?: unknown; limit?: unknown; sent?: unknown; shown?: unknown } : null;
+      const seqs = (value: unknown) => Object.fromEntries(Object.entries(value && typeof value === "object" ? value : {}).filter(([, seq]) => Number.isInteger(seq))) as Record<string, number>;
+      setReadingState(d && typeof d.allowed === "boolean" ? { allowed: d.allowed, authorName: typeof d.author_name === "string" ? d.author_name : null, count: Number(d.count) || 0, limit: Number(d.limit) || 0, sent: seqs(d.sent), shown: seqs(d.shown) } : null);
     } catch { if (account.current === actor) setReadingState(null); }
   }, [userId]);
   const loadList = useCallback(async () => {
@@ -185,7 +191,9 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
 
   const open = async (itemId: string, keepNotice = false, showTab: "content" | "tracking" = "content") => {
     if (!keepNotice) setNotice("");
-    setLessonWork(null); setCourseWork(null); setReadingWork(null); setTab(showTab);
+    // Looking at a video or a course keeps the reading editor; opening a reading lesson replaces it (a new one stays kept).
+    const kind = rows?.find(r => r.item_id === itemId)?.kind;
+    setLessonWork(null); setCourseWork(null); if (kind !== "video_lesson" && kind !== "course_group") setReadingWork(null); setTab(showTab);
     const data = await call({ action: "read_content", itemId }, false);
     const read = data && data.version ? data.version as Version : null;
     if (read) setVersion(read);
@@ -242,22 +250,26 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
   // Board BD-5: the lesson is created by the server. Pressing again after a lost answer writes to the same lesson.
   const sendNewReading = async (unit: ReadingUnitContent, title: string, choice: ReadingChoice, requestId: string) => {
     const saved = await call({ action: "create_reading_unit", title, payload: unit as unknown as Record<string, unknown>, requestId }, true, unsentText);
-    const receipt = saved?.receipt as { item_id?: string; seq?: number } | undefined;
+    const receipt = saved?.receipt as { item_id?: string; seq?: number; status?: string } | undefined;
     if (!receipt || typeof receipt.item_id !== "string" || !Number.isInteger(receipt.seq)) return;
-    let message = "Đã lưu phiên bản mới (nháp). Owner chưa thấy cho tới khi bạn gửi.";
-    if (choice === "submit") {
+    if (newLesson.current) newLesson.current.created = receipt.item_id;
+    // An earlier "Lưu và gửi" whose answer was lost: the server already has this text in the Owner's queue.
+    const sentAlready = receipt.status === "submitted";
+    const sentMessage = "Đã gửi Owner duyệt. Bài chưa hiện cho học viên. Khi Owner duyệt hoặc ghi chú, bạn thấy ở đây.";
+    let message = sentAlready ? sentMessage : "Đã lưu phiên bản mới (nháp). Owner chưa thấy cho tới khi bạn gửi.";
+    if (choice === "submit" && !sentAlready) {
       const sent = await call({ action: "submit_content", itemId: receipt.item_id, expectedSeq: receipt.seq }, true, unsentText);
       if (!sent?.receipt) return;
-      message = "Đã gửi Owner duyệt. Bài chưa hiện cho học viên. Khi Owner duyệt hoặc ghi chú, bạn thấy ở đây.";
+      message = sentMessage;
     }
-    setReadingWork(null); setNotice(message); await loadList(); await open(receipt.item_id, true);
+    forgetNewLesson(); setReadingWork(null); setNotice(message); await loadList(); await open(receipt.item_id, true);
   };
   const sendReading = async (unit: ReadingUnitContent, title: string, choice: ReadingChoice) => {
     if (stale || readOnly || !readingWork) return;
     if (readingWork.requestId) { await sendNewReading(unit, title, choice, readingWork.requestId); return; }
     const { id, seq } = readingWork;
     await commit("reading_unit", null, id, seq, title, unit as unknown as Record<string, unknown>, choice === "submit",
-      (itemId, saved) => setReadingWork(w => w ? { ...w, id: itemId, seq: saved, nonce: ++nonce.current } : w), () => setReadingWork(null));
+      (itemId, saved) => setReadingWork(w => w ? { ...w, unit, title, id: itemId, seq: saved, nonce: ++nonce.current } : w), () => setReadingWork(null));
   };
   const submitOnly = async () => {
     if (!version || readOnly) return;
@@ -281,17 +293,13 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
     if (readOnly || !readingState?.allowed) return;
     setNotice(""); setError("");
     if (readingWork?.requestId) { onView("readings"); return; } // a new lesson being typed is never replaced
-    if (readingState.count >= readingState.limit) { setError(errorText.reading_unit_limit_reached); onView("readings"); return; }
+    if (!newLesson.current && readingState.count >= readingState.limit) { setError(errorText.reading_unit_limit_reached); onView("readings"); return; }
     setVersion(null); setLessonWork(null); setCourseWork(null);
-    setReadingWork({ unit: blankReading, title: "", id: "", seq: 0, approved: false, requestId: newId(), nonce: ++nonce.current }); onView("readings");
+    newLesson.current ??= { requestId: newId(), created: null }; // closed with text in it: the same lesson comes back
+    setReadingWork({ unit: blankReading, title: "", id: "", seq: 0, approved: false, requestId: newLesson.current.requestId, nonce: ++nonce.current }); onView("readings");
   };
   // The last version the teacher sent, so the screen can say what dropping the draft removes. Null when it cannot be known.
-  const sentSeqOf = (r: Row): number | null => {
-    if (r.seq === 1) return 0;
-    const history = tracking?.get(r.item_id)?.history;
-    const sent = Math.max(r.approved_seq ?? 0, ...(history ?? []).filter(h => h.event === "submit").map(h => h.seq ?? 0));
-    return history || sent ? sent : null;
-  };
+  const sentSeqOf = (r: Row): number | null => r.seq === 1 ? 0 : readingState ? readingState.sent[r.item_id] ?? 0 : null;
   const canDiscard = (r: Row) => readingState !== null && r.kind === "reading_unit" && r.status === "draft" && r.origin !== "imported";
   const discard = async () => {
     const row = discarding;
@@ -310,7 +318,9 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
       if (now && now.seq >= row.seq) { setError(unremovedText); return; }
       message = "Đã bỏ nháp.";
     }
-    setVersion(null); setReadingWork(null); setNotice(message); await loadList();
+    const droppedNew = newLesson.current?.created === row.item_id;
+    if (droppedNew) forgetNewLesson();
+    setVersion(null); setReadingWork(w => w && (w.id === row.item_id || (droppedNew && w.requestId)) ? null : w); setNotice(message); await loadList();
   };
   const viewOf = (kind: string): TeacherView => kind === "course_group" ? "courses" : kind === "reading_unit" ? "readings" : "lessons";
   const fixItem = async (r: HomeRow) => { if (readOnly) return; onView(viewOf(r.kind)); const v = await open(r.item_id); if (v) edit(v); };
@@ -329,7 +339,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
     return "Chưa hiện";
   };
   const filtered = (list: Row[]) => filter === "all" ? list : list.filter(r => bucketOf(r) === filter);
-  const showDetail = !!version && !lessonWork && !courseWork && !readingWork && (view === "courses" ? isCourse : view === "readings" ? isReading : view === "lessons" ? !isCourse && !isReading : false);
+  const showDetail = !!version && !lessonWork && !courseWork && !(readingWork && view === "readings") && (view === "courses" ? isCourse : view === "readings" ? isReading : view === "lessons" ? !isCourse && !isReading : false);
   const workOpen = view === "lessons" ? !!lessonWork || showDetail : view === "courses" ? !!courseWork || showDetail : view === "readings" ? !!readingWork || showDetail : false;
   const workRef = useRef<HTMLDivElement>(null);
   const workKey = `${view}|${lessonWork ? lessonWork.nonce : ""}|${courseWork ? courseWork.nonce : ""}|${readingWork ? readingWork.nonce : ""}|${version?.item_id ?? ""}`;
@@ -363,9 +373,20 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
   const courseForm = courseWork && <>{editBanner(courseWork.initial.id, version?.item_id === courseWork.initial.id && version.review.decision === "approved")}<CourseWizard key={courseWork.nonce} userId={userId} initial={courseWork.initial} initialStep={courseWork.step} lessons={lessons} statusLabel={statusLabel}
     busy={busy} stale={stale} authorLabel={label} onError={setError} onSend={(c, choice) => void sendCourse(c, choice)} onClose={() => { setCourseWork(null); setError(""); refreshLocal(); }} /></>;
 
-  const readingForm = readingWork && <ReadingEditor key={readingWork.nonce} initial={readingWork.unit} title={readingWork.title} seq={readingWork.seq} approved={readingWork.approved}
+  const draftKey = readingWork?.requestId ?? `edit-${readingWork?.nonce}`;
+  const closeReading = () => {
+    const held = readingWork?.requestId ? newLesson.current : null;
+    setReadingWork(null); setError("");
+    if (!held) return;
+    const typed = drafts.current.get(held.requestId);
+    // Once the server holds the lesson it is in the list; before that, "Đóng" must not lose what was typed.
+    if (!held.created && typed && hasTypedText(typed)) setNotice("Đã đóng. Chữ bạn đã gõ được giữ tới khi tải lại trang: bấm “Bài đọc mới” để viết tiếp.");
+    else forgetNewLesson();
+    void loadList();
+  };
+  const readingForm = readingWork && <ReadingEditor key={readingWork.nonce} kept={drafts.current.get(draftKey)} onDraft={d => drafts.current.set(draftKey, d)} initial={readingWork.unit} title={readingWork.title} seq={readingWork.seq} approved={readingWork.approved}
     ownerNote={ownerNoteOf(readingWork.id)} busy={busy} stale={stale} create={readingWork.requestId ? { authorName: readingState?.authorName ?? label, failure: error } : undefined}
-    onError={setError} onSend={(u, t, choice) => void sendReading(u, t, choice)} onClose={() => { const wasNew = !!readingWork.requestId; setReadingWork(null); setError(""); if (wasNew) void loadList(); }} />;
+    onError={setError} onSend={(u, t, choice) => void sendReading(u, t, choice)} onClose={closeReading} />;
   const writingNew = view === "readings" && !!readingWork?.requestId;
 
   // Board BD-5, "Bỏ nháp": the safe choice is first and has the focus.
@@ -374,7 +395,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
     title={discardFloor ? `Bỏ bản nháp ${discarding.seq}?` : `Bỏ bản nháp “${discarding.title}”?`}>
     <p>{discardFloor === 0 ? "Bài sẽ bị xóa khỏi hệ thống. Không khôi phục được."
       : discardFloor === null ? "Chỉ những bản chưa gửi Owner bị xóa; nếu bài chưa gửi lần nào thì cả bài bị xóa. Không khôi phục được."
-      : `${discardFloor === discarding.seq - 1 ? `Chỉ bản ${discarding.seq} bị xóa.` : `Chỉ các bản nháp sau bản ${discardFloor} bị xóa.`} ${tracking?.get(discarding.item_id)?.on_app && tracking.get(discarding.item_id)?.shown_seq === discardFloor ? `Bản ${discardFloor} đang dùng giữ nguyên, người đọc không thấy thay đổi.` : `Bản ${discardFloor} đã gửi Owner giữ nguyên.`}`}</p>
+      : `${discardFloor === discarding.seq - 1 ? `Chỉ bản ${discarding.seq} bị xóa.` : `Chỉ các bản nháp sau bản ${discardFloor} bị xóa.`} ${readingState?.shown[discarding.item_id] === discardFloor ? `Bản ${discardFloor} đang dùng giữ nguyên, người đọc không thấy thay đổi.` : `Bản ${discardFloor} đã gửi Owner giữ nguyên.`}`}</p>
     <div className="ai-dialog-actions">
       <button type="button" className="owner-primary tw-dialog-button" data-safe disabled={busy} onClick={() => setDiscarding(null)}>Giữ lại</button>
       <button type="button" className="ai-btn-danger tw-dialog-button" disabled={busy} onClick={() => void discard()}>{discardFloor ? `Bỏ bản nháp ${discarding.seq}` : "Bỏ nháp"}</button></div>

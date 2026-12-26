@@ -145,6 +145,21 @@ const same = (a: unknown, b: unknown): boolean => {
 
 // A new reading lesson (board BD-5): the teacher sends the text only. The id, revision, language and the (empty) media list are set
 // by the database, so a request that names any of them is refused, as is a step that points at media.
+// The database limits a version to 24000 bytes of jsonb text, which writes a space after every colon and comma; Vietnamese letters
+// take two or three bytes each, so counting characters is not enough.
+export const contentByteLimit = 24000;
+export function storedBytes(value: unknown): number {
+  if (Array.isArray(value)) return 2 + value.reduce((sum: number, v) => sum + storedBytes(v), 0) + 2 * Math.max(0, value.length - 1);
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value).filter(([, v]) => v !== undefined);
+    return 2 + entries.reduce((sum, [k, v]) => sum + storedBytes(k) + 2 + storedBytes(v), 0) + 2 * Math.max(0, entries.length - 1);
+  }
+  return new TextEncoder().encode(JSON.stringify(value)).length;
+}
+// A new lesson as the database will store it: the payload plus the fields it adds itself.
+export const newReadingBytes = (payload: Record<string, unknown>, title: string): number =>
+  storedBytes({ ...payload, title, unitId: "reading-0123456789abcdef", revision: "r1", locale: "vi-VN", media: [] });
+
 export const newReadingKeys = ["title", "intro", "audience", "prerequisites", "preparation", "stopGuidance", "learningObjectives", "steps"];
 export function validNewReadingUnit(payload: unknown): boolean {
   if (!plain(payload) || !onlyKeys(payload, newReadingKeys)) return false;

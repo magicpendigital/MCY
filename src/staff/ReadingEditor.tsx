@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { hasLinkOrTag, readingEditProblem, readingLimits, validNewReadingUnit, validReadingUnit } from "../../supabase/functions/_shared/contentWorkspaceContract";
+import { useEffect, useMemo, useState } from "react";
+import { contentByteLimit, hasLinkOrTag, newReadingBytes, readingEditProblem, readingLimits, storedBytes, validNewReadingUnit, validReadingUnit } from "../../supabase/functions/_shared/contentWorkspaceContract";
 import type { ReadingUnitContent, ReadingUnitStep } from "../../supabase/functions/_shared/readingUnitCandidates";
 
 // E2 (Owner 30/11): the teacher edits the text of a reading unit they own and the order or number of its steps ("khối"). Every save is a
@@ -10,6 +10,8 @@ type Props = {
   initial: ReadingUnitContent; title: string; seq: number; approved: boolean; ownerNote: string | null; busy: boolean; stale: boolean;
   // Board BD-5: a lesson that does not exist yet. The author name comes from the activated profile; `failure` is the server's refusal.
   create?: { authorName: string | null; failure: string };
+  // What is typed lives in the panel as well, so leaving the page and coming back never loses it.
+  kept?: ReadingDraft; onDraft: (draft: ReadingDraft) => void;
   onSend: (unit: ReadingUnitContent, title: string, choice: ReadingChoice) => void; onClose: () => void; onError: (message: string) => void;
 };
 type ListField = "learningObjectives" | "prerequisites" | "preparation";
@@ -79,7 +81,10 @@ export function changedParts(before: ReadingUnitContent, after: ReadingUnitConte
 export const blankReading: ReadingUnitContent = { unitId: "", revision: "", locale: "", title: "", steps: [{ id: "step-1", order: 1, title: "", body: "" }], media: [] };
 const stepParts = [["title", "Tên bước"], ["body", "Nội dung"], ["detail", "Chi tiết thêm"], ["alternative", "Lựa chọn nhẹ hơn"], ["stopCue", "Dừng khi"]] as const;
 const blankStep = (step: ReadingUnitStep) => stepParts.every(([key]) => !(step[key] ?? "").trim());
-type Draft = { title: string; intro: string; audience: string; stopGuidance: string; lists: Record<ListField, string>; steps: ReadingUnitStep[] };
+export type ReadingDraft = { title: string; intro: string; audience: string; stopGuidance: string; lists: Record<ListField, string>; steps: ReadingUnitStep[] };
+type Draft = ReadingDraft;
+export const hasTypedText = (draft: ReadingDraft): boolean =>
+  [draft.title, draft.intro, draft.audience, draft.stopGuidance, ...Object.values(draft.lists)].some(text => text.trim()) || !draft.steps.every(blankStep);
 
 // A new lesson carries text only: the database sets the id, revision, language and the empty media list. Steps left entirely empty
 // are dropped, and the stop guidance stays one paragraph.
@@ -104,22 +109,23 @@ export function newReadingIssues(draft: Draft): { missing: { field: string; text
   draft.steps.forEach((step, index) => { for (const [key, label] of stepParts) check(`step:${step.id}:${key}`, `Bước ${index + 1} · ${label}`, step[key] ?? ""); });
   if (!missing.length && !banned.length) {
     const payload = newReadingPayload(draft);
-    if (JSON.stringify(payload).length > 20000) missing.push({ field: "", text: "Bài dài quá giới hạn. Hãy rút gọn bớt chữ hoặc bớt bước." });
+    if (JSON.stringify(payload).length > 20000 || newReadingBytes(payload, draft.title.trim()) > contentByteLimit) missing.push({ field: "", text: "Bài dài quá giới hạn. Hãy rút gọn bớt chữ hoặc bớt bước." });
     else if (!validNewReadingUnit(payload)) missing.push({ field: "", text: "Có mục dài quá giới hạn. Hãy rút gọn rồi lưu lại." });
   }
   return { missing, banned };
 }
 const bannedText = "Không dán liên kết hoặc ký tự < > vào bài.";
 
-export function ReadingEditor({ initial, title: initialTitle, seq, approved, ownerNote, busy, stale, create, onSend, onClose, onError }: Props) {
-  const [title, setTitle] = useState(initialTitle);
-  const [intro, setIntro] = useState(initial.intro ?? "");
-  const [audience, setAudience] = useState(initial.audience ?? "");
-  const [stopGuidance, setStopGuidance] = useState(toLines(initial.stopGuidance));
-  const [lists, setLists] = useState<Record<ListField, string>>({ learningObjectives: toLines(initial.learningObjectives), prerequisites: toLines(initial.prerequisites), preparation: toLines(initial.preparation) });
-  const [steps, setSteps] = useState<ReadingUnitStep[]>(() => initial.steps.map(s => ({ ...s })));
+export function ReadingEditor({ initial, title: initialTitle, seq, approved, ownerNote, busy, stale, create, kept, onDraft, onSend, onClose, onError }: Props) {
+  const [title, setTitle] = useState(kept?.title ?? initialTitle);
+  const [intro, setIntro] = useState(kept?.intro ?? initial.intro ?? "");
+  const [audience, setAudience] = useState(kept?.audience ?? initial.audience ?? "");
+  const [stopGuidance, setStopGuidance] = useState(kept?.stopGuidance ?? toLines(initial.stopGuidance));
+  const [lists, setLists] = useState<Record<ListField, string>>(kept?.lists ?? { learningObjectives: toLines(initial.learningObjectives), prerequisites: toLines(initial.prerequisites), preparation: toLines(initial.preparation) });
+  const [steps, setSteps] = useState<ReadingUnitStep[]>(() => (kept?.steps ?? initial.steps).map(s => ({ ...s })));
   const [tried, setTried] = useState<ReadingChoice | null>(null);
   const draft: Draft = { title, intro, audience, stopGuidance, lists, steps };
+  useEffect(() => { onDraft({ title, intro, audience, stopGuidance, lists, steps }); }, [title, intro, audience, stopGuidance, lists, steps]); // eslint-disable-line react-hooks/exhaustive-deps
   const issues = create && tried ? newReadingIssues(draft) : { missing: [], banned: [] };
   const issueText = (field: string) => issues.missing.find(i => i.field === field)?.text ?? (issues.banned.some(i => i.field === field) ? bannedText : "");
   const fieldId = (field: string) => `reading-issue-${field.replace(/:/g, "-")}`;
@@ -138,7 +144,7 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
     if (!title.trim()) return "Bài cần có tên.";
     if (!fromLines(stopGuidance).length && !stopGuidance.trim()) return "Cần có dấu hiệu dừng cho người đọc.";
     if (steps.some(s => !s.title.trim() || !s.body.trim())) return "Mỗi bước cần có tên và nội dung.";
-    if (size > 20000) return "Bài dài quá giới hạn. Hãy rút gọn bớt chữ hoặc bớt bước.";
+    if (size > 20000 || storedBytes(unit) > contentByteLimit) return "Bài dài quá giới hạn. Hãy rút gọn bớt chữ hoặc bớt bước.";
     if (!validReadingUnit(unit as unknown as Record<string, unknown>)) return "Có chỗ chưa hợp lệ: chữ dành cho người đọc không chứa đường link hoặc ký hiệu < >, và mỗi mục có giới hạn độ dài.";
     const locked = readingEditProblem(initial as unknown as Record<string, unknown>, unit as unknown as Record<string, unknown>);
     return locked ? "Phần ảnh và thông tin cố định không sửa được ở đây." : "";

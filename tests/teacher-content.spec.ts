@@ -835,6 +835,46 @@ test("a teacher writes a new reading lesson: what is missing is said, a lost ans
   expect(writes.at(-1)).toEqual({ action: "submit_content", itemId: newId1, expectedSeq: 1 });
 });
 
+test("typed text of a new reading lesson survives other pages and \"Đóng\"; an already sent answer is not called a draft", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  let lose = true;
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [approvedLesson] });
+    if (body.action === "read_content") return reply(r, 200, { version: version(approvedLesson, lessonPayload), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    writes.push(body);
+    if (lose) { lose = false; return reply(r, 503, { error: "upstream" }); }
+    return reply(r, 200, { receipt: { item_id: newId1, seq: 1, status: "submitted", unchanged: true } });
+  }, undefined, auth, readingState);
+  await page.getByRole("button", { name: "Bài đọc mới", exact: true }).click();
+  const editor = page.getByTestId("reading-editor");
+  const title = editor.getByLabel("Tên bài");
+  await title.fill("Thở chậm khi ngồi ghế");
+  await editor.getByLabel(/^Dấu hiệu dừng/).fill("Đau thì dừng.");
+  await editor.getByTestId("reading-step-1").getByLabel("Tên bước").fill("Ngồi vững");
+  await editor.getByTestId("reading-step-1").getByLabel("Nội dung").fill("Chạm sàn.");
+  // to the video page, open a lesson there, and back
+  await page.getByRole("button", { name: "Bài video của tôi", exact: true }).click();
+  await page.getByRole("list", { name: "Bài của tôi" }).getByRole("button", { name: /Bài đã duyệt/ }).click();
+  await expect(page.getByRole("article", { name: "Bài · Bài đã duyệt" })).toBeVisible();
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await expect(title).toHaveValue("Thở chậm khi ngồi ghế");
+  await expect(editor.getByTestId("reading-step-1").getByLabel("Nội dung")).toHaveValue("Chạm sàn.");
+  await editor.getByRole("button", { name: "Lưu và gửi Owner duyệt" }).click();         // the answer is lost
+  await expect(editor.getByRole("alert")).toContainText("Chữ bạn đã gõ vẫn còn trên màn.");
+  await editor.getByRole("button", { name: "Đóng" }).click();
+  await expect(page.getByText("Chữ bạn đã gõ được giữ tới khi tải lại trang")).toBeVisible();
+  await page.getByRole("button", { name: "Bài đọc mới", exact: true }).click();
+  await expect(title).toHaveValue("Thở chậm khi ngồi ghế");
+  await editor.getByRole("button", { name: "Lưu nháp" }).click();
+  await expect(page.getByText("Đã gửi Owner duyệt. Bài chưa hiện cho học viên.")).toBeVisible();
+  expect(writes.map(w => w.action)).toEqual(["create_reading_unit", "create_reading_unit"]);
+  expect(writes[1].requestId).toBe(writes[0].requestId);
+  // saved: the next new lesson starts empty
+  await page.getByRole("button", { name: "Bài đọc mới", exact: true }).click();
+  await expect(title).toHaveValue("");
+});
+
 test("without permission to write new reading lessons the button stays hidden and the page says so", async ({ page }) => {
   await openTeacher(page, (r, body) => {
     if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [approvedLesson] });
@@ -849,19 +889,24 @@ test("without permission to write new reading lessons the button stays hidden an
 test("dropping a draft asks first with the safe choice focused, names what goes, and never claims a removal it cannot see", async ({ page }) => {
   const fresh = row({ item_id: "reading-aaaaaaaaaaaaaaaa", kind: "reading_unit", title: "Ngồi yên năm phút", status: "draft" });
   const over = row({ item_id: "reading-bbbbbbbbbbbbbbbb", kind: "reading_unit", title: "Vai nhẹ", status: "draft", seq: 4, approved_seq: 3 });
+  const later = row({ item_id: "reading-cccccccccccccccc", kind: "reading_unit", title: "Cổ thư giãn", status: "draft", seq: 3, approved_seq: 1 });
   const writes: Record<string, any>[] = [];
-  let items = [fresh, over], lose = true;
+  let items = [fresh, over, later], lose = true;
   await openTeacher(page, (r, body) => {
     if (body.action === "list_content") return reply(r, 200, { role: "teacher", items });
     writes.push(body);
     if (lose) { lose = false; return reply(r, 503, { error: "upstream" }); }
     items = items.filter(x => x.item_id !== body.itemId);
     return reply(r, 200, { receipt: { item_id: body.itemId, removed_versions: 1, item_removed: true, latest_seq: 0 } });
-  }, [{ item_id: over.item_id, kind: "reading_unit", shown_seq: null, on_app: false, history: [{ event: "submit", seq: 3, at: "2026-11-09T01:00:00Z" }], courses: [] }], auth, readingState);
+  }, undefined, auth, { ...readingState, sent: { [over.item_id]: 3, [later.item_id]: 2 }, shown: { [later.item_id]: 1 } });
   await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
   await page.getByRole("button", { name: "Bỏ bản nháp 4 · Vai nhẹ" }).click();
   await expect(page.getByRole("dialog")).toContainText("Chỉ bản 4 bị xóa. Bản 3 đã gửi Owner giữ nguyên.");
   await expect(page.getByRole("dialog").getByRole("button", { name: "Giữ lại" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  // approved 1, sent 2, draft 3: only the draft goes, and the sent one is named
+  await page.getByRole("button", { name: "Bỏ bản nháp 3 · Cổ thư giãn" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Chỉ bản 3 bị xóa. Bản 2 đã gửi Owner giữ nguyên.");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(writes).toHaveLength(0);
