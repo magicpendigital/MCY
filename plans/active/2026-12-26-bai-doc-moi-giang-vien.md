@@ -76,6 +76,11 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 | 6 | Đo thật: tốc độ trang có hình, dung lượng kho trước và sau, hình trên điện thoại Android và iPhone cũ, TalkBack (CHƯA CHẠY cho tới khi làm) | Owner + agent | M |
 | 7 | Áp migration, triển khai Edge, gộp từng PR: mỗi việc cần lệnh riêng của Owner | Owner ra lệnh, agent làm | S |
 
+### Khác với BD-5 (Owner cần xem, 26/12)
+- Ứng dụng có hai trang "Bài video của tôi" và "Bài đọc của tôi", không phải một danh sách chung; nút video giữ tên "Soạn bài mới", dòng bài không đổi thành "Bài đọc · bản N".
+- Màn "Bài đọc mới" có đủ các ô của màn "Sửa bài đọc" (hình vẽ lược Mục tiêu, Điều kiện, Chi tiết thêm).
+- Chữ chưa có trên bản vẽ: bước thiếu tên hoặc nội dung, mục dài quá giới hạn, công tắc đang tắt, hộp xác nhận khi chưa biết bản đã gửi, danh sách trống.
+
 ## 9. Cách thử
 1. Đăng nhập không gian giảng viên (giảng viên thử), vào "Bài của tôi", bấm "Bài đọc mới", điền tên và dấu hiệu dừng, thêm một bước, lưu nháp.
 2. Thêm một hình có mô tả; thử chọn file PDF để thấy báo lỗi.
@@ -85,7 +90,8 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 
 ## 10. Lệnh kiểm
 - `npm run check:quick`
-- `npm run test:unit` (gồm rehearsal PGlite và handler Edge với `rpc` giả)
+- `npm run test:unit` (handler Edge với `rpc` giả)
+- `node --test tests/teacher-reading-new-rehearsal.cjs` (PGlite, chạy tay: [PGLITE_REHEARSALS](../../docs/quality/PGLITE_REHEARSALS.md))
 - `npm run check:ios15` trước khi đẩy
 - Spec Playwright cho màn soạn, hình và hộp "Bỏ nháp" (`npm run test:runtime`, hoặc chạy riêng spec)
 - Đo thật trên staging: CHƯA CHẠY cho tới bước 6; điện thoại iOS 15 và TalkBack chỉ ghi PASS khi Owner thử.
@@ -108,8 +114,9 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 - [x] 1a Đọc staging 26/12 (chỉ đọc): migration trang web đã áp (`20261226083959`), 4 hàm Edge đã triển khai
 - [x] 1b Đọc lại quyền hiệu lực, đổi tên tệp migration (PR 35)
 - [ ] 1c Thử màn thỏa thuận thật
-- [ ] 2 PR A: migration và hàm máy chủ (tạo bài, bỏ nháp, xóa hẳn)
-- [ ] 3 PR A: màn "Bài đọc mới" và "Bỏ nháp"
+- [x] 2 PR A: migration `20261226120000` và hàm máy chủ (tạo bài, bỏ nháp, xóa hẳn); diễn tập 11/11; **chưa áp, chưa triển khai**
+- [x] 3 PR A: màn "Bài đọc mới" và "Bỏ nháp" của giảng viên
+- [ ] 3b Nút "Xóa hẳn" ở màn Owner: bản vẽ BD-7 đã đăng lên canvas 26/12, chờ Owner duyệt
 - [ ] 4 PR B: bảng hình và đường tải lên
 - [ ] 5 PR B: màn thêm hình, Owner duyệt hình, nhãn AI, dọn mồ côi
 - [ ] 6 Đo thật
