@@ -280,3 +280,119 @@ test("an older server without read_tracking shows only the review queue in Cần
   await expect(attention).not.toContainText("chưa bật hiển thị");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+// BD-7: "Xóa hẳn" for a reading lesson no learner has seen. A refusal is final; a lost answer is settled by reading the list.
+const readingPayload = { locale: "vi-VN", title: "Fictional reading", intro: "Fictional intro", audience: "Fictional audience", prerequisites: [], preparation: "Fictional preparation", stopGuidance: "Fictional stop guidance", learningObjectives: [], steps: [{ id: "step-1", title: "Fictional step", body: "Fictional body", mediaIds: [] }], media: [] };
+const readingRow = row({ item_id: "reading-eeeeeeeeeeeeeeee", kind: "reading_unit", title: "Fictional reading", content_hash: hash("e") });
+const importedRow = row({ item_id: "reading-ffffffffffffffff", kind: "reading_unit", author_kind: "mcy", author_label: null, title: "Fictional imported reading", origin: "imported", content_hash: hash("f") });
+
+async function openReading(page: Page, onDelete: (route: Route) => Promise<unknown> | unknown, listAfter: () => unknown[] | null, calls: Record<string, any>[] = []) {
+  let asked = false;
+  await setup(page, (r, body) => {
+    calls.push(body);
+    if (body.action === "list_content") { const items = asked ? listAfter() : [readingRow, importedRow]; return items ? reply(r, 200, { role: "owner", items, published: false }) : reply(r, 503, { error: "content_result_uncertain" }); }
+    if (body.action === "read_content") return reply(r, 200, { version: version(body.itemId === readingRow.item_id ? readingRow : importedRow, readingPayload), published: false });
+    if (body.action === "delete_unshown_content") { asked = true; return onDelete(r); }
+    return reply(r, 400, { error: "invalid_request" });
+  });
+  await page.getByRole("list", { name: "Danh sách nội dung" }).getByRole("button", { name: /^Fictional reading/ }).click();
+}
+const deleteSection = (page: Page) => page.getByRole("region", { name: "Xóa bài đọc này" });
+async function confirmDelete(page: Page) {
+  await deleteSection(page).getByRole("button", { name: "Xóa hẳn" }).click();
+  await page.getByRole("alertdialog", { name: "Xác nhận xóa hẳn" }).getByRole("button", { name: "Xóa hẳn" }).click();
+}
+const deletes = (calls: Record<string, any>[]) => calls.filter(c => c.action === "delete_unshown_content");
+
+test("Xóa hẳn asks first, keeps on Escape or Giữ lại, then removes the lesson and says so", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  await openReading(page, r => reply(r, 200, { receipt: { item_id: readingRow.item_id, removed_versions: 1, item_removed: true } }), () => [importedRow], calls);
+  const section = deleteSection(page);
+  await expect(section).toContainText("Chỉ xóa được bài chưa từng hiện cho học viên.");
+  const start = section.getByRole("button", { name: "Xóa hẳn" });
+  expect((await start.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await start.click();
+  const ask = page.getByRole("alertdialog", { name: "Xác nhận xóa hẳn" });
+  await expect(ask).toContainText("Xóa hẳn “Fictional reading”?");
+  await expect(ask).toContainText("Không khôi phục được.");
+  await expect(ask.getByRole("button", { name: "Giữ lại" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await expect(start).toBeFocused();
+  await start.click();
+  await ask.getByRole("button", { name: "Giữ lại" }).click();
+  expect(deletes(calls)).toEqual([]);
+  await confirmDelete(page);
+  await expect(page.getByText("Đã xóa hẳn “Fictional reading”. Bài không còn trong danh sách của Owner và của giảng viên.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Danh sách nội dung" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("article")).toHaveCount(0);
+  expect(deletes(calls)).toEqual([{ action: "delete_unshown_content", itemId: readingRow.item_id }]);
+});
+
+test("Xóa hẳn: a lesson that was once shown is refused and stays", async ({ page }) => {
+  await openReading(page, r => reply(r, 409, { error: "content_was_shown" }), () => [readingRow, importedRow]);
+  await confirmDelete(page);
+  await expect(deleteSection(page).getByRole("alert")).toHaveText("Không xóa đượcBài này đã từng hiện cho học viên. Bạn có thể tắt hiển thị.");
+  await expect(page.getByRole("article", { name: "Đánh giá · Fictional reading" })).toBeVisible();
+});
+
+test("Xóa hẳn with a lost answer reads the list again and never sends the delete twice", async ({ page }) => {
+  const calls: Record<string, any>[] = [];
+  await openReading(page, r => r.abort("failed"), () => [readingRow, importedRow], calls);
+  await confirmDelete(page);
+  await expect(deleteSection(page).getByRole("alert")).toHaveText("Chưa xóa đượcBài vẫn còn. Kiểm tra mạng rồi thử lại.");
+  expect(deletes(calls)).toHaveLength(1);
+});
+
+test("Xóa hẳn with a lost answer but the lesson gone from the list says it was deleted", async ({ page }) => {
+  await openReading(page, r => r.abort("failed"), () => [importedRow]);
+  await confirmDelete(page);
+  await expect(page.getByText("Đã xóa hẳn “Fictional reading”.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(0);
+});
+
+test("Xóa hẳn when even the list cannot be read says it is not known, and Tải lại settles it", async ({ page }) => {
+  let online = false;
+  const calls: Record<string, any>[] = [];
+  await openReading(page, r => r.abort("failed"), () => online ? [importedRow] : null, calls);
+  await confirmDelete(page);
+  await expect(deleteSection(page).getByRole("alert")).toHaveText("Chưa rõ đã xóa hay chưaTải lại danh sách để xem.");
+  await expect(deleteSection(page).getByRole("button", { name: "Xóa hẳn" })).toBeDisabled();
+  online = true;
+  await page.getByRole("button", { name: "Tải lại" }).click();
+  await expect(page.getByText("Đã xóa hẳn “Fictional reading”.", { exact: false })).toBeVisible();
+  expect(deletes(calls)).toHaveLength(1);
+});
+
+test("Xóa hẳn: Tải lại that still finds the lesson drops the not-known message", async ({ page }) => {
+  let online = false;
+  await openReading(page, r => r.abort("failed"), () => online ? [readingRow, importedRow] : null);
+  await confirmDelete(page);
+  await expect(deleteSection(page).getByRole("alert")).toContainText("Chưa rõ đã xóa hay chưa");
+  online = true;
+  await page.getByRole("button", { name: "Tải lại" }).click();
+  await expect(deleteSection(page).getByRole("button", { name: "Xóa hẳn" })).toBeEnabled();
+  await expect(deleteSection(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("Xóa hẳn is not offered for an imported reading lesson", async ({ page }) => {
+  await openReading(page, r => reply(r, 500, {}), () => null);
+  await expect(deleteSection(page)).toBeVisible();
+  await page.getByRole("list", { name: "Danh sách nội dung" }).getByRole("button", { name: /Fictional imported reading/ }).click();
+  await expect(page.getByRole("article", { name: "Đánh giá · Fictional imported reading" })).toBeVisible();
+  await expect(deleteSection(page)).toHaveCount(0);
+});
+
+test("Xóa hẳn is not offered for a reading lesson that is being shown, nor for a video lesson", async ({ page }) => {
+  await setup(page, (r, body) => body.action === "list_content" ? reply(r, 200, { role: "owner", items: [readingRow, teacherRow], published: false })
+    : reply(r, 200, { version: version(body.itemId === readingRow.item_id ? readingRow : teacherRow, body.itemId === readingRow.item_id ? readingPayload : lessonPayload), published: false }));
+  await page.route(endpoint, route => route.request().postDataJSON().action === "read_display"
+    ? reply(route, 200, { version_no: 1, config: defaultDisplay, log: [], visibility: [{ item_id: readingRow.item_id, seq: 1, effective: true }] }) : route.fallback());
+  const list = page.getByRole("list", { name: "Danh sách nội dung" });
+  await list.getByRole("button", { name: /^Fictional reading/ }).click();
+  await expect(page.getByText("Đang bật hiển thị cho phiên bản này.")).toBeVisible();
+  await expect(deleteSection(page)).toHaveCount(0);
+  await list.getByRole("button", { name: /Fictional lesson/ }).click();
+  await expect(page.getByRole("article", { name: "Đánh giá · Fictional lesson" })).toBeVisible();
+  await expect(deleteSection(page)).toHaveCount(0);
+});

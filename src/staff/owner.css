@@ -223,6 +223,16 @@
 .owner-split-work > .owner-hub-compose, .owner-split-work > .owner-hub-detail { margin-top: 0; }
 /* Owner 28/11: sharing (comment only) and standardising the older MCY lessons. */
 .owner-hub-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+/* BD-7: deleting a reading lesson, at the end of the detail. */
+.owner-hub-delete { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--owner-border); font-size: 13px; line-height: 1.5; }
+.owner-hub-delete h4 { margin: 0 0 6px; font-size: 13px; }
+.owner-hub-delete p { margin: 0 0 10px; }
+.owner-hub-delete-go { min-height: 44px; padding: 0 20px; border: 1px solid #e0c3ad; border-radius: 22px; background: #fffcf7; color: #7a3328; font-weight: 500; cursor: pointer; }
+.owner-hub-delete-go:disabled { cursor: not-allowed; opacity: .52; }
+.owner-hub-delete-ask { padding: 12px 14px; border: 1px solid #e0c3ad; border-radius: 14px; background: #fff0e9; }
+.owner-hub-delete-ask strong, .owner-hub-delete .owner-error strong { display: block; }
+.owner-hub-delete-ask > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.owner-hub-delete-ask .owner-primary { min-height: 44px; }
 .owner-hub-share { margin: 16px 0; padding: 14px; border: 1px dashed var(--owner-border); border-radius: 12px; }
 .owner-hub-share h4 { margin: 0 0 8px; font-size: 13px; }
 .owner-hub-share ul { margin: 8px 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
