@@ -142,7 +142,7 @@ Mẫu "mẹ đấm lưng": không ghép với bài về lưng, để không ng�
 
 ### Lô thử 8 bài có hình (27–28/12)
 
-Người chấm mới, không biết gì trước, xem ảnh và lời kèm; đạt khi ≥13/16 và không mục nào 0 điểm. **Vòng 1 đạt 5/8, vòng 2 đạt 6/8, bản cuối đạt 7/8** (4 bài đạt đúng 13 điểm). Dừng sửa theo luật tối đa hai vòng; bài "đổi đời sau một đêm" (11 điểm) đề nghị bỏ. Người chấm vẫn là AI.
+Người chấm mới, không biết gì trước, xem ảnh và lời kèm; đạt khi ≥13/16 và không mục nào 0 điểm. **Vòng 1 đạt 5/8, vòng 2 đạt 6/8, bản cuối đạt 7/8** (4 bài đạt đúng 13 điểm). Dừng sửa theo luật tối đa hai vòng; bài "đổi đời sau một đêm" 11 điểm. **Owner chấm 28/12: giữ 7 bài, bỏ bài này**, nên lô đạt cổng ≥6/8. Người chấm điểm vẫn là AI, chưa có người đọc thật.
 
 1. Bài trượt đều do **che chữ đi thì hình không kể gì**, dù câu chữ đã chạm. Từ nay chọn cảnh vẽ được trước, viết chữ sau.
 2. Đồ vật tự cử động dễ thành chuyện ma; cho đi ra xa, ánh ấm, thêm một món buồn cười.
