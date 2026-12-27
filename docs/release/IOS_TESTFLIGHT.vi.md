@@ -73,6 +73,8 @@ Rủi ro bị từ chối đã nêu trong kế hoạch: quy định 4.2 (app ph�
 
 Đo lường đang **tắt ở máy chủ**; vẫn khai, vì bật máy chủ không cần phát hành lại app. Ảnh chọn cho thẻ chia sẻ không rời máy nên không khai. Không thu thập vị trí, danh bạ, quảng cáo.
 
+Nhắc tập (giờ, ngày) và bản lưu 5 bài đọc (G2/G3, 28/12) chỉ nằm trên máy, không gửi đi: **không thêm nhãn**. Lời nhắc là thông báo cục bộ, không phải push; `Info.plist` không cần câu xin quyền mới (iOS hỏi quyền thông báo bằng hộp của hệ thống) và `PrivacyInfo.xcprivacy` không đổi (mã iOS của hai plugin mới không dùng API cần khai lý do).
+
 **Bạn cần quyết trước khi bấm lưu** (đề xuất của tôi ở cuối mỗi dòng):
 1. Hình minh họa cơ thể đã chọn, lưu trong hồ sơ: khai thêm "Other Data Types", gắn với người dùng? Đề xuất: khai.
 2. Khóa màn hình, phiên bản, ngôn ngữ kèm góp ý: khai thêm "Diagnostics → Other Diagnostic Data"? Ma trận Play đã coi là chẩn đoán. Đề xuất: khai.

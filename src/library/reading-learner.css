@@ -48,6 +48,7 @@
 .mcy-rl-extra-stop { margin: 14px 0 0; padding: 10px 14px; border-radius: 14px; background: #fbefe3; color: #6f3626; font-size: 14px; line-height: 1.45; }
 .mcy-rl-gone { padding: 16px; border-radius: 16px; background: var(--color-sage-soft); color: var(--color-forest-dark); }
 .mcy-rl-gone p { margin: 6px 0 0; font-size: 14px; }
+.mcy-rl-offline { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--color-terracotta-soft); color: var(--color-ink); font-size: 14px; line-height: 1.5; }
 .mcy-rl-tick { display: flex; width: 52px; height: 52px; align-items: center; justify-content: center; margin: 4px 0 14px; border-radius: 50%; background: var(--color-sage-soft); color: var(--mcy-sage); font: 700 26px/1 var(--font-sans); }
 .mcy-rl-small-title { margin: 8px 0 10px; font: 700 12px/1.2 var(--font-sans); letter-spacing: 0.12em; color: var(--mcy-muted); }
 .mcy-rl-footer { display: flex; box-sizing: border-box; height: 100%; align-items: center; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid #efece5; background: var(--color-canvas); }

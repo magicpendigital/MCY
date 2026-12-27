@@ -47,6 +47,7 @@ import { handleNativeAuthUrl } from "./app/auth";
 import { Header } from "./app/ui/Header";
 import { finishAtAuthDestination, HelpRoutesContext, RoutesContext } from "./app/navigation";
 import { AndroidBackButton } from "./app/AndroidBackButton";
+import { AppStartTasks } from "./app/AppStartTasks";
 import { FlowRouteFocusManager, withFlowScreenAccessibility } from "./app/accessibility";
 import { BottomNav } from "./app/BottomNav";
 import { WelcomeScreen } from "./screens/welcome/WelcomeScreen";
@@ -75,6 +76,7 @@ import { MyClassesRoute } from "./screens/classes/MyClassesRoute";
 import { NotificationCenterRoute } from "./screens/classes/NotificationCenterRoute";
 import { EarlyAccessRoute } from "./earlyAccess/EarlyAccessEntry";
 import { FeedbackRoute } from "./feedback/FeedbackEntry";
+import { ReminderRoute } from "./reminder/ReminderRoute";
 import { CourseDetailRoute } from "./screens/discover/CourseDetailRoute";
 import { TeacherRoute } from "./screens/discover/TeacherRoute";
 import { DiscoverRoute } from "./screens/discover/DiscoverRoute";
@@ -149,6 +151,7 @@ const ROUTES: Record<string, FlowScreen> = withFlowScreenAccessibility({
   notificationCenter: { id: "notification-center", header: () => <Header title="Thông báo" back />, headerHeight: 55, render: () => <NotificationCenterRoute /> },
   earlyAccess: { id: "early-access", header: () => <Header title="Dùng thử sớm" back />, headerHeight: 55, render: () => <EarlyAccessRoute /> },
   feedback: { id: "feedback", header: () => <Header title="Gửi góp ý" back />, headerHeight: 55, render: () => <FeedbackRoute /> },
+  reminder: { id: "reminder", header: () => <Header title="Nhắc tập" back />, headerHeight: 55, render: () => <ReminderRoute /> },
 });
 
 export default function Prototype() {
@@ -428,7 +431,7 @@ function LearnerPrototype() {
       void appUrlListener?.remove();
     };
   }, [reviewConsentScreen, authInitNonce]);
-  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite || returningGuest ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><AndroidBackButton /><FlowRouteFocusManager /><PracticeCapabilityObserver /><ChutTextCapabilityObserver /><SavedLessonsSync /><MeasureLifecycle /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
+  return <DemoContext.Provider value={{ state, setState }}><RoutesContext.Provider value={ROUTES}><HelpRoutesContext.Provider value={HELP_ARTICLE_ROUTES}><FlowStack initial={reviewConsentScreen ? ROUTES.consent : invite || returningGuest ? ROUTES.home : ROUTES.welcome}><InviteLinkRouter invite={invite} /><AuthSessionRouter invited={Boolean(invite)} /><AndroidBackButton /><AppStartTasks /><FlowRouteFocusManager /><PracticeCapabilityObserver /><ChutTextCapabilityObserver /><SavedLessonsSync /><MeasureLifecycle /></FlowStack></HelpRoutesContext.Provider></RoutesContext.Provider></DemoContext.Provider>;
 }
 
 // X2: Hôm nay sits under the sequence, so "Quay lại" lands there. The parameters leave the address bar at once, so a reload

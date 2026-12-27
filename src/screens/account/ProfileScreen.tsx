@@ -10,6 +10,7 @@ import { AccountRow } from "../../app/ui/AccountRow";
 import { ClassTwoStepNotice } from "../../classes/ClassTwoStepNotice";
 import { EarlyAccessProfileRow } from "../../earlyAccess/EarlyAccessEntry";
 import { FeedbackProfileRow } from "../../feedback/FeedbackEntry";
+import { ReminderRow } from "../../reminder/ReminderRow";
 
 // LC1a: the bell loads only for a signed-in account; it renders nothing on Android/iOS or while the Owner switch is off.
 const NotificationBell = lazy(() => import("../../notifications/NotificationBell"));
@@ -86,9 +87,11 @@ export function ProfileScreen() {
     {/* Board R2c (Owner 1/12, Q2): signing out takes the account's saved lessons off this device; they stay in the account. */}
     <BottomSheet open={signOutOpen} onOpenChange={setSignOutOpen} title="Đăng xuất?" description="Bài đã lưu vẫn ở trong tài khoản. Máy này sẽ không hiện chúng nữa cho tới khi bạn đăng nhập lại." snap={0.4}><div className="mcy-sheet-actions" data-testid="sign-out-sheet"><button className="mcy-action" disabled={signingOut} onClick={() => { setSignOutOpen(false); void signOut(); }}>Đăng xuất</button><button className="mcy-quiet-link" onClick={() => setSignOutOpen(false)}>Thôi</button></div></BottomSheet>
     {error && <div className="mcy-form-error" role="alert">{error}</div>}
-    {/* K0 HV-09 (board R2-4, Owner 30/11): rows for features that do not work yet (reminders, paid access, teacher sharing) stay hidden until they do. */}
+    {/* K0 HV-09 (board R2-4, Owner 30/11): rows for features that do not work yet (paid access, teacher sharing) stay hidden until they do.
+        "Nhắc tập" works in the installed app only, so the web never shows it (board 28/12). */}
     <div className="mcy-account-group"><span className="mcy-section-label">HỒ SƠ VÀ QUYỀN DỮ LIỆU</span>
       <AccountRow title="Thông tin cá nhân" detail={state.displayName || "Tên tùy chọn · ngôn ngữ · hình minh họa"} onClick={() => flow.push(routes.editProfile)} />
+      <ReminderRow onOpen={() => flow.push(routes.reminder)} />
       <AccountRow title={state.aiCapability === "ready" ? "AI và điều được nhớ" : "Điều được nhớ"} detail={feedback ? "Có phản hồi để xem nguồn và cách rút lại" : "Chưa có thông tin được nhớ"} onClick={() => flow.push(routes.memory)} />
       <AccountRow title="Quyền riêng tư và đồng ý" detail="Mỗi mục đích, phiên bản và cách thay đổi" onClick={() => flow.push(routes.privacy)} />
       <AccountRow title="Bảo mật tài khoản" detail="Email, phiên đăng nhập và xác minh lại" onClick={() => flow.push(routes.security)} />

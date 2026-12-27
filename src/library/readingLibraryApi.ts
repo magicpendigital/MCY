@@ -1,11 +1,14 @@
 import { publicStorageBase } from "../backend/supabase";
+import { timeoutSignal } from "../compat";
+import { dropLesson, hasKeptLessons, keepLesson, keepList, keptLesson, keptList } from "./readingOffline";
 import type { Manifest, ManifestUnit, PublishedImage, PublishedStep, PublishedUnit } from "../../supabase/functions/_shared/readingPublication";
 
 // Learner reading library. Everything here comes from public files the server wrote after a reviewer switched a unit
 // on; nothing is bundled with the app and no sign-in is needed. Every value is checked before it is used.
 export type { ManifestUnit, PublishedUnit, PublishedStep, PublishedImage };
-export type ManifestRead = { status: "ok"; units: ManifestUnit[] } | { status: "empty" } | { status: "unavailable" };
-export type UnitRead = { status: "ok"; unit: PublishedUnit } | { status: "gone" } | { status: "unavailable" };
+// `offline` and `savedAt` mark what came from this device because the network gave no answer.
+export type ManifestRead = { status: "ok"; units: ManifestUnit[]; offline?: true } | { status: "empty" } | { status: "unavailable" };
+export type UnitRead = { status: "ok"; unit: PublishedUnit; savedAt?: string } | { status: "gone" } | { status: "offline" } | { status: "unavailable" };
 
 const BUCKET = "reading-published";
 const sha = /^[a-f0-9]{64}$/;
@@ -58,43 +61,81 @@ function parseUnit(data: unknown, expect: ManifestUnit): PublishedUnit | null {
   };
 }
 
-async function getJson(path: string): Promise<{ status: number; data: unknown } | null> {
+// `hasCopy`: with something saved to fall back to, a network that does not answer counts as no network. Without it
+// there is nothing better to show, so a slow connection is given as long as it needs.
+async function getJson(path: string, hasCopy: boolean): Promise<{ status: number; data: unknown } | null> {
   const root = base();
   if (!root) return null;
+  const limit = hasCopy ? timeoutSignal(8_000) : null;
   try {
-    const response = await fetch(`${root}/${path}`, { cache: "no-cache", credentials: "omit", headers: { Accept: "application/json" } });
+    const response = await fetch(`${root}/${path}`, { cache: "no-cache", credentials: "omit", headers: { Accept: "application/json" }, signal: limit?.signal });
     if (!response.ok) return { status: response.status, data: null };
     return { status: response.status, data: await response.json() };
   } catch {
     return null;
+  } finally {
+    limit?.clear();
   }
 }
 
-// One manifest read per app session; a failed read is not cached so a later visit can retry.
+// The lessons this device can still list and open without a network.
+function savedList(): ManifestRead {
+  const units = parseManifest({ v: 1, units: keptList() });
+  return units && units.length ? { status: "ok", units, offline: true } : { status: "unavailable" };
+}
+
+// A read list is reused for a few minutes; a failed or offline read is not cached so a later visit can retry.
+const LIST_MAX_AGE = 5 * 60_000;
 let manifestRead: Promise<ManifestRead> | null = null;
+let manifestReadAt = 0;
 export function readReadingManifest(refresh = false): Promise<ManifestRead> {
-  if (manifestRead && !refresh) return manifestRead;
+  if (manifestRead && !refresh && Date.now() - manifestReadAt < LIST_MAX_AGE) return manifestRead;
+  manifestReadAt = Date.now();
   const request = (async (): Promise<ManifestRead> => {
     if (!base()) return { status: "empty" };
-    const result = await getJson("manifest.json");
-    if (!result) return { status: "unavailable" };
+    const result = await getJson("manifest.json", savedList().status === "ok");
+    if (!result) return savedList();
     if (result.status === 404 || result.status === 400) return { status: "empty" };
     if (result.status !== 200) return { status: "unavailable" };
     const units = parseManifest(result.data);
     if (!units) return { status: "unavailable" };
+    keepList(units);
     return units.length ? { status: "ok", units } : { status: "empty" };
   })();
   manifestRead = request;
-  void request.then(result => { if (result.status === "unavailable" && manifestRead === request) manifestRead = null; });
+  void request.then(result => { if ((result.status === "unavailable" || (result.status === "ok" && result.offline)) && manifestRead === request) manifestRead = null; });
   return request;
 }
 
+/**
+ * With lessons saved on this device, read the list again on start, on coming back and when the network returns, so
+ * one the Owner switched off loses its copy without the learner having to open it.
+ */
+export function watchSavedLessons(): () => void {
+  const refresh = () => { if (document.visibilityState !== "hidden" && hasKeptLessons()) void readReadingManifest(true); };
+  refresh();
+  document.addEventListener("visibilitychange", refresh);
+  window.addEventListener("online", refresh);
+  return () => {
+    document.removeEventListener("visibilitychange", refresh);
+    window.removeEventListener("online", refresh);
+  };
+}
+
 export async function readReadingUnit(entry: ManifestUnit): Promise<UnitRead> {
-  const result = await getJson(entry.path);
-  if (!result) return { status: "unavailable" };
-  if (result.status === 404 || result.status === 400) return { status: "gone" };
+  const result = await getJson(entry.path, keptLesson(entry.id, entry.version) !== null);
+  if (!result) {
+    const kept = keptLesson(entry.id, entry.version);
+    const unit = kept ? parseUnit(kept.unit, entry) : null;
+    return unit ? { status: "ok", unit, savedAt: kept!.savedAt } : { status: "offline" };
+  }
+  if (result.status === 404 || result.status === 400) {
+    dropLesson(entry.id);
+    return { status: "gone" };
+  }
   if (result.status !== 200) return { status: "unavailable" };
   const unit = parseUnit(result.data, entry);
+  if (unit) keepLesson(unit);
   return unit ? { status: "ok", unit } : { status: "unavailable" };
 }
 
