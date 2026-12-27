@@ -29,6 +29,12 @@ test("the privacy manifest is bundled and declares no tracking", () => {
   assert.match(project, /PrivacyInfo\.xcprivacy in Resources \*\/,/);
 });
 
+test("saved lessons synced to an account make product interaction linked data", () => {
+  const entry = read("ios/App/App/PrivacyInfo.xcprivacy").split("<dict>").find(part => part.includes("NSPrivacyCollectedDataTypeProductInteraction"));
+  assert.match(entry, /<key>NSPrivacyCollectedDataTypeLinked<\/key>\s*<true\/>/);
+  assert.match(entry, /PurposeAppFunctionality/);
+});
+
 test("every Capacitor plugin in package.json is linked into the iOS package", () => {
   const swift = read("ios/App/CapApp-SPM/Package.swift");
   const { dependencies } = JSON.parse(read("package.json"));
