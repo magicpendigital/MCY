@@ -11,6 +11,7 @@ import { BulkShareSection, LegacyLessonsPanel, OwnerShareSection, type ShareStat
 import { BulkReviewPanel } from "./BulkReviewPanel";
 import { ReviewLimitNotice, VisibilityLimitNotice } from "./ReviewLimitNotice";
 import { BulkVisibilityPanel } from "./BulkVisibilityPanel";
+import { OwnerDeleteReading, type DeleteFailure } from "./OwnerDeleteReading";
 import type { VisTrack } from "./bulkVisibility";
 import "./owner.css";
 
@@ -89,6 +90,11 @@ function byline(v: { author_kind: string; author_label: string | null }) {
   if (v.author_kind === "mcy") return editorChoice;
   return v.author_label ?? "Giảng viên (chưa có tên hiển thị: hồ sơ chưa kích hoạt)";
 }
+const deletedText = (title: string) => `Đã xóa hẳn “${title}”. Bài không còn trong danh sách của Owner và của giảng viên.`;
+// Answers that certainly mean nothing was removed; any other failure is settled by reading the list again.
+const deleteRefusals = ["content_was_shown", "content_conflict", "content_limit_reached", "owner_access_required", "content_access_required", "invalid_request", "invalid_content"];
+// Only well-formed rows: a malformed answer must never break the counts or the "Cần Owner xử lý" section.
+const wellFormedRows = (items: unknown[]) => (items as Row[]).filter(r => !!r && typeof r === "object" && typeof r.item_id === "string" && !!r.review && typeof r.review.decision === "string");
 const asStrings = (v: unknown): string[] => Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 // Screen text entries are kept as `key=text` lines in the draft; the form edits only the unlocked keys, one field each.
 const entryMap = (s: string): Record<string, string> => { const out: Record<string, string> = {}; for (const line of s.split(/\r?\n/)) { const i = line.indexOf("="); if (i > 0) out[line.slice(0, i).trim()] = line.slice(i + 1).trim(); } return out; };
@@ -222,13 +228,14 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
 
   const loadList = useCallback(async () => {
     const data = await run({ action: "list_content" }, false);
-    // Only well-formed rows: a malformed answer must never break the counts or the "Cần Owner xử lý" section.
-    if (data && Array.isArray(data.items)) { setRows((data.items as Row[]).filter(r => !!r && typeof r === "object" && typeof r.item_id === "string" && !!r.review && typeof r.review.decision === "string")); setUncertain(false); }
-    else return;
+    if (!data || !Array.isArray(data.items)) return null;
+    const list = wellFormedRows(data.items);
+    setRows(list); setUncertain(false);
     const t = await quietRead({ action: "read_tracking" });
     setTrack(t && Array.isArray(t.items) ? new Map((t.items as unknown[]).filter((x): x is Track & { item_id: string } => !!x && typeof x === "object" && typeof (x as { item_id?: unknown }).item_id === "string" && typeof (x as Track).on_app === "boolean")
       .map(x => [x.item_id, { shown_seq: typeof x.shown_seq === "number" ? x.shown_seq : null, on_app: x.on_app,
         courses: (Array.isArray(x.courses) ? x.courses : []).filter(c => !!c && typeof c === "object" && typeof c.item_id === "string" && typeof c.shown === "boolean").map(c => ({ item_id: c.item_id, title: typeof c.title === "string" ? c.title : c.item_id, own: c.own === true, shown: c.shown })) }])) : null);
+    return list;
   }, [run, quietRead]);
   useEffect(() => { void loadList(); return () => { generation.current++; pending.current = false; }; }, [userId, loadList]);
 
@@ -332,6 +339,56 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
       await open(version.item_id, version.seq, true);
     }
   };
+  // A delete whose answer was lost and whose list could not be read either; the "Tải lại" button finishes telling the story.
+  const lostDelete = useRef<string | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const [showDeleted, setShowDeleted] = useState(0);
+  useEffect(() => { if (showDeleted) noticeRef.current?.scrollIntoView?.({ block: "nearest" }); }, [showDeleted]);
+  const afterDelete = (itemId: string, title: string) => {
+    lostDelete.current = null;
+    setRows(list => list?.filter(r => r.item_id !== itemId) ?? list); setVersion(null); setNotice(deletedText(title)); setShowDeleted(n => n + 1);
+  };
+  const deleteUnshown = async (itemId: string, title: string): Promise<DeleteFailure | null> => {
+    if (pending.current) return null;
+    pending.current = true; setBusy(true); setError(""); setNotice("");
+    const actor = userId, tick = ++generation.current;
+    const stale = () => tick !== generation.current || account.current !== actor;
+    try {
+      let code = "";
+      try {
+        const client = await getAccountBoundSupabaseClient(actor);
+        if (stale()) return null;
+        const { data, error: failure } = await client.functions.invoke("owner-control-plane", { body: { action: "delete_unshown_content", itemId } });
+        if (stale()) return null;
+        if (!failure && data && typeof data === "object" && (data as { receipt?: unknown }).receipt) { afterDelete(itemId, title); return null; }
+        const response = (failure as { context?: unknown } | null)?.context;
+        if (response instanceof Response) code = (await response.clone().json()).error ?? "";
+      } catch { /* the outcome is unknown */ }
+      if (stale()) return null;
+      if (deleteRefusals.includes(code)) {
+        if (code === "content_was_shown") return { title: "Không xóa được", text: "Bài này đã từng hiện cho học viên. Bạn có thể tắt hiển thị." };
+        if (code === "content_conflict") setUncertain(true);
+        return { title: "Chưa xóa được", text: errorText[code] ?? "Bài vẫn còn." };
+      }
+      // Never send the delete again: the list says whether the lesson is still there.
+      const data = await quietRead({ action: "list_content" });
+      if (stale()) return null;
+      if (!data || !Array.isArray(data.items)) { lostDelete.current = itemId; setUncertain(true); return { title: "Chưa rõ đã xóa hay chưa", text: "Tải lại danh sách để xem." }; }
+      const list = wellFormedRows(data.items);
+      setRows(list);
+      if (!list.some(r => r.item_id === itemId)) { afterDelete(itemId, title); return null; }
+      return { title: "Chưa xóa được", text: "Bài vẫn còn. Kiểm tra mạng rồi thử lại." };
+    } finally { pending.current = false; setBusy(false); }
+  };
+  const reload = async () => {
+    setUncertain(false); setError("");
+    const list = await loadList();
+    if (list) setReloads(n => n + 1);   // a fresh list settles any "not known" message
+    if (!version) return;
+    if (list && lostDelete.current === version.item_id && !list.some(r => r.item_id === version.item_id)) afterDelete(version.item_id, version.title);
+    else await open(version.item_id);
+  };
   const needsAll = reviewChecks.every(k => checks[k] || exemptChecks.includes(k) || decision !== "approved");
   const canReview = Boolean(version && version.status === "submitted" && version.seq === version.latest_seq);
   const set = (patch: Partial<Draft>) => setDraft(d => d ? { ...d, ...patch } : d);
@@ -349,8 +406,8 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     {error && <p className="owner-error" role="alert">{error}</p>}
     {limitHit && <ReviewLimitNotice onClose={() => setLimitHit(false)} />}
     {visLimitHit && <VisibilityLimitNotice onClose={() => setVisLimitHit(false)} />}
-    {notice && <p className="owner-success" role="status">{notice}</p>}
-    {uncertain && <p className="owner-inline-warning" role="alert">Cần tải lại trước khi lưu tiếp. <button type="button" onClick={() => { setUncertain(false); setError(""); void (async () => { await loadList(); if (version) await open(version.item_id); })(); }}>Tải lại</button></p>}
+    {notice && <p className="owner-success" role="status" ref={noticeRef}>{notice}</p>}
+    {uncertain && <p className="owner-inline-warning" role="alert">Cần tải lại trước khi lưu tiếp. <button type="button" onClick={() => void reload()}>Tải lại</button></p>}
 
     {rows && <>
       <div className="owner-hub-stats" aria-label="Tổng quan">
@@ -489,6 +546,9 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
           <p className="owner-hub-note">Duyệt chưa làm nội dung hiện lên app. Bạn tự gõ khai báo cho từng phiên bản, kể cả nội dung bạn soạn.</p>
         </fieldset>
       </form>
+
+      {version.kind === "reading_unit" && version.origin !== "imported" && !visibilityRows.some(r => r.item_id === version.item_id) &&
+        <OwnerDeleteReading key={`${version.item_id}:${reloads}`} title={version.title} disabled={busy || uncertain} onDelete={() => deleteUnshown(version.item_id, version.title)} />}
     </article>}
     {legacy && !draft && !version && <LegacyLessonsPanel key={legacy.key} items={legacy.items} run={run} read={quietRead} disabled={busy || uncertain} onClose={() => setLegacy(null)}
       onDone={async (message, stopped) => { if (!stopped) await loadList(); setNotice(message); await loadLegacy(); }} />}
