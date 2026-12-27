@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Giảng viên tạo bài đọc mới, thêm hình, bỏ nháp
 
-Trạng thái: Owner duyệt phiếu 26/12 (“Duyệt và đẩy”) và 4 sửa đổi cùng ngày (“Đúng, làm theo đề xuất”, mục 1a); đang viết mã PR A. Việc đẩy nhánh đã được Owner yêu cầu; áp migration, triển khai Edge, đổi bucket và gộp vẫn cần lệnh riêng. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-26-bai-doc-moi-giang-vien.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt phiếu 26/12 (“Duyệt và đẩy”) và 4 sửa đổi cùng ngày (“Đúng, làm theo đề xuất”, mục 1a); PR A đã gộp (PR #37), migration và Edge đã lên staging 27/12, công tắc tắt. Việc đẩy nhánh đã được Owner yêu cầu; áp migration, triển khai Edge, đổi bucket và gộp vẫn cần lệnh riêng. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-26-bai-doc-moi-giang-vien.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Trang bài đọc trên web đã có mã (PR 32 đã gộp `main` `d9231bb4`) nhưng web vẫn trống: giảng viên chỉ sửa được bài đọc có sẵn, chưa tạo được bài mới, và 14 bài cũ không có người soạn nên đang tắt. Phiếu này cho giảng viên **tạo bài đọc mới đứng tên mình**, **thêm hình vào bài**, và **bỏ nháp** (xóa thật khỏi hệ thống, kể cả tệp hình, để giải phóng kho). Bài vẫn đi đường cũ: giảng viên gửi, Owner duyệt, Owner bật trong ứng dụng, rồi bật lên web theo BD-3.
@@ -120,7 +120,8 @@ Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên m
 - [ ] 1c Thử màn thỏa thuận thật
 - [x] 2 PR A: migration và hàm máy chủ (tạo bài, bỏ nháp, xóa hẳn); diễn tập 13/13; gộp qua PR #37 (27/12)
 - [x] 2b Migration `20261227171802_teacher_reading_new` đã áp staging 27/12 theo lệnh Owner; đọc lại: nội dung khớp tệp, 4 RPC chỉ `service_role` chạy được, công tắc tắt, số bài và bản không đổi
-- [ ] 2c Triển khai Edge `owner-control-plane`, `teacher-control-plane`, `teacher-collaboration` (Owner đã yêu cầu 27/12; chờ chạy lệnh)
+- [x] 2c Edge đã triển khai 27/12 (Owner chạy lệnh): `owner-control-plane` v61, `teacher-control-plane` v21, `teacher-collaboration` v22; mã đang chạy khớp từng byte với `a7ae7da`, gọi không đăng nhập trả 401. Chưa gọi bằng tài khoản thật
+- [ ] 2d Owner thử "Bỏ nháp" trên web; bật `teacher_reading_create` khi Owner yêu cầu
 - [x] 3 PR A: màn "Bài đọc mới" và "Bỏ nháp" của giảng viên
 - [ ] 3b Nút "Xóa hẳn" ở màn Owner: bản vẽ BD-7 đã đăng lên canvas 26/12, chờ Owner duyệt
 - [ ] 4 PR B: bảng hình và đường tải lên
