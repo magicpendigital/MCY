@@ -33,7 +33,7 @@ async function declare(page: Page) {
 
 const lessonRow = (patch: Record<string, unknown> = {}) => row({ item_id: "video-1111111111111111", title: "Bài của tôi", author_label: "Giảng viên Thử", ...patch });
 // W1: the panel reads tracking silently after each list. Without a fixture it answers like a server that lacks read_tracking.
-async function openTeacher(page: Page, handler: (route: Route, body: Record<string, any>) => Promise<unknown> | unknown, tracking?: unknown[], session: unknown = auth) {
+async function openTeacher(page: Page, handler: (route: Route, body: Record<string, any>) => Promise<unknown> | unknown, tracking?: unknown[], session: unknown = auth, reading?: unknown) {
   await page.addInitScript(value => localStorage.setItem("sb-mcy-playwright-auth-token", JSON.stringify(value)), session);
   await page.route("https://*.supabase.co/**", route => route.abort("blockedbyclient"));
   await page.route("**/functions/v1/teacher-control-plane", route => reply(route, 404, { error: "not_available" }));
@@ -42,7 +42,8 @@ async function openTeacher(page: Page, handler: (route: Route, body: Record<stri
   await page.route("https://www.youtube-nocookie.com/embed/**", route => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Embedded player fixture</title>" }));
   await page.route("https://i.ytimg.com/**", route => route.abort("blockedbyclient"));
   // LC1a: the sidebar "Thông báo" count reads notify_unread (covered by notifications-ui.spec.ts); answered as switched off here.
-  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "notify_unread") return reply(route, 404, { error: "live_classes_unavailable" }); return body.action === "read_tracking" ? (tracking ? reply(route, 200, { items: tracking }) : reply(route, 400, { error: "invalid_request" })) : handler(route, body); });
+  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "notify_unread") return reply(route, 404, { error: "live_classes_unavailable" }); if (body.action === "reading_new_state") return reading ? reply(route, 200, reading) : reply(route, 400, { error: "invalid_request" });   // BD-5 read; without a fixture it is a server without new lessons
+    return body.action === "read_tracking" ? (tracking ? reply(route, 200, { items: tracking }) : reply(route, 400, { error: "invalid_request" })) : handler(route, body); });
   await page.goto("/?workspace=teacher");
   await page.getByRole("button", { name: "Bài video của tôi", exact: true }).click();
 }
@@ -780,4 +781,143 @@ test("editing an approved lesson warns that the new version needs approval again
   await expect(page.getByTestId("edit-approved-note")).toContainText("cần Owner duyệt và bật hiển thị lại");
   await expect(page.getByTestId("edit-approved-note")).toContainText("bản đã duyệt đang hiện vẫn giữ nguyên");
   await expect(page.getByTestId("owner-note-in-editor")).toContainText("Thêm một câu về nhịp thở.");
+});
+
+// Board BD-5 (Owner 26/12): a teacher writes a new reading lesson and drops drafts that were never sent.
+const newId1 = "reading-0123456789abcdef";
+const readingState = { allowed: true, author_name: "Giảng viên Thử", count: 0, limit: 30 };
+test("a teacher writes a new reading lesson: what is missing is said, a lost answer keeps the text, and the retry reuses the same request", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  let made: Record<string, any> | null = null, failOnce = true;
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: made ? [made] : [] });
+    if (body.action === "read_content") return reply(r, 200, { version: version(made!, readingUnit()), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    writes.push(body);
+    if (body.action === "create_reading_unit" && failOnce) { failOnce = false; return reply(r, 503, { error: "upstream" }); }
+    made = row({ item_id: newId1, kind: "reading_unit", title: "Thở chậm khi ngồi ghế", status: body.action === "submit_content" ? "submitted" : "draft" });
+    return reply(r, 200, { receipt: { item_id: newId1, seq: 1, status: body.action === "submit_content" ? "submitted" : "draft" } });
+  }, undefined, auth, readingState);
+  await page.setViewportSize({ width: 390, height: 844 });                                // a narrow phone
+  // beside the video button, on the page that opens first
+  await page.getByRole("button", { name: "Bài đọc mới", exact: true }).click();
+  const editor = page.getByTestId("reading-editor");
+  await expect(editor.getByRole("heading", { name: "Bài đọc mới" })).toBeVisible();
+  await expect(editor.getByTestId("reading-author")).toContainText("Giảng viên Thử");
+  await editor.getByRole("button", { name: "Lưu nháp" }).click();
+  const issue = editor.getByRole("alert");
+  await expect(issue).toContainText("Chưa lưu được");
+  for (const line of ["Bài chưa có tên.", "Hãy thêm dấu hiệu dừng", "Cần ít nhất một bước có tên và nội dung."]) await expect(issue).toContainText(line);
+  await editor.getByLabel("Tên bài").fill("Thở chậm khi ngồi ghế");
+  await editor.getByLabel(/^Dấu hiệu dừng/).fill("Đau hoặc choáng thì dừng.");
+  await editor.getByTestId("reading-step-1").getByLabel("Tên bước").fill("Ngồi vững trên ghế");
+  await editor.getByTestId("reading-step-1").getByLabel("Nội dung").fill("Xem www.example.com");
+  await editor.getByRole("button", { name: "Lưu và gửi Owner duyệt" }).click();
+  await expect(editor.getByRole("alert")).toContainText("Chữ chưa hợp lệ ở “Bước 1 · Nội dung”");
+  await expect(editor.getByTestId("reading-step-1").getByLabel("Nội dung")).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toHaveLength(0);
+  await editor.getByTestId("reading-step-1").getByLabel("Nội dung").fill("Đặt hai bàn chân chạm sàn.");
+  await editor.getByRole("button", { name: "+ Thêm bước" }).click();                      // left empty: dropped when saved
+  // iOS zooms on focus under 16px; nothing is wider than a narrow phone (INC-005)
+  const sizes = await editor.locator("input, textarea").evaluateAll(all => all.map(el => [Number.parseFloat(getComputedStyle(el).fontSize), el.getBoundingClientRect().right]));
+  expect(sizes.length).toBeGreaterThanOrEqual(10);
+  expect(sizes.filter(([size, right]) => size < 16 || right > 390)).toEqual([]);
+  await editor.getByRole("button", { name: "Lưu và gửi Owner duyệt" }).click();
+  await expect(editor.getByRole("alert")).toContainText("Chưa gửi được");
+  await expect(editor.getByRole("alert")).toContainText("Chữ bạn đã gõ vẫn còn trên màn.");
+  await expect(editor.getByLabel("Tên bài")).toHaveValue("Thở chậm khi ngồi ghế");
+  await editor.getByRole("button", { name: "Lưu và gửi Owner duyệt" }).click();
+  await expect(page.getByText("Đã gửi Owner duyệt. Bài chưa hiện cho học viên.")).toBeVisible();
+  const creates = writes.filter(w => w.action === "create_reading_unit");
+  expect(creates).toHaveLength(2);
+  expect(creates[1].requestId).toBe(creates[0].requestId);
+  expect(creates[1].payload).toEqual({ title: "Thở chậm khi ngồi ghế", stopGuidance: "Đau hoặc choáng thì dừng.", steps: [{ id: "step-1", order: 1, title: "Ngồi vững trên ghế", body: "Đặt hai bàn chân chạm sàn." }] });
+  expect(writes.at(-1)).toEqual({ action: "submit_content", itemId: newId1, expectedSeq: 1 });
+});
+
+test("typed text of a new reading lesson survives other pages and \"Đóng\"; an already sent answer is not called a draft", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  let lose = true;
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [approvedLesson] });
+    if (body.action === "read_content") return reply(r, 200, { version: version(approvedLesson, lessonPayload), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    writes.push(body);
+    if (lose) { lose = false; return reply(r, 503, { error: "upstream" }); }
+    return reply(r, 200, { receipt: { item_id: newId1, seq: 1, status: "submitted", unchanged: true } });
+  }, undefined, auth, readingState);
+  await page.getByRole("button", { name: "Bài đọc mới", exact: true }).click();
+  const editor = page.getByTestId("reading-editor");
+  const title = editor.getByLabel("Tên bài");
+  await title.fill("Thở chậm khi ngồi ghế");
+  await editor.getByLabel(/^Dấu hiệu dừng/).fill("Đau thì dừng.");
+  await editor.getByTestId("reading-step-1").getByLabel("Tên bước").fill("Ngồi vững");
+  await editor.getByTestId("reading-step-1").getByLabel("Nội dung").fill("Chạm sàn.");
+  // to the video page, open a lesson there, and back
+  await page.getByRole("button", { name: "Bài video của tôi", exact: true }).click();
+  await page.getByRole("list", { name: "Bài của tôi" }).getByRole("button", { name: /Bài đã duyệt/ }).click();
+  await expect(page.getByRole("article", { name: "Bài · Bài đã duyệt" })).toBeVisible();
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await expect(title).toHaveValue("Thở chậm khi ngồi ghế");
+  await expect(editor.getByTestId("reading-step-1").getByLabel("Nội dung")).toHaveValue("Chạm sàn.");
+  await editor.getByRole("button", { name: "Lưu và gửi Owner duyệt" }).click();         // the answer is lost
+  await expect(editor.getByRole("alert")).toContainText("Chữ bạn đã gõ vẫn còn trên màn.");
+  await editor.getByRole("button", { name: "Đóng" }).click();
+  await expect(page.getByText("Chữ bạn đã gõ được giữ tới khi tải lại trang")).toBeVisible();
+  await page.getByRole("button", { name: "Bài đọc mới", exact: true }).click();
+  await expect(title).toHaveValue("Thở chậm khi ngồi ghế");
+  await editor.getByRole("button", { name: "Lưu nháp" }).click();
+  await expect(page.getByText("Đã gửi Owner duyệt. Bài chưa hiện cho học viên.")).toBeVisible();
+  expect(writes.map(w => w.action)).toEqual(["create_reading_unit", "create_reading_unit"]);
+  expect(writes[1].requestId).toBe(writes[0].requestId);
+  // saved: the next new lesson starts empty
+  await page.getByRole("button", { name: "Bài đọc mới", exact: true }).click();
+  await expect(title).toHaveValue("");
+});
+
+test("without permission to write new reading lessons the button stays hidden and the page says so", async ({ page }) => {
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [approvedLesson] });
+    return reply(r, 400, { error: "unexpected" });
+  }, undefined, auth, { allowed: false });
+  await expect(page.getByRole("button", { name: "Soạn bài mới" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bài đọc mới" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await expect(page.getByText("Bạn không tạo bài đọc mới ở đây.")).toBeVisible();
+});
+
+test("dropping a draft asks first with the safe choice focused, names what goes, and never claims a removal it cannot see", async ({ page }) => {
+  const fresh = row({ item_id: "reading-aaaaaaaaaaaaaaaa", kind: "reading_unit", title: "Ngồi yên năm phút", status: "draft" });
+  const over = row({ item_id: "reading-bbbbbbbbbbbbbbbb", kind: "reading_unit", title: "Vai nhẹ", status: "draft", seq: 4, approved_seq: 3 });
+  const later = row({ item_id: "reading-cccccccccccccccc", kind: "reading_unit", title: "Cổ thư giãn", status: "draft", seq: 3, approved_seq: 1 });
+  const writes: Record<string, any>[] = [];
+  let items = [fresh, over, later], lose = true;
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items });
+    writes.push(body);
+    if (lose) { lose = false; return reply(r, 503, { error: "upstream" }); }
+    items = items.filter(x => x.item_id !== body.itemId);
+    return reply(r, 200, { receipt: { item_id: body.itemId, removed_versions: 1, item_removed: true, latest_seq: 0 } });
+  }, undefined, auth, { ...readingState, sent: { [over.item_id]: 3, [later.item_id]: 2 }, shown: { [later.item_id]: 1 } });
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await page.getByRole("button", { name: "Bỏ bản nháp 4 · Vai nhẹ" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Chỉ bản 4 bị xóa. Bản 3 đã gửi Owner giữ nguyên.");
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Giữ lại" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  // approved 1, sent 2, draft 3: only the draft goes, and the sent one is named
+  await page.getByRole("button", { name: "Bỏ bản nháp 3 · Cổ thư giãn" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Chỉ bản 3 bị xóa. Bản 2 đã gửi Owner giữ nguyên.");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+  await page.getByRole("button", { name: "Bỏ nháp · Ngồi yên năm phút" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bỏ bản nháp “Ngồi yên năm phút”?" });
+  await expect(dialog).toContainText("Bài sẽ bị xóa khỏi hệ thống. Không khôi phục được.");
+  await dialog.getByRole("button", { name: "Bỏ nháp" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Chưa xóa được. Chưa mất gì cả." })).toBeVisible();
+  await page.getByRole("button", { name: "Bỏ nháp · Ngồi yên năm phút" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Bỏ nháp" }).click();
+  await expect(page.getByText("Đã bỏ nháp. Đã xóa 1 bài.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bỏ nháp · Ngồi yên năm phút" })).toHaveCount(0);
+  expect(writes).toEqual([{ action: "discard_draft", itemId: fresh.item_id, expectedSeq: 1 }, { action: "discard_draft", itemId: fresh.item_id, expectedSeq: 1 }]);
 });
