@@ -1,6 +1,6 @@
 import type { OwnerControlPlaneDependencies } from "./ownerControlPlane.ts";
 import { reviewChecks } from "./contentReviewContract.ts";
-import { authorableKinds, readingEditProblem, validDisplayConfig, validPayload } from "./contentWorkspaceContract.ts";
+import { authorableKinds, newReadingUnit, readingEditProblem, validDisplayConfig, validPayload } from "./contentWorkspaceContract.ts";
 import { readingUnitCandidates } from "./readingUnitCandidates.ts";
 import { videoCatalogItems } from "./videoCatalogCandidates.ts";
 import { publishSnapshotConverging, republishSnapshot, type SnapshotSource } from "./contentPublication.ts";
@@ -11,7 +11,7 @@ import { CHUT_SEQUENCE_VERSIONS, CHUT_SEQUENCES, chutSequenceSeconds, isLayer2Me
 type Server = ReturnType<OwnerControlPlaneDependencies["clients"]>["server"];
 type Result = { status: number; body: Record<string, unknown> };
 
-const actions = ["list_content", "read_content", "save_content", "submit_content", "review_content", "import_catalog", "read_display", "save_display", "set_visibility", "sync_content_snapshot", "read_author_notes", "save_author_note", "read_tracking", "share_set", "share_read", "shared_list", "share_note", "legacy_lessons", "teacher_roster", "read_expert_review", "set_expert_review", "read_ai_catalog", "set_ai_catalog", "read_chut_pool", "set_chut_pool", "set_chut_pool_global"];
+const actions = ["list_content", "read_content", "save_content", "submit_content", "review_content", "import_catalog", "read_display", "save_display", "set_visibility", "sync_content_snapshot", "read_author_notes", "save_author_note", "read_tracking", "share_set", "share_read", "shared_list", "share_note", "legacy_lessons", "teacher_roster", "read_expert_review", "set_expert_review", "read_ai_catalog", "set_ai_catalog", "read_chut_pool", "set_chut_pool", "set_chut_pool_global", "discard_preview", "discard_draft", "purge_content"];
 const allowedKeys: Record<string, string[]> = {
   list_content: ["action"],
   read_content: ["action", "itemId", "seq"],
@@ -39,6 +39,9 @@ const allowedKeys: Record<string, string[]> = {
   read_chut_pool: ["action"],
   set_chut_pool: ["action", "itemId", "seq", "enabled"],
   set_chut_pool_global: ["action", "enabled"],
+  discard_preview: ["action", "itemId"],
+  discard_draft: ["action", "itemId", "expectedSeq"],
+  purge_content: ["action", "itemId"],
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const itemId = /^[a-z0-9_-]{1,80}$/;
@@ -56,12 +59,12 @@ const forbiddenMessages: Record<string, string> = {
 };
 function failure(error: { code?: string; message?: string } | null): Result {
   const code = error?.code;
-  if (code === "PT409") return { status: 409, body: { error: error?.message === "display_conflict" ? "display_conflict" : "content_conflict" } };
+  if (code === "PT409") return { status: 409, body: { error: error?.message === "display_conflict" || error?.message === "content_has_history" || error?.message === "content_was_shown" ? error.message : "content_conflict" } };
   if (code === "PT429") return { status: 429, body: { error: "content_limit_reached" } };
   if (code === "42501") return { status: 403, body: { error: forbiddenMessages[error?.message ?? ""] ?? "content_access_required" } };
   if (code === "22023") {
     const m = error?.message;
-    if (m === "content_not_submitted") return { status: 409, body: { error: "content_not_submitted" } };
+    if (m === "content_not_submitted" || m === "content_not_draft") return { status: 409, body: { error: m } };
     if (m === "content_item_not_found") return { status: 404, body: { error: "content_item_not_found" } };
     if (m === "review_checks_incomplete") return { status: 400, body: { error: "review_checks_incomplete" } };
     if (m === "content_not_approved" || m === "labels_incomplete" || m === "editors_choice_not_shown" || m === "expert_review_not_applicable" || m === "duration_unknown") return { status: 409, body: { error: m } };
@@ -77,7 +80,11 @@ function publishSnapshot(actor: string, server: Server): Promise<boolean | undef
   return republishSnapshot(server as unknown as Parameters<typeof republishSnapshot>[0], "mcy_content_snapshot", actor);
 }
 
-export async function handleContentWorkspace(payload: Record<string, unknown>, actor: string, server: Server): Promise<Result | null> {
+// Owner switch for "Bài đọc mới" (plan 2026-12-26, default OFF): a teacher may create a reading unit only while the Edge variable is "true".
+export const NEW_READING_ENV = "MCY_TEACHER_NEW_READING_ENABLED";
+const unitIdSuffix = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("");
+
+export async function handleContentWorkspace(payload: Record<string, unknown>, actor: string, server: Server, env?: (name: string) => string | undefined): Promise<Result | null> {
   if (typeof payload.action !== "string" || !actions.includes(payload.action)) return null;
   const action = payload.action;
   if (Object.keys(payload).some(k => !allowedKeys[action].includes(k))) return { status: 400, body: { error: "invalid_request" } };
@@ -124,7 +131,21 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
 
   if (action === "list_content") {
     const { data, error } = await server.rpc("mcy_content_list", { p_actor_id: actor });
-    return error || !plain(data) ? failure(error) : { status: 200, body: { ...data, published: false } };
+    return error || !plain(data) ? failure(error) : { status: 200, body: { ...data, published: false, newReadingEnabled: env?.(NEW_READING_ENV) === "true" } };
+  }
+
+  // "Bỏ nháp" (teacher, own reading unit) and "Xóa hẳn" (Owner, a unit learners never saw). The RPCs re-check the actor and what may go.
+  if (action === "discard_preview" || action === "purge_content") {
+    if (typeof payload.itemId !== "string" || !itemId.test(payload.itemId)) return { status: 400, body: { error: "invalid_request" } };
+    const { data, error } = action === "discard_preview"
+      ? await server.rpc("mcy_content_discard_preview", { p_actor_id: actor, p_item_id: payload.itemId })
+      : await server.rpc("mcy_content_purge", { p_actor_id: actor, p_item_id: payload.itemId });
+    return error || !plain(data) ? failure(error) : { status: 200, body: action === "discard_preview" ? { preview: data } : { receipt: data } };
+  }
+  if (action === "discard_draft") {
+    if (typeof payload.itemId !== "string" || !itemId.test(payload.itemId) || !natural(payload.expectedSeq, 1)) return { status: 400, body: { error: "invalid_request" } };
+    const { data, error } = await server.rpc("mcy_content_discard_draft", { p_actor_id: actor, p_item_id: payload.itemId, p_expected_seq: payload.expectedSeq });
+    return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data } };
   }
 
   if (action === "read_content") {
@@ -135,12 +156,22 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
 
   if (action === "save_content") {
     const kind = payload.kind;
+    const creatingReading = kind === "reading_unit" && (payload.itemId === undefined || payload.itemId === null);
     if (typeof kind !== "string" || !authorableKinds.includes(kind as never) || typeof payload.title !== "string" || payload.title.trim().length < 1 || payload.title.length > 200
       || !natural(payload.expectedSeq, 0)
       || (payload.itemId !== undefined && payload.itemId !== null && (typeof payload.itemId !== "string" || !itemId.test(payload.itemId)))
-      || !validPayload(kind, payload.payload) || JSON.stringify(payload.payload).length > 20000) return { status: 400, body: { error: "invalid_content" } };
+      || !(creatingReading || validPayload(kind, payload.payload)) || JSON.stringify(payload.payload).length > 20000) return { status: 400, body: { error: "invalid_content" } };
     // A reading unit is only ever edited, never created here (the import creates it). A new version may change the text and the
     // steps' order and number; identity, language, the media list and the existing steps' media stay as the previous version had them.
+    if (kind === "reading_unit" && (payload.itemId === undefined || payload.itemId === null)) {
+      // New lesson (teacher): text only, the server adds identity, language and an empty media list; switched off by default.
+      if (payload.expectedSeq !== 0) return { status: 400, body: { error: "invalid_content" } };
+      const unit = newReadingUnit(payload.payload, `reading-${unitIdSuffix()}`);
+      if (!unit || unit.title !== payload.title.trim() || JSON.stringify(unit).length > 20000) return { status: 400, body: { error: "invalid_content" } };
+      if (env?.(NEW_READING_ENV) !== "true") return { status: 403, body: { error: "new_reading_off" } };
+      const { data, error } = await server.rpc("mcy_content_save_version", { p_actor_id: actor, p_item_id: null, p_kind: kind, p_title: payload.title.trim(), p_payload: unit, p_expected_seq: 0 });
+      return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data, published: false } };
+    }
     if (kind === "reading_unit") {
       if (typeof payload.itemId !== "string") return { status: 400, body: { error: "invalid_content" } };
       const { data: previous, error: previousError } = await server.rpc("mcy_content_read_version", { p_actor_id: actor, p_item_id: payload.itemId, p_seq: null });

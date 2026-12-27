@@ -136,7 +136,7 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       };
 
       // Versioned content store: actors are verified inside the RPCs (Owner or an active teacher), so this runs before the review queue read.
-      const workspace = await handleContentWorkspace(payload, identity.user.id, server);
+      const workspace = await handleContentWorkspace(payload, identity.user.id, server, dependencies.env);
       if (workspace) return reply(workspace);
 
       // Teacher profiles (wave B): the teacher's own profile and the Owner's decision; actors are re-checked inside the RPCs.

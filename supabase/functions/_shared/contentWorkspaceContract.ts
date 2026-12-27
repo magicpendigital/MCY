@@ -134,6 +134,29 @@ export function validReadingUnit(payload: Record<string, unknown>): boolean {
   return true;
 }
 
+// A NEW reading unit (PR A of plan 2026-12-26-bai-doc-moi-giang-vien): the author sends only text. The server builds the rest, so the
+// client cannot choose identity, language, production notes or media: media stays empty until a later change (PR B) adds images.
+// Returns the unit to store, or null when what was sent is not a well-formed text-only unit.
+const draftKeys = ["title", "intro", "audience", "prerequisites", "preparation", "stopGuidance", "learningObjectives", "steps"];
+const draftStepKeys = ["id", "order", "title", "body", "detail", "alternative", "stopCue"];
+export function newReadingUnit(draft: unknown, unitId: string): Record<string, unknown> | null {
+  if (!plain(draft)) return null;
+  const copy: Record<string, unknown> = {};
+  for (const key of draftKeys) if (draft[key] !== undefined && draft[key] !== "") copy[key] = draft[key];
+  const steps = Array.isArray(draft.steps) ? draft.steps : null;
+  if (!steps) return null;
+  const cleanSteps: Record<string, unknown>[] = [];
+  for (const step of steps) {
+    if (!plain(step)) return null;
+    const out: Record<string, unknown> = {};
+    for (const key of draftStepKeys) if (step[key] !== undefined && step[key] !== "") out[key] = step[key];
+    cleanSteps.push(out);
+  }
+  copy.steps = cleanSteps;
+  const unit = { unitId, revision: "r1", locale: "vi-VN", productionStatus: "media_draft", ...copy, media: [] };
+  return validReadingUnit(unit) ? unit : null;
+}
+
 const same = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i]));
