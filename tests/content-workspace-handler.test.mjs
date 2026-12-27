@@ -265,3 +265,65 @@ test('read_expert_review is Owner data: validated, actor from the token, rows on
   assert.deepEqual([d.status, d.body.error], [403, 'owner_access_required']);
   const unauth = harness({ identity: false }); assert.equal((await unauth.run({ action: 'read_expert_review', itemId: 'course-neck' }, false)).status, 401);
 });
+
+// Board BD-5/BD-6 (26/12): a teacher's new reading lesson, dropping never sent drafts, and the Owner's delete.
+const requestId = '66000000-0000-4000-8000-000000000001';
+const newUnit = (patch = {}) => ({ title: 'Bài thử', stopGuidance: 'Dừng khi đau.', steps: [{ id: 's1', order: 1, title: 'Bước một', body: 'Ngồi thẳng.' }], ...patch });
+const createReading = (patch = {}) => ({ action: 'create_reading_unit', title: ' Bài thử ', payload: newUnit(), requestId, ...patch });
+
+test('create_reading_unit sends only the text, the trimmed title and the request id for the verified actor', async () => {
+  const h = harness({ rpc: { data: { item_id: 'reading-0123456789abcdef', seq: 1, status: 'draft' }, error: null } });
+  const r = await h.run(createReading());
+  assert.equal(r.status, 200);
+  assert.deepEqual(h.calls, [{ name: 'mcy_reading_unit_create', args: { p_actor_id: actor, p_title: 'Bài thử', p_payload: newUnit(), p_request_id: requestId } }]);
+  assert.equal(r.body.receipt.item_id, 'reading-0123456789abcdef');
+});
+
+test('create_reading_unit refuses identity, media, links and incomplete text before any call', async () => {
+  const bad = [
+    createReading({ title: '   ' }), createReading({ requestId: 'nope' }), createReading({ itemId: 'reading-x' }),
+    createReading({ payload: newUnit({ unitId: 'reading-x' }) }), createReading({ payload: newUnit({ media: [] }) }),
+    createReading({ payload: newUnit({ locale: 'en' }) }), createReading({ payload: newUnit({ productionStatus: 'ok' }) }),
+    createReading({ payload: newUnit({ stopGuidance: '' }) }), createReading({ payload: newUnit({ steps: [] }) }),
+    createReading({ payload: newUnit({ steps: [{ id: 's1', order: 1, title: 'Bước', body: 'Chữ', mediaIds: [] }] }) }),
+    createReading({ payload: newUnit({ steps: [{ id: 's1', order: 1, title: 'Bước', body: 'Xem https://vi-du.test' }] }) }),
+    createReading({ payload: newUnit({ intro: '<b>đậm</b>' }) }),
+    createReading({ title: '<b>đậm</b>' }), createReading({ title: 'Xem www.vi-du.test' }),
+    // under 20000 characters, but over the 24000 bytes the database stores
+    createReading({ payload: newUnit({ steps: Array.from({ length: 8 }, (_, n) => ({ id: `s${n}`, order: n + 1, title: 'Bước', body: 'ữ'.repeat(1100) })) }) }),
+  ];
+  for (const body of bad) { const h = harness(); const r = await h.run(body); assert.equal(r.status, 400, JSON.stringify(body)); assert.equal(h.calls.length, 0); }
+});
+
+test('the new reading actions map refusals to stable codes and never leak details', async () => {
+  const cases = [
+    [createReading(), { code: '42501', message: 'reading_create_disabled' }, 403, 'reading_create_disabled'],
+    [createReading(), { code: 'PT429', message: 'reading_unit_limit_reached' }, 429, 'reading_unit_limit_reached'],
+    [createReading(), { code: 'PT429', message: 'content_limit_reached' }, 429, 'content_limit_reached'],
+    [{ action: 'discard_draft', itemId: 'reading-x', expectedSeq: 2 }, { code: '22023', message: 'draft_already_sent' }, 409, 'draft_already_sent'],
+    [{ action: 'discard_draft', itemId: 'reading-x', expectedSeq: 2 }, { code: 'PT409', message: 'content_conflict' }, 409, 'content_conflict'],
+    [{ action: 'delete_unshown_content', itemId: 'reading-x' }, { code: 'PT409', message: 'content_was_shown' }, 409, 'content_was_shown'],
+    [{ action: 'delete_unshown_content', itemId: 'reading-x' }, { code: '42501', message: 'owner_access_required' }, 403, 'owner_access_required'],
+    [{ action: 'reading_new_state' }, { code: 'XX000', message: 'Private detail' }, 503, 'content_result_uncertain'],
+  ];
+  for (const [body, error, status, code] of cases) {
+    const h = harness({ rpc: { data: null, error } }); const r = await h.run(body);
+    assert.deepEqual([r.status, r.body.error], [status, code], body.action); assert.ok(!JSON.stringify(r.body).includes('Private'));
+  }
+});
+
+test('reading_new_state, discard_draft and delete_unshown_content validate and send the verified actor', async () => {
+  const state = harness({ rpc: { data: { allowed: false }, error: null } });
+  assert.deepEqual((await state.run({ action: 'reading_new_state' })).body, { allowed: false });
+  assert.deepEqual(state.calls, [{ name: 'mcy_reading_create_state', args: { p_actor_id: actor } }]);
+  const drop = harness({ rpc: { data: { item_id: 'reading-x', removed_versions: 1, item_removed: true, latest_seq: 0 }, error: null } });
+  assert.equal((await drop.run({ action: 'discard_draft', itemId: 'reading-x', expectedSeq: 1 })).body.receipt.item_removed, true);
+  assert.deepEqual(drop.calls, [{ name: 'mcy_content_discard_draft', args: { p_actor_id: actor, p_item_id: 'reading-x', p_expected_seq: 1 } }]);
+  const gone = harness({ rpc: { data: { item_id: 'reading-x', removed_versions: 1, item_removed: true }, error: null } });
+  assert.equal((await gone.run({ action: 'delete_unshown_content', itemId: 'reading-x' })).status, 200);
+  assert.deepEqual(gone.calls, [{ name: 'mcy_content_delete_unshown', args: { p_actor_id: actor, p_item_id: 'reading-x' } }]);
+  for (const body of [{ action: 'discard_draft', itemId: 'Bad Id', expectedSeq: 1 }, { action: 'discard_draft', itemId: 'reading-x', expectedSeq: 0 },
+    { action: 'delete_unshown_content', itemId: 'Bad Id' }, { action: 'reading_new_state', itemId: 'reading-x' }]) {
+    const h = harness(); assert.equal((await h.run(body)).status, 400, JSON.stringify(body)); assert.equal(h.calls.length, 0);
+  }
+});
