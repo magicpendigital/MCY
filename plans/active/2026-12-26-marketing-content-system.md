@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — hệ thống nội dung truyền thông cảm xúc
 
-Trạng thái: đang làm; Owner duyệt chiến lược và lô thử 27/12. Phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Owner chấm lô 28/12: giữ 7/8, bỏ bài "đổi đời sau một đêm". Còn chờ: Owner cho đẩy nhánh và mở PR.
+Trạng thái: đang làm; Owner duyệt chiến lược và lô thử 27/12. Phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Owner chấm lô 28/12: giữ 7/8, bỏ bài "đổi đời sau một đêm". Owner cho đẩy nhánh và mở PR 28/12; còn chờ Owner cho gộp.
 
 ## 1. Mục tiêu
 Owner yêu cầu 26/12: học dự án nội dung đi trước, đối chiếu với chiến lược và người dùng MCY, rồi lập chiến lược marketing và chiến lược sản xuất nội dung tự động, đạt mục tiêu cảm xúc chứ không chỉ số lượng.
