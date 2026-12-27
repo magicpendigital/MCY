@@ -1,6 +1,6 @@
 # Hệ thống sản xuất nội dung — Một chút yoga
 
-Trạng thái: **bản thiết kế, chờ Owner duyệt; chưa dựng**. Lập 26/12/2026. Đọc cùng [chiến lược](MARKETING_STRATEGY.vi.md).
+Trạng thái: **Owner duyệt làm lô thử ngày 27/12/2026 ("Duyệt, làm lô thử")**; kho riêng, bộ kiểm và khung dựng hình đã có trên máy Owner. Lập 26/12/2026. Đọc cùng [chiến lược](MARKETING_STRATEGY.vi.md).
 
 ## 1. Nguyên tắc
 
@@ -67,7 +67,7 @@ Bản khởi đầu. Mỗi câu nói về app phải gắn một mã; mã đư�
 |---|---|---|---|
 | S1 | "Mở là tập, không cần cài app" | `public/tap/*.html` | Chỉ cho link web `/tap/*` |
 | S2 | "Không cần tài khoản" | `index.html` | Đồng bộ thì cần |
-| S3 | "Mỗi bài khoảng một phút" | `content/yoga-library/inventory.json`: 38 clip, 17–64 giây, 36 clip dưới 60 giây | Không nói "mọi bài dưới 1 phút" |
+| S3 | "Mỗi clip 17–64 giây" | `content/yoga-library/inventory.json`: 38 clip, 17–64 giây, 36 clip dưới 60 giây | Đây là độ dài một clip. Link mở ra cả chuỗi, xem S11 |
 | S4 | "Nghỉ vài ngày không mất gì, không có chuỗi" | `src/i18n/programme.ts` | — |
 | S5 | "Như cũ" là câu trả lời hợp lệ sau tập | `src/app/model.ts` | Hợp với người đang dùng |
 | S6 | "Bảy ngày làm quen" | Chương trình 7 ngày trong 1.0 | Không hứa kết quả sau 7 ngày |
@@ -75,6 +75,9 @@ Bản khởi đầu. Mỗi câu nói về app phải gắn một mã; mã đư�
 | S8 | Có trên Google Play | — | **Khoá** tới khi phát hành Production |
 | S9 | Có trên iPhone | — | **Khoá** |
 | S10 | Tên và hình giảng viên | OD-12 | **Khoá** tới khi có đồng ý bằng văn bản |
+| S11 | "Vài phút"; riêng cổ và vai được nói "hai phút" | `src/chut/sequences.ts`; mở thử link 27/12 | Link mở một chuỗi khoảng 2–2,5 phút, không phải một bài một phút |
+| S12 | "Dừng bất cứ lúc nào" | Màn đầu của app | — |
+| S13 | Chuỗi cổ và vai: ba clip đầu 17–22 giây | `content/yoga-library/inventory.json` | Clip cuối tập khi **nằm nghiêng**, nên bài cho dân văn phòng chỉ rủ tập **một bài** |
 
 Clip nào đưa vào nội dung cũng phải đạt "ĐỦ" theo [danh mục 15 clip](../release/MIN_15_CLIPS_OWNER_TASKS.vi.md). Trong tệp kho, quyền và rà soát chuyên môn vẫn ghi `pending`.
 
@@ -89,11 +92,11 @@ Sổ biến thể ghi cho từng bài: mạch, cảnh, cảm xúc, kiểu mở, 
 
 **Tám kiểu hình khởi đầu** (không có người tập do AI vẽ): chữ lớn trên nền ngà · ảnh thật đồ vật trong nhà, bàn làm việc · nét vẽ đơn giản · tờ giấy nhắn, danh sách việc · màn hình app thật · bàn tay, vai người thật · cảnh một góc máy chỉ có tiếng động · giảng viên nói một câu (khoá theo S10).
 
-**Dòng chân cố định:** «Một chút yoga · Yoga nhẹ, miễn phí. Mỗi bài khoảng một phút.» Vòng thử cho thấy thiếu dòng này, người lạ đồng cảm mà không biết đây là gì.
+**Dòng chân cố định:** «Một chút yoga · Vài phút yoga nhẹ, miễn phí» và «Bấm link là tập, không cần cài app». Vòng thử cho thấy thiếu dòng này, người lạ đồng cảm mà không biết đây là gì.
 
 ## 5. Máy kiểm và công cụ
 
-**Script kiểm** trả bốn trạng thái: đạt · trượt · chưa đủ để kiểm · gọi sai. Nó chặn từ cấm trong chiến lược mục 7, câu gán bệnh cho người xem, câu không có mã, mã đang khoá, link ngoài `/tap/*`, chấm than và emoji, chữ hình quá 16 từ, bài giống bài cũ, thiếu nhãn AI. Phải thử bằng **lỗi cố ý cài vào** trước khi tin.
+**Script kiểm** trả bốn trạng thái: đạt · trượt · chưa đủ để kiểm · gọi sai. Nó chặn từ cấm trong chiến lược mục 7, câu gán bệnh cho người xem, câu không có mã, mã đang khoá, link ngoài `/tap/*`, chấm than và emoji, chữ hình quá dài (16 từ; riêng phiếu thời gian và màn hình tivi 32, thư tay 26), bài giống bài cũ, thiếu nhãn AI. Phải thử bằng **lỗi cố ý cài vào** trước khi tin.
 
 | Việc | Công cụ có sẵn | Lưu ý |
 |---|---|---|
@@ -105,13 +108,15 @@ Sổ biến thể ghi cho từng bài: mạch, cảnh, cảm xúc, kiểu mở, 
 
 **Không cần** máy chủ mới, n8n hay API tự đăng. Chi phí tiền mặt dự kiến không phát sinh ngoài các gói đang dùng; **mức tiêu hạn dùng chưa đo**, sẽ đo ở lô đầu.
 
-**Nơi để.** Repo MCY đang công khai. Bài nháp, câu chuyện tester, số liệu kênh và ảnh người thật nên ở **một repo riêng tư khác**; repo này chỉ giữ hai tài liệu và sổ sự thật.
+**Nơi để.** Repo MCY đang công khai. Bài nháp, câu chuyện tester, số liệu kênh và ảnh người thật nằm ở **một kho git riêng trên máy Owner**, chưa đưa lên GitHub; repo này chỉ giữ hai tài liệu và sổ sự thật.
 
 ```
-mcy-marketing/        (riêng tư, đề xuất)
-  so/    su-that · ngan-hang-y · bien-the · kenh-ngay · bai-hoc
-  bai/   <ngày>-<tên>/  phieu-cam-xuc · chu · kiem · hinh · duyet
+mcy-marketing/        (riêng tư, chỉ trên máy Owner)
+  so/    su-that · kenh-ngay · bai-hoc
+  bai/   lo-<số>.json   phiếu, chữ, biến thể của cả lô
   kiem/  script kiểm và bộ lỗi cố ý
+  khung/ tám khuôn hình, font, lệnh dựng ảnh
+  anh/   tranh gốc và ảnh đã dựng
 ```
 
 ## 6. Vòng thử đầu tiên (26/12)
@@ -134,6 +139,15 @@ Mẫu "mẹ đấm lưng": không ghép với bài về lưng, để không ng�
 1. «Nợ mình một buổi tập… Xoá nợ nhé» bị đọc thành quảng cáo vay tiền. Người viết không tự thấy.
 2. Câu kể **tính năng** trượt cả hai vòng («không ai xin số điện thoại», «không ai hỏi lý do»); câu kể **cảnh** thì đạt. Mạch "Nói thật" vì thế **chưa có mẫu nào đạt**, phải tìm cảnh cho nó.
 3. Cả bộ dùng gần như một nhịp câu. Đã thành luật ở mục 4.
+
+### Lô thử 8 bài có hình (27–28/12)
+
+Người chấm mới, không biết gì trước, xem ảnh và lời kèm; đạt khi ≥13/16 và không mục nào 0 điểm. **Vòng 1 đạt 5/8, vòng 2 đạt 6/8.** Sau vòng 2 sửa thêm một lần rồi dừng, theo luật tối đa hai vòng sửa. Người chấm vẫn là AI.
+
+1. Bài trượt đều do **che chữ đi thì hình không kể gì**, dù câu chữ đã chạm. Từ nay chọn cảnh vẽ được trước, viết chữ sau.
+2. Đồ vật tự cử động dễ thành chuyện ma; cho đi ra xa, ánh ấm, thêm một món buồn cười.
+3. Gọi đúng một người («mẹ») chạm hơn gọi chung («người dọn nhà»).
+4. Link là một phần của bài: tên bài tập mở ra cũng phải qua luật không hứa chữa bệnh.
 
 ## 7. Lộ trình 30–60–90 ngày
 

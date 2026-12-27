@@ -1,6 +1,6 @@
 # Chiến lược truyền thông — Một chút yoga
 
-Trạng thái: **bản đề xuất, chờ Owner duyệt**. Lập 26/12/2026. Cách sản xuất nội dung nằm ở [CONTENT_SYSTEM.vi.md](CONTENT_SYSTEM.vi.md); việc triển khai nằm ở [phiếu kế hoạch](../../plans/active/2026-12-26-marketing-content-system.md). Đây là phần làm chi tiết của mục PL-34 trong [PL1](../status/launch-readiness-review-2026-12-20/reports/PL1-improvement-plan.md).
+Trạng thái: **Owner duyệt làm lô thử ngày 27/12/2026 ("Duyệt, làm lô thử")**; chưa đăng bài nào, chưa mở Bậc 1. Lập 26/12/2026. Cách sản xuất nội dung nằm ở [CONTENT_SYSTEM.vi.md](CONTENT_SYSTEM.vi.md); việc triển khai nằm ở [phiếu kế hoạch](../../plans/active/2026-12-26-marketing-content-system.md). Đây là phần làm chi tiết của mục PL-34 trong [PL1](../status/launch-readiness-review-2026-12-20/reports/PL1-improvement-plan.md).
 
 Nhãn dùng trong tài liệu: **[ĐO]** có nguồn đo được · **[SUY LUẬN]** lập luận từ bằng chứng · **[QUY ƯỚC]** con số tự đặt để bắt đầu, sẽ sửa khi có số thật.
 

@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — hệ thống nội dung truyền thông cảm xúc
 
-Trạng thái: chờ duyệt. Phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Tài liệu chiến lược đã viết; phần dựng hệ thống chỉ bắt đầu sau khi Owner duyệt.
+Trạng thái: đang làm; Owner duyệt chiến lược và lô thử 27/12. Phiếu tiếp nhận theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kho riêng, máy kiểm và lô thử 8 bài đã làm; chờ Owner chấm lô.
 
 ## 1. Mục tiêu
 Owner yêu cầu 26/12: học dự án nội dung đi trước, đối chiếu với chiến lược và người dùng MCY, rồi lập chiến lược marketing và chiến lược sản xuất nội dung tự động, đạt mục tiêu cảm xúc chứ không chỉ số lượng.
@@ -12,7 +12,7 @@ Owner yêu cầu 26/12: học dự án nội dung đi trước, đối chiếu v
 - Script kiểm bắt hết lỗi cố ý cài vào.
 
 ## 3. Phạm vi sửa
-- `docs/marketing/`, phiếu này, một dòng `PLAN.md`.
+- `docs/marketing/`, phiếu này, một dòng `PLAN.md`. Bài, ảnh, máy kiểm nằm ở kho git riêng trên máy Owner, ngoài repo này.
 - Mức rủi ro cao nhất: R0 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì chỉ là tài liệu, không đổi app.
 - Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): miễn: không đổi màn hình nào của app.
 - Hiện trạng: commit `92169f3`, tệp đang dở của người khác: không.
@@ -55,17 +55,18 @@ Owner yêu cầu 26/12: học dự án nội dung đi trước, đối chiếu v
 ## 11. Rủi ro còn lại
 - Người chấm mù là AI; chưa có phản ứng của người đọc thật.
 - Link chưa thử trong trình duyệt của Zalo/Facebook.
+- Link cổ-vai và toàn thân mở ra clip có tên mang nghĩa chữa bệnh ("cải thiện tình trạng cổ rùa", "cải thiện nội tiết tố", "trẻ hóa, đẹp da"; [phiếu PL-05](../../docs/release/PL05_OWNER_SHEET.vi.md) mục D6). Nên đổi tên trước khi đăng.
 - Chưa có luật sư xem quy định quảng cáo và nhãn AI.
 
 ## 12. Cần duyệt
 - Cảm xúc chủ đạo: "được phép dừng lại một chút, không thấy có lỗi".
-- Nơi để bài nháp và số liệu: repo riêng tư mới (đề xuất).
+- Nơi để bài nháp và số liệu: kho git riêng trên máy Owner, chưa đưa lên GitHub.
 - Nhịp 2 bài/tuần, kênh đầu là Facebook và Zalo.
 - Đẩy nhánh và mở PR: hai tài liệu sẽ thành công khai.
 
 ## Progress
 - [x] 1
-- [ ] 2
-- [ ] 3
-- [ ] 4
+- [x] 2 (Owner, 27/12: "Duyệt, làm lô thử")
+- [x] 3
+- [x] 4
 - [ ] 5
