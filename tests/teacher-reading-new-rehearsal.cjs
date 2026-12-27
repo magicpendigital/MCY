@@ -1,4 +1,4 @@
-// Replays the staging chain through the reading web publication, then 20261226120000_teacher_reading_new.sql, with fictional users.
+// Replays the staging chain through the reading web publication, then 20261227171802_teacher_reading_new.sql, with fictional users.
 // Checks: the switch (off by default), creating (active teacher only, server-set identity, repeat requests, limits), dropping drafts
 // (never a sent version, never another teacher's lesson), the Owner's delete (only never shown), grants, RLS and the drift guard.
 // Supplements, and is not, live Supabase evidence. Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
@@ -10,7 +10,7 @@ const { lc3Db } = require('./support/lc3d-chain.cjs');
 const later = ['20261211190055_lc3d_owner_teacher_content_list.sql', '20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql',
   '20261212122817_lc3d_content_list_leaver_id.sql', '20261213015031_content_list_labels_missing.sql', '20261214074758_chut_lesson_pool.sql',
   '20261222024433_teacher_media_agreement.sql', '20261226083959_reading_web_publication.sql'];
-const candidate = '20261226120000_teacher_reading_new.sql';
+const candidate = '20261227171802_teacher_reading_new.sql';
 const O = '9a000000-0000-4000-8000-000000000001', T = '9a000000-0000-4000-8000-000000000002', U = '9a000000-0000-4000-8000-000000000003',
   L = '9a000000-0000-4000-8000-000000000004';
 const checks = { accessibility: true, actualDurationChecked: false, audienceScope: true, contentAccuracy: true, expertiseConfirmed: true, rightsConfirmed: true, stopGuidance: true, vietnameseAudioReady: false };

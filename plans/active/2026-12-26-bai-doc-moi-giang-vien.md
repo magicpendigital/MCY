@@ -118,7 +118,9 @@ Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên m
 - [x] 1a Đọc staging 26/12 (chỉ đọc): migration trang web đã áp (`20261226083959`), 4 hàm Edge đã triển khai
 - [x] 1b Đọc lại quyền hiệu lực, đổi tên tệp migration (PR 35)
 - [ ] 1c Thử màn thỏa thuận thật
-- [x] 2 PR A: migration `20261226120000` và hàm máy chủ (tạo bài, bỏ nháp, xóa hẳn); diễn tập 11/11; **chưa áp, chưa triển khai**
+- [x] 2 PR A: migration và hàm máy chủ (tạo bài, bỏ nháp, xóa hẳn); diễn tập 13/13; gộp qua PR #37 (27/12)
+- [x] 2b Migration `20261227171802_teacher_reading_new` đã áp staging 27/12 theo lệnh Owner; đọc lại: nội dung khớp tệp, 4 RPC chỉ `service_role` chạy được, công tắc tắt, số bài và bản không đổi
+- [ ] 2c Triển khai Edge `owner-control-plane`, `teacher-control-plane`, `teacher-collaboration` (Owner đã yêu cầu 27/12; chờ chạy lệnh)
 - [x] 3 PR A: màn "Bài đọc mới" và "Bỏ nháp" của giảng viên
 - [ ] 3b Nút "Xóa hẳn" ở màn Owner: bản vẽ BD-7 đã đăng lên canvas 26/12, chờ Owner duyệt
 - [ ] 4 PR B: bảng hình và đường tải lên
