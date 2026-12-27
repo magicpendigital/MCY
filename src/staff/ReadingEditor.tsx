@@ -8,6 +8,8 @@ import type { ReadingUnitContent, ReadingUnitStep } from "../../supabase/functio
 export type ReadingChoice = "draft" | "submit";
 type Props = {
   initial: ReadingUnitContent; title: string; seq: number; approved: boolean; ownerNote: string | null; busy: boolean; stale: boolean;
+  // PR A (plan 2026-12-26): a new lesson (nothing saved yet) shows the author from the activated profile and has no "Bỏ nháp" until saved.
+  isNew?: boolean; authorName?: string | null; onDiscard?: () => void;
   onSend: (unit: ReadingUnitContent, title: string, choice: ReadingChoice) => void; onClose: () => void; onError: (message: string) => void;
 };
 type ListField = "learningObjectives" | "prerequisites" | "preparation";
@@ -74,7 +76,10 @@ export function changedParts(before: ReadingUnitContent, after: ReadingUnitConte
   return parts;
 }
 
-export function ReadingEditor({ initial, title: initialTitle, seq, approved, ownerNote, busy, stale, onSend, onClose, onError }: Props) {
+// A blank lesson for "Bài đọc mới". The identity fields are placeholders: the server replaces them (unit id, revision, language, empty media).
+export const blankReadingUnit: ReadingUnitContent = { unitId: "reading-new", revision: "r1", locale: "vi-VN", title: "", stopGuidance: "", productionStatus: "media_draft", steps: [{ id: "step-1", order: 1, title: "", body: "" }], media: [] };
+
+export function ReadingEditor({ initial, title: initialTitle, seq, approved, ownerNote, busy, stale, isNew = false, authorName = null, onDiscard, onSend, onClose, onError }: Props) {
   const [title, setTitle] = useState(initialTitle);
   const [intro, setIntro] = useState(initial.intro ?? "");
   const [audience, setAudience] = useState(initial.audience ?? "");
@@ -96,7 +101,7 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
     if (steps.some(s => !s.title.trim() || !s.body.trim())) return "Mỗi bước cần có tên và nội dung.";
     if (size > 20000) return "Bài dài quá giới hạn. Hãy rút gọn bớt chữ hoặc bớt bước.";
     if (!validReadingUnit(unit as unknown as Record<string, unknown>)) return "Có chỗ chưa hợp lệ: chữ dành cho người đọc không chứa đường link hoặc ký hiệu < >, và mỗi mục có giới hạn độ dài.";
-    const locked = readingEditProblem(initial as unknown as Record<string, unknown>, unit as unknown as Record<string, unknown>);
+    const locked = isNew ? null : readingEditProblem(initial as unknown as Record<string, unknown>, unit as unknown as Record<string, unknown>);
     return locked ? "Phần ảnh và thông tin cố định không sửa được ở đây." : "";
   };
   const send = (choice: ReadingChoice) => {
@@ -106,9 +111,11 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
     onError(""); onSend(unit, title.trim(), choice);
   };
 
-  return <section className="tw-reading-editor" aria-label={`Sửa bài đọc · ${initialTitle}`} data-testid="reading-editor">
-    <div className="owner-hub-detail-head"><div><h3>Sửa bài đọc</h3><p>Bạn đang sửa từ phiên bản {seq}. Lưu sẽ tạo phiên bản {seq + 1}.</p></div>
+  return <section className="tw-reading-editor" aria-label={isNew ? "Bài đọc mới" : `Sửa bài đọc · ${initialTitle}`} data-testid="reading-editor">
+    <div className="owner-hub-detail-head"><div><h3>{isNew ? "Bài đọc mới" : "Sửa bài đọc"}</h3>
+      <p>{isNew ? "Bài chưa được lưu. Lưu nháp tạo phiên bản 1; Owner chưa thấy cho tới khi bạn gửi duyệt." : `Bạn đang sửa từ phiên bản ${seq}. Lưu sẽ tạo phiên bản ${seq + 1}.`}</p></div>
       <button type="button" disabled={busy} onClick={onClose}>Đóng</button></div>
+    {isNew && <p className="owner-hub-note" role="note" data-testid="reading-new-author">Người soạn: <strong>{authorName ?? "tên trong hồ sơ giảng viên của bạn"}</strong>. Tên này lấy từ hồ sơ đã kích hoạt, không gõ ở đây. Bài chưa có ảnh; thêm ảnh sẽ có ở bản sau.</p>}
     {approved && <p className="owner-inline-warning" role="note" data-testid="edit-approved-note">Bài này đã được Owner duyệt. Phiên bản mới cần được Owner duyệt và bật hiển thị lại; trong lúc chờ, bản đã duyệt đang hiện vẫn giữ nguyên với học viên.</p>}
     {ownerNote && <p className="owner-hub-note" role="note" data-testid="owner-note-in-editor"><strong>Owner nhờ bạn sửa:</strong> {ownerNote}</p>}
 
@@ -136,9 +143,10 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
     <button type="button" className="tw-button" disabled={busy || steps.length >= readingLimits.steps} onClick={add}>Thêm bước</button>
     <p className="owner-hub-note">Bước mới chưa có ảnh. Bài có bước chưa có ảnh chỉ hiện với học viên khi Owner cho phép “chỉ chữ”.</p>
 
-    <p className="owner-hub-note" data-testid="reading-changes">{changes.length ? `So với phiên bản ${seq}, bạn đã đổi: ${changes.join(", ")}.` : `Chưa có thay đổi so với phiên bản ${seq}.`} <span>({size.toLocaleString("vi-VN")}/20.000 ký tự)</span></p>
+    <p className="owner-hub-note" data-testid="reading-changes">{isNew ? "Bài mới: chưa lưu." : changes.length ? `So với phiên bản ${seq}, bạn đã đổi: ${changes.join(", ")}.` : `Chưa có thay đổi so với phiên bản ${seq}.`} <span>({size.toLocaleString("vi-VN")}/20.000 ký tự)</span></p>
     <div className="owner-hub-detail-head">
-      <button type="button" disabled={busy || stale || !changes.length} onClick={() => send("draft")}>Lưu nháp</button>
-      <button type="button" className="owner-primary" disabled={busy || stale || !changes.length} onClick={() => send("submit")}>Lưu và gửi Owner duyệt</button></div>
+      <button type="button" disabled={busy || stale || (!isNew && !changes.length)} onClick={() => send("draft")}>Lưu nháp</button>
+      <button type="button" className="owner-primary" disabled={busy || stale || (!isNew && !changes.length)} onClick={() => send("submit")}>Lưu và gửi Owner duyệt</button>
+      {onDiscard && <button type="button" disabled={busy} data-testid="reading-discard-open" onClick={onDiscard}>Bỏ nháp</button>}</div>
   </section>;
 }

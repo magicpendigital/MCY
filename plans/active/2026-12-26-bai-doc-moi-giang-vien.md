@@ -101,8 +101,8 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 ## Progress
 - [x] 1a Đọc staging 26/12 (chỉ đọc): migration trang web đã áp (`20261226083959`), 4 hàm Edge đã triển khai
 - [x] 1b Đọc lại quyền hiệu lực trên staging (26/12, chỉ đọc: PASS) và đổi tên tệp migration về `20261226083959`; **chưa thử màn thỏa thuận thật; PGlite chạy lại PASS 5/5; chưa gọi Edge không token (mạng chặn host)**
-- [ ] 2 PR A: migration và hàm máy chủ (tạo bài, bỏ nháp, xóa hẳn)
-- [ ] 3 PR A: màn "Bài đọc mới" và "Bỏ nháp"
+- [x] 2 PR A: migration và hàm máy chủ (tạo bài, bỏ nháp, xóa hẳn): viết xong 27/12, PGlite PASS 5/5, Edge và test handler PASS; **chưa áp staging, chưa triển khai Edge**
+- [x] 3 PR A: màn "Bài đọc mới", "Bỏ nháp" và "Xóa hẳn" của Owner: viết xong 27/12, Playwright (nhóm teacher-content + content-hub) 40/40 PASS; chữ trên màn là **chữ nháp, chờ Owner duyệt**
 - [ ] 4 PR B: bảng hình và đường tải lên
 - [ ] 5 PR B: màn thêm hình, Owner duyệt hình, nhãn AI, dọn mồ côi
 - [ ] 6 Đo thật

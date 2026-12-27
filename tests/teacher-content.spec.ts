@@ -781,3 +781,82 @@ test("editing an approved lesson warns that the new version needs approval again
   await expect(page.getByTestId("edit-approved-note")).toContainText("bản đã duyệt đang hiện vẫn giữ nguyên");
   await expect(page.getByTestId("owner-note-in-editor")).toContainText("Thêm một câu về nhịp thở.");
 });
+
+// PR A (plan 2026-12-26-bai-doc-moi-giang-vien, boards BD-5): a teacher writes a NEW reading lesson (text only) and can discard a draft.
+// The Owner's Edge switch decides whether the button exists; the server (not this page) is the authority on every refusal.
+test("a teacher writes a new reading lesson: the button needs the switch, the save sends text only and the author comes from the profile", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [], newReadingEnabled: true });
+    if (body.action === "read_content") return reply(r, 200, { version: version(row({ item_id: "reading-0123456789abcdef", kind: "reading_unit", title: "Bài đọc đầu tiên", seq: 1, status: "draft", author_label: "Giảng viên Thử" }), { unitId: "reading-0123456789abcdef", revision: "r1", locale: "vi-VN", title: "Bài đọc đầu tiên", stopGuidance: "Đau thì dừng.", productionStatus: "media_draft", steps: [{ id: "step-1", order: 1, title: "Bước một", body: "Thở đều." }], media: [] }), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    writes.push(body);
+    return reply(r, 200, { receipt: { item_id: "reading-0123456789abcdef", seq: 1, status: "draft" } });
+  });
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await page.getByTestId("reading-new").click();
+  const editor = page.getByTestId("reading-editor");
+  await expect(editor.getByRole("heading", { name: "Bài đọc mới" })).toBeVisible();
+  await expect(editor.getByTestId("reading-new-author")).toContainText("Người soạn");
+  await expect(editor.getByTestId("reading-discard-open")).toHaveCount(0);          // nothing saved yet, nothing to discard
+  await editor.getByRole("button", { name: "Lưu nháp" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Bài cần có tên" })).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await editor.getByLabel("Tên bài").fill("Bài đọc đầu tiên");
+  await editor.getByLabel(/^Dấu hiệu dừng/).fill("Đau thì dừng.");
+  await editor.getByTestId("reading-step-1").getByLabel("Tên bước").fill("Bước một");
+  await editor.getByTestId("reading-step-1").getByLabel("Nội dung").fill("Thở đều.");
+  await editor.getByRole("button", { name: "Lưu nháp" }).click();
+  await expect(page.getByText("Đã lưu phiên bản mới (nháp).")).toBeVisible();
+  const save = writes.find(w => w.action === "save_content")!;
+  expect([save.kind, save.itemId ?? null, save.expectedSeq, save.title]).toEqual(["reading_unit", null, 0, "Bài đọc đầu tiên"]);
+  expect(save.payload.media).toEqual([]);                                           // text only in PR A
+  expect(save.payload.steps).toEqual([{ id: "step-1", order: 1, title: "Bước một", body: "Thở đều." }]);
+});
+
+test("without the switch there is no button for a new reading lesson", async ({ page }) => {
+  await openTeacher(page, (r, body) => body.action === "list_content" ? reply(r, 200, { role: "teacher", items: [], newReadingEnabled: false }) : reply(r, 400, { error: "unexpected" }));
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Bài đọc của tôi" })).toBeVisible();
+  await expect(page.getByTestId("reading-new")).toHaveCount(0);
+  await expect(page.getByText("Tạo bài đọc mới chưa được bật.")).toBeVisible();
+});
+
+test("Bỏ nháp asks first, shows what goes, sends the exact version and keeps sent versions", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  const draft = row({ item_id: "reading-0123456789abcdef", kind: "reading_unit", title: "Bài nháp", seq: 3, status: "draft", author_label: "Giảng viên Thử" });
+  let gone = false;
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: gone ? [] : [draft], newReadingEnabled: true });
+    if (body.action === "read_content") return reply(r, 200, { version: version(draft, readingUnit()), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    if (body.action === "discard_preview") return reply(r, 200, { preview: { item_id: draft.item_id, latest_seq: 3, sent_seq: 1, drafts: 2, removes_item: false } });
+    writes.push(body);
+    if (body.action === "discard_draft") { gone = true; return reply(r, 200, { receipt: { item_id: draft.item_id, versions_removed: 2, removed_item: false, latest_seq: 1 } }); }
+    return reply(r, 400, { error: "unexpected" });
+  });
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await page.getByRole("list", { name: "Bài đọc của tôi" }).getByRole("button", { name: /Bài nháp/ }).click();
+  await page.getByRole("article", { name: "Bài đọc · Bài nháp" }).getByTestId("reading-discard-open").click();
+  const confirm = page.getByTestId("reading-discard-confirm");
+  await expect(confirm).toContainText("Bỏ 2 bản nháp chưa gửi?");
+  await expect(confirm).toContainText("bản đã gửi vẫn được giữ");
+  expect(writes).toHaveLength(0);                                                    // asking changes nothing
+  await confirm.getByTestId("reading-discard-no").click();
+  await expect(confirm).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+  await page.getByRole("article", { name: "Bài đọc · Bài nháp" }).getByTestId("reading-discard-open").click();
+  await page.getByTestId("reading-discard-yes").click();
+  await expect(page.getByText("Đã bỏ bản nháp. Các bản đã gửi Owner vẫn được giữ.")).toBeVisible();
+  expect(writes).toEqual([{ action: "discard_draft", itemId: "reading-0123456789abcdef", expectedSeq: 3 }]);
+});
+
+test("a submitted version has no Bỏ nháp button", async ({ page }) => {
+  const sent = row({ item_id: "reading-0123456789abcdef", kind: "reading_unit", title: "Bài đã gửi", seq: 1, status: "submitted", author_label: "Giảng viên Thử" });
+  await openTeacher(page, (r, body) => body.action === "list_content" ? reply(r, 200, { role: "teacher", items: [sent], newReadingEnabled: true })
+    : body.action === "read_content" ? reply(r, 200, { version: version(sent, readingUnit()), published: false }) : body.action === "read_author_notes" ? reply(r, 200, { notes: [] }) : reply(r, 400, { error: "unexpected" }));
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await page.getByRole("list", { name: "Bài đọc của tôi" }).getByRole("button", { name: /Bài đã gửi/ }).click();
+  await expect(page.getByRole("article", { name: "Bài đọc · Bài đã gửi" })).toBeVisible();
+  await expect(page.getByTestId("reading-discard-open")).toHaveCount(0);
+});

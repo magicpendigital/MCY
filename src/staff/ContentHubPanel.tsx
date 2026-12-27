@@ -59,6 +59,9 @@ const errorText: Record<string, string> = {
   content_item_not_found: "Không tìm thấy nội dung.",
   invalid_expert_review: "Tên chuyên gia chưa hợp lệ: cần 2–80 ký tự, không có đường dẫn hay ký hiệu < >.",
   expert_review_not_applicable: "Công tắc này chỉ dành cho khóa có phần lợi ích và lưu ý.",
+  // PR A (plan 2026-12-26), "Xóa hẳn". Chữ nháp: the Owner approves the wording.
+  content_was_shown: "Bài này đã từng được duyệt hoặc hiện với học viên nên không xóa hẳn được. Hãy tắt hiển thị hoặc rút kết quả duyệt thay vào đó.",
+  content_has_history: "Bài này còn dữ liệu liên quan nên chưa xóa hẳn được. Chưa xóa gì cả.",
 };
 // Owner 30/11: per course version "expert reviewed" switch; the expert's name is read by the Owner only.
 type ExpertRow = { seq: number; content_hash: string; reviewed: boolean; expert_name: string | null; updated_at: string };
@@ -139,6 +142,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
   const [expertRows, setExpertRows] = useState<ExpertRow[] | null>(null);
   const [expertName, setExpertName] = useState("");
   const [expertAsk, setExpertAsk] = useState(false);
+  const [purgeAsk, setPurgeAsk] = useState(false);
   const [authorNote, setAuthorNote] = useState("");
   const [notes, setNotes] = useState<{ seq: number; note: string; at: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -238,7 +242,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     const data = await run({ action: "read_content", itemId, ...(seq ? { seq } : {}) }, false);
     if (data && data.version) setVersion(data.version as Version);
     if (data && data.version) void loadShare(data.version as Version);
-    setVisConfirm(false); setAuthorNote(""); setNotes([]);
+    setVisConfirm(false); setPurgeAsk(false); setAuthorNote(""); setNotes([]);
     if (data && data.version && (data.version as Version).author_kind === "teacher") {
       const n = await run({ action: "read_author_notes", itemId }, false);
       if (n && Array.isArray(n.notes)) setNotes(n.notes as typeof notes);
@@ -322,6 +326,13 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
     setVisConfirm(false);
     const data = await run({ action: "set_visibility", itemId: version.item_id, seq: version.seq, visible }, true);
     if (data?.receipt) { setNotice(`${visible ? "Đã bật hiển thị cho phiên bản này và ghi nhật ký." : "Đã tắt hiển thị và ghi nhật ký."} ${data.snapshotSynced === true ? "Bản công khai cho học viên đã cập nhật; app thấy thay đổi ở lần mở sau." : data.snapshotSynced === false ? "Chưa cập nhật được bản công khai nên học viên chưa thấy thay đổi này." : "Máy chủ này chưa bật bản công khai; app học viên dùng nội dung đi kèm."}`); await open(version.item_id, version.seq, true); }
+  };
+  // "Xóa hẳn" (Owner, plan 2026-12-26): removes a reading lesson that learners never saw, with all its versions. The server refuses anything shown.
+  const purge = async () => {
+    if (!version || uncertain) return;
+    setPurgeAsk(false);
+    const data = await run({ action: "purge_content", itemId: version.item_id }, true);
+    if (data?.receipt) { setVersion(null); setNotice("Đã xóa hẳn bài đọc khỏi hệ thống và ghi nhật ký (không lưu chữ của bài)."); await loadList(); }
   };
   const setExpert = async (reviewed: boolean) => {
     if (!version || uncertain) return;
@@ -436,6 +447,11 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
         {version.author_kind === "mcy" && version.kind !== "reading_unit" && version.seq === version.latest_seq && <button type="button" disabled={busy} onClick={() => setDraft(draftFrom(version))}>Sửa (phiên bản mới)</button>}
       </div>
       {version.author_kind === "teacher" && <p className="owner-hub-note">Nội dung của giảng viên: Owner chỉ duyệt hoặc yêu cầu sửa, không sửa trực tiếp.</p>}
+      {version.kind === "reading_unit" && version.seq === version.latest_seq && rows?.find(r => r.item_id === version.item_id)?.approved_seq == null && <section aria-label="Xóa hẳn" data-testid="reading-purge">
+        {!purgeAsk ? <button type="button" disabled={busy || uncertain} data-testid="reading-purge-open" onClick={() => setPurgeAsk(true)}>Xóa hẳn khỏi hệ thống</button>
+          : <div className="owner-inline-warning" role="alertdialog" aria-label="Xóa hẳn bài đọc"><p><strong>Xóa hẳn “{version.title}”?</strong> Mọi phiên bản của bài bị xóa khỏi máy chủ để giải phóng chỗ lưu. Chỉ làm được với bài chưa từng hiện với học viên. Không khôi phục được.</p>
+            <button type="button" className="owner-primary" disabled={busy || uncertain} data-testid="reading-purge-yes" onClick={() => void purge()}>Xóa hẳn</button>{" "}
+            <button type="button" disabled={busy} data-testid="reading-purge-no" onClick={() => setPurgeAsk(false)}>Giữ lại</button></div>}</section>}
       {version.author_kind === "teacher" && version.kind === "video_lesson" && <LessonLabelsSummary payload={version.payload} audience="owner" />}
 
       <section className="owner-hub-learner" aria-label="Xem như học viên thấy"><h4>Xem như học viên thấy</h4>

@@ -280,3 +280,32 @@ test("an older server without read_tracking shows only the review queue in Cần
   await expect(attention).not.toContainText("chưa bật hiển thị");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+// PR A (plan 2026-12-26, board BD-5): the Owner's "Xóa hẳn" for a reading lesson learners never saw. The server decides; this page only asks.
+const readingRow = row({ item_id: "reading-0123456789abcdef", kind: "reading_unit", title: "Fictional reading", content_hash: hash("d") });
+test("Xóa hẳn asks first, sends the item only, and is not offered for an approved reading lesson", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  const approved = { ...readingRow, item_id: "reading-aaaaaaaaaaaaaaaa", title: "Fictional approved reading", review: { decision: "approved", revision: 1 }, approved_seq: 1 };
+  let removed = false;
+  await setup(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "owner", items: removed ? [approved] : [readingRow, approved], published: false });
+    if (body.action === "read_content") return reply(r, 200, { version: version(body.itemId === approved.item_id ? approved : readingRow, { unitId: "reading-x", revision: "r1", locale: "vi-VN", title: "Fictional reading", stopGuidance: "Dừng khi đau.", steps: [{ id: "step-1", order: 1, title: "Một", body: "Hai" }], media: [] }), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    if (body.action === "purge_content") { writes.push(body); removed = true; return reply(r, 200, { receipt: { item_id: readingRow.item_id, versions_removed: 1 } }); }
+    return reply(r, 404, { error: "unexpected" });
+  });
+  const list = page.getByRole("list", { name: "Danh sách nội dung" });
+  await list.getByRole("button", { name: /Fictional approved reading/ }).click();
+  await expect(page.getByRole("article", { name: "Đánh giá · Fictional approved reading" })).toBeVisible();
+  await expect(page.getByTestId("reading-purge")).toHaveCount(0);
+  await list.getByRole("button", { name: /^Fictional reading/ }).click();
+  await page.getByTestId("reading-purge-open").click();
+  await expect(page.getByRole("alertdialog", { name: "Xóa hẳn bài đọc" })).toContainText("Không khôi phục được");
+  expect(writes).toHaveLength(0);
+  await page.getByTestId("reading-purge-no").click();
+  expect(writes).toHaveLength(0);
+  await page.getByTestId("reading-purge-open").click();
+  await page.getByTestId("reading-purge-yes").click();
+  await expect(page.getByText("Đã xóa hẳn bài đọc khỏi hệ thống")).toBeVisible();
+  expect(writes).toEqual([{ action: "purge_content", itemId: "reading-0123456789abcdef" }]);
+});
