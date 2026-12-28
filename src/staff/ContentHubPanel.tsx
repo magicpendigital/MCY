@@ -4,6 +4,7 @@ import { reviewChecks, type ReviewChecklist } from "../../supabase/functions/_sh
 import { validPayload, screenTextKeys } from "../../supabase/functions/_shared/contentWorkspaceContract";
 import { msg, type MessageKey } from "../i18n";
 import { LearnerPreviewCard } from "./LearnerPreviewCard";
+import { useControlPlane } from "./useControlPlane";
 import { LessonLabelsSummary } from "./LessonLabelsSummary";
 import { AreaPicker } from "./AreaPicker";
 import { lessonAreas } from "../courses/lessonFinder";
@@ -127,6 +128,9 @@ function payloadOf(d: Draft): Record<string, unknown> {
 }
 
 export default function ContentHubPanel({ userId }: { userId: string }) {
+  const plane = useControlPlane(userId);
+  // A teacher's reading picture is private: the Owner opens it through a link that lasts 5 minutes.
+  const openImage = useCallback(async (imageId: string): Promise<string | null> => { const { data } = await plane.invoke({ action: "reading_image_open", imageId }); return typeof data?.url === "string" ? data.url : null; }, [plane.invoke]);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [kindFilter, setKindFilter] = useState<"all" | Kind>("all");
   const [authorFilter, setAuthorFilter] = useState<"all" | "teacher" | "mcy">("all");
@@ -496,7 +500,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
       {version.author_kind === "teacher" && version.kind === "video_lesson" && <LessonLabelsSummary payload={version.payload} audience="owner" />}
 
       <section className="owner-hub-learner" aria-label="Xem như học viên thấy"><h4>Xem như học viên thấy</h4>
-        <LearnerPreviewCard version={version} byline={byline(version)} lesson={titleOf}
+        <LearnerPreviewCard version={version} byline={byline(version)} lesson={titleOf} openImage={version.kind === "reading_unit" ? openImage : undefined}
           guidanceNote={expertRows?.find(r => r.seq === version.seq)?.reviewed ? "Học viên thấy nhãn \"Chuyên gia đã thẩm định\" ở phần lợi ích và lưu ý." : "Học viên thấy phần lợi ích và lưu ý không có nhãn chuyên gia."} />
       </section>
 

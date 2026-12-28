@@ -125,7 +125,7 @@ Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên m
 - [ ] 2e Owner thử "Bài đọc mới" và "Bỏ nháp" trên web
 - [x] 3 PR A: màn "Bài đọc mới" và "Bỏ nháp" của giảng viên
 - [x] 3b Nút "Xóa hẳn" ở màn Owner theo BD-7 (Owner duyệt 27/12: “Duyệt bản vẽ BD-7”); test với máy chủ giả, chưa thử bằng tài khoản thật
-- [ ] 4 PR B: bảng hình và đường tải lên
-- [ ] 5 PR B: màn thêm hình, Owner duyệt hình, nhãn AI, dọn mồ côi
+- [x] 4 PR B (mã): bảng hình, đường tải một lần, đọc lại loại/cỡ/pixel, JPEG cho bucket công khai; diễn tập PGlite 13/13; migration `20261228000000` CHƯA áp staging (cần lệnh Owner)
+- [x] 5 PR B (mã): màn thêm hình trong bước (thu nhỏ trên trình duyệt), Owner/tác giả xem hình qua liên kết 5 phút, nhãn "HÌNH AI" chỉ cho hình AI, dọn mồ côi sau 24 giờ; chữ mới là chữ nháp; Edge CHƯA triển khai
 - [ ] 6 Đo thật
 - [ ] 7 Áp, triển khai, gộp theo lệnh Owner

@@ -11,7 +11,7 @@ export type PreviewVersion = { kind: PreviewKind; title: string; payload: Record
 export const previewKindLabel: Record<PreviewKind, string> = { video_lesson: "Bài video", course_group: "Nhóm khóa", reading_unit: "Bài đọc", screen_text: "Văn bản màn hình" };
 export const previewStrings = (v: unknown): string[] => Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 
-export function LearnerPreviewCard({ version, byline, lesson, guidanceNote, video }: {
+export function LearnerPreviewCard({ version, byline, lesson, guidanceNote, video, openImage }: {
   version: PreviewVersion;
   byline: string;
   /** One lesson of a course, by id (the hub shows its title; the deletion step adds a "Xem trước" button). */
@@ -20,8 +20,10 @@ export function LearnerPreviewCard({ version, byline, lesson, guidanceNote, vide
   guidanceNote?: string;
   /** Replaces the plain video facts line (the deletion step shows a click-to-load player there). */
   video?: ReactNode;
+  /** Opens a teacher's reading picture through a short-lived link (the caller owns the call). */
+  openImage?: (imageId: string) => Promise<string | null>;
 }) {
-  if (version.kind === "reading_unit") return <ReadingUnitPreview unit={version.payload as unknown as ReadingUnitContent} />;
+  if (version.kind === "reading_unit") return <ReadingUnitPreview unit={version.payload as unknown as ReadingUnitContent} openImage={openImage} />;
   const p = version.payload;
   const guidance = p.guidance && typeof p.guidance === "object" ? p.guidance as Record<string, unknown> : null;
   return <div className="owner-hub-card">

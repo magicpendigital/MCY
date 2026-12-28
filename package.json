@@ -65,6 +65,7 @@
     "test:teacher-certificate-image": "node --test tests/teacher-certificate-image.test.mjs",
     "test:teacher-portraits": "node --test tests/teacher-portraits-handler.test.mjs",
     "test:reading-images": "node --test tests/reading-images-handler.test.mjs",
+    "test:reading-image-draft": "node --test tests/reading-image-draft.test.mjs",
     "test:invite-open": "node --test tests/invite-open.test.mjs",
     "test:learner-practice": "node --test tests/learner-practice-handler.test.mjs tests/practice-sync.test.mjs tests/account-sync.test.mjs",
     "test:content-foundation-rehearsal": "node --test tests/content-foundation-rehearsal.cjs",

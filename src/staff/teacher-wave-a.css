@@ -265,3 +265,14 @@
 .tw-reading-issue + .tw-reading-issue { margin-top: 10px; }
 .tw-reading-issue + .owner-hub-detail-head { margin-top: 14px; }
 .ai-dialog button.tw-dialog-button { min-height: 44px; }
+
+/* Board BD-6: pictures of a reading step. Plain flex and px only (iOS 15 safe); every control keeps a 44 px target. */
+.tw-step-images { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding: 12px; border: 1px dashed #b9c5b4; border-radius: 12px; }
+.tw-step-images h5 { margin: 0; font-size: 15px; }
+.tw-step-image { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid #d6dccf; border-radius: 10px; background: #fff; }
+.tw-step-image-pic img { display: block; max-width: 100%; height: auto; max-height: 240px; border-radius: 8px; }
+.tw-step-image-kind { display: flex; flex-wrap: wrap; gap: 6px 16px; border: 0; padding: 0; margin: 0; }
+.tw-step-image-kind legend { padding: 0; font-weight: 600; margin-bottom: 4px; }
+.tw-step-image-kind label, .tw-step-image-rights { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.tw-step-image textarea, .tw-step-image input:not([type="radio"]):not([type="checkbox"]) { font-size: 16px; }
+.tw-field-note { color: #5a6657; }

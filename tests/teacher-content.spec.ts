@@ -708,10 +708,10 @@ const readingUnit = () => ({
   unitId: "mcy.pose.test", revision: "r1", locale: "vi-VN", title: "Bài đọc thử", intro: "Mở đầu cũ.", stopGuidance: "Đau hoặc choáng thì dừng.",
   learningObjectives: ["Nhìn phần nền"], prerequisites: [], preparation: ["Thảm phẳng"], readTimeNote: "Ước lượng.", productionStatus: "media_draft", blockers: ["Chờ duyệt."],
   steps: [
-    { id: "step-1", order: 1, title: "Bước một", body: "Nội dung một.", entry: "Vào một", exit: "Ra một", mediaIds: ["img-1"] },
+    { id: "step-1", order: 1, title: "Bước một", body: "Nội dung một.", entry: "Vào một", exit: "Ra một", mediaIds: ["photo-1"] },
     { id: "step-2", order: 2, title: "Bước hai", body: "Nội dung hai.", entry: "", exit: "" },
   ],
-  media: [{ id: "img-1", stepId: "step-1", status: "draft_present", sha256: "a".repeat(64), mime: "image/webp", width: 100, height: 100, alt: "Mô tả ảnh một.", caption: "Chú thích." }],
+  media: [{ id: "photo-1", stepId: "step-1", status: "draft_present", sha256: "a".repeat(64), mime: "image/webp", width: 100, height: 100, alt: "Mô tả ảnh một.", caption: "Chú thích." }],
 });
 test("a teacher edits a reading unit's text and steps; images and fixed fields stay, and the edit warns that a new version needs approval", async ({ page }) => {
   const writes: Record<string, any>[] = [];
@@ -746,7 +746,7 @@ test("a teacher edits a reading unit's text and steps; images and fixed fields s
   await expect(editor.getByTestId("reading-changes")).toContainText("thêm 1 bước");
   await expect(editor.getByTestId("reading-changes")).toContainText("thứ tự bước");
   // the step that kept its image says so; reordering does not detach it
-  await expect(editor.getByTestId("reading-step-2")).toContainText("Có 1 ảnh đi cùng bước này");
+  await expect(editor.getByTestId("reading-step-2")).toContainText("Có 1 ảnh của thư viện đi cùng bước này");
   // a link in learner text is refused locally, before anything is sent
   await third.getByLabel("Nội dung").fill("Xem https://example.com");
   await editor.getByRole("button", { name: "Lưu nháp" }).click();
@@ -761,7 +761,7 @@ test("a teacher edits a reading unit's text and steps; images and fixed fields s
   expect(save.payload.steps.map((s: any) => [s.id, s.order])).toEqual([["step-2", 1], ["step-1", 2], ["step-3", 3]]);
   expect(save.payload.steps[1].body).toBe("Nội dung một đã viết lại.");
   expect(save.payload.media).toEqual(before.media);                                       // images untouched
-  expect(save.payload.steps[1].mediaIds).toEqual(["img-1"]);                              // the image follows its step
+  expect(save.payload.steps[1].mediaIds).toEqual(["photo-1"]);                              // the image follows its step
   expect(save.payload.steps[1].entry).toBe("Vào một");                                    // fixed fields untouched
   expect(["unitId", "revision", "locale", "readTimeNote", "productionStatus", "blockers"].every(k => JSON.stringify(save.payload[k]) === JSON.stringify((before as any)[k]))).toBe(true);
   expect(save.payload.steps[2]).toEqual({ id: "step-3", order: 3, title: "Bước thêm", body: "Bước viết thêm, chưa có ảnh." });
@@ -920,4 +920,98 @@ test("dropping a draft asks first with the safe choice focused, names what goes,
   await expect(page.getByText("Đã bỏ nháp. Đã xóa 1 bài.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Bỏ nháp · Ngồi yên năm phút" })).toHaveCount(0);
   expect(writes).toEqual([{ action: "discard_draft", itemId: fresh.item_id, expectedSeq: 1 }, { action: "discard_draft", itemId: fresh.item_id, expectedSeq: 1 }]);
+});
+
+// Board BD-6 (Owner 26/12): pictures in a teacher's own reading step. Fixture only: the shrink runs in the real browser, the server and Storage are stubbed.
+const pngBytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const pictureId = "11111111-2222-4333-8444-555555555555";
+const savedPicture = "66666666-7777-4888-8999-aaaaaaaaaaaa";
+test("a teacher adds a picture to a reading step: it is shrunk, needs a description, a kind and the rights box, and a save names it", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  const reading = row({ item_id: "reading-testtesttest", kind: "reading_unit", title: "Bài đọc thử", seq: 1, status: "draft", review: { decision: "none", revision: 0 } });
+  let uploaded = 0;
+  await page.route("**/storage/v1/object/upload/sign/**", route => { uploaded++; return reply(route, 200, { Key: "teacher-private/x" }); });
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [reading] });
+    if (body.action === "read_content") return reply(r, 200, { version: version(reading, readingUnit()), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    if (body.action === "reading_image_begin") { writes.push(body); return reply(r, 200, { id: pictureId, path: `reading-images/${owner}/${pictureId}`, token: "one-time", bucket: "teacher-private" }); }
+    if (body.action === "reading_image_finish") return reply(r, 200, { receipt: { id: pictureId, status: "ready", width: 1, height: 1, unchanged: false } });
+    writes.push(body);
+    return reply(r, 200, { receipt: { item_id: "reading-testtesttest", seq: 2, status: "draft" } });
+  });
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await page.getByRole("list", { name: "Bài đọc của tôi" }).getByRole("button", { name: /Bài đọc thử/ }).click();
+  await page.getByRole("article", { name: "Bài đọc · Bài đọc thử" }).getByRole("button", { name: "Sửa (phiên bản mới)" }).click();
+  const editor = page.getByTestId("reading-editor");
+  const box = editor.getByTestId("step-images-2");
+  await expect(box.getByRole("heading", { name: "Hình của bước 2 (0 / 4)" })).toBeVisible();
+  // a PDF is refused before anything is sent
+  await box.getByTestId("step-image-input").setInputFiles({ name: "x.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+  await expect(box.getByRole("alert")).toContainText("không nhận PDF");
+  expect(writes).toHaveLength(0);
+  await box.getByTestId("step-image-input").setInputFiles({ name: "tho.png", mimeType: "image/png", buffer: pngBytes });
+  await expect(box.getByRole("heading", { name: "Hình của bước 2 (1 / 4)" })).toBeVisible();
+  expect(uploaded).toBe(1);
+  expect(writes[0]).toMatchObject({ action: "reading_image_begin", itemId: "reading-testtesttest" });
+  expect(writes[0].size).toBeGreaterThan(0);
+  expect(writes[0].size).toBeLessThanOrEqual(409600);
+  // nothing is saved while the card is incomplete, and each missing part is named
+  await editor.getByRole("button", { name: "Lưu nháp" }).click();
+  const card = box.getByTestId("step-image");
+  await expect(card.getByRole("alert")).toContainText("Hãy mô tả hình");
+  await expect(page.getByRole("alert").filter({ hasText: "Bước 2: Hãy mô tả hình" })).toBeVisible();   // the page-level line names the step
+  expect(writes.some(w => w.action === "save_content")).toBe(false);
+  await card.getByLabel(/Mô tả hình/).fill("Người ngồi thẳng lưng, hai tay đặt trên đùi.");
+  await editor.getByRole("button", { name: "Lưu nháp" }).click();
+  await expect(card.getByRole("alert")).toContainText("ảnh chụp, tranh vẽ hay tạo bằng AI");
+  await card.getByRole("radio", { name: "Tạo bằng AI" }).check();
+  await expect(card).toContainText("HÌNH AI");
+  await editor.getByRole("button", { name: "Lưu nháp" }).click();
+  await expect(card.getByRole("alert")).toContainText("xác nhận bạn có quyền");
+  await card.getByLabel(/Tôi có quyền dùng hình này/).check();
+  await expect(editor.getByTestId("reading-changes")).toContainText("hình");
+  await editor.getByRole("button", { name: "Lưu nháp" }).click();
+  await expect(page.getByText("Đã lưu phiên bản mới (nháp).")).toBeVisible();
+  const save = writes.find(w => w.action === "save_content")!;
+  expect(save.images).toEqual([{ imageId: pictureId, stepId: "step-2", alt: "Người ngồi thẳng lưng, hai tay đặt trên đùi.", kind: "ai", rights: true }]);
+  expect(JSON.stringify(save.payload)).not.toContain(pictureId);                          // the server builds the entry; the request never carries one
+});
+
+test("a teacher's stored picture is shown with its kind, can be viewed through a short link, and removing it saves an empty list", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  const reading = row({ item_id: "reading-testtesttest", kind: "reading_unit", title: "Bài đọc thử", seq: 2, status: "draft", review: { decision: "none", revision: 0 } });
+  const unit = readingUnit() as any;
+  unit.steps[1].mediaIds = [`img-${savedPicture}`];
+  unit.media.push({ id: `img-${savedPicture}`, imageId: savedPicture, stepId: "step-2", status: "draft_present", path: `reading-images/${owner}/${savedPicture}`, sha256: "b".repeat(64), mime: "image/jpeg", width: 800, height: 600,
+    alt: "Hai bàn tay đặt trên đùi.", kind: "photo", synthetic: false, rights: "teacher_confirmed" });
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [reading] });
+    if (body.action === "read_content") return reply(r, 200, { version: version(reading, unit), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    if (body.action === "reading_image_open") return reply(r, 200, { url: `data:image/png;base64,${pngBytes.toString("base64")}`, expiresIn: 300 });
+    writes.push(body);
+    return reply(r, 200, { receipt: { item_id: "reading-testtesttest", seq: 3, status: "draft" } });
+  });
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await page.getByRole("list", { name: "Bài đọc của tôi" }).getByRole("button", { name: /Bài đọc thử/ }).click();
+  const detail = page.getByRole("article", { name: "Bài đọc · Bài đọc thử" });
+  await expect(detail.getByTestId("teacher-picture")).toContainText("Ảnh chụp");
+  await expect(detail.getByTestId("teacher-picture")).toContainText("Giảng viên xác nhận quyền dùng hình này");
+  await detail.getByRole("button", { name: "Xem hình (liên kết 5 phút)" }).click();
+  await expect(detail.getByTestId("teacher-picture").getByRole("img")).toBeVisible();
+  await detail.getByRole("button", { name: "Sửa (phiên bản mới)" }).click();
+  const editor = page.getByTestId("reading-editor");
+  const box = editor.getByTestId("step-images-2");
+  await expect(box.getByLabel(/Mô tả hình/)).toHaveValue("Hai bàn tay đặt trên đùi.");
+  await expect(box.getByRole("radio", { name: "Ảnh chụp" })).toBeChecked();
+  await expect(box.getByLabel(/Tôi có quyền dùng hình này/)).toBeChecked();
+  await expect(editor.getByTestId("reading-changes")).toContainText("Chưa có thay đổi");
+  await box.getByRole("button", { name: "Bỏ hình 1 của bước 2" }).click();
+  await expect(editor.getByTestId("reading-changes")).toContainText("hình");
+  await editor.getByRole("button", { name: "Lưu nháp" }).click();
+  await expect(page.getByText("Đã lưu phiên bản mới (nháp).")).toBeVisible();
+  const save = writes.find(w => w.action === "save_content")!;
+  expect(save.images).toEqual([]);
+  expect(JSON.stringify(save.payload)).not.toContain(savedPicture);
 });

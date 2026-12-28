@@ -9,6 +9,8 @@ import { LessonLabelsSummary } from "./LessonLabelsSummary";
 import { HelpToggle } from "./TeacherGuide";
 import { CourseWizard, blankCourse, guidanceOf, guidanceProblem, guidanceToText, validLocalCourse, type CourseChoice, type CourseForm, type CourseStep } from "./CourseWizard";
 import { TeacherHome, type HomeRow } from "./TeacherHome";
+import type { ReadingImageInput } from "../../supabase/functions/_shared/readingImageContract";
+import { useControlPlane } from "./useControlPlane";
 import { ReadingEditor, blankReading, hasTypedText, type ReadingChoice, type ReadingDraft } from "./ReadingEditor";
 import { AiDialog } from "./AiDialog";
 import { newId } from "../compat";
@@ -101,6 +103,8 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
   const pending = useRef(false);
   const generation = useRef(0);
   const account = useRef(userId); account.current = userId;
+  const plane = useControlPlane(userId);
+  const openOwnImage = useCallback(async (imageId: string): Promise<string | null> => { const { data } = await plane.invoke({ action: "reading_image_open", imageId }); return typeof data?.url === "string" ? data.url : null; }, [plane.invoke]);
   const kindOf = (v: Version) => v.kind ?? rows?.find(r => r.item_id === v.item_id)?.kind ?? "video_lesson";
 
   const call = useCallback(async (body: Record<string, unknown>, write: boolean, retrySafe?: string) => {
@@ -233,8 +237,8 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
   // Saves a new version, optionally sends it to the Owner, then shows it. Once the server holds the version, the copy kept on this
   // device is dropped. If sending fails the wizard stays open on the saved version. Returns the item id when everything succeeded.
   const commit = async (kind: "video_lesson" | "course_group" | "reading_unit", local: "lesson" | "course" | null, itemId: string | null, seq: number, title: string, payload: Record<string, unknown>, andSubmit: boolean,
-    keepOpen: (id: string, seq: number) => void, close: () => void): Promise<string | null> => {
-    const saved = await call({ action: "save_content", itemId, kind, title, payload, expectedSeq: seq }, true);
+    keepOpen: (id: string, seq: number) => void, close: () => void, images?: ReadingImageInput[]): Promise<string | null> => {
+    const saved = await call({ action: "save_content", itemId, kind, title, payload, expectedSeq: seq, ...(images ? { images } : {}) }, true);
     const receipt = saved?.receipt as { item_id?: string; seq?: number } | undefined;
     if (!saved || !receipt || typeof receipt.item_id !== "string" || !Number.isInteger(receipt.seq)) return null;
     if (local) { removeLocal(userId, local); refreshLocal(); }
@@ -264,12 +268,12 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
     }
     forgetNewLesson(); setReadingWork(null); setNotice(message); await loadList(); await open(receipt.item_id, true);
   };
-  const sendReading = async (unit: ReadingUnitContent, title: string, choice: ReadingChoice) => {
+  const sendReading = async (unit: ReadingUnitContent, title: string, choice: ReadingChoice, images?: ReadingImageInput[]) => {
     if (stale || readOnly || !readingWork) return;
     if (readingWork.requestId) { await sendNewReading(unit, title, choice, readingWork.requestId); return; }
     const { id, seq } = readingWork;
     await commit("reading_unit", null, id, seq, title, unit as unknown as Record<string, unknown>, choice === "submit",
-      (itemId, saved) => setReadingWork(w => w ? { ...w, unit, title, id: itemId, seq: saved, nonce: ++nonce.current } : w), () => setReadingWork(null));
+      (itemId, saved) => setReadingWork(w => w ? { ...w, unit, title, id: itemId, seq: saved, nonce: ++nonce.current } : w), () => setReadingWork(null), images);
   };
   const submitOnly = async () => {
     if (!version || readOnly) return;
@@ -384,9 +388,9 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
     else forgetNewLesson();
     void loadList();
   };
-  const readingForm = readingWork && <ReadingEditor key={readingWork.nonce} kept={drafts.current.get(draftKey)} onDraft={d => drafts.current.set(draftKey, d)} initial={readingWork.unit} title={readingWork.title} seq={readingWork.seq} approved={readingWork.approved}
+  const readingForm = readingWork && <ReadingEditor key={readingWork.nonce} itemId={readingWork.requestId ? undefined : readingWork.id} userId={userId} imagesLocked={readOnly} kept={drafts.current.get(draftKey)} onDraft={d => drafts.current.set(draftKey, d)} initial={readingWork.unit} title={readingWork.title} seq={readingWork.seq} approved={readingWork.approved}
     ownerNote={ownerNoteOf(readingWork.id)} busy={busy} stale={stale} create={readingWork.requestId ? { authorName: readingState?.authorName ?? label, failure: error } : undefined}
-    onError={setError} onSend={(u, t, choice) => void sendReading(u, t, choice)} onClose={closeReading} />;
+    onError={setError} onSend={(u, t, choice, images) => void sendReading(u, t, choice, images)} onClose={closeReading} />;
   const writingNew = view === "readings" && !!readingWork?.requestId;
 
   // Board BD-5, "Bỏ nháp": the safe choice is first and has the focus.
@@ -426,8 +430,8 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
       <button type="button" aria-pressed={tab === "tracking"} onClick={() => setTab("tracking")}>Theo dõi</button></div>
     {tab === "tracking" ? trackingDetail : <>
       {!isReading && <p>{String(version.payload.summary ?? "")}</p>}
-      {isReading ? <><ReadingUnitPreview unit={version.payload as unknown as ReadingUnitContent} />
-          <p className="owner-hub-note">Bạn chỉ sửa được chữ và thứ tự các bước. Ảnh do Owner quản lý. Mỗi lần lưu là một phiên bản mới cần Owner duyệt.</p></>
+      {isReading ? <><ReadingUnitPreview unit={version.payload as unknown as ReadingUnitContent} openImage={openOwnImage} />
+          <p className="owner-hub-note">Bạn sửa được chữ, thứ tự các bước và hình của riêng bạn. Ảnh của thư viện do Owner quản lý. Mỗi lần lưu là một phiên bản mới cần Owner duyệt.</p></>
         : isCourse ? <><ol aria-label="Bài trong khóa">{ids(version.payload.lessonIds).map(lessonId => { const r = lessonRow(lessonId);
           return <li key={lessonId}>{titleOf(lessonId)} <span className="owner-hub-note">({r ? statusLabel(r) : "không còn trong danh sách bài của bạn"})</span></li>; })}</ol>
           <p className="owner-hub-note" data-testid="course-approved-count">{courseLine(ids(version.payload.lessonIds))}</p>

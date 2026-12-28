@@ -1,18 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
 import { contentByteLimit, hasLinkOrTag, newReadingBytes, readingEditProblem, readingLimits, storedBytes, validNewReadingUnit, validReadingUnit } from "../../supabase/functions/_shared/contentWorkspaceContract";
 import type { ReadingUnitContent, ReadingUnitStep } from "../../supabase/functions/_shared/readingUnitCandidates";
+import { isTeacherImageEntry, withoutTeacherImages, type ReadingImageInput } from "../../supabase/functions/_shared/readingImageContract";
+import { draftsFromMedia, imagesChanged, imagesForSteps, imagesOfStep, imagesProblem, toSaveImages, type ReadingImageDraft } from "./readingImageDraft";
+import { ReadingStepImages } from "./ReadingStepImages";
 
 // E2 (Owner 30/11): the teacher edits the text of a reading unit they own and the order or number of its steps ("khối"). Every save is a
 // NEW version that the Owner must approve and switch on; the version already shown stays until then. What the teacher cannot change
 // here (images, identity, language, each existing step's entry/exit) is shown read-only, and the server refuses a change to it anyway.
 export type ReadingChoice = "draft" | "submit";
 type Props = {
+  // Pictures (BD-6) need a saved lesson and the signed-in account; `imagesLocked` is the media agreement guard (part A not held).
+  itemId?: string; userId?: string; imagesLocked?: boolean;
   initial: ReadingUnitContent; title: string; seq: number; approved: boolean; ownerNote: string | null; busy: boolean; stale: boolean;
   // Board BD-5: a lesson that does not exist yet. The author name comes from the activated profile; `failure` is the server's refusal.
   create?: { authorName: string | null; failure: string };
   // What is typed lives in the panel as well, so leaving the page and coming back never loses it.
   kept?: ReadingDraft; onDraft: (draft: ReadingDraft) => void;
-  onSend: (unit: ReadingUnitContent, title: string, choice: ReadingChoice) => void; onClose: () => void; onError: (message: string) => void;
+  // `images` is the full picture list wanted in the new version; it is absent for a lesson that does not exist yet (pictures come after the first save).
+  onSend: (unit: ReadingUnitContent, title: string, choice: ReadingChoice, images?: ReadingImageInput[]) => void; onClose: () => void; onError: (message: string) => void;
 };
 type ListField = "learningObjectives" | "prerequisites" | "preparation";
 const listFields: { key: ListField; label: string; hint: string }[] = [
@@ -81,7 +87,7 @@ export function changedParts(before: ReadingUnitContent, after: ReadingUnitConte
 export const blankReading: ReadingUnitContent = { unitId: "", revision: "", locale: "", title: "", steps: [{ id: "step-1", order: 1, title: "", body: "" }], media: [] };
 const stepParts = [["title", "Tên bước"], ["body", "Nội dung"], ["detail", "Chi tiết thêm"], ["alternative", "Lựa chọn nhẹ hơn"], ["stopCue", "Dừng khi"]] as const;
 const blankStep = (step: ReadingUnitStep) => stepParts.every(([key]) => !(step[key] ?? "").trim());
-export type ReadingDraft = { title: string; intro: string; audience: string; stopGuidance: string; lists: Record<ListField, string>; steps: ReadingUnitStep[] };
+export type ReadingDraft = { images?: ReadingImageDraft[]; title: string; intro: string; audience: string; stopGuidance: string; lists: Record<ListField, string>; steps: ReadingUnitStep[] };
 type Draft = ReadingDraft;
 export const hasTypedText = (draft: ReadingDraft): boolean =>
   [draft.title, draft.intro, draft.audience, draft.stopGuidance, ...Object.values(draft.lists)].some(text => text.trim()) || !draft.steps.every(blankStep);
@@ -116,7 +122,13 @@ export function newReadingIssues(draft: Draft): { missing: { field: string; text
 }
 const bannedText = "Không dán liên kết hoặc ký tự < > vào bài.";
 
-export function ReadingEditor({ initial, title: initialTitle, seq, approved, ownerNote, busy, stale, create, kept, onDraft, onSend, onClose, onError }: Props) {
+export function ReadingEditor({ itemId, userId, imagesLocked = false, initial: stored, title: initialTitle, seq, approved, ownerNote, busy, stale, create, kept, onDraft, onSend, onClose, onError }: Props) {
+  // Teacher pictures are edited through the picture cards, never through the text payload: the text side works on the library part only.
+  const initial = useMemo(() => withoutTeacherImages(stored as unknown as Record<string, unknown>) as unknown as ReadingUnitContent, [stored]);
+  const storedPictures = useMemo(() => draftsFromMedia(stored as unknown as { media?: unknown; steps?: unknown }), [stored]);
+  const [pictures, setPictures] = useState<ReadingImageDraft[]>(() => kept?.images ?? storedPictures);
+  const [pictureTried, setPictureTried] = useState(false);
+  const picturesOn = !create && !!itemId && !!userId;
   const [title, setTitle] = useState(kept?.title ?? initialTitle);
   const [intro, setIntro] = useState(kept?.intro ?? initial.intro ?? "");
   const [audience, setAudience] = useState(kept?.audience ?? initial.audience ?? "");
@@ -125,19 +137,25 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
   const [steps, setSteps] = useState<ReadingUnitStep[]>(() => (kept?.steps ?? initial.steps).map(s => ({ ...s })));
   const [tried, setTried] = useState<ReadingChoice | null>(null);
   const draft: Draft = { title, intro, audience, stopGuidance, lists, steps };
-  useEffect(() => { onDraft({ title, intro, audience, stopGuidance, lists, steps }); }, [title, intro, audience, stopGuidance, lists, steps]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onDraft({ title, intro, audience, stopGuidance, lists, steps, images: pictures }); }, [title, intro, audience, stopGuidance, lists, steps, pictures]); // eslint-disable-line react-hooks/exhaustive-deps
   const issues = create && tried ? newReadingIssues(draft) : { missing: [], banned: [] };
   const issueText = (field: string) => issues.missing.find(i => i.field === field)?.text ?? (issues.banned.some(i => i.field === field) ? bannedText : "");
   const fieldId = (field: string) => `reading-issue-${field.replace(/:/g, "-")}`;
   const flagged = (field: string) => issueText(field) ? { "aria-invalid": true, "aria-describedby": fieldId(field) } : {};
   const under = (field: string) => issueText(field) ? <small className="tw-field-error" id={fieldId(field)}>{issueText(field)}</small> : null;
-  const media = useMemo(() => new Map(initial.media.map(m => [m.id, m])), [initial]);
+  const media = useMemo(() => new Map(initial.media.filter(m => !isTeacherImageEntry(m)).map(m => [m.id, m])), [initial]);
   const unit = useMemo(() => buildReadingUnit(initial, { title, intro, audience, stopGuidance, lists, steps }), [initial, title, intro, audience, stopGuidance, lists, steps]);
-  const changes = useMemo(() => changedParts(initial, unit), [initial, unit]);
+  const picturesChanged = picturesOn && imagesChanged(storedPictures, imagesForSteps(pictures, steps));
+  const changes = useMemo(() => [...changedParts(initial, unit), ...(picturesChanged ? ["hình"] : [])], [initial, unit, picturesChanged]);
   const size = JSON.stringify(unit).length;
   const setStep = (index: number, patch: Partial<ReadingUnitStep>) => setSteps(list => list.map((s, i) => i === index ? { ...s, ...patch } : s));
   const move = (index: number, by: -1 | 1) => setSteps(list => { const to = index + by; if (to < 0 || to >= list.length) return list; const next = list.slice(); [next[index], next[to]] = [next[to], next[index]]; return next; });
-  const remove = (index: number) => setSteps(list => list.length <= 1 ? list : list.filter((_, i) => i !== index));
+  const remove = (index: number) => {
+    const step = steps[index];
+    const owned = step ? imagesOfStep(pictures, step.id).length : 0;
+    if (owned && !window.confirm(`Bước này có ${owned} hình. Bỏ bước sẽ bỏ cả hình. Tiếp tục?`)) return;
+    setSteps(list => list.length <= 1 ? list : list.filter((_, i) => i !== index));
+  };
   const add = () => setSteps(list => list.length >= readingLimits.steps ? list : [...list, { id: nextStepId(list), order: list.length + 1, title: "", body: "" }]);
 
   const problem = (): string => {
@@ -146,8 +164,9 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
     if (steps.some(s => !s.title.trim() || !s.body.trim())) return "Mỗi bước cần có tên và nội dung.";
     if (size > 20000 || storedBytes(unit) > contentByteLimit) return "Bài dài quá giới hạn. Hãy rút gọn bớt chữ hoặc bớt bước.";
     if (!validReadingUnit(unit as unknown as Record<string, unknown>)) return "Có chỗ chưa hợp lệ: chữ dành cho người đọc không chứa đường link hoặc ký hiệu < >, và mỗi mục có giới hạn độ dài.";
+    if (picturesOn) { const bad = imagesProblem(pictures, steps); if (bad) return bad; }
     const locked = readingEditProblem(initial as unknown as Record<string, unknown>, unit as unknown as Record<string, unknown>);
-    return locked ? "Phần ảnh và thông tin cố định không sửa được ở đây." : "";
+    return locked ? "Phần ảnh của thư viện và thông tin cố định không sửa được ở đây." : "";
   };
   const send = (choice: ReadingChoice) => {
     if (stale) return;
@@ -158,8 +177,8 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
       return;
     }
     const message = problem();
-    if (message) { onError(message); return; }
-    onError(""); onSend(unit, title.trim(), choice);
+    if (message) { setPictureTried(true); onError(message); return; }
+    onError(""); onSend(unit, title.trim(), choice, picturesOn ? toSaveImages(pictures, steps) : undefined);
   };
 
   const listInput = (key: ListField) => {
@@ -190,7 +209,7 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
     <h4>Các bước ({steps.length})</h4>
     {under("steps")}
     <ol className="tw-reading-steps" aria-label="Các bước của bài đọc">{steps.map((step, index) => {
-      const images = (step.mediaIds ?? []).map(id => media.get(id)).filter(Boolean);
+      const libraryImages = (step.mediaIds ?? []).map(id => media.get(id)).filter(Boolean);
       return <li key={step.id} data-testid={`reading-step-${index + 1}`}>
         <div className="tw-reading-step-head"><strong>Bước {index + 1}</strong>
           <span className="tw-todo-actions">
@@ -201,7 +220,9 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
         <label className="owner-field">Nội dung<textarea rows={4} value={step.body} maxLength={readingLimits.body} onChange={e => setStep(index, { body: e.target.value })} disabled={busy} {...flagged(`step:${step.id}:body`)} /></label>{under(`step:${step.id}:body`)}
         {stepTextFields.map(f => <div key={f.key}><label className="owner-field">{f.label}<textarea rows={2} value={step[f.key] ?? ""} maxLength={readingLimits.other} onChange={e => setStep(index, { [f.key]: e.target.value })} disabled={busy} {...flagged(`step:${step.id}:${f.key}`)} /></label>{under(`step:${step.id}:${f.key}`)}</div>)}
         {under(`step:${step.id}`)}
-        {!create && <p className="owner-hub-note">{images.length ? `Có ${images.length} ảnh đi cùng bước này. Ảnh đi theo bước khi bạn đổi thứ tự; ảnh do Owner quản lý, không sửa ở đây.` : "Bước này chưa có ảnh."}{(step.entry || step.exit) ? " Điểm vào/ra của bước do Owner chỉnh." : ""}</p>}
+        {picturesOn && <ReadingStepImages itemId={itemId!} userId={userId!} stepId={step.id} stepNumber={index + 1} images={pictures} update={setPictures} busy={busy} locked={imagesLocked} showProblems={pictureTried} />}
+        {create && <p className="owner-hub-note">Hình thêm được sau khi bạn bấm “Lưu nháp” lần đầu.</p>}
+        {!create && <p className="owner-hub-note">{libraryImages.length ? `Có ${libraryImages.length} ảnh của thư viện đi cùng bước này. Ảnh đi theo bước khi bạn đổi thứ tự; ảnh của thư viện do Owner quản lý, không sửa ở đây.` : ""}{(step.entry || step.exit) ? " Điểm vào/ra của bước do Owner chỉnh." : ""}</p>}
       </li>;
     })}</ol>
     <button type="button" className="tw-button" disabled={busy || steps.length >= readingLimits.steps} onClick={add}>{create ? "+ Thêm bước" : "Thêm bước"}</button>
