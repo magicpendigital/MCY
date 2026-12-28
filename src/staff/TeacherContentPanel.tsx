@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAccountBoundSupabaseClient } from "../backend/supabase";
-import { validPayload } from "../../supabase/functions/_shared/contentWorkspaceContract";
+import { uploadsEditable, validPayload } from "../../supabase/functions/_shared/contentWorkspaceContract";
 import { lessonAreas } from "../courses/lessonFinder";
 import { youtubeIdFrom } from "./youtubeInput";
 import { LessonWizard, blankLesson, validLocalLesson, upgradeLocalLesson, type LessonForm, type LessonStep, type SendChoice } from "./LessonWizard";
@@ -13,6 +13,7 @@ import { ReadingEditor, blankReading, hasTypedText, type ReadingChoice, type Rea
 import { AiDialog } from "./AiDialog";
 import { newId } from "../compat";
 import { ReadingUnitPreview } from "./ReadingUnitPreview";
+import { useReadingImages, useReadingImageUrls } from "./useReadingImages";
 import type { ReadingUnitContent } from "../../supabase/functions/_shared/readingUnitCandidates";
 import { readLocal, removeLocal } from "./localDraft";
 import { READ_ONLY_REASON, ReadOnlyReason, readOnlyProps } from "./TeacherAgreementNotices";
@@ -47,6 +48,8 @@ const errorText: Record<string, string> = {
   // Board BD-5: new reading lessons and dropping drafts that were never sent.
   reading_unit_limit_reached: "Bạn đã đạt giới hạn số bài. Liên hệ Owner nếu cần thêm.",
   reading_create_disabled: "Chưa tạo được bài đọc mới lúc này. Liên hệ Owner.",
+  reading_image_missing: "Có hình không còn trên máy chủ (hình tải lên mà chưa lưu bị xóa sau 24 giờ). Bấm “Bỏ hình” ở hình mới thêm, rồi thêm lại.",
+  reading_image_incomplete: "Có hình còn thiếu mô tả, loại hình hoặc xác nhận quyền dùng. Bấm “Sửa” để bổ sung rồi gửi lại.",
   draft_already_sent: "Bản này đã gửi Owner nên không xóa được. Bạn có thể nhờ Owner tắt bài.",
   content_was_shown: "Bài này đã từng hiện cho học viên nên không xóa được. Bạn có thể nhờ Owner tắt bài.",
   // TM10: the server's agreement guard refused the write; nothing was saved and what was typed stays in the editor.
@@ -55,7 +58,7 @@ const errorText: Record<string, string> = {
 // A save that can safely be pressed again (the server keeps one lesson per request) says so instead of locking the screen.
 const unsentText = "Kiểm tra mạng rồi thử lại. Chữ bạn đã gõ vẫn còn trên màn.";
 const unremovedText = "Chưa xóa được. Chưa mất gì cả. Kiểm tra mạng rồi thử lại.";
-type ReadingState = { allowed: boolean; authorName: string | null; count: number; limit: number; sent: Record<string, number>; shown: Record<string, number> };
+type ReadingState = { allowed: boolean; images: boolean; authorName: string | null; count: number; limit: number; sent: Record<string, number>; shown: Record<string, number> };
 // W1 / T1 (Owner 28/11): the server's tracking answer for the teacher's own items. Never names the reviewer.
 type Track = { item_id: string; kind: string; shown_seq: number | null; on_app: boolean; history: { event: "submit" | "review"; seq: number | null; at: string; decision?: string }[]; courses: { item_id: string; title: string | null; own: boolean; shown: boolean }[] };
 const validTrack = (t: unknown): t is Track => !!t && typeof t === "object" && typeof (t as Track).item_id === "string" && typeof (t as Track).on_app === "boolean"
@@ -169,9 +172,9 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
       const client = await getAccountBoundSupabaseClient(actor);
       const { data, error: failure } = await client.functions.invoke("owner-control-plane", { body: { action: "reading_new_state" } });
       if (account.current !== actor) return;
-      const d = !failure && data && typeof data === "object" ? data as { allowed?: unknown; author_name?: unknown; count?: unknown; limit?: unknown; sent?: unknown; shown?: unknown } : null;
+      const d = !failure && data && typeof data === "object" ? data as { allowed?: unknown; images?: unknown; author_name?: unknown; count?: unknown; limit?: unknown; sent?: unknown; shown?: unknown } : null;
       const seqs = (value: unknown) => Object.fromEntries(Object.entries(value && typeof value === "object" ? value : {}).filter(([, seq]) => Number.isInteger(seq))) as Record<string, number>;
-      setReadingState(d && typeof d.allowed === "boolean" ? { allowed: d.allowed, authorName: typeof d.author_name === "string" ? d.author_name : null, count: Number(d.count) || 0, limit: Number(d.limit) || 0, sent: seqs(d.sent), shown: seqs(d.shown) } : null);
+      setReadingState(d && typeof d.allowed === "boolean" ? { allowed: d.allowed, images: d.images === true, authorName: typeof d.author_name === "string" ? d.author_name : null, count: Number(d.count) || 0, limit: Number(d.limit) || 0, sent: seqs(d.sent), shown: seqs(d.shown) } : null);
     } catch { if (account.current === actor) setReadingState(null); }
   }, [userId]);
   const loadList = useCallback(async () => {
@@ -374,6 +377,10 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
     busy={busy} stale={stale} authorLabel={label} onError={setError} onSend={(c, choice) => void sendCourse(c, choice)} onClose={() => { setCourseWork(null); setError(""); refreshLocal(); }} /></>;
 
   const draftKey = readingWork?.requestId ?? `edit-${readingWork?.nonce}`;
+  // Board BD-6: uploads live here so leaving the page does not lose one. Saved images are shown through 5-minute links.
+  const uploads = useReadingImages(userId);
+  const savedImageUrls = useReadingImageUrls(userId, readingWork && !readingWork.requestId ? readingWork.id : null, readingWork?.seq ?? 0, readingWork?.unit);
+  const detailImageUrls = useReadingImageUrls(userId, version && isReading ? version.item_id : null, version?.seq ?? 0, version?.payload);
   const closeReading = () => {
     const held = readingWork?.requestId ? newLesson.current : null;
     setReadingWork(null); setError("");
@@ -386,7 +393,9 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
   };
   const readingForm = readingWork && <ReadingEditor key={readingWork.nonce} kept={drafts.current.get(draftKey)} onDraft={d => drafts.current.set(draftKey, d)} initial={readingWork.unit} title={readingWork.title} seq={readingWork.seq} approved={readingWork.approved}
     ownerNote={ownerNoteOf(readingWork.id)} busy={busy} stale={stale} create={readingWork.requestId ? { authorName: readingState?.authorName ?? label, failure: error } : undefined}
-    onError={setError} onSend={(u, t, choice) => void sendReading(u, t, choice)} onClose={closeReading} />;
+    onError={setError} onSend={(u, t, choice) => void sendReading(u, t, choice)} onClose={closeReading}
+    images={{ canAdd: readingState?.images === true && !readOnly, jobs: uploads.jobs.filter(j => j.draft === draftKey), urls: { ...savedImageUrls.urls, ...uploads.previews },
+      onAdd: (stepId, file) => uploads.add(draftKey, stepId, file), onRetry: key => void uploads.retry(key), onDrop: uploads.drop }} />;
   const writingNew = view === "readings" && !!readingWork?.requestId;
 
   // Board BD-5, "Bỏ nháp": the safe choice is first and has the focus.
@@ -426,8 +435,8 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
       <button type="button" aria-pressed={tab === "tracking"} onClick={() => setTab("tracking")}>Theo dõi</button></div>
     {tab === "tracking" ? trackingDetail : <>
       {!isReading && <p>{String(version.payload.summary ?? "")}</p>}
-      {isReading ? <><ReadingUnitPreview unit={version.payload as unknown as ReadingUnitContent} />
-          <p className="owner-hub-note">Bạn chỉ sửa được chữ và thứ tự các bước. Ảnh do Owner quản lý. Mỗi lần lưu là một phiên bản mới cần Owner duyệt.</p></>
+      {isReading ? <><ReadingUnitPreview unit={version.payload as unknown as ReadingUnitContent} images={detailImageUrls.urls} onReload={detailImageUrls.reload} />
+          <p className="owner-hub-note">{readingState?.images && uploadsEditable(version.payload) ? "Bạn sửa được chữ, thứ tự các bước và hình bạn tải lên." : "Bạn chỉ sửa được chữ và thứ tự các bước. Ảnh do Owner quản lý."} Mỗi lần lưu là một phiên bản mới cần Owner duyệt.</p></>
         : isCourse ? <><ol aria-label="Bài trong khóa">{ids(version.payload.lessonIds).map(lessonId => { const r = lessonRow(lessonId);
           return <li key={lessonId}>{titleOf(lessonId)} <span className="owner-hub-note">({r ? statusLabel(r) : "không còn trong danh sách bài của bạn"})</span></li>; })}</ol>
           <p className="owner-hub-note" data-testid="course-approved-count">{courseLine(ids(version.payload.lessonIds))}</p>
@@ -475,7 +484,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
       <p>Gom các bài video của bạn thành một khóa miễn phí, theo thứ tự học. Khóa và từng bài trong khóa đều cần Owner duyệt và bật hiển thị; học viên chỉ thấy những bài đã duyệt.</p></div>
       <button type="button" className="owner-primary" disabled={busy || (!readOnly && lessons.length === 0)} {...readOnlyProps(readOnly, "tma-why-heading")} onClick={() => startCourse([])}>Tạo khóa mới</button>{readOnly && <ReadOnlyReason id="tma-why-heading" />}</div>}
     {view === "readings" && <div className="owner-panel-heading"><div><h2>Bài đọc của tôi</h2>
-      <p>Các bài đọc do bạn phụ trách. {canWriteReading ? "Bạn viết bài mới hoặc sửa chữ và thứ tự các bước" : "Bạn sửa chữ và thứ tự các bước"}, rồi gửi Owner duyệt. Bản đã duyệt đang hiện vẫn giữ nguyên cho tới khi Owner duyệt và bật bản mới.{canWriteReading ? "" : " Bạn không tạo bài đọc mới ở đây."}</p></div>
+      <p>Các bài đọc do bạn phụ trách. {canWriteReading ? `Bạn viết bài mới hoặc sửa chữ${readingState?.images ? ", hình" : ""} và thứ tự các bước` : "Bạn sửa chữ và thứ tự các bước"}, rồi gửi Owner duyệt. Bản đã duyệt đang hiện vẫn giữ nguyên cho tới khi Owner duyệt và bật bản mới.{canWriteReading ? "" : " Bạn không tạo bài đọc mới ở đây."}</p></div>
       {canWriteReading && !readingWork && <><button type="button" className="owner-primary" disabled={busy} {...readOnlyProps(readOnly, "tma-why-heading")} onClick={startReading}>Bài đọc mới</button>{readOnly && <ReadOnlyReason id="tma-why-heading" />}</>}</div>}
     {view === "tracking" && <div className="owner-panel-heading"><div><h2>Theo dõi</h2>
       <p>Bài và khóa của bạn sau khi gửi: kết quả duyệt, có đang hiện trong ứng dụng không, lần gửi gần nhất. Bấm tên để xem lịch sử.</p></div></div>}

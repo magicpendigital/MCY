@@ -101,8 +101,9 @@ export function validPayload(kind: string, payload: unknown): boolean {
 }
 
 // Reading unit (E2, Owner 30/11): the teacher edits the text and the order or blocks (steps) of a unit they own. The shape below is the
-// registry's `ReadingUnitContent`. Text a learner reads carries no markup and no web address; images are not editable: the media list
-// and each existing step's media stay exactly as the previous version (`readingEditProblem`).
+// registry's `ReadingUnitContent`. Text a learner reads carries no markup and no web address. Images from the reviewed library are not
+// editable: the media list and each existing step's media stay as the previous version had them. A lesson a teacher wrote may carry the
+// teacher's own uploaded images (board BD-6), which a new version may change (`readingEditProblem`).
 const readingKeys = ["unitId", "revision", "locale", "title", "intro", "audience", "prerequisites", "preparation", "stopGuidance", "learningObjectives", "readTimeNote", "productionStatus", "blockers", "steps", "media"];
 const stepKeys = ["id", "order", "title", "body", "detail", "entry", "exit", "alternative", "stopCue", "mediaIds"];
 const stepId = /^[a-z0-9_-]{1,40}$/;
@@ -113,6 +114,33 @@ const safeText = (v: unknown, min: number, max: number) => str(v, min, max) && !
 // An optional text may be absent or an empty string (the registry writes "" for a step without an entry/exit pose).
 const optText = (v: unknown, max: number) => v === undefined || v === "" || safeText(v, 1, max);
 const textOrList = (v: unknown) => v === undefined || v === "" || safeText(v, 1, readingLimits.other) || (Array.isArray(v) && v.length <= readingLimits.listItems && v.every(t => safeText(t, 1, readingLimits.listItemLength)));
+
+// Images a teacher uploaded (media entries with source "upload"). The database checks that each one is a file the author uploaded;
+// this checks the shape, the limits and that every image belongs to exactly one step.
+export const uploadLimits = { perStep: 4, perLesson: 12, alt: 600, caption: 400, minAlt: 10 } as const;
+export const maxUploadBytes = 409600;
+export const maxUploadEdge = 4000;
+export const uploadKinds = ["photo", "drawing", "ai"] as const;
+export type UploadKind = typeof uploadKinds[number];
+export const uploadPath = /^reading\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/;
+export const uploadId = /^up-[0-9a-f]{32}$/;
+const uploadKeys = ["id", "stepId", "status", "source", "path", "sha256", "mime", "width", "height", "alt", "caption", "kind", "rights"];
+export const uploadsOf = (payload: unknown): Record<string, unknown>[] =>
+  plain(payload) && Array.isArray(payload.media) ? payload.media.filter((m): m is Record<string, unknown> => plain(m) && m.source === "upload") : [];
+const pixels = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= maxUploadEdge;
+// Empty while the teacher is still writing; sending needs the description, the type and the confirmation (the database checks that).
+const draftText = (v: unknown, max: number) => typeof v === "string" && v.length <= max && !hasLinkOrTag(v);
+const validUpload = (m: Record<string, unknown>) => onlyKeys(m, uploadKeys) && typeof m.id === "string" && uploadId.test(m.id) && m.status === "draft_present"
+  && typeof m.path === "string" && uploadPath.test(m.path) && typeof m.sha256 === "string" && /^[0-9a-f]{64}$/.test(m.sha256) && m.mime === "image/jpeg"
+  && pixels(m.width) && pixels(m.height) && draftText(m.alt, uploadLimits.alt) && draftText(m.caption, uploadLimits.caption)
+  && (m.kind === "" || (uploadKinds as readonly unknown[]).includes(m.kind)) && typeof m.rights === "boolean";
+function validUploads(payload: Record<string, unknown>): boolean {
+  const uploads = uploadsOf(payload), steps = payload.steps as Record<string, unknown>[];
+  const named = steps.flatMap(s => (Array.isArray(s.mediaIds) ? s.mediaIds as string[] : []).map(id => ({ step: s.id, id }))).filter(n => uploadId.test(n.id));
+  if (uploads.length > uploadLimits.perLesson || !uploads.every(validUpload) || new Set(uploads.map(m => m.id)).size !== uploads.length) return false;
+  if (named.length !== uploads.length || !uploads.every(m => named.filter(n => n.id === m.id && n.step === m.stepId).length === 1)) return false;
+  return steps.every(s => !Array.isArray(s.mediaIds) || !(s.mediaIds as string[]).some(id => uploadId.test(id)) || s.mediaIds.length <= uploadLimits.perStep);
+}
 
 export function validReadingUnit(payload: Record<string, unknown>): boolean {
   if (!onlyKeys(payload, readingKeys)) return false;
@@ -133,7 +161,7 @@ export function validReadingUnit(payload: Record<string, unknown>): boolean {
     if (!optText(step.detail, readingLimits.other) || !optText(step.entry, readingLimits.other) || !optText(step.exit, readingLimits.other) || !optText(step.alternative, readingLimits.other) || !optText(step.stopCue, readingLimits.other)) return false;
     if (step.mediaIds !== undefined && !(Array.isArray(step.mediaIds) && step.mediaIds.length <= 8 && step.mediaIds.every(m => typeof m === "string"))) return false;
   }
-  return true;
+  return validUploads(payload);
 }
 
 const same = (a: unknown, b: unknown): boolean => {
@@ -143,8 +171,8 @@ const same = (a: unknown, b: unknown): boolean => {
   return false;
 };
 
-// A new reading lesson (board BD-5): the teacher sends the text only. The id, revision, language and the (empty) media list are set
-// by the database, so a request that names any of them is refused, as is a step that points at media.
+// A new reading lesson (board BD-5): the teacher sends the text and, at most, their own uploaded images (BD-6). The id, revision and
+// language are set by the database, so a request that names any of them is refused, as is a step that points at other media.
 // The database limits a version to 24000 bytes of jsonb text, which writes a space after every colon and comma; Vietnamese letters
 // take two or three bytes each, so counting characters is not enough.
 export const contentByteLimit = 24000;
@@ -158,25 +186,33 @@ export function storedBytes(value: unknown): number {
 }
 // A new lesson as the database will store it: the payload plus the fields it adds itself.
 export const newReadingBytes = (payload: Record<string, unknown>, title: string): number =>
-  storedBytes({ ...payload, title, unitId: "reading-0123456789abcdef", revision: "r1", locale: "vi-VN", media: [] });
+  storedBytes({ media: [], ...payload, title, unitId: "reading-0123456789abcdef", revision: "r1", locale: "vi-VN" });
 
-export const newReadingKeys = ["title", "intro", "audience", "prerequisites", "preparation", "stopGuidance", "learningObjectives", "steps"];
+export const newReadingKeys = ["title", "intro", "audience", "prerequisites", "preparation", "stopGuidance", "learningObjectives", "steps", "media"];
 export function validNewReadingUnit(payload: unknown): boolean {
   if (!plain(payload) || !onlyKeys(payload, newReadingKeys)) return false;
-  if (!Array.isArray(payload.steps) || payload.steps.some(s => !plain(s) || "mediaIds" in s || "entry" in s || "exit" in s)) return false;
-  return validReadingUnit({ ...payload, unitId: "new", revision: "r1", locale: "vi-VN", media: [] });
+  if (payload.media !== undefined && !(Array.isArray(payload.media) && payload.media.every(m => plain(m) && m.source === "upload"))) return false;
+  if (!Array.isArray(payload.steps) || payload.steps.some(s => !plain(s) || "entry" in s || "exit" in s
+    || (s.mediaIds !== undefined && !(Array.isArray(s.mediaIds) && s.mediaIds.every(id => typeof id === "string" && uploadId.test(id)))))) return false;
+  return validReadingUnit({ media: [], ...payload, unitId: "new", revision: "r1", locale: "vi-VN" });
 }
 
+// A lesson a teacher wrote: no production notes from the library, and no image but the ones the teacher uploaded. Its images may change.
+export const uploadsEditable = (previous: Record<string, unknown>): boolean => previous.productionStatus === undefined && previous.blockers === undefined
+  && (previous.media === undefined || (Array.isArray(previous.media) && previous.media.every(m => plain(m) && m.source === "upload")));
+
 // What a new version of a reading unit may change compared with the version before it: the learner-facing text and the steps' order,
-// number and wording. Identity, language, production notes, the media list and every existing step's media/entry/exit stay as they were.
-// Returns null when the change is allowed, otherwise a short reason.
+// number and wording, plus the images of a lesson a teacher wrote. Identity, language, production notes, library images and every
+// existing step's entry/exit stay as they were. Returns null when the change is allowed, otherwise a short reason.
 export function readingEditProblem(previous: Record<string, unknown>, next: Record<string, unknown>): string | null {
-  for (const key of ["unitId", "revision", "locale", "readTimeNote", "productionStatus", "blockers", "media"]) if (!same(previous[key], next[key])) return `${key}_locked`;
+  const images = uploadsEditable(previous);
+  if (images && !(Array.isArray(next.media) && next.media.every(m => plain(m) && m.source === "upload"))) return "media_locked";
+  for (const key of ["unitId", "revision", "locale", "readTimeNote", "productionStatus", "blockers", ...(images ? [] : ["media"])]) if (!same(previous[key], next[key])) return `${key}_locked`;
   const before = new Map((Array.isArray(previous.steps) ? previous.steps : []).filter(plain).map(s => [String(s.id), s]));
   for (const step of (Array.isArray(next.steps) ? next.steps : []) as Record<string, unknown>[]) {
     const old = before.get(String(step.id));
-    if (old) { for (const key of ["entry", "exit", "mediaIds"]) if (!same(old[key], step[key])) return `step_${key}_locked`; }
-    else if ((typeof step.entry === "string" && step.entry !== "") || (typeof step.exit === "string" && step.exit !== "") || (Array.isArray(step.mediaIds) && step.mediaIds.length > 0)) return "new_step_has_media";
+    if (old) { for (const key of ["entry", "exit", ...(images ? [] : ["mediaIds"])]) if (!same(old[key], step[key])) return `step_${key}_locked`; }
+    else if ((typeof step.entry === "string" && step.entry !== "") || (typeof step.exit === "string" && step.exit !== "") || (!images && Array.isArray(step.mediaIds) && step.mediaIds.length > 0)) return "new_step_has_media";
   }
   return null;
 }

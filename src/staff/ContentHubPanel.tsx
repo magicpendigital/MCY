@@ -4,6 +4,7 @@ import { reviewChecks, type ReviewChecklist } from "../../supabase/functions/_sh
 import { validPayload, screenTextKeys } from "../../supabase/functions/_shared/contentWorkspaceContract";
 import { msg, type MessageKey } from "../i18n";
 import { LearnerPreviewCard } from "./LearnerPreviewCard";
+import { useReadingImageUrls } from "./useReadingImages";
 import { LessonLabelsSummary } from "./LessonLabelsSummary";
 import { AreaPicker } from "./AreaPicker";
 import { lessonAreas } from "../courses/lessonFinder";
@@ -166,6 +167,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
   const pending = useRef(false);
   const generation = useRef(0);
   const account = useRef(userId); account.current = userId;
+  const readingImages = useReadingImageUrls(userId, version?.kind === "reading_unit" ? version.item_id : null, version?.seq ?? 0, version?.payload);
 
   // One guarded call: a stale answer (another account, a newer request) is dropped; an unknown outcome of a write is never retried.
   const call = useCallback(async (body: Record<string, unknown>, write: boolean): Promise<Record<string, unknown> | null> => {
@@ -496,7 +498,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
       {version.author_kind === "teacher" && version.kind === "video_lesson" && <LessonLabelsSummary payload={version.payload} audience="owner" />}
 
       <section className="owner-hub-learner" aria-label="Xem như học viên thấy"><h4>Xem như học viên thấy</h4>
-        <LearnerPreviewCard version={version} byline={byline(version)} lesson={titleOf}
+        <LearnerPreviewCard version={version} byline={byline(version)} lesson={titleOf} readingImages={readingImages.urls} onReloadImages={readingImages.reload}
           guidanceNote={expertRows?.find(r => r.seq === version.seq)?.reviewed ? "Học viên thấy nhãn \"Chuyên gia đã thẩm định\" ở phần lợi ích và lưu ý." : "Học viên thấy phần lợi ích và lưu ý không có nhãn chuyên gia."} />
       </section>
 
@@ -542,7 +544,8 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
           {version.author_kind === "teacher" && <label className="owner-field">Ghi chú gửi tác giả (bắt buộc khi yêu cầu sửa)<textarea aria-label="Ghi chú gửi tác giả" maxLength={1000} value={authorNote} onChange={e => setAuthorNote(e.target.value)} /></label>}
           <label className="owner-field">Quyết định<select aria-label="Quyết định" value={decision} onChange={e => setDecision(e.target.value as typeof decision)}>
             <option value="changes_requested">Yêu cầu tác giả sửa</option><option value="approved">Duyệt phiên bản này</option><option value="withdrawn">Rút kết quả duyệt</option></select></label>
-          <button type="submit" className="owner-primary" disabled={!needsAll}>Ghi kết quả duyệt</button>
+          {decision === "approved" && readingImages.missing > 0 && <p className="owner-inline-warning" role="note">Chưa xem được hết hình nên chưa duyệt được. Bấm “Tải lại hình” ở phần xem trước.</p>}
+          <button type="submit" className="owner-primary" disabled={!needsAll || (decision === "approved" && readingImages.missing > 0)}>Ghi kết quả duyệt</button>
           <p className="owner-hub-note">Duyệt chưa làm nội dung hiện lên app. Bạn tự gõ khai báo cho từng phiên bản, kể cả nội dung bạn soạn.</p>
         </fieldset>
       </form>

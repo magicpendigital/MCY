@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowRightIcon, ChevronDownIcon } from "@radix-ui/react-icons";
 import { MobileScroll } from "../mobile";
-import { readReadingManifest, readReadingUnit, readingImageUrl, savedReadingStep, saveReadingStep, type ManifestUnit, type PublishedImage, type PublishedUnit } from "./readingLibraryApi";
+import { readReadingManifest, readReadingUnit, readingImageUrl, savedReadingStep, saveReadingStep, type ManifestUnit, type PublishedImage, type PublishedStep, type PublishedUnit, type PublishedUpload } from "./readingLibraryApi";
 import "./reading-learner.css";
 
 // Learner reading screens (design: canvas "Màn học bài cho học viên"). The reading position lives in a small module
@@ -70,18 +70,26 @@ export function ReadingLibraryScreen({ onOpened }: { onOpened: () => void }) {
 }
 
 // ---- lesson ----
-function Figure({ image }: { image: PublishedImage }) {
+// Every picture of a step: AI drawings from the library, then what the teacher uploaded (board BD-6).
+type StepImage = { image: PublishedImage; upload: false } | { image: PublishedUpload; upload: true };
+const stepImages = (step: PublishedStep): StepImage[] => [...step.images.map(image => ({ image, upload: false as const })), ...(step.uploads ?? []).map(image => ({ image, upload: true as const }))];
+
+function Figure({ item }: { item: StepImage }) {
+  const { image } = item;
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const url = readingImageUrl(image.sha256);
+  const url = readingImageUrl(image.sha256, item.upload ? "jpg" : "webp");
+  const caption = image.caption ? `${image.caption} ` : "";
   return <figure className="mcy-rl-figure">
     {url && !failed
-      ? <img key={attempt} src={url} alt={image.alt} width={image.width} height={image.height} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />
+      ? <img key={attempt} src={url} alt={image.alt} width={image.width} height={image.height} style={item.upload ? { aspectRatio: `${image.width} / ${image.height}` } : undefined} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />
       : <div className="mcy-rl-figure-empty" role="img" aria-label={image.alt}>
         <strong>Chưa tải được hình</strong><span>{image.alt}</span>
         <button type="button" className="mcy-rl-retry" onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>Tải lại hình</button>
       </div>}
-    <figcaption><span className="mcy-rl-ai">HÌNH AI</span><span>{image.caption ? `${image.caption} ` : ""}Chỉ để minh hoạ.</span></figcaption>
+    {!item.upload ? <figcaption><span className="mcy-rl-ai">HÌNH AI</span><span>{caption}Chỉ để minh hoạ.</span></figcaption>
+      : item.image.ai ? <figcaption><span className="mcy-rl-ai">AI</span><span>{caption}Hình minh họa tạo bằng AI.</span></figcaption>
+        : image.caption ? <figcaption><span>{image.caption}</span></figcaption> : null}
   </figure>;
 }
 
@@ -91,13 +99,13 @@ function Collapsible({ title, children }: { title: string; children: ReactNode }
 const Bullets = ({ items }: { items: string[] }) => <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul>;
 
 function Overview({ unit, entry, resume }: { unit: PublishedUnit; entry: ManifestUnit; resume: number }) {
-  const hero = unit.steps.flatMap(step => step.images)[0];
+  const hero = unit.steps.flatMap(stepImages)[0];
   return <>
     <h1>{unit.title}</h1>
     <div className="mcy-rl-meta"><Badge images={entry.images} /><span>{unit.steps.length} bước · đọc theo nhịp của bạn</span></div>
     {unit.intro && <p className="mcy-rl-intro">{unit.intro}</p>}
     <section className="mcy-rl-stop" aria-label="Dấu hiệu dừng"><strong>Dừng khi cần</strong><p>{unit.stopGuidance.join(" ")}</p></section>
-    {hero && <Figure image={hero} />}
+    {hero && <Figure item={hero} />}
     {resume > 0 && <p className="mcy-rl-resume" role="status">Bạn đang đọc dở ở bước {resume + 1}/{unit.steps.length}.</p>}
     <div className="mcy-rl-collapsibles">
       {unit.audience && <Collapsible title="Dành cho ai"><p>{unit.audience}</p></Collapsible>}
@@ -112,7 +120,7 @@ function StepView({ unit, index }: { unit: PublishedUnit; index: number }) {
   const heading = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [index]);
   const total = unit.steps.length;
-  const textOnly = !unit.steps.some(item => item.images.length > 0);
+  const textOnly = !unit.steps.some(item => stepImages(item).length > 0);
   const onlyHere = step.stopCue && !unit.stopGuidance.includes(step.stopCue) ? step.stopCue : null;
   return <>
     <div className="mcy-rl-progress" role="progressbar" aria-label="Tiến độ bài đọc" aria-valuemin={1} aria-valuemax={total} aria-valuenow={index + 1} aria-valuetext={`Bước ${index + 1} trên ${total}`}>
@@ -122,7 +130,7 @@ function StepView({ unit, index }: { unit: PublishedUnit; index: number }) {
     {textOnly && <p className="mcy-rl-textonly"><span className="mcy-rl-badge text">CHỈ CHỮ</span> Bài này đọc bằng chữ.</p>}
     <div className="mcy-eyebrow">BƯỚC {index + 1} / {total}</div>
     <h2 tabIndex={-1} ref={heading}>{step.title}</h2>
-    {step.images.map(image => <Figure key={image.sha256} image={image} />)}
+    {stepImages(step).map(item => <Figure key={item.image.sha256} item={item} />)}
     <p className={`mcy-rl-body${textOnly ? " serif" : ""}`}>{step.body}</p>
     {step.detail && <p className="mcy-rl-detail">{step.detail}</p>}
     {step.alternative && <Collapsible title="Lựa chọn nhẹ hơn"><p>{step.alternative}</p></Collapsible>}

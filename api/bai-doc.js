@@ -29,7 +29,7 @@ export function createReadingPages({ env = () => process.env, fetcher = (url, op
       if (listed.status !== 404 && !Array.isArray(listed.data?.units)) throw new Error("list_unavailable");
       const units = (listed.data?.units ?? []).filter(unit => ID.test(unit?.id ?? "") && PATH.test(unit?.path ?? "") && typeof unit.author === "string" && unit.author);
       const published = `${base}/storage/v1/object/public/reading-published`;
-      const imageUrl = sha => `${published}/${sha}.webp`;
+      const imageUrl = (sha, extension = "webp") => `${published}/${sha}.${extension === "jpg" ? "jpg" : "webp"}`;
       if (wantsSitemap) return reply(200, sitemap(units), "application/xml; charset=utf-8");
       if (id === null) return units.length ? reply(200, indexPage(units, imageUrl)) : reply(404, emptyPage());
       const entry = units.find(unit => unit.id === id);

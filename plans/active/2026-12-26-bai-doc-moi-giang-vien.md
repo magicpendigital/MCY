@@ -80,6 +80,26 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 Đã sửa: chữ bài mới bị mất khi chuyển trang hoặc bấm “Đóng”; giới hạn độ dài theo byte; hộp “Bỏ nháp” nêu đúng bản đã gửi; không gọi bài đã gửi là nháp; bỏ nháp được bài Owner đã ẩn; tên bài chứa đường link bị từ chối; bản sửa bị trả về chữ cũ khi gửi lỗi (tìm thêm khi sửa).
 Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên một thẻ cũ mở sẵn của chính giảng viên đó có thể gửi chữ mới hơn chữ đang hiện trên thẻ. Owner vẫn duyệt đúng chữ đã gửi.
 
+### Thiết kế kỹ thuật PR B (28/12, theo lệnh Owner "Làm PR B theo BD-6")
+- Bảng `private.mcy_reading_images`; tệp ở `teacher-private/reading/<giảng viên>/<mã>`. Máy chủ tải tệp về đọc lại cỡ và điểm ảnh, **bỏ thông tin chụp (EXIF) thêm một lần**, tự tính mã băm.
+- Hình nằm trong `media` của bản bài đọc (`source: "upload"`) nên đổi hình là bản mới, phải duyệt lại. Khóa ở cơ sở dữ liệu: hình phải đúng tệp đã tải và đúng người tải; gửi duyệt phải đủ mô tả (ít nhất 10 ký tự), loại và xác nhận quyền.
+- Bỏ nháp, "Xóa hẳn" và lượt dọn 24 giờ xóa hàng hình không bản nào còn trỏ tới, rồi Edge xóa tệp.
+- Công tắc `teacher_reading_images` (mặc định tắt). Chỉ bài giảng viên tạo mới; bài nhập từ thư viện giữ nguyên hình.
+- Bản công khai để hình giảng viên ở trường riêng `uploads` (tệp `.jpg`): app bản cũ bỏ qua trường này, hiện bài chỉ chữ, không gắn sai nhãn AI.
+
+### Khác với BD-6 (Owner duyệt 28/12: “Duyệt chỗ khác BD-6”)
+- Tên tệp công khai là mã băm nội dung hình (không đoán được), không phải tên ngẫu nhiên.
+- Không hiện phần trăm khi tải (tệp dưới 400 KB, thư viện không báo tiến độ); hiện "Đang tải lên…" và "Hủy tải".
+- Giới hạn 400 KB do máy chủ kiểm; giới hạn chung của kho riêng giữ 10 MB (dùng chung với chứng chỉ).
+- Màn Owner giữ biểu mẫu duyệt hiện có (gõ lời khai), chưa có nút “Duyệt chữ và hình” / “Trả lại kèm ghi chú” và dòng tổng “CẦN XEM” theo bước; Owner thấy từng hình kèm mô tả, loại, xác nhận quyền và nhãn AI.
+- Thẻ tải lỗi có thêm “Bỏ qua”. Đủ 4 hình một bước hoặc 12 hình một bài thì hiện dòng “Đã có … hình”.
+- Màn xóa và thu hồi bài chỉ hiện mô tả hình, không hiện ảnh.
+- App học viên giữ đúng tỷ lệ hình tải lên, không cắt.
+- Câu báo lỗi ngoài những câu có trên BD-6 vẫn là chữ nháp (Owner chưa xem từng câu).
+- App Android bản đã cài chỉ hiện chữ (nhãn “CHỈ CHỮ”) với bài dùng hình giảng viên, cho tới khi có bản app mới.
+- Owner chỉ chọn được “Duyệt” khi mọi hình đã tải lên màn xem trước; “Duyệt hàng loạt bài đọc Preview” bỏ qua bài có hình giảng viên.
+- Hình tải lên mà chưa lưu vào bản nào bị dọn sau 24 giờ (đúng quyết định 26/12); người soạn để quá lâu mới lưu sẽ được báo bỏ hình và thêm lại.
+
 ### Khác với BD-5 (Owner cần xem, 26/12)
 - Ứng dụng có hai trang "Bài video của tôi" và "Bài đọc của tôi", không phải một danh sách chung; nút video giữ tên "Soạn bài mới", dòng bài không đổi thành "Bài đọc · bản N".
 - Màn "Bài đọc mới" có đủ các ô của màn "Sửa bài đọc" (hình vẽ lược Mục tiêu, Điều kiện, Chi tiết thêm).
@@ -125,7 +145,7 @@ Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên m
 - [ ] 2e Owner thử "Bài đọc mới" và "Bỏ nháp" trên web
 - [x] 3 PR A: màn "Bài đọc mới" và "Bỏ nháp" của giảng viên
 - [x] 3b Nút "Xóa hẳn" ở màn Owner theo BD-7 (Owner duyệt 27/12: “Duyệt bản vẽ BD-7”); test với máy chủ giả, chưa thử bằng tài khoản thật
-- [ ] 4 PR B: bảng hình và đường tải lên
-- [ ] 5 PR B: màn thêm hình, Owner duyệt hình, nhãn AI, dọn mồ côi
+- [x] 4 PR B: bảng hình và đường tải lên (mã viết 28/12, diễn tập 11/11; migration `20261228100409` đã áp lên staging 28/12 theo lệnh Owner, đọc lại: 18 hàm khớp mã trong máy, RLS bật, không vai nào đọc được bảng, công tắc tắt, số bài không đổi (87 bài, 154 bản); Edge CHƯA triển khai)
+- [x] 5 PR B: màn thêm hình, Owner duyệt hình, nhãn AI, dọn mồ côi (rà độc lập 28/12, đã sửa 7 lỗi; kiểm với máy chủ giả, công tắc `teacher_reading_images` tắt)
 - [ ] 6 Đo thật
 - [ ] 7 Áp, triển khai, gộp theo lệnh Owner
