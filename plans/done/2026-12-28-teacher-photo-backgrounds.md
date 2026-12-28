@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Ảnh giáo viên thật ở màn chào và thẻ Hôm nay
 
-Trạng thái: đã duyệt (28/12). Lập trước khi sửa code; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md).
+Trạng thái: xong. Gộp vào `main` ở `ea3d0d05` (PR 46); Owner xác nhận ổn 28/12. Lập trước khi sửa code; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md).
 
 ## 1. Mục tiêu
 Thay hai ảnh AI bằng ảnh ghép: người thật (giáo viên) tách khỏi phòng tập, đặt lên nền mới. Owner chat ngày 28/12: "Màn chào chọn B, Thẻ ở Hôm nay chọn A. Giảng viên đã đồng ý." (lời Owner, repo không giữ văn bản đồng ý).
