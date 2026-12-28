@@ -96,7 +96,9 @@ Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên m
 - Màn xóa và thu hồi bài chỉ hiện mô tả hình, không hiện ảnh.
 - App học viên giữ đúng tỷ lệ hình tải lên, không cắt.
 - Câu báo lỗi ngoài những câu có trên BD-6 là chữ nháp, chờ Owner duyệt.
-- App Android bản đã cài hiện nhãn “CÓ HÌNH” nhưng chỉ có chữ với bài dùng hình giảng viên, cho tới khi có bản app mới.
+- App Android bản đã cài chỉ hiện chữ (nhãn “CHỈ CHỮ”) với bài dùng hình giảng viên, cho tới khi có bản app mới.
+- Owner chỉ chọn được “Duyệt” khi mọi hình đã tải lên màn xem trước; “Duyệt hàng loạt bài đọc Preview” bỏ qua bài có hình giảng viên.
+- Hình tải lên mà chưa lưu vào bản nào bị dọn sau 24 giờ (đúng quyết định 26/12); người soạn để quá lâu mới lưu sẽ được báo bỏ hình và thêm lại.
 
 ### Khác với BD-5 (Owner cần xem, 26/12)
 - Ứng dụng có hai trang "Bài video của tôi" và "Bài đọc của tôi", không phải một danh sách chung; nút video giữ tên "Soạn bài mới", dòng bài không đổi thành "Bài đọc · bản N".
@@ -143,7 +145,7 @@ Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên m
 - [ ] 2e Owner thử "Bài đọc mới" và "Bỏ nháp" trên web
 - [x] 3 PR A: màn "Bài đọc mới" và "Bỏ nháp" của giảng viên
 - [x] 3b Nút "Xóa hẳn" ở màn Owner theo BD-7 (Owner duyệt 27/12: “Duyệt bản vẽ BD-7”); test với máy chủ giả, chưa thử bằng tài khoản thật
-- [ ] 4 PR B: bảng hình và đường tải lên
-- [ ] 5 PR B: màn thêm hình, Owner duyệt hình, nhãn AI, dọn mồ côi
+- [x] 4 PR B: bảng hình và đường tải lên (mã viết 28/12, diễn tập 11/11; migration `20261228021500` CHƯA áp, Edge CHƯA triển khai)
+- [x] 5 PR B: màn thêm hình, Owner duyệt hình, nhãn AI, dọn mồ côi (rà độc lập 28/12, đã sửa 7 lỗi; kiểm với máy chủ giả, công tắc `teacher_reading_images` tắt)
 - [ ] 6 Đo thật
 - [ ] 7 Áp, triển khai, gộp theo lệnh Owner

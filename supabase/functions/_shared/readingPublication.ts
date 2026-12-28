@@ -21,7 +21,9 @@ export type PublishedUnit = {
 };
 // A reading unit as published: the registry shape plus the database version number (absent or 0 for a registry-only unit).
 export type PublishableUnit = ReadingUnitCandidate & { seq?: number };
-export type ManifestUnit = { id: string; version: string; title: string; steps: number; images: "complete" | "none" | "partial"; imageHashes: string[]; uploadHashes?: string[]; uploadCover?: { sha256: string; ai?: true }; path: string };
+// `images` counts library drawings only, so an app build that predates uploads does not promise pictures it will not show;
+// `coverage` (present when a teacher uploaded any) counts both.
+export type ManifestUnit = { id: string; version: string; title: string; steps: number; images: "complete" | "none" | "partial"; coverage?: "complete" | "partial"; imageHashes: string[]; uploadHashes?: string[]; uploadCover?: { sha256: string; ai?: true }; path: string };
 export type Manifest = { v: 1; generatedAt: string; units: ManifestUnit[] };
 
 export type HoldReason = "superseded" | "not_approved" | "switch_off" | "needs_images" | "copy_pass" | "media_unverified" | "media_copy_failed" | "upload_failed";
@@ -69,8 +71,8 @@ const usableUpload = (m: Record<string, unknown>) => m.status === "draft_present
   && typeof m.path === "string" && uploadPath.test(m.path) && Number.isInteger(m.width) && Number(m.width) > 0 && Number.isInteger(m.height) && Number(m.height) > 0
   && typeof m.alt === "string" && m.alt.trim().length >= uploadLimits.minAlt && (uploadKinds as readonly unknown[]).includes(m.kind) && m.rights === true;
 
-export function imageCoverage(candidate: ReadingUnitCandidate) {
-  const media = new Map(candidate.unit.media.map(m => [m.id, m]));
+export function imageCoverage(candidate: ReadingUnitCandidate, libraryOnly = false) {
+  const media = new Map(candidate.unit.media.filter(m => !libraryOnly || (m as { source?: unknown }).source !== "upload").map(m => [m.id, m]));
   const stepsWithImage = candidate.unit.steps.filter(step => (step.mediaIds ?? []).some(id => media.get(id)?.status === "draft_present")).length;
   const total = candidate.unit.steps.length;
   return { total, stepsWithImage, state: stepsWithImage === 0 ? "none" as const : stepsWithImage === total ? "complete" as const : "partial" as const };
@@ -152,7 +154,8 @@ export function buildManifest(shown: Array<{ candidate: ReadingUnitCandidate; un
       // The web list shows one small picture per lesson and must know whether to label it as made by AI.
       const cover = hashes.length ? undefined : uploads[0];
       return {
-        id: candidate.id, version: candidate.version, title: candidate.title, steps: unit.steps.length, images: imageCoverage(candidate).state, imageHashes: hashes,
+        id: candidate.id, version: candidate.version, title: candidate.title, steps: unit.steps.length, images: imageCoverage(candidate, true).state, imageHashes: hashes,
+        ...(uploads.length ? { coverage: imageCoverage(candidate).state === "complete" ? "complete" as const : "partial" as const } : {}),
         ...(uploads.length ? { uploadHashes: [...new Set(uploads.map(i => i.sha256))] } : {}),
         ...(cover ? { uploadCover: { sha256: cover.sha256, ...(cover.ai ? { ai: true as const } : {}) } } : {}),
         path: unitPath(candidate.id, candidate.version),
@@ -202,6 +205,7 @@ export async function syncPublication(storage: PublicationStorage | undefined, c
 
   const held: Array<{ id: string; reason: HoldReason | "ok" }> = [];
   const shown: Array<{ candidate: ReadingUnitCandidate; unit: PublishedUnit }> = [];
+  const uploaded = new Set<string>();
   // Only the newest shown version of a unit is published. An older approved version stays up until a newer one is approved AND switched on.
   const evaluated = candidates.map(candidate => ({ candidate, result: evaluateUnit(candidate, snapshot) }));
   const newest = new Map<string, number>();
@@ -219,6 +223,7 @@ export async function syncPublication(storage: PublicationStorage | undefined, c
       const privatePaths = new Map(uploadsOf(candidate.unit).map(m => [m.sha256 as string, m.path as string]));
       for (const hash of new Set(failed ? [] : unit.steps.flatMap(s => (s.uploads ?? []).map(i => i.sha256)))) {
         if (!await publishUpload(storage.from(UPLOAD_BUCKET), published, privatePaths.get(hash)!, hash)) { failed = "media_copy_failed"; break; }
+        uploaded.add(hash);
       }
       if (!failed) {
         const { error } = await published.upload(unitPath(candidate.id, candidate.version), JSON.stringify(unit), { contentType: "application/json", cacheControl: "300", upsert: true });
@@ -242,17 +247,17 @@ export async function syncPublication(storage: PublicationStorage | undefined, c
     if (error) return { ok: false, error: "manifest_write_failed" };
   } catch { return { ok: false, error: "manifest_write_failed" }; }
 
-  // Remove what the old manifest listed and the new one no longer needs. Best effort: leftovers are never referenced.
-  if (previousReadable && previous) {
-    const keepUnits = new Set(manifest.units.map(u => u.path));
-    const keepImages = new Set(manifest.units.flatMap(u => u.imageHashes));
-    const keepUploads = new Set(manifest.units.flatMap(u => u.uploadHashes ?? []));
-    const stale = previous.units.flatMap(u => [
-      ...(typeof u.path === "string" && /^units\/[a-z0-9-]+\/[a-f0-9]{64}\.json$/.test(u.path) && !keepUnits.has(u.path) ? [u.path] : []),
-      ...(Array.isArray(u.imageHashes) ? u.imageHashes.filter(h => typeof h === "string" && sha.test(h) && !keepImages.has(h)).map(imagePath) : []),
-      ...(Array.isArray(u.uploadHashes) ? u.uploadHashes.filter(h => typeof h === "string" && sha.test(h) && !keepUploads.has(h)).map(uploadImagePath) : []),
-    ]);
-    if (stale.length) { try { await published.remove([...new Set(stale)]); } catch { /* unreferenced leftovers are harmless */ } }
-  }
+  // Remove what the old manifest listed and the new one no longer needs, and uploads of a lesson that failed half-way.
+  // Best effort: leftovers are never referenced.
+  const keepUnits = new Set(manifest.units.map(u => u.path));
+  const keepImages = new Set(manifest.units.flatMap(u => u.imageHashes));
+  const keepUploads = new Set(manifest.units.flatMap(u => u.uploadHashes ?? []));
+  const stale = [...uploaded].filter(h => !keepUploads.has(h)).map(uploadImagePath);
+  if (previousReadable && previous) stale.push(...previous.units.flatMap(u => [
+    ...(typeof u.path === "string" && /^units\/[a-z0-9-]+\/[a-f0-9]{64}\.json$/.test(u.path) && !keepUnits.has(u.path) ? [u.path] : []),
+    ...(Array.isArray(u.imageHashes) ? u.imageHashes.filter(h => typeof h === "string" && sha.test(h) && !keepImages.has(h)).map(imagePath) : []),
+    ...(Array.isArray(u.uploadHashes) ? u.uploadHashes.filter(h => typeof h === "string" && sha.test(h) && !keepUploads.has(h)).map(uploadImagePath) : []),
+  ]));
+  if (stale.length) { try { await published.remove([...new Set(stale)]); } catch { /* unreferenced leftovers are harmless */ } }
   return { ok: true, shown: shown.map(s => s.candidate.id), held };
 }

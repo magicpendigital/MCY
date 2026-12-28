@@ -48,6 +48,7 @@ const errorText: Record<string, string> = {
   // Board BD-5: new reading lessons and dropping drafts that were never sent.
   reading_unit_limit_reached: "Bạn đã đạt giới hạn số bài. Liên hệ Owner nếu cần thêm.",
   reading_create_disabled: "Chưa tạo được bài đọc mới lúc này. Liên hệ Owner.",
+  reading_image_missing: "Có hình không còn trên máy chủ (hình tải lên mà chưa lưu bị xóa sau 24 giờ). Bấm “Bỏ hình” ở hình mới thêm, rồi thêm lại.",
   reading_image_incomplete: "Có hình còn thiếu mô tả, loại hình hoặc xác nhận quyền dùng. Bấm “Sửa” để bổ sung rồi gửi lại.",
   draft_already_sent: "Bản này đã gửi Owner nên không xóa được. Bạn có thể nhờ Owner tắt bài.",
   content_was_shown: "Bài này đã từng hiện cho học viên nên không xóa được. Bạn có thể nhờ Owner tắt bài.",
@@ -393,7 +394,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
   const readingForm = readingWork && <ReadingEditor key={readingWork.nonce} kept={drafts.current.get(draftKey)} onDraft={d => drafts.current.set(draftKey, d)} initial={readingWork.unit} title={readingWork.title} seq={readingWork.seq} approved={readingWork.approved}
     ownerNote={ownerNoteOf(readingWork.id)} busy={busy} stale={stale} create={readingWork.requestId ? { authorName: readingState?.authorName ?? label, failure: error } : undefined}
     onError={setError} onSend={(u, t, choice) => void sendReading(u, t, choice)} onClose={closeReading}
-    images={{ canAdd: readingState?.images === true && !readOnly, jobs: uploads.jobs.filter(j => j.draft === draftKey), urls: { ...savedImageUrls, ...uploads.previews },
+    images={{ canAdd: readingState?.images === true && !readOnly, jobs: uploads.jobs.filter(j => j.draft === draftKey), urls: { ...savedImageUrls.urls, ...uploads.previews },
       onAdd: (stepId, file) => uploads.add(draftKey, stepId, file), onRetry: key => void uploads.retry(key), onDrop: uploads.drop }} />;
   const writingNew = view === "readings" && !!readingWork?.requestId;
 
@@ -434,7 +435,7 @@ export default function TeacherContentPanel({ userId, view = "lessons", active =
       <button type="button" aria-pressed={tab === "tracking"} onClick={() => setTab("tracking")}>Theo dõi</button></div>
     {tab === "tracking" ? trackingDetail : <>
       {!isReading && <p>{String(version.payload.summary ?? "")}</p>}
-      {isReading ? <><ReadingUnitPreview unit={version.payload as unknown as ReadingUnitContent} images={detailImageUrls} />
+      {isReading ? <><ReadingUnitPreview unit={version.payload as unknown as ReadingUnitContent} images={detailImageUrls.urls} onReload={detailImageUrls.reload} />
           <p className="owner-hub-note">{readingState?.images && uploadsEditable(version.payload) ? "Bạn sửa được chữ, thứ tự các bước và hình bạn tải lên." : "Bạn chỉ sửa được chữ và thứ tự các bước. Ảnh do Owner quản lý."} Mỗi lần lưu là một phiên bản mới cần Owner duyệt.</p></>
         : isCourse ? <><ol aria-label="Bài trong khóa">{ids(version.payload.lessonIds).map(lessonId => { const r = lessonRow(lessonId);
           return <li key={lessonId}>{titleOf(lessonId)} <span className="owner-hub-note">({r ? statusLabel(r) : "không còn trong danh sách bài của bạn"})</span></li>; })}</ol>

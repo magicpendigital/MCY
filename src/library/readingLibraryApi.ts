@@ -28,7 +28,7 @@ function parseManifest(data: unknown): ManifestUnit[] | null {
     if (!plain(item) || !text(item.id, 80) || !slug.test(item.id) || !text(item.version, 64) || !sha.test(item.version) || !text(item.title, 200)
       || !Number.isInteger(item.steps) || Number(item.steps) < 1 || Number(item.steps) > 20 || !["complete", "none", "partial"].includes(item.images as string)
       || item.path !== `units/${item.id}/${item.version}.json`) return null;
-    units.push({ id: item.id, version: item.version, title: item.title, steps: Number(item.steps), images: item.images as ManifestUnit["images"], imageHashes: [], path: item.path as string });
+    units.push({ id: item.id, version: item.version, title: item.title, steps: Number(item.steps), images: (item.coverage === "complete" || item.coverage === "partial" ? item.coverage : item.images) as ManifestUnit["images"], imageHashes: [], path: item.path as string });
   }
   return units;
 }

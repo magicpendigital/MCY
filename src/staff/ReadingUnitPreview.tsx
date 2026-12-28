@@ -21,7 +21,7 @@ function Facts({ title, value }: { title: string; value: unknown }) {
 const uploadKindText: Record<UploadKind, string> = { photo: "ảnh chụp", drawing: "tranh vẽ", ai: "tạo bằng AI" };
 type Upload = ReadingUnitContent["media"][number] & { source?: string; kind?: UploadKind | ""; rights?: boolean };
 
-export function ReadingUnitPreview({ unit, images = {} }: { unit: ReadingUnitContent; images?: Record<string, string> }) {
+export function ReadingUnitPreview({ unit, images = {}, onReload }: { unit: ReadingUnitContent; images?: Record<string, string>; onReload?: () => void }) {
   const media = new Map(unit.media.map(item => [item.id, item]));
   return <article className="reading-preview" aria-label={`Preview · ${unit.title}`}>
     <span className="mcy-tag reading-preview-badge">PREVIEW · CHƯA DUYỆT</span>
@@ -42,14 +42,14 @@ export function ReadingUnitPreview({ unit, images = {} }: { unit: ReadingUnitCon
       {step.stopCue && <p><em>Dừng khi:</em> {step.stopCue}</p>}
       {(step.mediaIds ?? []).map(id => media.get(id) as Upload | undefined).filter(Boolean).map((item, index) => item!.source === "upload"
         ? <figure key={item!.id} className="reading-preview-media is-upload">
-          {images[item!.id] && <img src={images[item!.id]} alt={item!.alt ?? ""} />}
+          {images[item!.id] ? <img src={images[item!.id]} alt={item!.alt ?? ""} /> : <p><em>Hình chưa hiện.</em></p>}
           <figcaption><span className="mcy-tag">Hình {index + 1}{item!.kind === "ai" ? " · AI" : ""}</span><br />Mô tả: {item!.alt || "chưa có"}<br />Loại: {item!.kind ? uploadKindText[item!.kind] : "chưa chọn"}{item!.caption ? <><br />Chú thích: {item!.caption}</> : null}<br />Giảng viên xác nhận quyền dùng: {item!.rights ? "có" : "chưa"}</figcaption>
         </figure>
         : <figure key={item!.id} className="reading-preview-media">
           <figcaption><span className="mcy-tag">{mediaStatus[item!.status] ?? item!.status}</span><br />{item!.alt ?? "Chưa có mô tả ảnh"}{item!.caption ? <><br /><small>{item!.caption}</small></> : null}{item!.disclosure ? <><br /><small>{item!.disclosure}</small></> : null}{item!.sha256 ? <><br /><small>sha256 {item!.sha256.slice(0, 12)}…</small></> : null}</figcaption>
         </figure>)}
     </li>)}</ol>
-    {unit.media.some(m => (m as Upload).source === "upload") && <p><small>Hình xem qua đường dẫn hết hạn sau 5 phút và không lưu trong trình duyệt. Mở lại nếu cần.</small></p>}
+    {unit.media.some(m => (m as Upload).source === "upload") && <p><small>Hình xem qua đường dẫn hết hạn sau 5 phút và không lưu trong trình duyệt.</small>{onReload && <> <button type="button" className="tw-button tw-quiet" onClick={onReload}>Tải lại hình</button></>}</p>}
     {asList(unit.blockers).length > 0 && <div className="reading-preview-facts blockers"><strong>Điểm còn chặn theo bản biên tập</strong><ul>{asList(unit.blockers).map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
     {unit.readTimeNote && <p><small>{unit.readTimeNote}</small></p>}
   </article>;

@@ -48,7 +48,7 @@ export function ReadingStepImages({ step, entries, urls, jobs, total, canAdd, bu
       <button type="button" className="tw-button tw-quiet" onClick={() => onDrop(job.key)}>Hủy tải</button></div>
       : job.status === "failed" && job.problem ? <div className="tw-reading-issue" key={job.key} role="alert">
         <strong>{job.problem.title}</strong><p>{job.problem.text}</p>
-        <span className="tw-todo-actions">{job.problem.retry && <button type="button" className="tw-button" onClick={() => onRetry(job.key)}>Thử lại</button>}
+        <span className="tw-todo-actions">{job.problem.retry && !stepFull && !lessonFull && <button type="button" className="tw-button" onClick={() => onRetry(job.key)}>Thử lại</button>}
           <button type="button" className="tw-button tw-quiet" aria-label={`Bỏ thông báo về ${job.name}`} onClick={() => onDrop(job.key)}>Bỏ qua</button></span></div> : null)}
     {canAdd && (stepFull ? entries.length >= uploadLimits.perStep && <p className="owner-hub-note">Đã có {uploadLimits.perStep} hình ở bước này. Bỏ bớt một hình hoặc chuyển sang bước khác.</p>
       : lessonFull ? <p className="owner-hub-note">Bài đã có {uploadLimits.perLesson} hình. Bỏ bớt một hình để thêm hình khác.</p>

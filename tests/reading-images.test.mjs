@@ -233,7 +233,9 @@ test('publishing copies each approved file under its own hash, and switching off
   for (const name of jpgs) assert.deepEqual(f.log.find(l => l[2] === name), ['upload', PUBLISHED_BUCKET, name, 'image/jpeg', '300']);
   assert.equal(f.log.at(-1)[2], MANIFEST_PATH, 'the list is written last');
   const manifest = JSON.parse(f.buckets[PUBLISHED_BUCKET].get(MANIFEST_PATH));
-  assert.deepEqual([manifest.units[0].images, manifest.units[0].imageHashes, manifest.units[0].uploadHashes, manifest.units[0].uploadCover], ['complete', [], [sha256(clean), sha256(secondBytes)], { sha256: sha256(clean) }]);
+  assert.deepEqual([manifest.units[0].imageHashes, manifest.units[0].uploadHashes, manifest.units[0].uploadCover], [[], [sha256(clean), sha256(secondBytes)], { sha256: sha256(clean) }]);
+  // `images` is what an older app reads: it cannot show uploads, so it must not promise them.
+  assert.deepEqual([manifest.units[0].images, manifest.units[0].coverage], ['none', 'complete']);
   const off = await syncPublication(f.storage, [unit], snapshot(false));
   assert.deepEqual(off.shown, []);
   for (const name of jpgs) assert.equal(f.buckets[PUBLISHED_BUCKET].has(name), false, name);
@@ -246,6 +248,8 @@ test('a file that is missing or does not match its approved hash is never publis
     const result = await syncPublication(f.storage, [databaseUnit(both())], snapshot());
     assert.deepEqual([result.shown, result.held], [[], [{ id: 'reading-0123456789abcdef', reason: 'media_copy_failed' }]]);
     assert.deepEqual(JSON.parse(f.buckets[PUBLISHED_BUCKET].get(MANIFEST_PATH)).units, []);
+    // The picture that did go out before the failure is taken back: no list names it, so nothing would ever remove it later.
+    assert.deepEqual([...f.buckets[PUBLISHED_BUCKET].keys()].filter(name => name.endsWith('.jpg')), []);
   }
 });
 
@@ -272,7 +276,7 @@ test('the public page shows the uploads with their description; the AI label onl
   const list = createReadingWebHandler({ server: () => ({ rpc: async () => ok([{ candidate_id: unit.id, content_version: version, author_name: 'Giảng viên Mẫu', reviewed_at: '2026-12-28T01:00:00.000Z' }]),
     storage: { from: () => ({ download: async p => ({ data: { text: async () => published.get(p) }, error: null }) }) } }) });
   const listed = await (await list(new Request('https://edge.invalid/reading-web'))).json();
-  assert.deepEqual([listed.units[0].image, listed.units[0].upload], [null, { sha256: sha256(clean), ai: false }]);
+  assert.deepEqual([listed.units[0].image, listed.units[0].upload, listed.units[0].images], [null, { sha256: sha256(clean), ai: false }, 'complete']);
   const pages = createReadingPages({ env: () => ({ VITE_SUPABASE_URL: 'https://data.invalid' }), fetcher: async url => {
     const value = url.endsWith('/functions/v1/reading-web') ? JSON.stringify(listed) : published.get(url.split('/reading-published/')[1]);
     return new Response(value ?? '', { status: value ? 200 : 404 });

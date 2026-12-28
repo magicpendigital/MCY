@@ -112,7 +112,10 @@ begin
       raise exception using errcode = '22023', message = 'invalid_content';
     end if;
     select * into img from private.mcy_reading_images where id = pg_catalog.substr(mid, 4)::uuid for share;
-    if not found or img.status <> 'ready' or img.object_path is distinct from m->>'path' or img.sha256 is distinct from m->>'sha256'
+    if not found then
+      raise exception using errcode = '22023', message = 'reading_image_missing';
+    end if;
+    if img.status <> 'ready' or img.object_path is distinct from m->>'path' or img.sha256 is distinct from m->>'sha256'
       or img.width::text is distinct from m->>'width' or img.height::text is distinct from m->>'height' then
       raise exception using errcode = '22023', message = 'invalid_content';
     end if;

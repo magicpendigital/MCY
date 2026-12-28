@@ -129,6 +129,8 @@ test('a lesson names only finished uploads of its own author, with the measured 
       await fails(create(db, T, body([bad])), '22023', 'invalid_content');
     }
     await fails(create(db, T, body([theirs])), '42501', 'content_review_access_required');
+    // A file that was swept (or never was) has its own message, so the editor can say what to do.
+    await fails(create(db, T, body([{ ...mine, id: `up-${'0'.repeat(32)}` }])), '22023', 'reading_image_missing');
     // Anything that is not an upload is refused on a new lesson, including an entry that says nothing about its source.
     for (const media of [[{ id: 'm1' }], [{ ...mine, source: 'library' }], ['text']]) await fails(create(db, T, body(media)), '22023', 'invalid_content');
     await fails(create(db, T, { ...body(), media: 'x' }), '22023', 'invalid_content');

@@ -69,7 +69,7 @@ function failure(error: { code?: string; message?: string } | null): Result {
     const m = error?.message;
     if (m === "content_not_submitted" || m === "draft_already_sent") return { status: 409, body: { error: m } };
     if (m === "content_item_not_found") return { status: 404, body: { error: "content_item_not_found" } };
-    if (m === "reading_image_incomplete") return { status: 400, body: { error: m } };
+    if (m === "reading_image_incomplete" || m === "reading_image_missing") return { status: 400, body: { error: m } };
     if (m === "review_checks_incomplete") return { status: 400, body: { error: "review_checks_incomplete" } };
     if (m === "content_not_approved" || m === "labels_incomplete" || m === "editors_choice_not_shown" || m === "expert_review_not_applicable" || m === "duration_unknown") return { status: 409, body: { error: m } };
     if (m === "invalid_display_config" || m === "invalid_visibility" || m === "invalid_note" || m === "invalid_share" || m === "invalid_expert_review" || m === "invalid_ai_catalog_entry" || m === "invalid_chut_pool_entry" || m === "duration_mismatch") return { status: 400, body: { error: m } };

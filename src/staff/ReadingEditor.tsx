@@ -132,6 +132,8 @@ export function imageIssues(steps: readonly ReadingUnitStep[], media: readonly R
   }));
 }
 
+// Picture descriptions and captions are part of the lesson's size.
+const tooLong = (draft: { media?: unknown[] }) => `Bài dài quá giới hạn. Hãy rút gọn bớt chữ hoặc bớt bước.${draft.media?.length ? " Mô tả và chú thích hình cũng tính vào độ dài." : ""}`;
 // Board BD-5: what is missing, and where a link or markup was typed. `field` puts each line under the box it belongs to.
 export function newReadingIssues(draft: Draft): { missing: { field: string; text: string }[]; banned: { field: string; label: string }[] } {
   const missing: { field: string; text: string }[] = [];
@@ -151,7 +153,7 @@ export function newReadingIssues(draft: Draft): { missing: { field: string; text
   }));
   if (!missing.length && !banned.length) {
     const payload = newReadingPayload(draft);
-    if (JSON.stringify(payload).length > 20000 || newReadingBytes(payload, draft.title.trim()) > contentByteLimit) missing.push({ field: "", text: "Bài dài quá giới hạn. Hãy rút gọn bớt chữ hoặc bớt bước." });
+    if (JSON.stringify(payload).length > 20000 || newReadingBytes(payload, draft.title.trim()) > contentByteLimit) missing.push({ field: "", text: tooLong(draft) });
     else if (!validNewReadingUnit(payload)) missing.push({ field: "", text: "Có mục dài quá giới hạn. Hãy rút gọn rồi lưu lại." });
   }
   return { missing, banned };
@@ -182,7 +184,7 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
       images!.onDrop(job.key);
     }
   }, [images?.jobs]); // eslint-disable-line react-hooks/exhaustive-deps
-  const uploading = Boolean(images?.jobs.some(job => job.status === "working"));
+  const uploading = Boolean(images?.jobs.some(job => job.status === "working" && steps.some(s => s.id === job.stepId)));
   const issues = create && tried ? newReadingIssues(draft) : { missing: [], banned: [] };
   const pictureIssues = tried === "submit" ? imageIssues(steps, pictures) : [];
   const issueText = (field: string) => issues.missing.find(i => i.field === field)?.text ?? (issues.banned.some(i => i.field === field) ? bannedText : "");
@@ -195,14 +197,19 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
   const size = JSON.stringify(unit).length;
   const setStep = (index: number, patch: Partial<ReadingUnitStep>) => setSteps(list => list.map((s, i) => i === index ? { ...s, ...patch } : s));
   const move = (index: number, by: -1 | 1) => setSteps(list => { const to = index + by; if (to < 0 || to >= list.length) return list; const next = list.slice(); [next[index], next[to]] = [next[to], next[index]]; return next; });
-  const remove = (index: number) => setSteps(list => list.length <= 1 ? list : list.filter((_, i) => i !== index));
+  const remove = (index: number) => {
+    if (steps.length <= 1) return;
+    // An upload still on its way to this step goes with it: a new step may take the same id.
+    for (const job of images?.jobs ?? []) if (job.stepId === steps[index].id) images!.onDrop(job.key);
+    setSteps(list => list.filter((_, i) => i !== index));
+  };
   const add = () => setSteps(list => list.length >= readingLimits.steps ? list : [...list, { id: nextStepId(list), order: list.length + 1, title: "", body: "" }]);
 
   const problem = (): string => {
     if (!title.trim()) return "Bài cần có tên.";
     if (!fromLines(stopGuidance).length && !stopGuidance.trim()) return "Cần có dấu hiệu dừng cho người đọc.";
     if (steps.some(s => !s.title.trim() || !s.body.trim())) return "Mỗi bước cần có tên và nội dung.";
-    if (size > 20000 || storedBytes(unit) > contentByteLimit) return "Bài dài quá giới hạn. Hãy rút gọn bớt chữ hoặc bớt bước.";
+    if (size > 20000 || storedBytes(unit) > contentByteLimit) return tooLong(draft);
     if (!validReadingUnit(unit as unknown as Record<string, unknown>)) return "Có chỗ chưa hợp lệ: chữ dành cho người đọc không chứa đường link hoặc ký hiệu < >, và mỗi mục có giới hạn độ dài.";
     const locked = readingEditProblem(initial as unknown as Record<string, unknown>, unit as unknown as Record<string, unknown>);
     return locked ? "Phần ảnh và thông tin cố định không sửa được ở đây." : "";

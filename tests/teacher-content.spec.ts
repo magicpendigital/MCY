@@ -1045,6 +1045,12 @@ test("an upload on its way keeps the text editable, holds saving, survives anoth
   await expect(images.getByRole("status")).toHaveCount(0);
   await expect(editor.getByRole("button", { name: "Lưu nháp" })).toBeEnabled();
   expect(server.seen.finishes).toEqual([]);
+  // Removing a step takes its unfinished upload with it, so saving is never blocked by a button that is gone.
+  await editor.getByRole("button", { name: "+ Thêm bước" }).click();
+  await editor.getByTestId("step-images-2").getByLabel("Thêm hình cho bước 2").setInputFiles({ name: "hai.jpg", mimeType: "image/jpeg", buffer: await drawnJpeg(page) });
+  await expect(editor.getByRole("button", { name: "Lưu nháp" })).toBeDisabled();
+  await editor.getByRole("button", { name: "Bỏ bước 2" }).click();
+  await expect(editor.getByRole("button", { name: "Lưu nháp" })).toBeEnabled();
 });
 
 test("a saved lesson's pictures show through short links; they can be reordered and removed, and nothing shows with the switch off", async ({ page }) => {
@@ -1098,6 +1104,7 @@ test("a saved lesson's pictures show through short links; they can be reordered 
 
 test("the Owner sees a teacher's pictures with their description, type and rights before deciding", async ({ page }) => {
   const lesson = row({ item_id: newId1, kind: "reading_unit", title: "Bài có hình" });
+  let signFails = true;
   const media = [1, 2].map(n => ({ ...uploaded(n), stepId: "step-1", status: "draft_present", source: "upload", alt: n === 1 ? "Người ngồi thẳng trên ghế, hai bàn chân chạm sàn." : "Hình vẽ luồng hơi đi vào và đi ra.", caption: "", kind: n === 2 ? "ai" : "photo", rights: true }));
   const payload = { unitId: newId1, revision: "r1", locale: "vi-VN", title: "Bài có hình", stopGuidance: "Đau thì dừng.", steps: [{ id: "step-1", order: 1, title: "Ngồi vững trên ghế", body: "Chạm sàn.", mediaIds: media.map(m => m.id) }], media };
   let picture = Buffer.alloc(0);
@@ -1107,13 +1114,24 @@ test("the Owner sees a teacher's pictures with their description, type and right
     if (body.action === "list_content") return reply(r, 200, { role: "owner", items: [lesson] });
     if (body.action === "read_content") return reply(r, 200, { version: version(lesson, payload), published: false });
     if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    if (body.action === "reading_image_urls" && signFails) { asked.push(body); return reply(r, 503, { error: "image_store_unavailable" }); }
     if (body.action === "reading_image_urls") { asked.push(body); return reply(r, 200, { expiresIn: 300, urls: Object.fromEntries(media.map(m => [m.id, `https://mcy-playwright.invalid/storage/v1/object/sign/teacher-private/${m.path}?token=fixture`])) }); }
     return reply(r, 400, { error: "invalid_request" });
   });
   picture = await drawnJpeg(page);
   await page.getByRole("list", { name: "Danh sách nội dung" }).getByRole("button", { name: /^Bài có hình/ }).click();
   const seen = page.getByRole("region", { name: "Xem như học viên thấy" });
+  // Pictures that did not load cannot be approved; asking for changes is still possible.
+  const form = page.getByRole("form", { name: "Phiếu duyệt" });
+  await expect(seen).toContainText("Hình chưa hiện.");
+  await expect(form.getByRole("button", { name: "Ghi kết quả duyệt" })).toBeEnabled();
+  await form.getByLabel("Quyết định").selectOption("approved");
+  await expect(form).toContainText("Chưa xem được hết hình nên chưa duyệt được.");
+  await expect(form.getByRole("button", { name: "Ghi kết quả duyệt" })).toBeDisabled();
+  signFails = false;
+  await seen.getByRole("button", { name: "Tải lại hình" }).click();
   await expect(seen.locator("figure img")).toHaveCount(2);
+  await expect(form).not.toContainText("Chưa xem được hết hình");
   await expect(seen).toContainText("Mô tả: Người ngồi thẳng trên ghế");
   await expect(seen).toContainText("Hình 2 · AI");
   await expect(seen).toContainText("Loại: tạo bằng AI");

@@ -83,10 +83,13 @@ export function useReadingImages(userId: string) {
 }
 
 // Signed 5-minute links to the uploaded images of one saved version, for its author and the Owner. Nothing is kept in the browser.
-export function useReadingImageUrls(userId: string, itemId: string | null, seq: number, payload: unknown): Record<string, string> {
+// `missing` counts the version's images that have no link: not loaded yet, refused, or a file that is gone.
+export function useReadingImageUrls(userId: string, itemId: string | null, seq: number, payload: unknown): { urls: Record<string, string>; missing: number; reload: () => void } {
   const { invoke } = useControlPlane(userId);
-  const wanted = itemId && uploadsOf(payload).length ? `${userId}|${itemId}|${seq}` : "";
+  const uploads = itemId ? uploadsOf(payload) : [];
+  const wanted = uploads.length ? `${userId}|${itemId}|${seq}` : "";
   const [found, setFound] = useState<{ key: string; urls: Record<string, string> }>({ key: "", urls: {} });
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
     if (!wanted) return;
     let live = true;
@@ -95,6 +98,8 @@ export function useReadingImageUrls(userId: string, itemId: string | null, seq: 
       if (live && urls && typeof urls === "object") setFound({ key: wanted, urls: Object.fromEntries(Object.entries(urls).filter((e): e is [string, string] => typeof e[1] === "string" && /^https?:\/\//.test(e[1]))) });
     });
     return () => { live = false; };
-  }, [wanted]); // eslint-disable-line react-hooks/exhaustive-deps
-  return found.key === wanted ? found.urls : {};
+  }, [wanted, asked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reload = useCallback(() => { setFound({ key: "", urls: {} }); setAsked(n => n + 1); }, []);
+  const urls = found.key === wanted ? found.urls : {};
+  return { urls, missing: uploads.filter(m => !urls[String(m.id)]).length, reload };
 }

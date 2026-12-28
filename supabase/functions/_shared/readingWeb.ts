@@ -27,7 +27,7 @@ export async function readingWebUnits(server: ReadingWebServer): Promise<Reading
     const row = allowed.find(r => r.candidate_id === unit.id && r.content_version === unit.version);
     if (!row || typeof row.author_name !== "string" || !row.author_name.trim() || unit.path !== unitPath(unit.id, unit.version)) return [];
     const cover = unit.uploadCover && /^[a-f0-9]{64}$/.test(unit.uploadCover.sha256) ? { sha256: unit.uploadCover.sha256, ai: unit.uploadCover.ai === true } : null;
-    return [{ id: unit.id, version: unit.version, title: unit.title, author: row.author_name.trim(), updatedAt: typeof row.reviewed_at === "string" ? row.reviewed_at : null, steps: unit.steps, images: unit.images, image: unit.imageHashes?.find(hash => /^[a-f0-9]{64}$/.test(hash)) ?? null, ...(cover ? { upload: cover } : {}), path: unit.path }];
+    return [{ id: unit.id, version: unit.version, title: unit.title, author: row.author_name.trim(), updatedAt: typeof row.reviewed_at === "string" ? row.reviewed_at : null, steps: unit.steps, images: unit.coverage ?? unit.images, image: unit.imageHashes?.find(hash => /^[a-f0-9]{64}$/.test(hash)) ?? null, ...(cover ? { upload: cover } : {}), path: unit.path }];
   });
 }
 
