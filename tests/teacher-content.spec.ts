@@ -921,3 +921,200 @@ test("dropping a draft asks first with the safe choice focused, names what goes,
   await expect(page.getByRole("button", { name: "Bỏ nháp · Ngồi yên năm phút" })).toHaveCount(0);
   expect(writes).toEqual([{ action: "discard_draft", itemId: fresh.item_id, expectedSeq: 1 }, { action: "discard_draft", itemId: fresh.item_id, expectedSeq: 1 }]);
 });
+
+// Board BD-6 (Owner 26/12): a teacher adds pictures to a reading lesson. Storage and the server are fixtures; the picture is made
+// in the test browser, so the shrinking and re-encoding are the real ones.
+const imageState = { ...readingState, images: true };
+const teacherUuid = owner;
+const uuidAt = (n: number) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`;
+const uploaded = (n: number) => ({ id: `up-${uuidAt(n).replaceAll("-", "")}`, path: `reading/${teacherUuid}/${uuidAt(n)}`, sha256: hash(String(n)), mime: "image/jpeg", width: 1600, height: 1200 });
+async function drawnJpeg(page: Page) {
+  const data = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 2000; c.height = 1500; const x = c.getContext("2d")!; x.fillStyle = "#7a8f70"; x.fillRect(0, 0, 2000, 1500); x.fillStyle = "#f7f4eb"; x.beginPath(); x.arc(1000, 750, 420, 0, Math.PI * 2); x.fill(); return c.toDataURL("image/jpeg", 0.9); });
+  return Buffer.from(data.split(",")[1], "base64");
+}
+// The image actions of the Edge function, one upload slot after another.
+async function imageServer(page: Page, options: { failFirstPut?: boolean; holdPut?: boolean } = {}) {
+  const seen: { begins: number[]; puts: string[]; finishes: string[] } = { begins: [], puts: [], finishes: [] };
+  let slot = 0, failPut = options.failFirstPut === true;
+  await page.route("https://mcy-playwright.invalid/storage/v1/object/upload/sign/**", async route => {
+    seen.puts.push(new URL(route.request().url()).pathname);
+    if (options.holdPut) return;                                        // never answers: the upload stays on its way
+    if (failPut) { failPut = false; return reply(route, 500, { message: "fixture" }); }
+    return reply(route, 200, { Key: "teacher-private/fixture" });
+  });
+  const answer = (route: Route, body: Record<string, any>) => {
+    if (body.action === "reading_image_begin") { slot++; seen.begins.push(body.size); return reply(route, 200, { id: uuidAt(slot), path: uploaded(slot).path, token: "fixture-token", bucket: "teacher-private" }); }
+    if (body.action === "reading_image_finish") { seen.finishes.push(body.imageId); return reply(route, 200, { image: uploaded(Number(body.imageId[0])) }); }
+    return null;
+  };
+  return { seen, answer };
+}
+
+test("a teacher adds pictures to a new lesson: wrong file and lost upload are explained, sending asks for description, type and rights", async ({ page }) => {
+  test.setTimeout(120000);
+  const server = await imageServer(page, { failFirstPut: true });
+  const writes: Record<string, any>[] = [];
+  await openTeacher(page, (r, body) => {
+    const image = server.answer(r, body);
+    if (image) return image;
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [] });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    if (body.action === "read_content") return reply(r, 400, { error: "content_item_not_found" });
+    writes.push(body);
+    return reply(r, 200, { receipt: { item_id: newId1, seq: 1, status: body.action === "submit_content" ? "submitted" : "draft" } });
+  }, undefined, auth, imageState);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Bài đọc mới", exact: true }).click();
+  const editor = page.getByTestId("reading-editor");
+  await editor.getByLabel("Tên bài").fill("Thở chậm khi ngồi ghế");
+  await editor.getByLabel(/^Dấu hiệu dừng/).fill("Đau hoặc choáng thì dừng.");
+  const step = editor.getByTestId("reading-step-1");
+  await step.getByLabel("Tên bước").fill("Ngồi vững trên ghế");
+  await step.getByLabel("Nội dung").fill("Đặt hai bàn chân chạm sàn.");
+  const images = step.getByTestId("step-images-1");
+  await expect(images).toContainText("Hình của bước 1 (0 / 4)");
+  const add = images.getByLabel("Thêm hình cho bước 1");
+
+  await add.setInputFiles({ name: "giay-to.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 fixture") });
+  await expect(images.getByRole("alert")).toContainText("Hình chưa dùng được");
+  await expect(images.getByRole("alert")).toContainText("Chỉ nhận ảnh JPEG hoặc WebP. Hình bạn chọn là PDF.");
+  expect(server.seen.begins).toEqual([]);
+  await images.getByRole("button", { name: "Bỏ thông báo về giay-to.pdf" }).click();
+
+  const jpeg = await drawnJpeg(page);
+  await add.setInputFiles({ name: "ngoi-ghe.jpg", mimeType: "image/jpeg", buffer: jpeg });
+  await expect(images.getByRole("alert")).toContainText("Tải lên chưa xong");
+  await expect(images.getByRole("alert")).toContainText("Chữ đã gõ vẫn còn.");
+  await images.getByRole("button", { name: "Thử lại" }).click();
+  const card = images.getByRole("group", { name: "Hình 1 của bước 1" });
+  await expect(card).toBeVisible();
+  await expect(images).toContainText("Hình của bước 1 (1 / 4)");
+  await expect(card.locator("img")).toHaveAttribute("src", /^blob:/);
+  expect(server.seen.begins.every(size => size > 0 && size <= 409600)).toBe(true);
+  expect(server.seen.finishes).toHaveLength(1);
+
+  // saving a draft does not ask for the description; sending does
+  await editor.getByRole("button", { name: "Lưu và gửi Owner duyệt" }).click();
+  await expect(editor.getByRole("alert").filter({ hasText: "Chưa gửi được" })).toContainText("Hình 1 ở bước 1 chưa có mô tả.");
+  await expect(card.getByLabel(/^Mô tả hình/)).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toHaveLength(0);
+  const described = "Người ngồi thẳng trên ghế, hai bàn chân chạm sàn.";
+  await card.getByLabel(/^Mô tả hình/).fill(described);
+  await expect(card).toContainText(`${described.length} / 600`);
+  await card.getByLabel("Ảnh chụp").check();
+  await card.getByLabel(/^Tôi có quyền dùng hình này/).check();
+  await expect(editor.getByRole("alert")).toHaveCount(0);
+
+  // iOS zooms on focus under 16px, small targets are hard to tap, and nothing is wider than a narrow phone
+  const typed = await editor.locator("input:not([type=radio]):not([type=checkbox]):not([type=file]), textarea").evaluateAll(all => all.map(el => [Number.parseFloat(getComputedStyle(el).fontSize), el.getBoundingClientRect().right]));
+  expect(typed.filter(([size, right]) => size < 16 || right > 390)).toEqual([]);
+  const targets = await images.locator("button, .tw-image-add, .tw-image-kind label, .tw-image-rights").evaluateAll(all => all.map(el => el.getBoundingClientRect().height));
+  expect(targets.filter(height => height < 43.5)).toEqual([]);
+  await page.screenshot({ path: "test-results/bd6-teacher-step.png", fullPage: true });
+
+  await editor.getByRole("button", { name: "Lưu và gửi Owner duyệt" }).click();
+  await expect(page.getByText("Đã gửi Owner duyệt. Bài chưa hiện cho học viên.")).toBeVisible();
+  const payload = writes.find(w => w.action === "create_reading_unit")!.payload;
+  expect(payload.steps[0].mediaIds).toEqual([uploaded(2).id]);                          // the retry takes a fresh slot
+  expect(payload.media).toEqual([{ ...uploaded(2), stepId: "step-1", status: "draft_present", source: "upload", alt: described, caption: "", kind: "photo", rights: true }]);
+});
+
+test("an upload on its way keeps the text editable, holds saving, survives another page and can be cancelled", async ({ page }) => {
+  const server = await imageServer(page, { holdPut: true });
+  await openTeacher(page, (r, body) => {
+    const image = server.answer(r, body);
+    if (image) return image;
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [] });
+    return reply(r, 400, { error: "unexpected" });
+  }, undefined, auth, imageState);
+  await page.getByRole("button", { name: "Bài đọc mới", exact: true }).click();
+  const editor = page.getByTestId("reading-editor");
+  const images = editor.getByTestId("step-images-1");
+  await images.getByLabel("Thêm hình cho bước 1").setInputFiles({ name: "ngoi-ghe.jpg", mimeType: "image/jpeg", buffer: await drawnJpeg(page) });
+  await expect(images.getByRole("status")).toContainText("Đang tải lên. Bạn vẫn soạn chữ tiếp được.");
+  await expect(editor.getByRole("button", { name: "Lưu nháp" })).toBeDisabled();
+  await editor.getByLabel("Tên bài").fill("Đang soạn");
+  await page.getByRole("button", { name: "Bài video của tôi", exact: true }).click();
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await expect(images.getByRole("status")).toContainText("ngoi-ghe.jpg");
+  await images.getByRole("button", { name: "Hủy tải" }).click();
+  await expect(images.getByRole("status")).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "Lưu nháp" })).toBeEnabled();
+  expect(server.seen.finishes).toEqual([]);
+});
+
+test("a saved lesson's pictures show through short links; they can be reordered and removed, and nothing shows with the switch off", async ({ page }) => {
+  const writes: Record<string, any>[] = [];
+  const lesson = row({ item_id: newId1, kind: "reading_unit", title: "Bài có hình", seq: 2, status: "draft" });
+  const media = [1, 2].map(n => ({ ...uploaded(n), stepId: "step-1", status: "draft_present", source: "upload", alt: `Mô tả hình số ${n} đủ dài`, caption: "", kind: n === 2 ? "ai" : "drawing", rights: true }));
+  const payload = { unitId: newId1, revision: "r1", locale: "vi-VN", title: "Bài có hình", stopGuidance: "Đau thì dừng.", steps: [{ id: "step-1", order: 1, title: "Ngồi vững", body: "Chạm sàn.", mediaIds: media.map(m => m.id) }], media };
+  let picture = Buffer.alloc(0);
+  await page.route("https://mcy-playwright.invalid/storage/v1/object/sign/**", route => route.fulfill({ status: 200, contentType: "image/jpeg", body: picture }));
+  let switched = true;
+  await openTeacher(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "teacher", items: [lesson] });
+    if (body.action === "read_content") return reply(r, 200, { version: version(lesson, payload), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    if (body.action === "reading_image_urls") return switched ? reply(r, 200, { expiresIn: 300, urls: Object.fromEntries(media.map(m => [m.id, `https://mcy-playwright.invalid/storage/v1/object/sign/teacher-private/${m.path}?token=fixture`])) }) : reply(r, 503, { error: "reading_image_storage_unavailable" });
+    writes.push(body);
+    return reply(r, 200, { receipt: { item_id: newId1, seq: 3, status: "draft" } });
+  }, undefined, auth, imageState);
+  picture = await drawnJpeg(page);
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await page.getByRole("list", { name: "Bài đọc của tôi" }).getByRole("button", { name: /^Bài có hình/ }).click();
+  const detail = page.getByRole("article", { name: "Bài đọc · Bài có hình" });
+  await expect(detail.locator("figure img")).toHaveCount(2);
+  await expect(detail).toContainText("Hình 2 · AI");
+  await expect(detail).toContainText("Giảng viên xác nhận quyền dùng: có");
+  await expect(detail).toContainText("Bạn sửa được chữ, thứ tự các bước và hình bạn tải lên.");
+  await page.screenshot({ path: "test-results/bd6-teacher-detail.png", fullPage: true });
+  await detail.getByRole("button", { name: "Sửa (phiên bản mới)" }).click();
+  const images = page.getByTestId("step-images-1");
+  await expect(images.locator("img")).toHaveCount(2);
+  await page.getByTestId("reading-step-1").screenshot({ path: "test-results/bd6-teacher-wide.png" });
+  await images.getByRole("button", { name: "Đưa hình 2 của bước 1 lên trên" }).click();
+  await expect(page.getByTestId("reading-changes")).toContainText("hình ở bước “Ngồi vững”");
+  await images.getByRole("button", { name: "Bỏ hình 2 của bước 1" }).click();
+  await page.getByTestId("reading-editor").getByRole("button", { name: "Lưu nháp" }).click();
+  await expect(page.getByText("Đã lưu phiên bản mới (nháp).")).toBeVisible();
+  const saved = writes.find(w => w.action === "save_content")!.payload;
+  expect(saved.steps[0].mediaIds).toEqual([media[1].id]);
+  expect(saved.media).toEqual([media[1]]);
+  // switch off: the pictures already in the lesson stay editable, no new one can be added
+  switched = false;
+  await page.unroute(endpoint);
+  await page.route(endpoint, route => { const body = route.request().postDataJSON(); if (body.action === "reading_new_state") return reply(route, 200, { ...imageState, images: false }); if (body.action === "list_content") return reply(route, 200, { role: "teacher", items: [lesson] }); if (body.action === "read_content") return reply(route, 200, { version: version(lesson, payload), published: false }); if (body.action === "read_author_notes") return reply(route, 200, { notes: [] }); return reply(route, 400, { error: "invalid_request" }); });
+  await page.reload();
+  await page.getByRole("button", { name: "Bài đọc của tôi", exact: true }).click();
+  await page.getByRole("list", { name: "Bài đọc của tôi" }).getByRole("button", { name: /^Bài có hình/ }).click();
+  await detail.getByRole("button", { name: "Sửa (phiên bản mới)" }).click();
+  await expect(images.getByRole("group", { name: "Hình 1 của bước 1" })).toBeVisible();
+  await expect(images.getByLabel("Thêm hình cho bước 1")).toHaveCount(0);
+});
+
+test("the Owner sees a teacher's pictures with their description, type and rights before deciding", async ({ page }) => {
+  const lesson = row({ item_id: newId1, kind: "reading_unit", title: "Bài có hình" });
+  const media = [1, 2].map(n => ({ ...uploaded(n), stepId: "step-1", status: "draft_present", source: "upload", alt: n === 1 ? "Người ngồi thẳng trên ghế, hai bàn chân chạm sàn." : "Hình vẽ luồng hơi đi vào và đi ra.", caption: "", kind: n === 2 ? "ai" : "photo", rights: true }));
+  const payload = { unitId: newId1, revision: "r1", locale: "vi-VN", title: "Bài có hình", stopGuidance: "Đau thì dừng.", steps: [{ id: "step-1", order: 1, title: "Ngồi vững trên ghế", body: "Chạm sàn.", mediaIds: media.map(m => m.id) }], media };
+  let picture = Buffer.alloc(0);
+  const asked: Record<string, any>[] = [];
+  await page.route("https://mcy-playwright.invalid/storage/v1/object/sign/**", route => route.fulfill({ status: 200, contentType: "image/jpeg", body: picture }));
+  await setup(page, (r, body) => {
+    if (body.action === "list_content") return reply(r, 200, { role: "owner", items: [lesson] });
+    if (body.action === "read_content") return reply(r, 200, { version: version(lesson, payload), published: false });
+    if (body.action === "read_author_notes") return reply(r, 200, { notes: [] });
+    if (body.action === "reading_image_urls") { asked.push(body); return reply(r, 200, { expiresIn: 300, urls: Object.fromEntries(media.map(m => [m.id, `https://mcy-playwright.invalid/storage/v1/object/sign/teacher-private/${m.path}?token=fixture`])) }); }
+    return reply(r, 400, { error: "invalid_request" });
+  });
+  picture = await drawnJpeg(page);
+  await page.getByRole("list", { name: "Danh sách nội dung" }).getByRole("button", { name: /^Bài có hình/ }).click();
+  const seen = page.getByRole("region", { name: "Xem như học viên thấy" });
+  await expect(seen.locator("figure img")).toHaveCount(2);
+  await expect(seen).toContainText("Mô tả: Người ngồi thẳng trên ghế");
+  await expect(seen).toContainText("Hình 2 · AI");
+  await expect(seen).toContainText("Loại: tạo bằng AI");
+  await expect(seen).toContainText("Giảng viên xác nhận quyền dùng: có");
+  await expect(seen).toContainText("đường dẫn hết hạn sau 5 phút");
+  expect(asked[0]).toEqual({ action: "reading_image_urls", itemId: newId1, seq: 1 });
+  await seen.screenshot({ path: "test-results/bd6-owner.png" });
+});

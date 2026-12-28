@@ -4,6 +4,7 @@ import { reviewChecks, type ReviewChecklist } from "../../supabase/functions/_sh
 import { validPayload, screenTextKeys } from "../../supabase/functions/_shared/contentWorkspaceContract";
 import { msg, type MessageKey } from "../i18n";
 import { LearnerPreviewCard } from "./LearnerPreviewCard";
+import { useReadingImageUrls } from "./useReadingImages";
 import { LessonLabelsSummary } from "./LessonLabelsSummary";
 import { AreaPicker } from "./AreaPicker";
 import { lessonAreas } from "../courses/lessonFinder";
@@ -166,6 +167,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
   const pending = useRef(false);
   const generation = useRef(0);
   const account = useRef(userId); account.current = userId;
+  const readingImages = useReadingImageUrls(userId, version?.kind === "reading_unit" ? version.item_id : null, version?.seq ?? 0, version?.payload);
 
   // One guarded call: a stale answer (another account, a newer request) is dropped; an unknown outcome of a write is never retried.
   const call = useCallback(async (body: Record<string, unknown>, write: boolean): Promise<Record<string, unknown> | null> => {
@@ -496,7 +498,7 @@ export default function ContentHubPanel({ userId }: { userId: string }) {
       {version.author_kind === "teacher" && version.kind === "video_lesson" && <LessonLabelsSummary payload={version.payload} audience="owner" />}
 
       <section className="owner-hub-learner" aria-label="Xem như học viên thấy"><h4>Xem như học viên thấy</h4>
-        <LearnerPreviewCard version={version} byline={byline(version)} lesson={titleOf}
+        <LearnerPreviewCard version={version} byline={byline(version)} lesson={titleOf} readingImages={readingImages}
           guidanceNote={expertRows?.find(r => r.seq === version.seq)?.reviewed ? "Học viên thấy nhãn \"Chuyên gia đã thẩm định\" ở phần lợi ích và lưu ý." : "Học viên thấy phần lợi ích và lưu ý không có nhãn chuyên gia."} />
       </section>
 

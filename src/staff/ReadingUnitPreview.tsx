@@ -1,8 +1,10 @@
 import type { ReadingUnitContent } from "../../supabase/functions/_shared/readingUnitCandidates";
+import type { UploadKind } from "../../supabase/functions/_shared/contentWorkspaceContract";
 
-// Owner-only preview of an unreviewed reading unit. The unit arrives from the authenticated
-// owner-control-plane response; it is never bundled with the learner app. Images are described
-// (status, alt text, caption, disclosure) but their pixels are not delivered in this preview yet.
+// Owner and author preview of an unreviewed reading unit. The unit arrives from the authenticated
+// owner-control-plane response; it is never bundled with the learner app. Library images are described
+// (status, alt text, caption, disclosure); a teacher's own upload (board BD-6) is also shown through a
+// 5-minute link the caller passes in `images`, keyed by media id.
 const mediaStatus: Record<string, string> = {
   draft_present: "Ảnh nháp AI có trong kho biên tập",
   not_produced: "Chưa sản xuất",
@@ -16,7 +18,10 @@ function Facts({ title, value }: { title: string; value: unknown }) {
   return <div className="reading-preview-facts"><strong>{title}</strong><ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul></div>;
 }
 
-export function ReadingUnitPreview({ unit }: { unit: ReadingUnitContent }) {
+const uploadKindText: Record<UploadKind, string> = { photo: "ảnh chụp", drawing: "tranh vẽ", ai: "tạo bằng AI" };
+type Upload = ReadingUnitContent["media"][number] & { source?: string; kind?: UploadKind | ""; rights?: boolean };
+
+export function ReadingUnitPreview({ unit, images = {} }: { unit: ReadingUnitContent; images?: Record<string, string> }) {
   const media = new Map(unit.media.map(item => [item.id, item]));
   return <article className="reading-preview" aria-label={`Preview · ${unit.title}`}>
     <span className="mcy-tag reading-preview-badge">PREVIEW · CHƯA DUYỆT</span>
@@ -35,10 +40,16 @@ export function ReadingUnitPreview({ unit }: { unit: ReadingUnitContent }) {
       {step.exit && <p><em>Ra:</em> {step.exit}</p>}
       {step.alternative && <p><em>Lựa chọn nhẹ hơn:</em> {step.alternative}</p>}
       {step.stopCue && <p><em>Dừng khi:</em> {step.stopCue}</p>}
-      {(step.mediaIds ?? []).map(id => media.get(id)).filter(Boolean).map(item => <figure key={item!.id} className="reading-preview-media">
-        <figcaption><span className="mcy-tag">{mediaStatus[item!.status] ?? item!.status}</span><br />{item!.alt ?? "Chưa có mô tả ảnh"}{item!.caption ? <><br /><small>{item!.caption}</small></> : null}{item!.disclosure ? <><br /><small>{item!.disclosure}</small></> : null}{item!.sha256 ? <><br /><small>sha256 {item!.sha256.slice(0, 12)}…</small></> : null}</figcaption>
-      </figure>)}
+      {(step.mediaIds ?? []).map(id => media.get(id) as Upload | undefined).filter(Boolean).map((item, index) => item!.source === "upload"
+        ? <figure key={item!.id} className="reading-preview-media is-upload">
+          {images[item!.id] && <img src={images[item!.id]} alt={item!.alt ?? ""} />}
+          <figcaption><span className="mcy-tag">Hình {index + 1}{item!.kind === "ai" ? " · AI" : ""}</span><br />Mô tả: {item!.alt || "chưa có"}<br />Loại: {item!.kind ? uploadKindText[item!.kind] : "chưa chọn"}{item!.caption ? <><br />Chú thích: {item!.caption}</> : null}<br />Giảng viên xác nhận quyền dùng: {item!.rights ? "có" : "chưa"}</figcaption>
+        </figure>
+        : <figure key={item!.id} className="reading-preview-media">
+          <figcaption><span className="mcy-tag">{mediaStatus[item!.status] ?? item!.status}</span><br />{item!.alt ?? "Chưa có mô tả ảnh"}{item!.caption ? <><br /><small>{item!.caption}</small></> : null}{item!.disclosure ? <><br /><small>{item!.disclosure}</small></> : null}{item!.sha256 ? <><br /><small>sha256 {item!.sha256.slice(0, 12)}…</small></> : null}</figcaption>
+        </figure>)}
     </li>)}</ol>
+    {unit.media.some(m => (m as Upload).source === "upload") && <p><small>Hình xem qua đường dẫn hết hạn sau 5 phút và không lưu trong trình duyệt. Mở lại nếu cần.</small></p>}
     {asList(unit.blockers).length > 0 && <div className="reading-preview-facts blockers"><strong>Điểm còn chặn theo bản biên tập</strong><ul>{asList(unit.blockers).map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
     {unit.readTimeNote && <p><small>{unit.readTimeNote}</small></p>}
   </article>;

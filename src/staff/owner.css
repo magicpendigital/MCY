@@ -161,6 +161,7 @@
 .reading-preview-steps p { margin: 6px 0; line-height: 1.55; }
 .reading-preview-media { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: #f6f5ef; }
 .reading-preview-media figcaption { font-size: 13px; line-height: 1.5; }
+.reading-preview-media.is-upload img { display: block; width: 240px; max-width: 100%; height: auto; margin-bottom: 8px; border-radius: 10px; }
 .owner-review-bulk { margin: 22px 0; padding: 16px; border: 1px solid #d7ded1; border-radius: 12px; background: #f6f5ef; }
 
 /* Content hub (phase 2): list, stats and the learner-view card. No newer CSS features (see KNOWN_INCIDENTS). */

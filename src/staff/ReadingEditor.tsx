@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { contentByteLimit, hasLinkOrTag, newReadingBytes, readingEditProblem, readingLimits, storedBytes, validNewReadingUnit, validReadingUnit } from "../../supabase/functions/_shared/contentWorkspaceContract";
-import type { ReadingUnitContent, ReadingUnitStep } from "../../supabase/functions/_shared/readingUnitCandidates";
+import { contentByteLimit, hasLinkOrTag, newReadingBytes, readingEditProblem, readingLimits, storedBytes, uploadId, uploadLimits, uploadsEditable, validNewReadingUnit, validReadingUnit } from "../../supabase/functions/_shared/contentWorkspaceContract";
+import type { ReadingUnitContent, ReadingUnitMedia, ReadingUnitStep } from "../../supabase/functions/_shared/readingUnitCandidates";
+import { ReadingStepImages, type ImageFieldIssue } from "./ReadingStepImages";
+import type { ImageJob, UploadEntry } from "./useReadingImages";
 
 // E2 (Owner 30/11): the teacher edits the text of a reading unit they own and the order or number of its steps ("khối"). Every save is a
 // NEW version that the Owner must approve and switch on; the version already shown stays until then. What the teacher cannot change
-// here (images, identity, language, each existing step's entry/exit) is shown read-only, and the server refuses a change to it anyway.
+// here (library images, identity, language, each existing step's entry/exit) is shown read-only, and the server refuses a change to it
+// anyway. Images the teacher uploaded themselves are edited here (board BD-6).
 export type ReadingChoice = "draft" | "submit";
 type Props = {
   initial: ReadingUnitContent; title: string; seq: number; approved: boolean; ownerNote: string | null; busy: boolean; stale: boolean;
@@ -13,6 +16,12 @@ type Props = {
   // What is typed lives in the panel as well, so leaving the page and coming back never loses it.
   kept?: ReadingDraft; onDraft: (draft: ReadingDraft) => void;
   onSend: (unit: ReadingUnitContent, title: string, choice: ReadingChoice) => void; onClose: () => void; onError: (message: string) => void;
+  // Board BD-6. Without it (an older server) nothing about images changes.
+  images?: ReadingImages;
+};
+export type ReadingImages = {
+  canAdd: boolean; jobs: ImageJob[]; urls: Record<string, string>;
+  onAdd: (stepId: string, file: File) => void; onRetry: (key: number) => void; onDrop: (key: number) => void;
 };
 type ListField = "learningObjectives" | "prerequisites" | "preparation";
 const listFields: { key: ListField; label: string; hint: string }[] = [
@@ -38,7 +47,7 @@ export function nextStepId(steps: readonly Pick<ReadingUnitStep, "id">[]): strin
 
 // Builds the payload to save from the edited state. Optional empty text is dropped; step order always follows the list.
 export function buildReadingUnit(base: ReadingUnitContent, draft: {
-  title: string; intro: string; audience: string; stopGuidance: string; lists: Record<ListField, string>; steps: ReadingUnitStep[];
+  title: string; intro: string; audience: string; stopGuidance: string; lists: Record<ListField, string>; steps: ReadingUnitStep[]; media?: ReadingUnitMedia[];
 }): ReadingUnitContent {
   const out: Record<string, unknown> = { ...base, title: draft.title.trim() };
   const setText = (key: string, value: string) => { if (value.trim()) out[key] = value.trim(); else delete out[key]; };
@@ -52,8 +61,17 @@ export function buildReadingUnit(base: ReadingUnitContent, draft: {
   out.steps = draft.steps.map((step, index) => {
     const next: Record<string, unknown> = { ...step, order: index + 1, title: step.title.trim(), body: step.body.trim() };
     for (const key of ["detail", "alternative", "stopCue"] as const) { const text = (step[key] ?? "").trim(); if (text) next[key] = text; else delete next[key]; }
+    if (next.mediaIds !== undefined && !(next.mediaIds as string[]).length && uploadsEditable(base as unknown as Record<string, unknown>)) delete next.mediaIds;
     return next;
   });
+  // The teacher's own uploads: only the ones a step still names, in the order the steps name them.
+  if (draft.media && uploadsEditable(base as unknown as Record<string, unknown>)) {
+    const byId = new Map(draft.media.map(m => [m.id, m as UploadEntry]));
+    out.media = draft.steps.flatMap(step => (step.mediaIds ?? []).flatMap(id => {
+      const image = byId.get(id);
+      return image ? [{ ...image, stepId: step.id, alt: (image.alt ?? "").trim(), caption: (image.caption ?? "").trim() }] : [];
+    }));
+  }
   return out as unknown as ReadingUnitContent;
 }
 
@@ -74,24 +92,44 @@ export function changedParts(before: ReadingUnitContent, after: ReadingUnitConte
   const kept = after.steps.filter(s => old.has(s.id));
   const sameOrder = kept.map(s => s.id).join() === before.steps.filter(s => after.steps.some(n => n.id === s.id)).map(s => s.id).join();
   if (!sameOrder) parts.push("thứ tự bước");
-  for (const step of kept) { const was = old.get(step.id)!; if (["title", "body", "detail", "alternative", "stopCue"].some(k => differs((was as Record<string, unknown>)[k], (step as Record<string, unknown>)[k]))) parts.push(`chữ ở bước “${step.title}”`); }
+  const pictures = (unit: ReadingUnitContent, step: ReadingUnitStep) => (step.mediaIds ?? []).map(id => unit.media.find(m => m.id === id) ?? id);
+  for (const step of kept) {
+    const was = old.get(step.id)!;
+    if (["title", "body", "detail", "alternative", "stopCue"].some(k => differs((was as Record<string, unknown>)[k], (step as Record<string, unknown>)[k]))) parts.push(`chữ ở bước “${step.title}”`);
+    if (differs(pictures(before, was), pictures(after, step))) parts.push(`hình ở bước “${step.title}”`);
+  }
   return parts;
 }
 
 export const blankReading: ReadingUnitContent = { unitId: "", revision: "", locale: "", title: "", steps: [{ id: "step-1", order: 1, title: "", body: "" }], media: [] };
 const stepParts = [["title", "Tên bước"], ["body", "Nội dung"], ["detail", "Chi tiết thêm"], ["alternative", "Lựa chọn nhẹ hơn"], ["stopCue", "Dừng khi"]] as const;
-const blankStep = (step: ReadingUnitStep) => stepParts.every(([key]) => !(step[key] ?? "").trim());
-export type ReadingDraft = { title: string; intro: string; audience: string; stopGuidance: string; lists: Record<ListField, string>; steps: ReadingUnitStep[] };
+const blankStep = (step: ReadingUnitStep) => stepParts.every(([key]) => !(step[key] ?? "").trim()) && !step.mediaIds?.length;
+export type ReadingDraft = { title: string; intro: string; audience: string; stopGuidance: string; lists: Record<ListField, string>; steps: ReadingUnitStep[]; media?: ReadingUnitMedia[] };
 type Draft = ReadingDraft;
 export const hasTypedText = (draft: ReadingDraft): boolean =>
   [draft.title, draft.intro, draft.audience, draft.stopGuidance, ...Object.values(draft.lists)].some(text => text.trim()) || !draft.steps.every(blankStep);
 
-// A new lesson carries text only: the database sets the id, revision, language and the empty media list. Steps left entirely empty
-// are dropped, and the stop guidance stays one paragraph.
+// A new lesson carries its text and the teacher's own images: the database sets the id, revision and language. Steps left entirely
+// empty are dropped, and the stop guidance stays one paragraph.
 export function newReadingPayload(draft: Draft): Record<string, unknown> {
   const built = buildReadingUnit(blankReading, { ...draft, steps: draft.steps.filter(step => !blankStep(step)) }) as unknown as Record<string, unknown>;
-  const { unitId: _unitId, revision: _revision, locale: _locale, media: _media, ...payload } = built;
-  return { ...payload, stopGuidance: draft.stopGuidance.trim() };
+  const { unitId: _unitId, revision: _revision, locale: _locale, media, ...payload } = built;
+  return { ...payload, ...((media as unknown[]).length ? { media } : {}), stopGuidance: draft.stopGuidance.trim() };
+}
+
+// Board BD-6: what a picture still needs before the lesson can be sent to the Owner. Saving a draft does not ask for these.
+export function imageIssues(steps: readonly ReadingUnitStep[], media: readonly ReadingUnitMedia[]): ImageFieldIssue[] {
+  const byId = new Map(media.map(m => [m.id, m as UploadEntry]));
+  return steps.flatMap((step, at) => (step.mediaIds ?? []).filter(id => uploadId.test(id)).flatMap((id, index): ImageFieldIssue[] => {
+    const image = byId.get(id);
+    if (!image) return [];
+    const name = `Hình ${index + 1} ở bước ${at + 1}`;
+    return [
+      ...((image.alt ?? "").trim().length < uploadLimits.minAlt ? [{ id, field: "alt" as const, text: `${name} chưa có mô tả. Thêm một câu ngắn để gửi.` }] : []),
+      ...(image.kind ? [] : [{ id, field: "kind" as const, text: `${name} chưa chọn “Hình này là”.` }]),
+      ...(image.rights ? [] : [{ id, field: "rights" as const, text: `${name} chưa được xác nhận quyền dùng.` }]),
+    ];
+  }));
 }
 
 // Board BD-5: what is missing, and where a link or markup was typed. `field` puts each line under the box it belongs to.
@@ -107,6 +145,10 @@ export function newReadingIssues(draft: Draft): { missing: { field: string; text
   for (const { key, label } of listFields) check(key, label, draft.lists[key]);
   check("stopGuidance", "Dấu hiệu dừng", draft.stopGuidance);
   draft.steps.forEach((step, index) => { for (const [key, label] of stepParts) check(`step:${step.id}:${key}`, `Bước ${index + 1} · ${label}`, step[key] ?? ""); });
+  draft.steps.forEach((step, index) => (step.mediaIds ?? []).forEach((id, at) => {
+    const image = draft.media?.find(m => m.id === id);
+    if (image) { check(`image:${id}:alt`, `Bước ${index + 1} · Mô tả hình ${at + 1}`, image.alt ?? ""); check(`image:${id}:caption`, `Bước ${index + 1} · Chú thích hình ${at + 1}`, image.caption ?? ""); }
+  }));
   if (!missing.length && !banned.length) {
     const payload = newReadingPayload(draft);
     if (JSON.stringify(payload).length > 20000 || newReadingBytes(payload, draft.title.trim()) > contentByteLimit) missing.push({ field: "", text: "Bài dài quá giới hạn. Hãy rút gọn bớt chữ hoặc bớt bước." });
@@ -116,23 +158,39 @@ export function newReadingIssues(draft: Draft): { missing: { field: string; text
 }
 const bannedText = "Không dán liên kết hoặc ký tự < > vào bài.";
 
-export function ReadingEditor({ initial, title: initialTitle, seq, approved, ownerNote, busy, stale, create, kept, onDraft, onSend, onClose, onError }: Props) {
+export function ReadingEditor({ initial, title: initialTitle, seq, approved, ownerNote, busy, stale, create, kept, onDraft, onSend, onClose, onError, images }: Props) {
   const [title, setTitle] = useState(kept?.title ?? initialTitle);
   const [intro, setIntro] = useState(kept?.intro ?? initial.intro ?? "");
   const [audience, setAudience] = useState(kept?.audience ?? initial.audience ?? "");
   const [stopGuidance, setStopGuidance] = useState(kept?.stopGuidance ?? toLines(initial.stopGuidance));
   const [lists, setLists] = useState<Record<ListField, string>>(kept?.lists ?? { learningObjectives: toLines(initial.learningObjectives), prerequisites: toLines(initial.prerequisites), preparation: toLines(initial.preparation) });
   const [steps, setSteps] = useState<ReadingUnitStep[]>(() => (kept?.steps ?? initial.steps).map(s => ({ ...s })));
+  const [pictures, setPictures] = useState<ReadingUnitMedia[]>(() => (kept?.media ?? initial.media).map(m => ({ ...m })));
   const [tried, setTried] = useState<ReadingChoice | null>(null);
-  const draft: Draft = { title, intro, audience, stopGuidance, lists, steps };
-  useEffect(() => { onDraft({ title, intro, audience, stopGuidance, lists, steps }); }, [title, intro, audience, stopGuidance, lists, steps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const draft: Draft = { title, intro, audience, stopGuidance, lists, steps, media: pictures };
+  useEffect(() => { onDraft({ title, intro, audience, stopGuidance, lists, steps, media: pictures }); }, [title, intro, audience, stopGuidance, lists, steps, pictures]); // eslint-disable-line react-hooks/exhaustive-deps
+  const imagesEditable = Boolean(images) && uploadsEditable(initial as unknown as Record<string, unknown>) && (images!.canAdd || initial.media.length > 0 || pictures.length > 0);
+  // A finished upload joins its step. A step removed meanwhile takes nothing; the server drops the unused file later.
+  useEffect(() => {
+    for (const job of images?.jobs ?? []) {
+      const entry = job.entry;
+      if (job.status !== "ready" || !entry) continue;
+      if (steps.some(s => s.id === job.stepId)) {
+        setPictures(list => list.some(m => m.id === entry.id) ? list : [...list, { ...entry, stepId: job.stepId }]);
+        setSteps(list => list.map(s => s.id !== job.stepId || s.mediaIds?.includes(entry.id) ? s : { ...s, mediaIds: [...(s.mediaIds ?? []), entry.id] }));
+      }
+      images!.onDrop(job.key);
+    }
+  }, [images?.jobs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const uploading = Boolean(images?.jobs.some(job => job.status === "working"));
   const issues = create && tried ? newReadingIssues(draft) : { missing: [], banned: [] };
+  const pictureIssues = tried === "submit" ? imageIssues(steps, pictures) : [];
   const issueText = (field: string) => issues.missing.find(i => i.field === field)?.text ?? (issues.banned.some(i => i.field === field) ? bannedText : "");
   const fieldId = (field: string) => `reading-issue-${field.replace(/:/g, "-")}`;
   const flagged = (field: string) => issueText(field) ? { "aria-invalid": true, "aria-describedby": fieldId(field) } : {};
   const under = (field: string) => issueText(field) ? <small className="tw-field-error" id={fieldId(field)}>{issueText(field)}</small> : null;
   const media = useMemo(() => new Map(initial.media.map(m => [m.id, m])), [initial]);
-  const unit = useMemo(() => buildReadingUnit(initial, { title, intro, audience, stopGuidance, lists, steps }), [initial, title, intro, audience, stopGuidance, lists, steps]);
+  const unit = useMemo(() => buildReadingUnit(initial, { title, intro, audience, stopGuidance, lists, steps, media: pictures }), [initial, title, intro, audience, stopGuidance, lists, steps, pictures]);
   const changes = useMemo(() => changedParts(initial, unit), [initial, unit]);
   const size = JSON.stringify(unit).length;
   const setStep = (index: number, patch: Partial<ReadingUnitStep>) => setSteps(list => list.map((s, i) => i === index ? { ...s, ...patch } : s));
@@ -150,14 +208,16 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
     return locked ? "Phần ảnh và thông tin cố định không sửa được ở đây." : "";
   };
   const send = (choice: ReadingChoice) => {
-    if (stale) return;
+    if (stale || uploading) return;
+    setTried(choice);
+    const unready = choice === "submit" ? imageIssues(steps, pictures) : [];
     if (create) {
-      setTried(choice); onError("");
+      onError("");
       const found = newReadingIssues(draft);
-      if (!found.missing.length && !found.banned.length) onSend(newReadingPayload(draft) as unknown as ReadingUnitContent, title.trim(), choice);
+      if (!found.missing.length && !found.banned.length && !unready.length) onSend(newReadingPayload(draft) as unknown as ReadingUnitContent, title.trim(), choice);
       return;
     }
-    const message = problem();
+    const message = problem() || (unready[0]?.text ?? "");
     if (message) { onError(message); return; }
     onError(""); onSend(unit, title.trim(), choice);
   };
@@ -190,7 +250,7 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
     <h4>Các bước ({steps.length})</h4>
     {under("steps")}
     <ol className="tw-reading-steps" aria-label="Các bước của bài đọc">{steps.map((step, index) => {
-      const images = (step.mediaIds ?? []).map(id => media.get(id)).filter(Boolean);
+      const attached = (step.mediaIds ?? []).map(id => media.get(id)).filter(Boolean);
       return <li key={step.id} data-testid={`reading-step-${index + 1}`}>
         <div className="tw-reading-step-head"><strong>Bước {index + 1}</strong>
           <span className="tw-todo-actions">
@@ -201,7 +261,15 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
         <label className="owner-field">Nội dung<textarea rows={4} value={step.body} maxLength={readingLimits.body} onChange={e => setStep(index, { body: e.target.value })} disabled={busy} {...flagged(`step:${step.id}:body`)} /></label>{under(`step:${step.id}:body`)}
         {stepTextFields.map(f => <div key={f.key}><label className="owner-field">{f.label}<textarea rows={2} value={step[f.key] ?? ""} maxLength={readingLimits.other} onChange={e => setStep(index, { [f.key]: e.target.value })} disabled={busy} {...flagged(`step:${step.id}:${f.key}`)} /></label>{under(`step:${step.id}:${f.key}`)}</div>)}
         {under(`step:${step.id}`)}
-        {!create && <p className="owner-hub-note">{images.length ? `Có ${images.length} ảnh đi cùng bước này. Ảnh đi theo bước khi bạn đổi thứ tự; ảnh do Owner quản lý, không sửa ở đây.` : "Bước này chưa có ảnh."}{(step.entry || step.exit) ? " Điểm vào/ra của bước do Owner chỉnh." : ""}</p>}
+        {imagesEditable ? <ReadingStepImages step={index + 1} total={steps.reduce((n, s) => n + (s.mediaIds?.length ?? 0), 0) + images!.jobs.filter(j => j.status === "working").length}
+            entries={(step.mediaIds ?? []).flatMap(id => { const image = pictures.find(m => m.id === id); return image ? [image as UploadEntry] : []; })}
+            urls={images!.urls} jobs={images!.jobs.filter(j => j.stepId === step.id)} canAdd={images!.canAdd} busy={busy} issues={pictureIssues}
+            onAdd={file => images!.onAdd(step.id, file)} onRetry={images!.onRetry} onDrop={images!.onDrop}
+            onPatch={(id, patch) => setPictures(list => list.map(m => m.id === id ? { ...m, ...patch } : m))}
+            onMove={(at, by) => setSteps(list => list.map((s, i) => { if (i !== index) return s; const ids = [...(s.mediaIds ?? [])]; [ids[at], ids[at + by]] = [ids[at + by], ids[at]]; return { ...s, mediaIds: ids }; }))}
+            onRemove={id => { setSteps(list => list.map((s, i) => i === index ? { ...s, mediaIds: (s.mediaIds ?? []).filter(x => x !== id) } : s)); setPictures(list => list.filter(m => m.id !== id)); }} />
+          : !create && <p className="owner-hub-note">{attached.length ? `Có ${attached.length} ảnh đi cùng bước này. Ảnh đi theo bước khi bạn đổi thứ tự; ảnh do Owner quản lý, không sửa ở đây.` : "Bước này chưa có ảnh."}</p>}
+        {!create && (step.entry || step.exit) && <p className="owner-hub-note">Điểm vào/ra của bước do Owner chỉnh.</p>}
       </li>;
     })}</ol>
     <button type="button" className="tw-button" disabled={busy || steps.length >= readingLimits.steps} onClick={add}>{create ? "+ Thêm bước" : "Thêm bước"}</button>
@@ -210,9 +278,11 @@ export function ReadingEditor({ initial, title: initialTitle, seq, approved, own
     {!create && <p className="owner-hub-note" data-testid="reading-changes">{changes.length ? `So với phiên bản ${seq}, bạn đã đổi: ${changes.join(", ")}.` : `Chưa có thay đổi so với phiên bản ${seq}.`} <span>({size.toLocaleString("vi-VN")}/20.000 ký tự)</span></p>}
     {issues.missing.length > 0 && <div className="tw-reading-issue" role="alert"><strong>{tried === "submit" ? "Chưa gửi được" : "Chưa lưu được"}</strong>{issues.missing.map(i => <p key={i.field || i.text}>{i.text}</p>)}</div>}
     {issues.banned.length > 0 && <div className="tw-reading-issue" role="alert">{issues.banned.map(i => <strong key={i.field}>Chữ chưa hợp lệ ở “{i.label}”</strong>)}<p>{bannedText}</p></div>}
+    {pictureIssues.length > 0 && <div className="tw-reading-issue" role="alert"><strong>Chưa gửi được</strong>{pictureIssues.map(i => <p key={`${i.id}-${i.field}`}>{i.text}</p>)}</div>}
     {create?.failure && !issues.missing.length && !issues.banned.length && <div className="tw-reading-issue" role="alert"><strong>{tried === "submit" ? "Chưa gửi được" : "Chưa lưu được"}</strong><p>{create.failure}</p></div>}
     <div className="owner-hub-detail-head">
-      <button type="button" disabled={busy || stale || (!create && !changes.length)} onClick={() => send("draft")}>Lưu nháp</button>
-      <button type="button" className="owner-primary" disabled={busy || stale || (!create && !changes.length)} onClick={() => send("submit")}>Lưu và gửi Owner duyệt</button></div>
+      <button type="button" disabled={busy || stale || uploading || (!create && !changes.length)} onClick={() => send("draft")}>Lưu nháp</button>
+      <button type="button" className="owner-primary" disabled={busy || stale || uploading || (!create && !changes.length)} onClick={() => send("submit")}>Lưu và gửi Owner duyệt</button></div>
+    {uploading && <p className="owner-hub-note">Còn hình đang tải lên. Đợi xong hoặc bấm “Hủy tải” rồi lưu.</p>}
   </section>;
 }

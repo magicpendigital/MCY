@@ -4,6 +4,8 @@ import { contentReviewCandidates } from "../../supabase/functions/_shared/conten
 import { reviewChecks, type ReviewChecklist } from "../../supabase/functions/_shared/contentReviewContract";
 import { LessonReader } from "../practice/LessonReader";
 import { ReadingUnitPreview } from "./ReadingUnitPreview";
+import { readPreviewUnit } from "../library/readingPreviewApi";
+import { uploadsOf } from "../../supabase/functions/_shared/contentWorkspaceContract";
 import type { ReadingUnitCandidate } from "../../supabase/functions/_shared/readingUnitCandidates";
 import "./owner.css";
 
@@ -50,6 +52,15 @@ export default function ContentReviewPanel({ userId }: { userId: string }) {
   const candidate = allCandidates.find(c => c.id === selected) ?? contentReviewCandidates[0];
   const reading = candidate.scope === "learning_reading" ? candidate as ReadingUnitCandidate : null;
   const item = queue?.items.find(i => i.candidate_id === candidate.id && i.content_version === candidate.version);
+  // Board BD-6: a teacher's own pictures are read through 5-minute links, only for the lesson on screen.
+  const pictured = reading && uploadsOf(reading.unit).length ? `${userId}|${reading.id}|${reading.version}` : "";
+  const [pictures, setPictures] = useState<{ key: string; urls: Record<string, string> }>({ key: "", urls: {} });
+  useEffect(() => {
+    if (!pictured || !reading) return;
+    let live = true;
+    void readPreviewUnit(userId, reading.id).then(read => { if (live && read.status === "ok") setPictures({ key: pictured, urls: read.mediaUrls }); });
+    return () => { live = false; };
+  }, [pictured]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const operation = async (body: Record<string, unknown>) => {
     if (pending.current) return;
@@ -139,7 +150,7 @@ export default function ContentReviewPanel({ userId }: { userId: string }) {
     {busy && <p role="status">Đang đối chiếu phiếu duyệt…</p>}{error && <p className="owner-error" role="alert">{error}</p>}{notice && <p className="owner-success" role="status">{notice}</p>}
     {queue && <><label className="owner-field">Nội dung<select aria-label="Nội dung" disabled={busy} value={selected} onChange={e => setSelected(e.target.value)}>{allCandidates.filter(c => queue.items.some(i => i.candidate_id === c.id && i.content_version === c.version)).map(c => <option key={c.id} value={c.id}>{c.scope === "learning_reading" ? `Preview · ${c.title}` : c.title}</option>)}</select></label>
       {item && <><p className="owner-review-state">{decisions[item.state.decision]} · revision {item.state.revision} · nội dung {candidate.version.slice(0, 12)}</p>{reading ? <p>Bài đọc chưa duyệt (Preview): chỉ Owner hoặc người được giao thấy. Duyệt chỉ ghi kết quả — bài chưa hiển thị cho học viên, chưa là buổi thực hành và không dành cho AI.</p> : <p>Bản này là bài giới thiệu cách học, audio mẫu tiếng Anh. Duyệt bài giới thiệu chưa tạo thành một buổi thực hành yoga hay mở gợi ý AI.</p>}
-        {reading ? <ReadingUnitPreview unit={reading.unit} /> : <LessonReader sections={(candidate as typeof contentReviewCandidates[number]).sections} active draft />}
+        {reading ? <ReadingUnitPreview unit={reading.unit} images={pictures.key === pictured ? pictures.urls : undefined} /> : <LessonReader sections={(candidate as typeof contentReviewCandidates[number]).sections} active draft />}
         <form onSubmit={e => { e.preventDefault(); if (!uncertain) void operation({ action: "save_content_review", ...common, decision, qualification, reviewBasis: basis, rightsBasis: rights, checklist: checks }); }}>
           <fieldset disabled={busy || uncertain}><legend>Phiếu duyệt đúng phiên bản</legend>
             <label className="owner-field">Chuyên môn và phạm vi của người duyệt<textarea required minLength={10} maxLength={1000} value={qualification} onChange={e => setQualification(e.target.value)} /></label>

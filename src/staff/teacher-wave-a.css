@@ -265,3 +265,26 @@
 .tw-reading-issue + .tw-reading-issue { margin-top: 10px; }
 .tw-reading-issue + .owner-hub-detail-head { margin-top: 14px; }
 .ai-dialog button.tw-dialog-button { min-height: 44px; }
+
+/* Board BD-6: pictures of one step. The thumbnail sits beside its fields, and above them on a narrow phone. */
+.tw-images { display: grid; gap: 10px; margin-top: 16px; justify-items: start; }
+.tw-images-head { margin: 0; font-size: 14px; font-weight: 700; }
+.tw-image-card, .tw-image-job { justify-self: stretch; border: 1px solid #d7ded1; border-radius: 12px; background: #fff; padding: 12px; }
+.tw-image-card { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.tw-image-thumb { flex: none; width: 120px; height: 90px; border-radius: 10px; object-fit: cover; background: #eef1ea; }
+.tw-image-thumb.is-blank { display: grid; place-items: center; font-size: 13px; color: var(--owner-muted, #5d675f); }
+.tw-image-fields { flex: 1 1 240px; min-width: 0; }
+.tw-image-fields > .owner-field:first-child { margin-top: 0; }
+.tw-image-fields .owner-field textarea { min-height: 70px; }
+.tw-image-kind { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 14px 0 0; padding: 0; border: 0; min-width: 0; font-size: 14px; }
+.tw-image-kind legend { margin-bottom: 2px; padding: 0; font-size: 12px; font-weight: 750; }
+.tw-image-kind label, .tw-image-rights { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; }
+.tw-image-rights { margin: 6px 0 8px; line-height: 1.4; }
+.tw-image-kind input, .tw-image-rights input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #425d48; }
+.tw-image-job { display: grid; gap: 6px; justify-items: start; font-size: 14px; }
+.tw-image-job p { margin: 0; }
+.tw-image-job progress { width: 100%; accent-color: #425d48; }
+.tw-image-job small { overflow-wrap: anywhere; color: var(--owner-muted, #5d675f); }
+.tw-images > .tw-reading-issue { justify-self: stretch; margin-top: 0; }
+.tw-image-add:focus-within { outline: 2px solid #425d48; outline-offset: 2px; }
+.tw-image-add.is-off { opacity: .5; cursor: not-allowed; }
