@@ -72,8 +72,8 @@
 
   .mobile-web-stage[data-runtime-mode="web"] .mcy-welcome::after {
     background:
-      linear-gradient(90deg, #fffaf5 0%, #fffaf5f5 31%, #fffaf5c7 49%, #fffaf538 69%, transparent 100%),
-      linear-gradient(0deg, #fffaf5 0%, #fffaf500 38%);
+      linear-gradient(90deg, #fffaf5 0%, #fffaf5 42%, #fffaf500 58%),
+      linear-gradient(0deg, #fffaf5 0%, #fffaf500 24%);
   }
 
   .mobile-web-stage[data-runtime-mode="web"] .mcy-welcome-top,

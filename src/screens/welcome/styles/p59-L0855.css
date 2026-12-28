@@ -1,7 +1,8 @@
 @media (max-height:520px) and (orientation:landscape) {
   .flow-fixed-footer:has(.mcy-welcome-footer) { height:clamp(124px,34svh,140px); }
   .mcy-welcome { padding-top:16px; }
-  .mcy-welcome-photo { object-position:16% 23%; }
+  .mcy-welcome-photo { left:45%; width:55%; object-position:center 80%; }
+  .mcy-welcome::after { background:linear-gradient(90deg,#fffaf5 45%,#fffaf500 62%); }
   .mcy-welcome-top .mcy-brand { font-size:27px; }
   .mcy-welcome-top .mcy-brand .mcy-open-space-mark { width:36px; height:36px; margin-left:50px; }
   .mcy-welcome-top > p { margin-top:3px; font-size:12px; }

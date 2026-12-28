@@ -57,7 +57,7 @@ export function HomeScreen() {
         <InviteWeekCard regionId={inviteRegion} weekCount={practice.week.count} latestWorse={suggestion.rule === "R1" || latestAnswerWorse(answers)} zeroStop={zeroStop} offerOpen={offerOpen} focusId="home-week" />
       </>
       : <>
-        <div className="mcy-home-photo"><img src="/assets/today-neck-stretch-1200.webp" srcSet="/assets/today-neck-stretch-600.webp 600w, /assets/today-neck-stretch-1200.webp 1200w" sizes="(min-width: 700px) 450px, 100vw" alt="Hình minh họa buổi tập yoga tại nhà" loading="lazy" decoding="async" /><span>Một bài học miễn phí, do bạn tự chọn</span></div>
+        <div className="mcy-home-photo"><img src="/assets/home-teacher-1200.webp" srcSet="/assets/home-teacher-600.webp 600w, /assets/home-teacher-1200.webp 1200w" sizes="(min-width: 700px) 450px, 100vw" alt="Giáo viên ngồi uốn lưng, giữ chân sau trên thảm yoga" loading="lazy" decoding="async" /><span>Một bài học miễn phí, do bạn tự chọn</span></div>
       </>}
     <button type="button" className="mcy-quiet-link mcy-home-checkin-link" onClick={() => flow.push(routes.checkin)}>{returning ? "Ghi nhận hôm nay" : "Bắt đầu check-in"}</button>
     <PracticeOfferSheet entries={practice.entries} account={practice.account} onOpenChange={setOfferOpen} />
