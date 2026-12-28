@@ -64,7 +64,7 @@ Không đụng dữ liệu, API, đồng ý, vai trò, AI. CSS dùng mã màu 8 
 - Mép cắt hơi thô khi phóng to vì ảnh nguồn đã nén.
 
 ## 12. Cần duyệt
-- Đẩy nhánh, mở PR và gộp vào `main` (gộp là lên web Preview): cần Owner yêu cầu.
+- Đẩy nhánh, mở PR và gộp vào `main` (gộp là lên web Preview): Owner yêu cầu trong chat ngày 28/12 ("Đẩy và gộp").
 
 ## Progress
 - [x] Ảnh, đường dẫn, alt
