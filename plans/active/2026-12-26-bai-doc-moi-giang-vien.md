@@ -80,6 +80,18 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 Đã sửa: chữ bài mới bị mất khi chuyển trang hoặc bấm “Đóng”; giới hạn độ dài theo byte; hộp “Bỏ nháp” nêu đúng bản đã gửi; không gọi bài đã gửi là nháp; bỏ nháp được bài Owner đã ẩn; tên bài chứa đường link bị từ chối; bản sửa bị trả về chữ cũ khi gửi lỗi (tìm thêm khi sửa).
 Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên một thẻ cũ mở sẵn của chính giảng viên đó có thể gửi chữ mới hơn chữ đang hiện trên thẻ. Owner vẫn duyệt đúng chữ đã gửi.
 
+### Thiết kế kỹ thuật PR B (28/12, theo lệnh Owner "Làm PR B theo BD-6")
+- Bảng `private.mcy_reading_images`; tệp ở `teacher-private/reading/<giảng viên>/<mã>`. Máy chủ tải tệp về đọc lại cỡ và điểm ảnh, **bỏ thông tin chụp (EXIF) thêm một lần**, tự tính mã băm.
+- Hình nằm trong `media` của bản bài đọc (`source: "upload"`) nên đổi hình là bản mới, phải duyệt lại. Khóa ở cơ sở dữ liệu: hình phải đúng tệp đã tải và đúng người tải; gửi duyệt phải đủ mô tả (ít nhất 10 ký tự), loại và xác nhận quyền.
+- Bỏ nháp, "Xóa hẳn" và lượt dọn 24 giờ xóa hàng hình không bản nào còn trỏ tới, rồi Edge xóa tệp.
+- Công tắc `teacher_reading_images` (mặc định tắt). Chỉ bài giảng viên tạo mới; bài nhập từ thư viện giữ nguyên hình.
+- Bản công khai để hình giảng viên ở trường riêng `uploads` (tệp `.jpg`): app bản cũ bỏ qua trường này, hiện bài chỉ chữ, không gắn sai nhãn AI.
+
+### Khác với BD-6 (Owner cần xem, 28/12)
+- Tên tệp công khai là mã băm nội dung hình (không đoán được), không phải tên ngẫu nhiên.
+- Không hiện phần trăm khi tải (tệp dưới 400 KB, thư viện không báo tiến độ); hiện "Đang tải lên…" và "Hủy tải".
+- Giới hạn 400 KB do máy chủ kiểm; giới hạn chung của kho riêng giữ 10 MB (dùng chung với chứng chỉ).
+
 ### Khác với BD-5 (Owner cần xem, 26/12)
 - Ứng dụng có hai trang "Bài video của tôi" và "Bài đọc của tôi", không phải một danh sách chung; nút video giữ tên "Soạn bài mới", dòng bài không đổi thành "Bài đọc · bản N".
 - Màn "Bài đọc mới" có đủ các ô của màn "Sửa bài đọc" (hình vẽ lược Mục tiêu, Điều kiện, Chi tiết thêm).
