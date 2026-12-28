@@ -282,10 +282,10 @@ test('create_reading_unit sends only the text, the trimmed title and the request
 test('create_reading_unit refuses identity, media, links and incomplete text before any call', async () => {
   const bad = [
     createReading({ title: '   ' }), createReading({ requestId: 'nope' }), createReading({ itemId: 'reading-x' }),
-    createReading({ payload: newUnit({ unitId: 'reading-x' }) }), createReading({ payload: newUnit({ media: [] }) }),
+    createReading({ payload: newUnit({ unitId: 'reading-x' }) }), createReading({ payload: newUnit({ media: [{ id: 'library-image', status: 'draft_present' }] }) }),
     createReading({ payload: newUnit({ locale: 'en' }) }), createReading({ payload: newUnit({ productionStatus: 'ok' }) }),
     createReading({ payload: newUnit({ stopGuidance: '' }) }), createReading({ payload: newUnit({ steps: [] }) }),
-    createReading({ payload: newUnit({ steps: [{ id: 's1', order: 1, title: 'Bước', body: 'Chữ', mediaIds: [] }] }) }),
+    createReading({ payload: newUnit({ steps: [{ id: 's1', order: 1, title: 'Bước', body: 'Chữ', mediaIds: ['library-image'] }] }) }),
     createReading({ payload: newUnit({ steps: [{ id: 's1', order: 1, title: 'Bước', body: 'Xem https://vi-du.test' }] }) }),
     createReading({ payload: newUnit({ intro: '<b>đậm</b>' }) }),
     createReading({ title: '<b>đậm</b>' }), createReading({ title: 'Xem www.vi-du.test' }),
@@ -314,8 +314,8 @@ test('the new reading actions map refusals to stable codes and never leak detail
 
 test('reading_new_state, discard_draft and delete_unshown_content validate and send the verified actor', async () => {
   const state = harness({ rpc: { data: { allowed: false }, error: null } });
-  assert.deepEqual((await state.run({ action: 'reading_new_state' })).body, { allowed: false });
-  assert.deepEqual(state.calls, [{ name: 'mcy_reading_create_state', args: { p_actor_id: actor } }]);
+  assert.deepEqual((await state.run({ action: 'reading_new_state' })).body, { allowed: false, images: false });
+  assert.deepEqual(state.calls, [{ name: 'mcy_reading_create_state', args: { p_actor_id: actor } }, { name: 'mcy_reading_image_state', args: { p_actor_id: actor } }]);
   const drop = harness({ rpc: { data: { item_id: 'reading-x', removed_versions: 1, item_removed: true, latest_seq: 0 }, error: null } });
   assert.equal((await drop.run({ action: 'discard_draft', itemId: 'reading-x', expectedSeq: 1 })).body.receipt.item_removed, true);
   assert.deepEqual(drop.calls, [{ name: 'mcy_content_discard_draft', args: { p_actor_id: actor, p_item_id: 'reading-x', p_expected_seq: 1 } }]);

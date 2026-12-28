@@ -2,7 +2,8 @@ import { contentReviewCandidates } from "./contentReviewCandidates.ts";
 import { loadReadingUnits, newestPerUnit } from "./readingUnitSource.ts";
 import type { OwnerControlPlaneDependencies } from "./ownerControlPlane.ts";
 import { reviewChecks } from "./contentReviewContract.ts";
-import { evaluateUnit, projectUnit, syncPublication, type PublishableUnit, type PublicationSnapshot, type PublicationStorage, type SyncResult, type TextOnlyMode } from "./readingPublication.ts";
+import { evaluateUnit, projectUnit, syncPublication, UPLOAD_BUCKET, type PublishableUnit, type PublicationSnapshot, type PublicationStorage, type SyncResult, type TextOnlyMode } from "./readingPublication.ts";
+import { uploadPath, uploadsOf } from "./contentWorkspaceContract.ts";
 
 const actions = ["read_content_review", "read_reading_preview", "save_content_review", "assign_content_reviewer", "read_reading_publication", "set_reading_publication", "sync_reading_publication", "set_reading_web"];
 const allowedKeys: Record<string, string[]> = {
@@ -17,6 +18,7 @@ const allowedKeys: Record<string, string[]> = {
 };
 // Private bucket holding the reviewed-draft reading images, addressed by the exact SHA-256 of each file.
 const PREVIEW_BUCKET = "reading-preview";
+const UPLOAD_URL_SECONDS = 300; // a teacher's own photo: the short link BD-6 promises
 const PREVIEW_URL_SECONDS = 900;
 const sha = /^[a-f0-9]{64}$/;
 const id = /^[a-z0-9_-]{1,80}$/;
@@ -226,15 +228,18 @@ async function readingPreview(payload: Record<string, unknown>, items: Record<st
   if (!candidate) return { status: 400, body: { error: "invalid_request" } };
   const state = admitted(items, candidate);
   if (!state) return { status: 403, body: { error: "content_review_access_required" } };
-  const paths = new Map<string, string>();
-  for (const m of candidate.unit.media) if (m.status === "draft_present" && typeof m.sha256 === "string" && sha.test(m.sha256)) paths.set(m.id, `${m.sha256}.webp`);
+  // Library drawings wait in the preview bucket under their hash; a teacher's uploads stay in the private teacher bucket.
+  const paths = new Map<string, string>(), own = new Map<string, string>();
+  for (const m of uploadsOf(candidate.unit)) if (typeof m.id === "string" && typeof m.path === "string" && uploadPath.test(m.path)) own.set(m.id, m.path);
+  for (const m of candidate.unit.media) if (!own.has(m.id) && m.status === "draft_present" && typeof m.sha256 === "string" && sha.test(m.sha256)) paths.set(m.id, `${m.sha256}.webp`);
   const mediaUrls: Record<string, string> = {};
-  if (paths.size && server.storage) {
+  for (const [bucket, wanted, seconds] of [[PREVIEW_BUCKET, paths, PREVIEW_URL_SECONDS], [UPLOAD_BUCKET, own, UPLOAD_URL_SECONDS]] as const) {
+    if (!wanted.size || !server.storage) continue;
     try {
-      const { data, error } = await server.storage.from(PREVIEW_BUCKET).createSignedUrls([...new Set(paths.values())], PREVIEW_URL_SECONDS);
+      const { data, error } = await server.storage.from(bucket).createSignedUrls([...new Set(wanted.values())], seconds);
       if (!error && Array.isArray(data)) {
         const byPath = new Map(data.filter(d => d.path && !d.error && typeof d.signedUrl === "string").map(d => [d.path as string, d.signedUrl]));
-        for (const [mediaId, path] of paths) { const url = byPath.get(path); if (url) mediaUrls[mediaId] = url; }
+        for (const [mediaId, path] of wanted) { const url = byPath.get(path); if (url) mediaUrls[mediaId] = url; }
       }
     } catch { /* images are optional; the reader shows an honest "not uploaded" state */ }
   }

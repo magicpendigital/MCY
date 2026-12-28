@@ -1,9 +1,9 @@
 import { publicStorageBase } from "../backend/supabase";
-import type { Manifest, ManifestUnit, PublishedImage, PublishedStep, PublishedUnit } from "../../supabase/functions/_shared/readingPublication";
+import type { Manifest, ManifestUnit, PublishedImage, PublishedStep, PublishedUnit, PublishedUpload } from "../../supabase/functions/_shared/readingPublication";
 
 // Learner reading library. Everything here comes from public files the server wrote after a reviewer switched a unit
 // on; nothing is bundled with the app and no sign-in is needed. Every value is checked before it is used.
-export type { ManifestUnit, PublishedUnit, PublishedStep, PublishedImage };
+export type { ManifestUnit, PublishedUnit, PublishedStep, PublishedImage, PublishedUpload };
 export type ManifestRead = { status: "ok"; units: ManifestUnit[] } | { status: "empty" } | { status: "unavailable" };
 export type UnitRead = { status: "ok"; unit: PublishedUnit } | { status: "gone" } | { status: "unavailable" };
 
@@ -16,9 +16,9 @@ const optionalText = (value: unknown, max: number) => value === undefined || tex
 const textList = (value: unknown, max: number): value is string[] => Array.isArray(value) && value.length <= 20 && value.every(item => text(item, max));
 
 function base(): string | null { return publicStorageBase(BUCKET); }
-export const readingImageUrl = (hash: string): string | null => {
+export const readingImageUrl = (hash: string, extension: "webp" | "jpg" = "webp"): string | null => {
   const root = base();
-  return root && sha.test(hash) ? `${root}/${hash}.webp` : null;
+  return root && sha.test(hash) ? `${root}/${hash}.${extension}` : null;
 };
 
 function parseManifest(data: unknown): ManifestUnit[] | null {
@@ -39,6 +39,12 @@ function parseImage(value: unknown): PublishedImage | null {
   return { sha256: value.sha256, width: Number(value.width), height: Number(value.height), alt: value.alt, ...(value.caption ? { caption: value.caption as string } : {}) };
 }
 
+// A picture the teacher uploaded; `ai` is the label readers must see.
+function parseUpload(value: unknown): PublishedUpload | null {
+  const image = parseImage(value);
+  return image && plain(value) ? { ...image, ...(value.ai === true ? { ai: true as const } : {}) } : null;
+}
+
 function parseUnit(data: unknown, expect: ManifestUnit): PublishedUnit | null {
   if (!plain(data) || data.v !== 1 || data.id !== expect.id || data.version !== expect.version || !text(data.title, 200) || !text(data.locale, 16)
     || !optionalText(data.intro, 1500) || !optionalText(data.audience, 800) || !textList(data.prerequisites, 600) || !textList(data.preparation, 600)
@@ -49,7 +55,10 @@ function parseUnit(data: unknown, expect: ManifestUnit): PublishedUnit | null {
       || !optionalText(raw.alternative, 1200) || !optionalText(raw.stopCue, 1200) || !Array.isArray(raw.images) || raw.images.length > 4) return null;
     const images = raw.images.map(parseImage);
     if (images.some(image => image === null)) return null;
-    steps.push({ id: raw.id, order: Number(raw.order), title: raw.title, body: raw.body, ...(raw.detail ? { detail: raw.detail as string } : {}), ...(raw.alternative ? { alternative: raw.alternative as string } : {}), ...(raw.stopCue ? { stopCue: raw.stopCue as string } : {}), images: images as PublishedImage[] });
+    if (raw.uploads !== undefined && (!Array.isArray(raw.uploads) || raw.uploads.length > 4)) return null;
+    const uploads = ((raw.uploads ?? []) as unknown[]).map(parseUpload);
+    if (uploads.some(image => image === null)) return null;
+    steps.push({ id: raw.id, order: Number(raw.order), title: raw.title, body: raw.body, ...(raw.detail ? { detail: raw.detail as string } : {}), ...(raw.alternative ? { alternative: raw.alternative as string } : {}), ...(raw.stopCue ? { stopCue: raw.stopCue as string } : {}), images: images as PublishedImage[], ...(uploads.length ? { uploads: uploads as PublishedUpload[] } : {}) });
   }
   return {
     v: 1, id: data.id as string, version: data.version as string, title: data.title, locale: data.locale,

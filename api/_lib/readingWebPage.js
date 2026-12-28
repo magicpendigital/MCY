@@ -91,18 +91,29 @@ const header = (lesson = false) => `<header><a class="brand" href="/">${MARK(24)
 const IMAGE_LABEL = { complete: "CÓ HÌNH", partial: "MỘT PHẦN CÓ HÌNH", none: "CHỈ CHỮ" };
 const footer = () => `<footer><a href="/privacy.html">Quyền riêng tư</a><a href="/terms.html">Điều khoản</a><a href="/delete-account.html">Xóa tài khoản</a><div>${SITE} · Vạn chút an yên · Magicpen Digital</div></footer>`;
 
+const captionText = image => typeof image.caption === "string" && image.caption ? `${esc(image.caption)} ` : "";
+const picture = (src, image, lazy) => `<img src="${esc(src)}" alt="${esc(image.alt)}" width="${Number(image.width) || 0}" height="${Number(image.height) || 0}"${lazy ? ' loading="lazy" decoding="async"' : ""}>`;
+
 function figure(image, imageUrl, lazy) {
-  const caption = typeof image.caption === "string" && image.caption ? `${esc(image.caption)} ` : "";
-  return `<figure><img src="${esc(imageUrl(image.sha256))}" alt="${esc(image.alt)}" width="${Number(image.width) || 0}" height="${Number(image.height) || 0}"${lazy ? ' loading="lazy" decoding="async"' : ""}><figcaption><span class="ai">HÌNH AI</span>${caption}Chỉ để minh hoạ.</figcaption></figure>`;
+  return `<figure>${picture(imageUrl(image.sha256), image, lazy)}<figcaption><span class="ai">HÌNH AI</span>${captionText(image)}Chỉ để minh hoạ.</figcaption></figure>`;
 }
 
-/** entry: one unit of the public list; unit: the published unit file; imageUrl(sha256): the public image address. */
+// A picture the teacher uploaded (board BD-6): labelled only when it was made by AI.
+function uploadFigure(image, imageUrl, lazy) {
+  const note = image.ai === true ? `<figcaption><span class="ai">AI</span>${captionText(image)}Hình minh họa tạo bằng AI.</figcaption>` : captionText(image) ? `<figcaption>${captionText(image)}</figcaption>` : "";
+  return `<figure>${picture(imageUrl(image.sha256, "jpg"), image, lazy)}${note}</figure>`;
+}
+
+// Every picture of one step, drawings from the library first.
+const stepImages = step => [...(Array.isArray(step.images) ? step.images : []).map(image => ({ image, draw: figure })), ...(Array.isArray(step.uploads) ? step.uploads : []).map(image => ({ image, draw: uploadFigure }))];
+
+/** entry: one unit of the public list; unit: the published unit file; imageUrl(sha256, extension): the public image address. */
 export function lessonPage(entry, unit, imageUrl) {
   const path = `/bai-doc/${entry.id}`;
   const title = `${unit.title} · ${SITE}`;
   const count = unit.steps.length;
   const description = `Bài đọc của ${entry.author}: ${count} bước, có dấu hiệu dừng.`;
-  const images = unit.steps.flatMap(step => Array.isArray(step.images) ? step.images : []);
+  const images = unit.steps.flatMap(stepImages);
   const textOnly = images.length === 0;
   const label = textOnly ? IMAGE_LABEL.none : IMAGE_LABEL[entry.images];
   const updated = viDate(entry.updatedAt);
@@ -112,13 +123,14 @@ export function lessonPage(entry, unit, imageUrl) {
   const block = (heading, html) => `<section><h2>${heading}</h2>${html}</section>`;
   const steps = unit.steps.map((step, index) => {
     const onlyHere = step.stopCue && !stops.includes(step.stopCue) ? step.stopCue : "";
-    return `<section id="buoc-${index + 1}"><p class="kicker">BƯỚC ${index + 1} / ${count}</p><h2>${esc(step.title)}</h2>${(step.images ?? []).map(image => figure(image, imageUrl, true)).join("")}<p class="body">${esc(step.body)}</p>${step.detail ? `<p class="soft">${esc(step.detail)}</p>` : ""}${step.alternative ? `<h3>Lựa chọn nhẹ hơn</h3><p>${esc(step.alternative)}</p>` : ""}${onlyHere ? `<div class="stop"><b>Riêng bước này, dừng khi</b><p>${esc(onlyHere)}</p></div>` : ""}</section>`;
+    return `<section id="buoc-${index + 1}"><p class="kicker">BƯỚC ${index + 1} / ${count}</p><h2>${esc(step.title)}</h2>${stepImages(step).map(({ image, draw }) => draw(image, imageUrl, true)).join("")}<p class="body">${esc(step.body)}</p>${step.detail ? `<p class="soft">${esc(step.detail)}</p>` : ""}${step.alternative ? `<h3>Lựa chọn nhẹ hơn</h3><p>${esc(step.alternative)}</p>` : ""}${onlyHere ? `<div class="stop"><b>Riêng bước này, dừng khi</b><p>${esc(onlyHere)}</p></div>` : ""}</section>`;
   }).join("");
   const data = [{
     "@context": "https://schema.org", "@type": "Article", headline: unit.title, description, inLanguage: "vi",
     mainEntityOfPage: `${ORIGIN}${path}`, author: { "@type": "Person", name: entry.author }, publisher: { "@type": "Organization", name: "Magicpen Digital" },
     ...(updated ? { dateModified: entry.updatedAt } : {}),
-    ...(images.length ? { image: images.map(image => ({ "@type": "ImageObject", contentUrl: imageUrl(image.sha256), caption: image.alt, creditText: "Hình do AI tạo, chỉ để minh hoạ", digitalSourceType: AI_SOURCE })) } : {}),
+    ...(images.length ? { image: images.map(({ image, draw }) => ({ "@type": "ImageObject", contentUrl: imageUrl(image.sha256, draw === uploadFigure ? "jpg" : "webp"), caption: image.alt,
+      ...(draw === figure || image.ai === true ? { creditText: "Hình do AI tạo, chỉ để minh hoạ", digitalSourceType: AI_SOURCE } : { creditText: entry.author }) })) } : {}),
   }, {
     "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [["Trang chủ", `${ORIGIN}/`], ["Bài đọc", `${ORIGIN}/bai-doc`], [unit.title, `${ORIGIN}${path}`]]
       .map(([name, item], index) => ({ "@type": "ListItem", position: index + 1, name, item })),
@@ -134,7 +146,7 @@ ${label ? `<p><span class="badge">${label}</span></p>` : ""}
 ${unit.intro ? `<p class="intro">${esc(unit.intro)}</p>` : ""}
 <div class="stop"><b>Dừng khi cần</b><p>${esc(stops.join(" "))}</p></div>
 <p class="soft">Bài đọc để tham khảo khi tự tập, không phải tư vấn y khoa.</p>
-${images.length ? figure(images[0], imageUrl, false) : ""}
+${images.length ? images[0].draw(images[0].image, imageUrl, false) : ""}
 ${unit.audience ? block("Dành cho ai", `<p>${esc(unit.audience)}</p>`) : ""}
 ${list(unit.learningObjectives).length ? block("Bạn sẽ nhận ra gì", bullets(list(unit.learningObjectives))) : ""}
 ${prepare.length ? block("Chuẩn bị", bullets(prepare)) : ""}
@@ -147,7 +159,9 @@ ${footer()}`;
 }
 
 export function indexPage(entries, imageUrl) {
-  const cards = entries.map(entry => `<a class="card" href="/bai-doc/${esc(entry.id)}">${entry.image ? `<span class="thumb"><img src="${esc(imageUrl(entry.image))}" alt="" width="96" height="72" loading="lazy" decoding="async"><span class="ai">HÌNH AI</span></span>` : ""}<span><b>${esc(entry.title)}</b><span class="meta">${esc(entry.author)} · ${Number(entry.steps) || 0} bước</span></span></a>`).join("\n");
+  const thumb = (src, label) => `<span class="thumb"><img src="${esc(src)}" alt="" width="96" height="72" loading="lazy" decoding="async">${label ? `<span class="ai">${label}</span>` : ""}</span>`;
+  const cover = entry => entry.image ? thumb(imageUrl(entry.image), "HÌNH AI") : entry.upload ? thumb(imageUrl(entry.upload.sha256, "jpg"), entry.upload.ai ? "AI" : "") : "";
+  const cards = entries.map(entry => `<a class="card" href="/bai-doc/${esc(entry.id)}">${cover(entry)}<span><b>${esc(entry.title)}</b><span class="meta">${esc(entry.author)} · ${Number(entry.steps) || 0} bước</span></span></a>`).join("\n");
   const description = "Đọc chậm trước khi tập. Mỗi bài có người soạn đứng tên.";
   return page({ title: `Bài đọc · ${SITE}`, description, path: "/bai-doc", body: `${header()}
 <main class="wrap">

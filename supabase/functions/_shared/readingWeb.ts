@@ -7,7 +7,7 @@ export type ReadingWebServer = {
   rpc(name: string): PromiseLike<{ data: unknown; error: unknown }>;
   storage: { from(bucket: string): { download(path: string): PromiseLike<{ data: { text(): Promise<string> } | null; error: { message?: string; statusCode?: string | number; status?: number } | null }> } };
 };
-export type ReadingWebUnit = { id: string; version: string; title: string; author: string; updatedAt: string | null; steps: number; images: string; image: string | null; path: string };
+export type ReadingWebUnit = { id: string; version: string; title: string; author: string; updatedAt: string | null; steps: number; images: string; image: string | null; upload?: { sha256: string; ai: boolean }; path: string };
 
 const MEMO_MS = 30_000;
 const plain = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === "object" && !Array.isArray(v));
@@ -26,7 +26,8 @@ export async function readingWebUnits(server: ReadingWebServer): Promise<Reading
   return manifest.units.flatMap(unit => {
     const row = allowed.find(r => r.candidate_id === unit.id && r.content_version === unit.version);
     if (!row || typeof row.author_name !== "string" || !row.author_name.trim() || unit.path !== unitPath(unit.id, unit.version)) return [];
-    return [{ id: unit.id, version: unit.version, title: unit.title, author: row.author_name.trim(), updatedAt: typeof row.reviewed_at === "string" ? row.reviewed_at : null, steps: unit.steps, images: unit.images, image: unit.imageHashes?.find(hash => /^[a-f0-9]{64}$/.test(hash)) ?? null, path: unit.path }];
+    const cover = unit.uploadCover && /^[a-f0-9]{64}$/.test(unit.uploadCover.sha256) ? { sha256: unit.uploadCover.sha256, ai: unit.uploadCover.ai === true } : null;
+    return [{ id: unit.id, version: unit.version, title: unit.title, author: row.author_name.trim(), updatedAt: typeof row.reviewed_at === "string" ? row.reviewed_at : null, steps: unit.steps, images: unit.images, image: unit.imageHashes?.find(hash => /^[a-f0-9]{64}$/.test(hash)) ?? null, ...(cover ? { upload: cover } : {}), path: unit.path }];
   });
 }
 

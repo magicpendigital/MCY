@@ -5,6 +5,7 @@ import { readingUnitCandidates } from "./readingUnitCandidates.ts";
 import { videoCatalogItems } from "./videoCatalogCandidates.ts";
 import { publishSnapshotConverging, republishSnapshot, type SnapshotSource } from "./contentPublication.ts";
 import { CHUT_SEQUENCE_VERSIONS, CHUT_SEQUENCES, chutSequenceSeconds, isLayer2Meta } from "./layer2Catalog.ts";
+import { sweepReadingImages } from "./readingImages.ts";
 
 // Versioned content store (phase 1 of the content workspace). Every action is a thin, validated call to a service-only RPC
 // that re-checks the verified Owner or active-teacher actor; nothing here approves or publishes anything.
@@ -68,6 +69,7 @@ function failure(error: { code?: string; message?: string } | null): Result {
     const m = error?.message;
     if (m === "content_not_submitted" || m === "draft_already_sent") return { status: 409, body: { error: m } };
     if (m === "content_item_not_found") return { status: 404, body: { error: "content_item_not_found" } };
+    if (m === "reading_image_incomplete") return { status: 400, body: { error: m } };
     if (m === "review_checks_incomplete") return { status: 400, body: { error: "review_checks_incomplete" } };
     if (m === "content_not_approved" || m === "labels_incomplete" || m === "editors_choice_not_shown" || m === "expert_review_not_applicable" || m === "duration_unknown") return { status: 409, body: { error: m } };
     if (m === "invalid_display_config" || m === "invalid_visibility" || m === "invalid_note" || m === "invalid_share" || m === "invalid_expert_review" || m === "invalid_ai_catalog_entry" || m === "invalid_chut_pool_entry" || m === "duration_mismatch") return { status: 400, body: { error: m } };
@@ -141,7 +143,10 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
   // A teacher writes a new reading lesson, or drops drafts that were never sent (boards BD-5/BD-6). The database re-checks who may.
   if (action === "reading_new_state") {
     const { data, error } = await server.rpc("mcy_reading_create_state", { p_actor_id: actor });
-    return error || !plain(data) || typeof data.allowed !== "boolean" ? failure(error) : { status: 200, body: data };
+    if (error || !plain(data) || typeof data.allowed !== "boolean") return failure(error);
+    // Adding images has its own switch. A database without it (or any error) keeps the button hidden.
+    const images = await server.rpc("mcy_reading_image_state", { p_actor_id: actor });
+    return { status: 200, body: { ...data, images: !images.error && plain(images.data) && images.data.allowed === true } };
   }
   if (action === "create_reading_unit") {
     if (typeof payload.title !== "string" || payload.title.trim().length < 1 || payload.title.length > 200 || typeof payload.requestId !== "string" || !uuid.test(payload.requestId)
@@ -153,12 +158,16 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
   if (action === "discard_draft") {
     if (typeof payload.itemId !== "string" || !itemId.test(payload.itemId) || !natural(payload.expectedSeq, 1)) return { status: 400, body: { error: "invalid_request" } };
     const { data, error } = await server.rpc("mcy_content_discard_draft", { p_actor_id: actor, p_item_id: payload.itemId, p_expected_seq: payload.expectedSeq });
-    return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data } };
+    if (error || !plain(data)) return failure(error);
+    await sweepReadingImages(server, actor); // the files of the images the database just dropped
+    return { status: 200, body: { receipt: data } };
   }
   if (action === "delete_unshown_content") {
     if (typeof payload.itemId !== "string" || !itemId.test(payload.itemId)) return { status: 400, body: { error: "invalid_request" } };
     const { data, error } = await server.rpc("mcy_content_delete_unshown", { p_actor_id: actor, p_item_id: payload.itemId });
-    return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data } };
+    if (error || !plain(data)) return failure(error);
+    await sweepReadingImages(server, actor);
+    return { status: 200, body: { receipt: data } };
   }
 
   if (action === "save_content") {
