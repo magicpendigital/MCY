@@ -91,6 +91,12 @@ Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên m
 - Tên tệp công khai là mã băm nội dung hình (không đoán được), không phải tên ngẫu nhiên.
 - Không hiện phần trăm khi tải (tệp dưới 400 KB, thư viện không báo tiến độ); hiện "Đang tải lên…" và "Hủy tải".
 - Giới hạn 400 KB do máy chủ kiểm; giới hạn chung của kho riêng giữ 10 MB (dùng chung với chứng chỉ).
+- Màn Owner giữ biểu mẫu duyệt hiện có (gõ lời khai), chưa có nút “Duyệt chữ và hình” / “Trả lại kèm ghi chú” và dòng tổng “CẦN XEM” theo bước; Owner thấy từng hình kèm mô tả, loại, xác nhận quyền và nhãn AI.
+- Thẻ tải lỗi có thêm “Bỏ qua”. Đủ 4 hình một bước hoặc 12 hình một bài thì hiện dòng “Đã có … hình”.
+- Màn xóa và thu hồi bài chỉ hiện mô tả hình, không hiện ảnh.
+- App học viên giữ đúng tỷ lệ hình tải lên, không cắt.
+- Câu báo lỗi ngoài những câu có trên BD-6 là chữ nháp, chờ Owner duyệt.
+- App Android bản đã cài hiện nhãn “CÓ HÌNH” nhưng chỉ có chữ với bài dùng hình giảng viên, cho tới khi có bản app mới.
 
 ### Khác với BD-5 (Owner cần xem, 26/12)
 - Ứng dụng có hai trang "Bài video của tôi" và "Bài đọc của tôi", không phải một danh sách chung; nút video giữ tên "Soạn bài mới", dòng bài không đổi thành "Bài đọc · bản N".

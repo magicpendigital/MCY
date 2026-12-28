@@ -1001,6 +1001,10 @@ test("a teacher adds pictures to a new lesson: wrong file and lost upload are ex
   const described = "Người ngồi thẳng trên ghế, hai bàn chân chạm sàn.";
   await card.getByLabel(/^Mô tả hình/).fill(described);
   await expect(card).toContainText(`${described.length} / 600`);
+  // iOS zooms the page on focus below 16px (INC-005): the two new text fields must not.
+  const sizes = await card.locator('textarea, input:not([type="radio"]):not([type="checkbox"])').evaluateAll(fields => fields.map(field => parseFloat(getComputedStyle(field).fontSize)));
+  expect(sizes).toHaveLength(2);
+  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
   await card.getByLabel("Ảnh chụp").check();
   await card.getByLabel(/^Tôi có quyền dùng hình này/).check();
   await expect(editor.getByRole("alert")).toHaveCount(0);
