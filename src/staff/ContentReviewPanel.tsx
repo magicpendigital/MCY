@@ -4,6 +4,8 @@ import { contentReviewCandidates } from "../../supabase/functions/_shared/conten
 import { reviewChecks, type ReviewChecklist } from "../../supabase/functions/_shared/contentReviewContract";
 import { LessonReader } from "../practice/LessonReader";
 import { ReadingUnitPreview } from "./ReadingUnitPreview";
+import { readPreviewUnit } from "../library/readingPreviewApi";
+import { uploadsOf } from "../../supabase/functions/_shared/contentWorkspaceContract";
 import type { ReadingUnitCandidate } from "../../supabase/functions/_shared/readingUnitCandidates";
 import "./owner.css";
 
@@ -50,6 +52,18 @@ export default function ContentReviewPanel({ userId }: { userId: string }) {
   const candidate = allCandidates.find(c => c.id === selected) ?? contentReviewCandidates[0];
   const reading = candidate.scope === "learning_reading" ? candidate as ReadingUnitCandidate : null;
   const item = queue?.items.find(i => i.candidate_id === candidate.id && i.content_version === candidate.version);
+  // Board BD-6: a teacher's own pictures are read through 5-minute links, only for the lesson on screen.
+  const pictured = reading && uploadsOf(reading.unit).length ? `${userId}|${reading.id}|${reading.version}` : "";
+  const [pictures, setPictures] = useState<{ key: string; urls: Record<string, string> }>({ key: "", urls: {} });
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (!pictured || !reading) return;
+    let live = true;
+    void readPreviewUnit(userId, reading.id).then(read => { if (live && read.status === "ok") setPictures({ key: pictured, urls: read.mediaUrls }); });
+    return () => { live = false; };
+  }, [pictured, asked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shownPictures = pictures.key === pictured ? pictures.urls : undefined;
+  const picturesMissing = Boolean(reading && uploadsOf(reading.unit).some(m => !shownPictures?.[String(m.id)]));
 
   const operation = async (body: Record<string, unknown>) => {
     if (pending.current) return;
@@ -104,7 +118,9 @@ export default function ContentReviewPanel({ userId }: { userId: string }) {
   };
   // Owner approves every pending reading unit with the single declaration entered in the form.
   // One audited save per unit; stops at the first unconfirmed outcome and never retries by itself.
-  const bulkTargets = queue ? queue.items.filter(i => readingCandidates.some(c => c.id === i.candidate_id && c.version === i.content_version) && pendingStates(i.state.decision)) : [];
+  const pendingReadings = queue ? queue.items.filter(i => readingCandidates.some(c => c.id === i.candidate_id && c.version === i.content_version) && pendingStates(i.state.decision)) : [];
+  const bulkTargets = pendingReadings.filter(i => !uploadsOf(readingCandidates.find(c => c.id === i.candidate_id && c.version === i.content_version)?.unit).length);
+  const picturedPending = pendingReadings.length - bulkTargets.length;
   const exempt = ["vietnameseAudioReady", "actualDurationChecked"];
   const bulkReady = qualification.trim().length >= 10 && basis.trim().length >= 10 && rights.trim().length >= 10 && reviewChecks.every(k => checks[k] || exempt.includes(k));
   const bulkApprove = async () => {
@@ -139,7 +155,7 @@ export default function ContentReviewPanel({ userId }: { userId: string }) {
     {busy && <p role="status">Đang đối chiếu phiếu duyệt…</p>}{error && <p className="owner-error" role="alert">{error}</p>}{notice && <p className="owner-success" role="status">{notice}</p>}
     {queue && <><label className="owner-field">Nội dung<select aria-label="Nội dung" disabled={busy} value={selected} onChange={e => setSelected(e.target.value)}>{allCandidates.filter(c => queue.items.some(i => i.candidate_id === c.id && i.content_version === c.version)).map(c => <option key={c.id} value={c.id}>{c.scope === "learning_reading" ? `Preview · ${c.title}` : c.title}</option>)}</select></label>
       {item && <><p className="owner-review-state">{decisions[item.state.decision]} · revision {item.state.revision} · nội dung {candidate.version.slice(0, 12)}</p>{reading ? <p>Bài đọc chưa duyệt (Preview): chỉ Owner hoặc người được giao thấy. Duyệt chỉ ghi kết quả — bài chưa hiển thị cho học viên, chưa là buổi thực hành và không dành cho AI.</p> : <p>Bản này là bài giới thiệu cách học, audio mẫu tiếng Anh. Duyệt bài giới thiệu chưa tạo thành một buổi thực hành yoga hay mở gợi ý AI.</p>}
-        {reading ? <ReadingUnitPreview unit={reading.unit} /> : <LessonReader sections={(candidate as typeof contentReviewCandidates[number]).sections} active draft />}
+        {reading ? <ReadingUnitPreview unit={reading.unit} images={shownPictures} onReload={() => { setPictures({ key: "", urls: {} }); setAsked(n => n + 1); }} /> : <LessonReader sections={(candidate as typeof contentReviewCandidates[number]).sections} active draft />}
         <form onSubmit={e => { e.preventDefault(); if (!uncertain) void operation({ action: "save_content_review", ...common, decision, qualification, reviewBasis: basis, rightsBasis: rights, checklist: checks }); }}>
           <fieldset disabled={busy || uncertain}><legend>Phiếu duyệt đúng phiên bản</legend>
             <label className="owner-field">Chuyên môn và phạm vi của người duyệt<textarea required minLength={10} maxLength={1000} value={qualification} onChange={e => setQualification(e.target.value)} /></label>
@@ -147,12 +163,14 @@ export default function ContentReviewPanel({ userId }: { userId: string }) {
             <label className="owner-field">Căn cứ quyền sử dụng nội dung và media<textarea required minLength={10} maxLength={2000} value={rights} onChange={e => setRights(e.target.value)} /></label>
             <div className="owner-review-checks">{reviewChecks.map(k => <label key={k}><input type="checkbox" checked={checks[k]} onChange={e => setChecks({ ...checks, [k]: e.target.checked })}/><span>{labels[k]}{["vietnameseAudioReady", "actualDurationChecked"].includes(k) && <small> Bắt buộc khi duyệt buổi tập thực tế.</small>}</span></label>)}</div>
             <label className="owner-field">Kết quả<select aria-label="Kết quả" value={decision} onChange={e => setDecision(e.target.value as typeof decision)}><option value="changes_requested">Cần chỉnh sửa</option><option value="approved">Duyệt phiên bản này</option><option value="withdrawn">Rút kết quả duyệt</option></select></label>
-            <button className="owner-primary" type="submit">Ghi kết quả duyệt</button>
+            {decision === "approved" && picturesMissing && <p className="owner-inline-warning" role="note">Chưa xem được hết hình nên chưa duyệt được. Bấm “Tải lại hình” ở phần xem trước.</p>}
+            <button className="owner-primary" type="submit" disabled={decision === "approved" && picturesMissing}>Ghi kết quả duyệt</button>
           </fieldset>
         </form>
         {readingCandidates.length > 0 && <section className="owner-review-bulk" aria-label="Duyệt hàng loạt bài đọc">
           <h3>Duyệt hàng loạt bài đọc Preview</h3>
-          <p>{bulkTargets.length ? `${bulkTargets.length} / ${readingCandidates.length} bài đọc đang chờ duyệt.` : "Tất cả bài đọc đã có kết quả duyệt."} Dùng đúng khai báo chuyên môn, căn cứ, quyền sử dụng và các ô đã chọn ở phiếu phía trên; mỗi bài ghi một kết quả riêng dưới tài khoản của bạn.</p>
+          {picturedPending > 0 && <p>{picturedPending} bài có hình giảng viên tải lên không nằm trong lượt duyệt hàng loạt: mở từng bài để xem hình rồi duyệt.</p>}
+          <p>{bulkTargets.length ? `${bulkTargets.length} / ${readingCandidates.length} bài đọc đang chờ duyệt.` : picturedPending ? "Không còn bài nào duyệt hàng loạt được." : "Tất cả bài đọc đã có kết quả duyệt."} Dùng đúng khai báo chuyên môn, căn cứ, quyền sử dụng và các ô đã chọn ở phiếu phía trên; mỗi bài ghi một kết quả riêng dưới tài khoản của bạn.</p>
           {!bulkReady && bulkTargets.length > 0 && <p><small>Cần điền đủ ba mục khai báo và chọn mọi tiêu chí (trừ audio và thời lượng thực hành, chỉ áp dụng cho buổi tập).</small></p>}
           {!bulkConfirm ? <button type="button" className="owner-primary" disabled={busy || uncertain || !bulkReady || !bulkTargets.length} onClick={() => setBulkConfirm(true)}>Duyệt tất cả bài đọc đang chờ ({bulkTargets.length})</button>
             : <div role="alertdialog" aria-label="Xác nhận duyệt hàng loạt"><p><strong>Bạn xác nhận duyệt {bulkTargets.length} bài đọc bằng khai báo ở trên?</strong> Đây là quyết định của bạn với tư cách người chịu trách nhiệm; bài vẫn chưa hiển thị cho học viên.</p><button type="button" className="owner-primary" disabled={busy} onClick={() => { void bulkApprove(); }}>Xác nhận duyệt {bulkTargets.length} bài</button> <button type="button" disabled={busy} onClick={() => setBulkConfirm(false)}>Chưa duyệt</button></div>}

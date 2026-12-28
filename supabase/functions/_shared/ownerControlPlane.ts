@@ -6,6 +6,7 @@ import { AI_PROVIDER_IDS } from "./aiProviders/registry.ts";
 import type { AiFetch } from "./aiProviders/types.ts";
 import { handleContentReview } from "./contentReview.ts";
 import { handleContentWorkspace } from "./contentWorkspace.ts";
+import { handleReadingImages } from "./readingImages.ts";
 import { guardMediaAgreement, MEDIA_AGREEMENT_REQUIRED_BODY } from "./teacherMediaAgreement.ts";
 import { handleTeacherProfile } from "./teacherProfile.ts";
 import { handleTeacherCertificates } from "./teacherCertificates.ts";
@@ -47,8 +48,8 @@ export type OwnerControlPlaneClients = {
           error: unknown | null;
         }>;
         copy?(from: string, to: string, options?: { destinationBucket?: string }): PromiseLike<{ data: unknown; error: { message?: string; statusCode?: string | number } | null }>;
-        upload?(path: string, body: string, options: { contentType: string; cacheControl: string; upsert: boolean }): PromiseLike<{ data: unknown; error: { message?: string; statusCode?: string | number } | null }>;
-        download?(path: string): PromiseLike<{ data: { text(): Promise<string> } | null; error: { message?: string; statusCode?: string | number } | null }>;
+        upload?(path: string, body: string | Uint8Array, options: { contentType: string; cacheControl: string; upsert: boolean }): PromiseLike<{ data: unknown; error: { message?: string; statusCode?: string | number } | null }>;
+        download?(path: string): PromiseLike<{ data: { text(): Promise<string>; arrayBuffer?(): Promise<ArrayBuffer> } | null; error: { message?: string; statusCode?: string | number } | null }>;
         remove?(paths: string[]): PromiseLike<{ data: unknown; error: { message?: string; statusCode?: string | number } | null }>;
         // Private teacher files (wave B): a one-time signed upload URL and the metadata Storage recorded for an uploaded file.
         createSignedUploadUrl?(path: string): PromiseLike<{ data: { signedUrl: string; token: string; path: string } | null; error: { message?: string; statusCode?: string | number } | null }>;
@@ -138,6 +139,10 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
       // Versioned content store: actors are verified inside the RPCs (Owner or an active teacher), so this runs before the review queue read.
       const workspace = await handleContentWorkspace(payload, identity.user.id, server);
       if (workspace) return reply(workspace);
+
+      // Images in a teacher's reading lesson (board BD-6): upload, server-side check and 5-minute viewing links.
+      const readingImages = await handleReadingImages(payload, identity.user.id, server);
+      if (readingImages) return reply(readingImages);
 
       // Teacher profiles (wave B): the teacher's own profile and the Owner's decision; actors are re-checked inside the RPCs.
       const profile = await handleTeacherProfile(payload, identity.user.id, server);

@@ -1,11 +1,11 @@
 import { publicStorageBase } from "../backend/supabase";
 import { timeoutSignal } from "../compat";
 import { dropLesson, hasKeptLessons, keepLesson, keepList, keptLesson, keptList } from "./readingOffline";
-import type { Manifest, ManifestUnit, PublishedImage, PublishedStep, PublishedUnit } from "../../supabase/functions/_shared/readingPublication";
+import type { Manifest, ManifestUnit, PublishedImage, PublishedStep, PublishedUnit, PublishedUpload } from "../../supabase/functions/_shared/readingPublication";
 
 // Learner reading library. Everything here comes from public files the server wrote after a reviewer switched a unit
 // on; nothing is bundled with the app and no sign-in is needed. Every value is checked before it is used.
-export type { ManifestUnit, PublishedUnit, PublishedStep, PublishedImage };
+export type { ManifestUnit, PublishedUnit, PublishedStep, PublishedImage, PublishedUpload };
 // `offline` and `savedAt` mark what came from this device because the network gave no answer.
 export type ManifestRead = { status: "ok"; units: ManifestUnit[]; offline?: true } | { status: "empty" } | { status: "unavailable" };
 export type UnitRead = { status: "ok"; unit: PublishedUnit; savedAt?: string } | { status: "gone" } | { status: "offline" } | { status: "unavailable" };
@@ -19,9 +19,9 @@ const optionalText = (value: unknown, max: number) => value === undefined || tex
 const textList = (value: unknown, max: number): value is string[] => Array.isArray(value) && value.length <= 20 && value.every(item => text(item, max));
 
 function base(): string | null { return publicStorageBase(BUCKET); }
-export const readingImageUrl = (hash: string): string | null => {
+export const readingImageUrl = (hash: string, extension: "webp" | "jpg" = "webp"): string | null => {
   const root = base();
-  return root && sha.test(hash) ? `${root}/${hash}.webp` : null;
+  return root && sha.test(hash) ? `${root}/${hash}.${extension}` : null;
 };
 
 function parseManifest(data: unknown): ManifestUnit[] | null {
@@ -31,7 +31,7 @@ function parseManifest(data: unknown): ManifestUnit[] | null {
     if (!plain(item) || !text(item.id, 80) || !slug.test(item.id) || !text(item.version, 64) || !sha.test(item.version) || !text(item.title, 200)
       || !Number.isInteger(item.steps) || Number(item.steps) < 1 || Number(item.steps) > 20 || !["complete", "none", "partial"].includes(item.images as string)
       || item.path !== `units/${item.id}/${item.version}.json`) return null;
-    units.push({ id: item.id, version: item.version, title: item.title, steps: Number(item.steps), images: item.images as ManifestUnit["images"], imageHashes: [], path: item.path as string });
+    units.push({ id: item.id, version: item.version, title: item.title, steps: Number(item.steps), images: (item.coverage === "complete" || item.coverage === "partial" ? item.coverage : item.images) as ManifestUnit["images"], imageHashes: [], path: item.path as string });
   }
   return units;
 }
@@ -40,6 +40,12 @@ function parseImage(value: unknown): PublishedImage | null {
   if (!plain(value) || !text(value.sha256, 64) || !sha.test(value.sha256) || !Number.isInteger(value.width) || !Number.isInteger(value.height)
     || Number(value.width) < 1 || Number(value.width) > 4000 || Number(value.height) < 1 || Number(value.height) > 4000 || !text(value.alt, 600) || !optionalText(value.caption, 400)) return null;
   return { sha256: value.sha256, width: Number(value.width), height: Number(value.height), alt: value.alt, ...(value.caption ? { caption: value.caption as string } : {}) };
+}
+
+// A picture the teacher uploaded; `ai` is the label readers must see.
+function parseUpload(value: unknown): PublishedUpload | null {
+  const image = parseImage(value);
+  return image && plain(value) ? { ...image, ...(value.ai === true ? { ai: true as const } : {}) } : null;
 }
 
 function parseUnit(data: unknown, expect: ManifestUnit): PublishedUnit | null {
@@ -52,7 +58,10 @@ function parseUnit(data: unknown, expect: ManifestUnit): PublishedUnit | null {
       || !optionalText(raw.alternative, 1200) || !optionalText(raw.stopCue, 1200) || !Array.isArray(raw.images) || raw.images.length > 4) return null;
     const images = raw.images.map(parseImage);
     if (images.some(image => image === null)) return null;
-    steps.push({ id: raw.id, order: Number(raw.order), title: raw.title, body: raw.body, ...(raw.detail ? { detail: raw.detail as string } : {}), ...(raw.alternative ? { alternative: raw.alternative as string } : {}), ...(raw.stopCue ? { stopCue: raw.stopCue as string } : {}), images: images as PublishedImage[] });
+    if (raw.uploads !== undefined && (!Array.isArray(raw.uploads) || raw.uploads.length > 4)) return null;
+    const uploads = ((raw.uploads ?? []) as unknown[]).map(parseUpload);
+    if (uploads.some(image => image === null)) return null;
+    steps.push({ id: raw.id, order: Number(raw.order), title: raw.title, body: raw.body, ...(raw.detail ? { detail: raw.detail as string } : {}), ...(raw.alternative ? { alternative: raw.alternative as string } : {}), ...(raw.stopCue ? { stopCue: raw.stopCue as string } : {}), images: images as PublishedImage[], ...(uploads.length ? { uploads: uploads as PublishedUpload[] } : {}) });
   }
   return {
     v: 1, id: data.id as string, version: data.version as string, title: data.title, locale: data.locale,

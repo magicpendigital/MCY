@@ -14,7 +14,7 @@ export function fittedSize(width: number, height: number, maxEdge = certificateI
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-const loadImage = (file: File) => new Promise<HTMLImageElement>((resolve, reject) => {
+export const loadImage = (file: Blob) => new Promise<HTMLImageElement>((resolve, reject) => {
   const url = URL.createObjectURL(file);
   const image = new Image();
   image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
