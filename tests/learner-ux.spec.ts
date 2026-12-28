@@ -410,9 +410,9 @@ test("critical lesson art loads promptly while secondary images stay deferred", 
   await expect(welcomePhoto).toHaveAttribute("loading", "eager");
   await expect(welcomePhoto).toHaveAttribute("fetchpriority", "high");
   await expect(welcomePhoto).toHaveAttribute("decoding", "async");
-  await expect(welcomePhoto).toHaveAttribute("srcset", /welcome-portrait-512\.webp 512w, \/assets\/welcome-portrait-1024\.webp 1024w/);
+  await expect(welcomePhoto).toHaveAttribute("srcset", /welcome-teacher-512\.webp 512w, \/assets\/welcome-teacher-1024\.webp 1024w/);
   await expect.poll(() => welcomePhoto.evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
-  expect(await welcomePhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/welcome-portrait-512\.webp$/);
+  expect(await welcomePhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/welcome-teacher-512\.webp$/);
 
   await openGuestCheckin(page);
   const bodyMap = page.locator(".mcy-checkin-illustration .mcy-body-art img");
@@ -439,10 +439,10 @@ test("critical lesson art loads promptly while secondary images stay deferred", 
   const homePhoto = page.locator("[data-testid='flow-current'] .mcy-home-photo img");
   await expect(homePhoto).toHaveAttribute("loading", "lazy");
   await expect(homePhoto).toHaveAttribute("decoding", "async");
-  await expect(homePhoto).toHaveAttribute("src", "/assets/today-neck-stretch-1200.webp");
-  await expect(homePhoto).toHaveAttribute("srcset", /today-neck-stretch-600\.webp 600w, \/assets\/today-neck-stretch-1200\.webp 1200w/);
+  await expect(homePhoto).toHaveAttribute("src", "/assets/home-teacher-1200.webp");
+  await expect(homePhoto).toHaveAttribute("srcset", /home-teacher-600\.webp 600w, \/assets\/home-teacher-1200\.webp 1200w/);
   await expect.poll(() => homePhoto.evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
-  expect(await homePhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/today-neck-stretch-600\.webp$/);
+  expect(await homePhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/home-teacher-600\.webp$/);
 });
 
 test("responsive WebP candidates select higher-resolution assets on high-density displays", async ({ browser }) => {
@@ -451,7 +451,7 @@ test("responsive WebP candidates select higher-resolution assets on high-density
     await page.goto("/?mode=web");
     const welcomePhoto = page.locator(".mcy-welcome-photo");
     await expect.poll(() => welcomePhoto.evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
-    expect(await welcomePhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/welcome-portrait-1024\.webp$/);
+    expect(await welcomePhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/welcome-teacher-1024\.webp$/);
 
     await openGuestCheckin(page);
     const bodyMap = page.locator(".mcy-checkin-illustration .mcy-body-art img");
@@ -463,7 +463,7 @@ test("responsive WebP candidates select higher-resolution assets on high-density
     const homePhoto = page.locator("[data-testid='flow-current'] .mcy-home-photo img");
     await homePhoto.scrollIntoViewIfNeeded();
     await expect.poll(() => homePhoto.evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
-    expect(await homePhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/today-neck-stretch-1200\.webp$/);
+    expect(await homePhoto.evaluate(image => (image as HTMLImageElement).currentSrc)).toMatch(/home-teacher-1200\.webp$/);
   } finally {
     await page.close();
   }
