@@ -145,7 +145,7 @@ Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên m
 - [ ] 2e Owner thử "Bài đọc mới" và "Bỏ nháp" trên web
 - [x] 3 PR A: màn "Bài đọc mới" và "Bỏ nháp" của giảng viên
 - [x] 3b Nút "Xóa hẳn" ở màn Owner theo BD-7 (Owner duyệt 27/12: “Duyệt bản vẽ BD-7”); test với máy chủ giả, chưa thử bằng tài khoản thật
-- [x] 4 PR B: bảng hình và đường tải lên (mã viết 28/12, diễn tập 11/11; migration `20261228021500` CHƯA áp, Edge CHƯA triển khai)
+- [x] 4 PR B: bảng hình và đường tải lên (mã viết 28/12, diễn tập 11/11; migration `20261228100409` đã áp lên staging 28/12 theo lệnh Owner, đọc lại: 18 hàm khớp mã trong máy, RLS bật, không vai nào đọc được bảng, công tắc tắt, số bài không đổi (87 bài, 154 bản); Edge CHƯA triển khai)
 - [x] 5 PR B: màn thêm hình, Owner duyệt hình, nhãn AI, dọn mồ côi (rà độc lập 28/12, đã sửa 7 lỗi; kiểm với máy chủ giả, công tắc `teacher_reading_images` tắt)
 - [ ] 6 Đo thật
 - [ ] 7 Áp, triển khai, gộp theo lệnh Owner

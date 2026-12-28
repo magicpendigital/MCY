@@ -1,4 +1,4 @@
-// Replays the staging chain through 20261227171802_teacher_reading_new.sql, then 20261228021500_reading_images.sql, with
+// Replays the staging chain through 20261227171802_teacher_reading_new.sql, then 20261228100409_reading_images.sql, with
 // fictional users. Checks: the switch (off by default), who may upload, what a lesson version may name, what sending needs, that
 // dropping and removing a lesson take its images with it, the orphan sweep, grants, RLS and the drift guards.
 // Supplements, and is not, live Supabase evidence (no real Storage here). Needs @electric-sql/pglite (MCY_PGLITE_MODULE_PATH).
@@ -10,7 +10,7 @@ const { lc3Db } = require('./support/lc3d-chain.cjs');
 const later = ['20261211190055_lc3d_owner_teacher_content_list.sql', '20261211190157_lc3d_transfer_reading_units_and_byline_flag.sql',
   '20261212122817_lc3d_content_list_leaver_id.sql', '20261213015031_content_list_labels_missing.sql', '20261214074758_chut_lesson_pool.sql',
   '20261222024433_teacher_media_agreement.sql', '20261226083959_reading_web_publication.sql', '20261227171802_teacher_reading_new.sql'];
-const candidate = '20261228021500_reading_images.sql';
+const candidate = '20261228100409_reading_images.sql';
 const O = '9a000000-0000-4000-8000-000000000001', T = '9a000000-0000-4000-8000-000000000002', U = '9a000000-0000-4000-8000-000000000003',
   L = '9a000000-0000-4000-8000-000000000004';
 
