@@ -10,7 +10,7 @@ const lesson={youtubeId:'AAAAAAAAAAA',summary:'Fictional summary',durationLabel:
 function harness(options={}) {
   const calls=[];
   const handler=createOwnerControlPlaneHandler({
-    env:key=>key==='SUPABASE_URL'?'https://mhumbczqrzutdnraafhs.supabase.co':options.env?.[key],
+    env:key=>key==='SUPABASE_URL'?'https://mhumbczqrzutdnraafhs.supabase.co':undefined,
     clients:()=>({user:{auth:{getUser:async()=>({data:{user:options.identity===false?null:{id:actor,email_confirmed_at:'2026-10-01'}},error:null})}},server:{rpc:async(name,args)=>{calls.push({name,args});if(options.throwWrite)throw new Error('private failure must not leak');const out=typeof options.rpc==='function'?options.rpc(name,args,calls.length):options.rpc;return out??{data:{item_id:'video-0123456789abcdef',seq:1,content_hash:'a'.repeat(64),unchanged:false},error:null};}}}),
     readModels:async()=>{throw new Error('Content must not call provider');},readJson:(r)=>r.json(),isBodyTooLarge:()=>false,isBodyTimeout:()=>false
   });
@@ -224,7 +224,7 @@ test('save_content for a reading unit needs an existing item, reads the previous
   const ok=baseUnit();ok.steps[0].body='Nội dung mới do giảng viên viết';
   const h=harness({rpc});const r=await h.run(readingSave(ok));
   assert.deepEqual([r.status,h.calls.map(c=>c.name),h.calls[0].args.p_seq,h.calls[1].args.p_kind],[200,['mcy_content_read_version','mcy_content_save_version'],null,'reading_unit']);
-  const create=harness({rpc});assert.equal((await create.run(createBody())).status,403,'the switch is off by default');assert.equal(create.calls.length,0);
+  const create=harness({rpc});assert.equal((await create.run(readingSave(ok,{itemId:undefined}))).status,400);assert.equal(create.calls.length,0);
   const lockedUnit=baseUnit();lockedUnit.media=[];const l=harness({rpc});const lr=await l.run(readingSave(lockedUnit));assert.deepEqual([lr.status,lr.body.error,l.calls.map(c=>c.name)],[400,'invalid_content',['mcy_content_read_version']]);
   const invalid=baseUnit();invalid.steps[0].body='<script>';const iv=harness({rpc});assert.equal((await iv.run(readingSave(invalid))).status,400);assert.equal(iv.calls.length,0);
   const denied=harness({rpc:name=>name==='mcy_content_read_version'?{data:null,error:{code:'42501',message:'Private detail'}}:undefined});const d=await denied.run(readingSave(ok));assert.deepEqual([d.status,d.body.error],[403,'content_access_required']);assert.deepEqual(denied.calls.map(c=>c.name),['mcy_content_read_version']);
@@ -266,59 +266,64 @@ test('read_expert_review is Owner data: validated, actor from the token, rows on
   const unauth = harness({ identity: false }); assert.equal((await unauth.run({ action: 'read_expert_review', itemId: 'course-neck' }, false)).status, 401);
 });
 
-// PR A of plan 2026-12-26-bai-doc-moi-giang-vien: a teacher creates a reading unit (text only), discards a draft; the Owner purges.
-function draft(){return {title:'Bài đọc thử',intro:'Giới thiệu ngắn',stopGuidance:'Dừng lại nếu thấy đau',steps:[{id:'step-1',order:1,title:'Bước một',body:'Thở đều và nhẹ nhàng.'}]};}
-function createBody(patch={},unit=draft()){return {action:'save_content',kind:'reading_unit',title:unit.title,payload:unit,expectedSeq:0,...patch};}
-const ENV={MCY_TEACHER_NEW_READING_ENABLED:'true'};
-test('a new reading unit needs the Edge switch, text only, and the server adds identity, language and an empty media list',async()=>{
-  const off=harness();assert.deepEqual([(await off.run(createBody())).status,off.calls.length],[403,0]);
-  const wrong=harness({env:{MCY_TEACHER_NEW_READING_ENABLED:'yes'}});assert.equal((await wrong.run(createBody())).status,403);
-  const h=harness({env:ENV,rpc:name=>name==='mcy_content_save_version'?{data:{item_id:'reading-0123456789abcdef',seq:1,kind:'reading_unit'},error:null}:undefined});
-  const r=await h.run(createBody());
-  assert.equal(r.status,200);assert.deepEqual(h.calls.map(c=>c.name),['mcy_content_save_version']);
-  const a=h.calls[0].args;
-  assert.deepEqual([a.p_actor_id,a.p_item_id,a.p_expected_seq,a.p_kind],[actor,null,0,'reading_unit']);
-  assert.match(a.p_payload.unitId,/^reading-[0-9a-f]{16}$/);
-  assert.deepEqual([a.p_payload.revision,a.p_payload.locale,a.p_payload.productionStatus,a.p_payload.media],['r1','vi-VN','media_draft',[]]);
-  assert.equal(validReadingUnit(a.p_payload),true);
-  // Whatever the client claims about identity or media is dropped or refused, never stored.
-  const sneaky=draft();sneaky.steps[0].mediaIds=['m1'];sneaky.steps[0].entry='tư thế';sneaky.steps[0].exit='tư thế';
-  const s=harness({env:ENV,rpc:name=>name==='mcy_content_save_version'?{data:{item_id:'reading-0123456789abcdef',seq:1},error:null}:undefined});
-  assert.equal((await s.run(createBody({},sneaky))).status,200);
-  assert.deepEqual(Object.keys(s.calls[0].args.p_payload.steps[0]).sort(),['body','id','order','title']);
-  const withId={...draft(),unitId:'reading-cobra',media:[{id:'x'}]};
-  const forged=harness({env:ENV,rpc:name=>name==='mcy_content_save_version'?{data:{item_id:'reading-0123456789abcdef',seq:1},error:null}:undefined});
-  await forged.run(createBody({},withId));
-  assert.ok(forged.calls.length===0||(forged.calls[0].args.p_payload.unitId!=='reading-cobra'&&forged.calls[0].args.p_payload.media.length===0));
+// Board BD-5/BD-6 (26/12): a teacher's new reading lesson, dropping never sent drafts, and the Owner's delete.
+const requestId = '66000000-0000-4000-8000-000000000001';
+const newUnit = (patch = {}) => ({ title: 'Bài thử', stopGuidance: 'Dừng khi đau.', steps: [{ id: 's1', order: 1, title: 'Bước một', body: 'Ngồi thẳng.' }], ...patch });
+const createReading = (patch = {}) => ({ action: 'create_reading_unit', title: ' Bài thử ', payload: newUnit(), requestId, ...patch });
+
+test('create_reading_unit sends only the text, the trimmed title and the request id for the verified actor', async () => {
+  const h = harness({ rpc: { data: { item_id: 'reading-0123456789abcdef', seq: 1, status: 'draft' }, error: null } });
+  const r = await h.run(createReading());
+  assert.equal(r.status, 200);
+  assert.deepEqual(h.calls, [{ name: 'mcy_reading_unit_create', args: { p_actor_id: actor, p_title: 'Bài thử', p_payload: newUnit(), p_request_id: requestId } }]);
+  assert.equal(r.body.receipt.item_id, 'reading-0123456789abcdef');
 });
-test('a new reading unit is refused before any database call when it is not well-formed',async()=>{
-  const bad=[createBody({expectedSeq:1}),createBody({title:' '}),createBody({title:'Khác tiêu đề'}),createBody({},{...draft(),stopGuidance:''}),createBody({},{...draft(),steps:[]}),
-    createBody({},{...draft(),steps:[{id:'step-1',order:2,title:'t',body:'b'}]}),createBody({},{...draft(),intro:'<b>x</b>'}),createBody({},{...draft(),intro:'Xem https://example.invalid'}),
-    createBody({},{...draft(),steps:[{id:'Bad Id',order:1,title:'t',body:'b'}]}),createBody({payload:[]}),createBody({payload:'x'}),createBody({},{...draft(),steps:Array.from({length:41},(_,i)=>({id:`s${i}`,order:i+1,title:'t',body:'b'}))}),
-    createBody({actorId:actor}),createBody({itemId:null,expectedSeq:2})];
-  for(const body of bad){const h=harness({env:ENV});const r=await h.run(body);assert.ok([400,403].includes(r.status),JSON.stringify(body).slice(0,120));assert.equal(h.calls.length,0,JSON.stringify(body).slice(0,120));}
+
+test('create_reading_unit refuses identity, media, links and incomplete text before any call', async () => {
+  const bad = [
+    createReading({ title: '   ' }), createReading({ requestId: 'nope' }), createReading({ itemId: 'reading-x' }),
+    createReading({ payload: newUnit({ unitId: 'reading-x' }) }), createReading({ payload: newUnit({ media: [] }) }),
+    createReading({ payload: newUnit({ locale: 'en' }) }), createReading({ payload: newUnit({ productionStatus: 'ok' }) }),
+    createReading({ payload: newUnit({ stopGuidance: '' }) }), createReading({ payload: newUnit({ steps: [] }) }),
+    createReading({ payload: newUnit({ steps: [{ id: 's1', order: 1, title: 'Bước', body: 'Chữ', mediaIds: [] }] }) }),
+    createReading({ payload: newUnit({ steps: [{ id: 's1', order: 1, title: 'Bước', body: 'Xem https://vi-du.test' }] }) }),
+    createReading({ payload: newUnit({ intro: '<b>đậm</b>' }) }),
+    createReading({ title: '<b>đậm</b>' }), createReading({ title: 'Xem www.vi-du.test' }),
+    // under 20000 characters, but over the 24000 bytes the database stores
+    createReading({ payload: newUnit({ steps: Array.from({ length: 8 }, (_, n) => ({ id: `s${n}`, order: n + 1, title: 'Bước', body: 'ữ'.repeat(1100) })) }) }),
+  ];
+  for (const body of bad) { const h = harness(); const r = await h.run(body); assert.equal(r.status, 400, JSON.stringify(body)); assert.equal(h.calls.length, 0); }
 });
-test('discard_draft, discard_preview and purge_content validate, send the verified actor and map refusals to stable codes',async()=>{
-  for(const body of [{action:'discard_draft'},{action:'discard_draft',itemId:'Bad Id',expectedSeq:1},{action:'discard_draft',itemId:'reading-x',expectedSeq:0},{action:'discard_draft',itemId:'reading-x',expectedSeq:'1'},{action:'discard_draft',itemId:'reading-x',expectedSeq:1,actorId:actor},
-    {action:'discard_preview'},{action:'discard_preview',itemId:'Bad Id'},{action:'discard_preview',itemId:'reading-x',extra:1},{action:'purge_content'},{action:'purge_content',itemId:'Bad Id'},{action:'purge_content',itemId:'reading-x',expectedSeq:1}]){
-    const h=harness();assert.deepEqual([(await h.run(body)).status,h.calls.length],[400,0],JSON.stringify(body));
-  }
-  const d=harness({rpc:{data:{item_id:'reading-x',versions_removed:2,removed_item:true,latest_seq:0},error:null}});
-  const dr=await d.run({action:'discard_draft',itemId:'reading-x',expectedSeq:2});
-  assert.deepEqual([dr.status,d.calls[0].name,d.calls[0].args,dr.body.receipt.removed_item],[200,'mcy_content_discard_draft',{p_actor_id:actor,p_item_id:'reading-x',p_expected_seq:2},true]);
-  const p=harness({rpc:{data:{item_id:'reading-x',latest_seq:2,sent_seq:0,drafts:2,removes_item:true},error:null}});
-  const pr=await p.run({action:'discard_preview',itemId:'reading-x'});assert.deepEqual([pr.status,p.calls[0].name,pr.body.preview.drafts],[200,'mcy_content_discard_preview',2]);
-  const u=harness({rpc:{data:{item_id:'reading-x',versions_removed:1},error:null}});
-  const ur=await u.run({action:'purge_content',itemId:'reading-x'});assert.deepEqual([ur.status,u.calls[0].name,u.calls[0].args,ur.body.receipt.versions_removed],[200,'mcy_content_purge',{p_actor_id:actor,p_item_id:'reading-x'},1]);
-  const cases=[[{code:'PT409',message:'content_conflict'},409,'content_conflict'],[{code:'PT409',message:'content_has_history'},409,'content_has_history'],[{code:'PT409',message:'content_was_shown'},409,'content_was_shown'],
-    [{code:'22023',message:'content_not_draft'},409,'content_not_draft'],[{code:'22023',message:'content_item_not_found'},404,'content_item_not_found'],[{code:'22023',message:'content_kind_mismatch'},400,'invalid_content'],
-    [{code:'42501',message:'owner_access_required'},403,'owner_access_required'],[{code:'42501',message:'content_access_required'},403,'content_access_required'],[{code:'PT429',message:'content_limit_reached'},429,'content_limit_reached'],
-    [{code:'XX000',message:'Private detail'},503,'content_result_uncertain']];
-  for(const [error,status,code] of cases)for(const body of [{action:'discard_draft',itemId:'reading-x',expectedSeq:1},{action:'purge_content',itemId:'reading-x'}]){
-    const h=harness({rpc:{data:null,error}});const x=await h.run(body);assert.deepEqual([x.status,x.body.error],[status,code],code);assert.ok(!JSON.stringify(x.body).includes('Private detail'));
+
+test('the new reading actions map refusals to stable codes and never leak details', async () => {
+  const cases = [
+    [createReading(), { code: '42501', message: 'reading_create_disabled' }, 403, 'reading_create_disabled'],
+    [createReading(), { code: 'PT429', message: 'reading_unit_limit_reached' }, 429, 'reading_unit_limit_reached'],
+    [createReading(), { code: 'PT429', message: 'content_limit_reached' }, 429, 'content_limit_reached'],
+    [{ action: 'discard_draft', itemId: 'reading-x', expectedSeq: 2 }, { code: '22023', message: 'draft_already_sent' }, 409, 'draft_already_sent'],
+    [{ action: 'discard_draft', itemId: 'reading-x', expectedSeq: 2 }, { code: 'PT409', message: 'content_conflict' }, 409, 'content_conflict'],
+    [{ action: 'delete_unshown_content', itemId: 'reading-x' }, { code: 'PT409', message: 'content_was_shown' }, 409, 'content_was_shown'],
+    [{ action: 'delete_unshown_content', itemId: 'reading-x' }, { code: '42501', message: 'owner_access_required' }, 403, 'owner_access_required'],
+    [{ action: 'reading_new_state' }, { code: 'XX000', message: 'Private detail' }, 503, 'content_result_uncertain'],
+  ];
+  for (const [body, error, status, code] of cases) {
+    const h = harness({ rpc: { data: null, error } }); const r = await h.run(body);
+    assert.deepEqual([r.status, r.body.error], [status, code], body.action); assert.ok(!JSON.stringify(r.body).includes('Private'));
   }
 });
-test('list_content reports whether the new-reading switch is on, and nothing else about the environment',async()=>{
-  const on=harness({env:ENV,rpc:{data:{role:'teacher',items:[]},error:null}});assert.equal((await on.run({action:'list_content'})).body.newReadingEnabled,true);
-  const off=harness({rpc:{data:{role:'teacher',items:[]},error:null}});assert.equal((await off.run({action:'list_content'})).body.newReadingEnabled,false);
+
+test('reading_new_state, discard_draft and delete_unshown_content validate and send the verified actor', async () => {
+  const state = harness({ rpc: { data: { allowed: false }, error: null } });
+  assert.deepEqual((await state.run({ action: 'reading_new_state' })).body, { allowed: false });
+  assert.deepEqual(state.calls, [{ name: 'mcy_reading_create_state', args: { p_actor_id: actor } }]);
+  const drop = harness({ rpc: { data: { item_id: 'reading-x', removed_versions: 1, item_removed: true, latest_seq: 0 }, error: null } });
+  assert.equal((await drop.run({ action: 'discard_draft', itemId: 'reading-x', expectedSeq: 1 })).body.receipt.item_removed, true);
+  assert.deepEqual(drop.calls, [{ name: 'mcy_content_discard_draft', args: { p_actor_id: actor, p_item_id: 'reading-x', p_expected_seq: 1 } }]);
+  const gone = harness({ rpc: { data: { item_id: 'reading-x', removed_versions: 1, item_removed: true }, error: null } });
+  assert.equal((await gone.run({ action: 'delete_unshown_content', itemId: 'reading-x' })).status, 200);
+  assert.deepEqual(gone.calls, [{ name: 'mcy_content_delete_unshown', args: { p_actor_id: actor, p_item_id: 'reading-x' } }]);
+  for (const body of [{ action: 'discard_draft', itemId: 'Bad Id', expectedSeq: 1 }, { action: 'discard_draft', itemId: 'reading-x', expectedSeq: 0 },
+    { action: 'delete_unshown_content', itemId: 'Bad Id' }, { action: 'reading_new_state', itemId: 'reading-x' }]) {
+    const h = harness(); assert.equal((await h.run(body)).status, 400, JSON.stringify(body)); assert.equal(h.calls.length, 0);
+  }
 });

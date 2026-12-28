@@ -157,6 +157,7 @@ export function isMediaAgreementRequired(error: { code?: string; message?: strin
 const SELF_WRITES = new Set([
   "save_draft", // teacher-control-plane: compose / save a lesson draft
   "save_content", "submit_content", // owner-control-plane content workspace: save a version, submit it for review
+  "create_reading_unit", // the same workspace: a teacher's new reading lesson (discard_draft is a removal and stays unguarded)
   "profile_save", "profile_submit", "profile_save_send", // "Hồ sơ của tôi" (read-only without part A, Owner 21/12)
   "portrait_begin", "portrait_finish", "certificate_begin", "certificate_finish",
   "certificate_redacted_begin", "certificate_redacted_finish",

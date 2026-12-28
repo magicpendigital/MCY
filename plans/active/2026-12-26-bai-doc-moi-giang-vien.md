@@ -1,12 +1,18 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Giảng viên tạo bài đọc mới, thêm hình, bỏ nháp
 
-Trạng thái: Owner duyệt phiếu 26/12 (“Duyệt và đẩy”); chưa có mã. Việc đẩy nhánh đã được Owner yêu cầu; áp migration, triển khai Edge, đổi bucket và gộp vẫn cần lệnh riêng. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-26-bai-doc-moi-giang-vien.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: Owner duyệt phiếu 26/12 (“Duyệt và đẩy”) và 4 sửa đổi cùng ngày (“Đúng, làm theo đề xuất”, mục 1a); PR A đã gộp (PR #37), migration và Edge đã lên staging 27/12, công tắc `teacher_reading_create` đã bật 27/12. Owner duyệt BD-7 ngày 27/12; màn “Xóa hẳn” đã gộp 27/12 (PR #41, `8659706`). Việc đẩy nhánh đã được Owner yêu cầu; áp migration, triển khai Edge, đổi bucket và gộp vẫn cần lệnh riêng. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-26-bai-doc-moi-giang-vien.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Trang bài đọc trên web đã có mã (PR 32 đã gộp `main` `d9231bb4`) nhưng web vẫn trống: giảng viên chỉ sửa được bài đọc có sẵn, chưa tạo được bài mới, và 14 bài cũ không có người soạn nên đang tắt. Phiếu này cho giảng viên **tạo bài đọc mới đứng tên mình**, **thêm hình vào bài**, và **bỏ nháp** (xóa thật khỏi hệ thống, kể cả tệp hình, để giải phóng kho). Bài vẫn đi đường cũ: giảng viên gửi, Owner duyệt, Owner bật trong ứng dụng, rồi bật lên web theo BD-3.
 
 Nguồn quyết định của Owner: 25/12 "Duyệt theo đề xuất" (bốn câu của trang bài đọc web); 26/12 câu 1 "Theo đề xuất" (màn soạn một trang), câu 2 "Làm cả hình.", câu 3 "Thêm nút bỏ nháp, và có thể xóa luôn khỏi hệ thống để giải phóng không gian lưu trữ trên server."; 26/12 "Duyệt theo đề xuất" cho BD-5, BD-6 và câu 4 đến 7 (xóa chỉ bản chưa từng gửi, Owner "Xóa hẳn" chỉ bài chưa từng hiện cho học viên, dọn tệp mồ côi sau 24 giờ, Owner duyệt từng hình cùng bản chữ, tối đa 4 hình mỗi bước, 12 hình mỗi bài, cạnh dài 1600 px, dưới 400 KB).
+
+### 1a. Sửa đổi Owner duyệt 26/12 (“Đúng, làm theo đề xuất”), thay chỗ nào khác phiếu gốc
+1. Đăng được cả ba loại hình (ảnh chụp, tranh vẽ, AI), Owner duyệt từng hình. Hàm đăng hiện chỉ nhận hình AI (`readingPublication.ts`), PR B phải sửa.
+2. Kho công khai `reading-published` nhận thêm JPEG: Safari iOS không mã hóa được WebP từ `canvas`. PR B tải JPEG, không phải WebP.
+3. "Lưu nháp" cũng cần tên bài, dấu hiệu dừng và ít nhất một bước có tên và nội dung (luật máy chủ đang dùng); BD-5 đã sửa chữ.
+4. Làm phần chữ (PR A) trước; đưa bài đầu tiên lên web dạng "chỉ chữ" không chờ hình.
 
 ## 2. Tiêu chí xong
 - Giảng viên đã kích hoạt thấy nút "Bài đọc mới", soạn trên một trang (tên bài, mở đầu, dành cho ai, chuẩn bị, dấu hiệu dừng bắt buộc, ít nhất một bước), "Lưu nháp" và "Lưu và gửi Owner duyệt" chạy; người soạn lấy từ hồ sơ đã kích hoạt, không gõ tay; mã bài do máy chủ cấp.
@@ -19,7 +25,7 @@ Nguồn quyết định của Owner: 25/12 "Duyệt theo đề xuất" (bốn c�
 
 ## 3. Phạm vi sửa
 - Staff (giảng viên và Owner): `src/staff/ReadingEditor.tsx` (dùng lại cho "bài mới"), `src/staff/TeacherContentPanel.tsx`, màn Owner duyệt bài (`src/staff/ContentReviewPanel.tsx`, `ContentHubPanel.tsx`), thêm màn tải và xem hình trong bài; `src/library/readingPublicationApi.ts` nếu manifest cần tên hình.
-- Backend: một migration mới sau `20261226083959` (mở tạo bài đọc cho giảng viên, hàm bỏ nháp, hàm "xóa hẳn" cho Owner, bảng hình trong bài, hàm dọn mồ côi); `supabase/functions/_shared/contentWorkspace.ts`, `contentWorkspaceContract.ts` (cho phép sửa danh sách hình trong bài mới, hiện đang khóa); Edge `teacher-control-plane`, `owner-control-plane`, có thể một hàm dọn định kỳ; bucket `teacher-private` (thêm WebP, hạ giới hạn cỡ cho hình bài) theo mẫu ảnh chân dung (`teacherPortraits.ts`).
+- Backend: một migration mới sau `20261226083959` (mở tạo bài đọc cho giảng viên, hàm bỏ nháp, hàm "xóa hẳn" cho Owner, bảng hình trong bài, hàm dọn mồ côi); `supabase/functions/_shared/contentWorkspace.ts`, `contentWorkspaceContract.ts` (cho phép sửa danh sách hình trong bài mới, hiện đang khóa); Edge `teacher-control-plane`, `owner-control-plane`, có thể một hàm dọn định kỳ; bucket `teacher-private` (đã nhận JPEG; hạ giới hạn cỡ cho hình bài) và `reading-published` (thêm JPEG) theo mẫu ảnh chân dung (`teacherPortraits.ts`).
 - Tests: `tests/*.test.mjs`, `tests/*-rehearsal.cjs`, một spec Playwright; thêm vào danh sách `unit` trong `scripts/run-suite.mjs`.
 - Mức rủi ro cao nhất: **R3** theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì migration, quyền tạo nội dung, lối xóa hẹp qua khóa bảo vệ lịch sử và kho tệp mới.
 - Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): canvas "Một chút yoga — hiện trạng, phân tích và đề xuất", trang "Trang bài đọc trên web", BD-5 và BD-6, Owner duyệt 26/12 ("Duyệt theo đề xuất").
@@ -62,13 +68,22 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 ## 8. Các bước
 | Bước | Nội dung | Ai làm (agent/mca) | Cỡ |
 |---|---|---|---|
-| 1 | Đọc lại quyền hiệu lực của migration trang web; đổi tên tệp migration về phiên bản remote `20261226083959`; màn thỏa thuận thật do Owner thử | agent | S |
+| 1 | Thử màn thỏa thuận thật (CHƯA CHẠY). Quyền hiệu lực đã đọc lại ngay sau khi áp và tệp migration đã đổi tên `20261226083959` (PR 35) | agent | S |
 | 2 | PR A: migration + hàm máy chủ cho **tạo bài** và **bỏ nháp** (+ "Xóa hẳn" của Owner, nhật ký), rehearsal PGlite | agent | L |
 | 3 | PR A: màn "Bài đọc mới", nút "Bỏ nháp", hộp xác nhận, trạng thái, test | agent | M |
-| 4 | PR B: bảng hình trong bài, đường tải lên kho riêng, bucket (WebP, cỡ), rehearsal | agent | L |
+| 4 | PR B: bảng hình trong bài, đường tải lên kho riêng, bucket công khai nhận JPEG, cỡ, rehearsal | agent | L |
 | 5 | PR B: màn thêm hình, màn Owner xem và duyệt hình, sao sang kho công khai, nhãn AI trên ứng dụng và web, lượt dọn mồ côi | agent | L |
 | 6 | Đo thật: tốc độ trang có hình, dung lượng kho trước và sau, hình trên điện thoại Android và iPhone cũ, TalkBack (CHƯA CHẠY cho tới khi làm) | Owner + agent | M |
 | 7 | Áp migration, triển khai Edge, gộp từng PR: mỗi việc cần lệnh riêng của Owner | Owner ra lệnh, agent làm | S |
+
+### Rà độc lập PR A (26/12)
+Đã sửa: chữ bài mới bị mất khi chuyển trang hoặc bấm “Đóng”; giới hạn độ dài theo byte; hộp “Bỏ nháp” nêu đúng bản đã gửi; không gọi bài đã gửi là nháp; bỏ nháp được bài Owner đã ẩn; tên bài chứa đường link bị từ chối; bản sửa bị trả về chữ cũ khi gửi lỗi (tìm thêm khi sửa).
+Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên một thẻ cũ mở sẵn của chính giảng viên đó có thể gửi chữ mới hơn chữ đang hiện trên thẻ. Owner vẫn duyệt đúng chữ đã gửi.
+
+### Khác với BD-5 (Owner cần xem, 26/12)
+- Ứng dụng có hai trang "Bài video của tôi" và "Bài đọc của tôi", không phải một danh sách chung; nút video giữ tên "Soạn bài mới", dòng bài không đổi thành "Bài đọc · bản N".
+- Màn "Bài đọc mới" có đủ các ô của màn "Sửa bài đọc" (hình vẽ lược Mục tiêu, Điều kiện, Chi tiết thêm).
+- Chữ chưa có trên bản vẽ: bước thiếu tên hoặc nội dung, mục dài quá giới hạn, công tắc đang tắt, hộp xác nhận khi chưa biết bản đã gửi, danh sách trống.
 
 ## 9. Cách thử
 1. Đăng nhập không gian giảng viên (giảng viên thử), vào "Bài của tôi", bấm "Bài đọc mới", điền tên và dấu hiệu dừng, thêm một bước, lưu nháp.
@@ -79,7 +94,8 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 
 ## 10. Lệnh kiểm
 - `npm run check:quick`
-- `npm run test:unit` (gồm rehearsal PGlite và handler Edge với `rpc` giả)
+- `npm run test:unit` (handler Edge với `rpc` giả)
+- `node --test tests/teacher-reading-new-rehearsal.cjs` (PGlite, chạy tay: [PGLITE_REHEARSALS](../../docs/quality/PGLITE_REHEARSALS.md))
 - `npm run check:ios15` trước khi đẩy
 - Spec Playwright cho màn soạn, hình và hộp "Bỏ nháp" (`npm run test:runtime`, hoặc chạy riêng spec)
 - Đo thật trên staging: CHƯA CHẠY cho tới bước 6; điện thoại iOS 15 và TalkBack chỉ ghi PASS khi Owner thử.
@@ -90,7 +106,7 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 - Hình có người khác nhận ra được: giảng viên tự xác nhận, Owner nhìn lại; đây không phải tư vấn pháp lý.
 - Thỏa thuận hình ảnh 0.2 chưa được rà pháp lý (đã ghi ở PLAN).
 - Trang web vẫn trống cho tới khi có bài của giảng viên được duyệt, bật và có người đồng ý phần B.
-- Đã thấy (đọc staging 26/12): migration trang web (`20261226083959`) và 4 hàm Edge đã có trên staging. Chưa kiểm: quyền hiệu lực của nó và màn thỏa thuận thật; migration của phiếu này nối tiếp sau nó.
+- Migration trang web (`20261226083959`) và 4 hàm Edge đã có trên staging, quyền hiệu lực đã đọc lại 26/12. Chưa thử màn thỏa thuận thật; migration của phiếu này nối tiếp sau nó.
 
 ## 12. Cần duyệt
 - Duyệt phiếu này (một phiếu, hai PR: A tạo bài và bỏ nháp, B hình).
@@ -100,9 +116,15 @@ Xét: giao diện (một trang, nút 44 px, hộp xác nhận), dữ liệu (xó
 
 ## Progress
 - [x] 1a Đọc staging 26/12 (chỉ đọc): migration trang web đã áp (`20261226083959`), 4 hàm Edge đã triển khai
-- [x] 1b Đọc lại quyền hiệu lực trên staging (26/12, chỉ đọc: PASS) và đổi tên tệp migration về `20261226083959`; **chưa thử màn thỏa thuận thật; PGlite chạy lại PASS 5/5; chưa gọi Edge không token (mạng chặn host)**
-- [x] 2 PR A: migration và hàm máy chủ (tạo bài, bỏ nháp, xóa hẳn): viết xong 27/12, PGlite PASS 5/5, Edge và test handler PASS; **chưa áp staging, chưa triển khai Edge**
-- [x] 3 PR A: màn "Bài đọc mới", "Bỏ nháp" và "Xóa hẳn" của Owner: viết xong 27/12, Playwright (nhóm teacher-content + content-hub) 40/40 PASS; chữ trên màn là **chữ nháp, chờ Owner duyệt**
+- [x] 1b Đọc lại quyền hiệu lực, đổi tên tệp migration (PR 35)
+- [ ] 1c Thử màn thỏa thuận thật
+- [x] 2 PR A: migration và hàm máy chủ (tạo bài, bỏ nháp, xóa hẳn); diễn tập 13/13; gộp qua PR #37 (27/12)
+- [x] 2b Migration `20261227171802_teacher_reading_new` đã áp staging 27/12 theo lệnh Owner; đọc lại: nội dung khớp tệp, 4 RPC chỉ `service_role` chạy được, công tắc tắt, số bài và bản không đổi
+- [x] 2c Edge đã triển khai 27/12 (Owner chạy lệnh): `owner-control-plane` v61, `teacher-control-plane` v21, `teacher-collaboration` v22; mã đang chạy khớp từng byte với `a7ae7da`, gọi không đăng nhập trả 401. Chưa gọi bằng tài khoản thật
+- [x] 2d Bật `teacher_reading_create` trên staging 27/12 theo lệnh Owner (version_no 2); đọc lại: 2 giảng viên được tạo bài, Owner thì không, số bài và bản không đổi
+- [ ] 2e Owner thử "Bài đọc mới" và "Bỏ nháp" trên web
+- [x] 3 PR A: màn "Bài đọc mới" và "Bỏ nháp" của giảng viên
+- [x] 3b Nút "Xóa hẳn" ở màn Owner theo BD-7 (Owner duyệt 27/12: “Duyệt bản vẽ BD-7”); test với máy chủ giả, chưa thử bằng tài khoản thật
 - [ ] 4 PR B: bảng hình và đường tải lên
 - [ ] 5 PR B: màn thêm hình, Owner duyệt hình, nhãn AI, dọn mồ côi
 - [ ] 6 Đo thật
