@@ -2,14 +2,16 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { ArrowRightIcon, ChevronDownIcon } from "@radix-ui/react-icons";
 import { MobileScroll } from "../mobile";
 import { readReadingManifest, readReadingUnit, readingImageUrl, savedReadingStep, saveReadingStep, type ManifestUnit, type PublishedImage, type PublishedStep, type PublishedUnit, type PublishedUpload } from "./readingLibraryApi";
+import { savedDay } from "./readingOffline";
 import "./reading-learner.css";
 
 // Learner reading screens (design: canvas "Màn học bài cho học viên"). The reading position lives in a small module
 // store so the route body and its fixed footer stay in step; it is never sent anywhere.
-type Load = "idle" | "loading" | "ok" | "gone" | "error";
+type Load = "idle" | "loading" | "ok" | "gone" | "offline" | "error";
 type View = "overview" | "step" | "done";
-type Store = { entry: ManifestUnit | null; load: Load; unit: PublishedUnit | null; view: View; step: number; resume: number };
-const EMPTY: Store = { entry: null, load: "idle", unit: null, view: "overview", step: 0, resume: 0 };
+// savedAt: set when the lesson shown is the copy kept on this device (no network).
+type Store = { entry: ManifestUnit | null; load: Load; unit: PublishedUnit | null; savedAt: string | null; view: View; step: number; resume: number };
+const EMPTY: Store = { entry: null, load: "idle", unit: null, savedAt: null, view: "overview", step: 0, resume: 0 };
 let store: Store = EMPTY;
 let token = 0;
 const listeners = new Set<() => void>();
@@ -19,11 +21,18 @@ const useStore = () => useSyncExternalStore(subscribe, () => store, () => store)
 
 export async function openReadingEntry(entry: ManifestUnit) {
   const mine = ++token;
-  set({ entry, load: "loading", unit: null, view: "overview", step: 0, resume: 0 });
-  const result = await readReadingUnit(entry);
+  set({ entry, load: "loading", unit: null, savedAt: null, view: "overview", step: 0, resume: 0 });
+  let current = entry;
+  let result = await readReadingUnit(current);
+  // A list read earlier can name a version that has since been replaced: ask once more before saying the lesson is gone.
+  if (result.status === "gone") {
+    const fresh = await readReadingManifest(true);
+    const next = fresh.status === "ok" && !fresh.offline ? fresh.units.find(item => item.id === entry.id && item.version !== entry.version) : undefined;
+    if (next) { current = next; result = await readReadingUnit(current); }
+  }
   if (mine !== token) return;
-  if (result.status === "ok") set({ load: "ok", unit: result.unit, resume: Math.min(savedReadingStep(entry.id, entry.version), result.unit.steps.length - 1) });
-  else set({ load: result.status === "gone" ? "gone" : "error" });
+  if (result.status === "ok") set({ entry: current, load: "ok", unit: result.unit, savedAt: result.savedAt ?? null, resume: Math.min(savedReadingStep(current.id, current.version), result.unit.steps.length - 1) });
+  else set({ load: result.status === "gone" ? "gone" : result.status === "offline" ? "offline" : "error" });
 }
 const retryOpen = () => { if (store.entry) void openReadingEntry(store.entry); };
 const goStep = (step: number) => {
@@ -167,6 +176,8 @@ export function ReadingLessonScreen({ onCheckin, onOpened }: { onCheckin?: () =>
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-rl-page mcy-rl-lesson" ref={root} aria-live="polite">
     {state.load === "loading" && <p className="mcy-inline-note" role="status">Đang mở bài…</p>}
     {state.load === "error" && <div className="mcy-form-error" role="alert">Chưa mở được bài. Hãy kiểm tra kết nối rồi thử lại.</div>}
+    {state.load === "offline" && <div className="mcy-rl-offline" role="alert">Cần mạng để mở bài này lần đầu.</div>}
+    {state.load === "ok" && state.savedAt && <div className="mcy-rl-offline" role="status">Đang mất mạng. Đây là bản đã lưu trên máy ngày {savedDay(state.savedAt)}; hình sẽ hiện khi có mạng.</div>}
     {state.load === "gone" && <div className="mcy-rl-gone" role="status"><strong>Bài này tạm thời không còn hiển thị.</strong><p>Bạn có thể chọn một bài đọc khác trong danh sách.</p></div>}
     {state.load === "ok" && unit && entry && (state.view === "overview" ? <Overview unit={unit} entry={entry} resume={state.resume} />
       : state.view === "step" ? <StepView unit={unit} index={state.step} />
@@ -178,7 +189,7 @@ export function ReadingLessonFooter({ onBack }: { onBack: () => void }) {
   const state = useStore();
   const { unit } = state;
   if (state.load === "loading" || state.load === "idle") return <div className="mcy-rl-footer"><span className="mcy-rl-footer-note" role="status">Đang mở bài…</span></div>;
-  if (state.load === "error") return <div className="mcy-rl-footer"><button type="button" className="ghost" onClick={onBack}>Về danh sách</button><button type="button" className="primary" onClick={retryOpen}>Thử lại</button></div>;
+  if (state.load === "error" || state.load === "offline") return <div className="mcy-rl-footer"><button type="button" className="ghost" onClick={onBack}>Về danh sách</button><button type="button" className="primary" onClick={retryOpen}>Thử lại</button></div>;
   if (state.load === "gone" || !unit) return <div className="mcy-rl-footer"><button type="button" className="primary" onClick={onBack}>Về danh sách bài đọc</button></div>;
   const total = unit.steps.length;
   if (state.view === "overview") return <div className="mcy-rl-footer">
