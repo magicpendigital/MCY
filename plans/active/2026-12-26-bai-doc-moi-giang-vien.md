@@ -87,7 +87,7 @@ Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên m
 - Công tắc `teacher_reading_images` (mặc định tắt). Chỉ bài giảng viên tạo mới; bài nhập từ thư viện giữ nguyên hình.
 - Bản công khai để hình giảng viên ở trường riêng `uploads` (tệp `.jpg`): app bản cũ bỏ qua trường này, hiện bài chỉ chữ, không gắn sai nhãn AI.
 
-### Khác với BD-6 (Owner cần xem, 28/12)
+### Khác với BD-6 (Owner duyệt 28/12: “Duyệt chỗ khác BD-6”)
 - Tên tệp công khai là mã băm nội dung hình (không đoán được), không phải tên ngẫu nhiên.
 - Không hiện phần trăm khi tải (tệp dưới 400 KB, thư viện không báo tiến độ); hiện "Đang tải lên…" và "Hủy tải".
 - Giới hạn 400 KB do máy chủ kiểm; giới hạn chung của kho riêng giữ 10 MB (dùng chung với chứng chỉ).
@@ -95,7 +95,7 @@ Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên m
 - Thẻ tải lỗi có thêm “Bỏ qua”. Đủ 4 hình một bước hoặc 12 hình một bài thì hiện dòng “Đã có … hình”.
 - Màn xóa và thu hồi bài chỉ hiện mô tả hình, không hiện ảnh.
 - App học viên giữ đúng tỷ lệ hình tải lên, không cắt.
-- Câu báo lỗi ngoài những câu có trên BD-6 là chữ nháp, chờ Owner duyệt.
+- Câu báo lỗi ngoài những câu có trên BD-6 vẫn là chữ nháp (Owner chưa xem từng câu).
 - App Android bản đã cài chỉ hiện chữ (nhãn “CHỈ CHỮ”) với bài dùng hình giảng viên, cho tới khi có bản app mới.
 - Owner chỉ chọn được “Duyệt” khi mọi hình đã tải lên màn xem trước; “Duyệt hàng loạt bài đọc Preview” bỏ qua bài có hình giảng viên.
 - Hình tải lên mà chưa lưu vào bản nào bị dọn sau 24 giờ (đúng quyết định 26/12); người soạn để quá lâu mới lưu sẽ được báo bỏ hình và thêm lại.
