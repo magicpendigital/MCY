@@ -51,6 +51,7 @@ export const suites = {
     "test:notifications",
     "test:teacher-certificate-image",
     "test:teacher-portraits",
+    "test:reading-images",
     "test:invite-open",
     "test:feedback",
     "test:measure",

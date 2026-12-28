@@ -16,9 +16,9 @@ const optionalText = (value: unknown, max: number) => value === undefined || tex
 const textList = (value: unknown, max: number): value is string[] => Array.isArray(value) && value.length <= 20 && value.every(item => text(item, max));
 
 function base(): string | null { return publicStorageBase(BUCKET); }
-export const readingImageUrl = (hash: string): string | null => {
+export const readingImageUrl = (hash: string, ext: "webp" | "jpg" = "webp"): string | null => {
   const root = base();
-  return root && sha.test(hash) ? `${root}/${hash}.webp` : null;
+  return root && sha.test(hash) ? `${root}/${hash}.${ext}` : null;
 };
 
 function parseManifest(data: unknown): ManifestUnit[] | null {
@@ -36,7 +36,10 @@ function parseManifest(data: unknown): ManifestUnit[] | null {
 function parseImage(value: unknown): PublishedImage | null {
   if (!plain(value) || !text(value.sha256, 64) || !sha.test(value.sha256) || !Number.isInteger(value.width) || !Number.isInteger(value.height)
     || Number(value.width) < 1 || Number(value.width) > 4000 || Number(value.height) < 1 || Number(value.height) > 4000 || !text(value.alt, 600) || !optionalText(value.caption, 400)) return null;
-  return { sha256: value.sha256, width: Number(value.width), height: Number(value.height), alt: value.alt, ...(value.caption ? { caption: value.caption as string } : {}) };
+  // A teacher's own picture is a jpg and says what it is; a library picture has neither and is always AI-made.
+  const own = value.ext === "jpg" && (value.kind === "photo" || value.kind === "drawing" || value.kind === "ai");
+  return { sha256: value.sha256, width: Number(value.width), height: Number(value.height), alt: value.alt, ...(value.caption ? { caption: value.caption as string } : {}),
+    ...(own ? { ext: "jpg" as const, kind: value.kind as "photo" | "drawing" | "ai" } : {}) };
 }
 
 function parseUnit(data: unknown, expect: ManifestUnit): PublishedUnit | null {

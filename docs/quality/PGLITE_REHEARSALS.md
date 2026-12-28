@@ -70,6 +70,7 @@ Các tệp `tests/*-rehearsal.cjs` dựng chuỗi migration của staging trong 
 | `teacher-profile-save-send-rehearsal.cjs` | PASS |  |
 | `teacher-public-pages-rehearsal.cjs` | PASS |  |
 | `teacher-reading-units-rehearsal.cjs` | PASS |  |
+| `teacher-reading-images-rehearsal.cjs` | PASS 13/13 (28/12/2026, Linux, PGlite) | Migration ứng viên `20261228000000_teacher_reading_images.sql` (CHƯA áp staging): hình trong bài đọc của giảng viên, bảng riêng, tải lên/xác nhận, mở 5 phút, dọn mồ côi sau 24 giờ, hàng đợi xóa tệp, bucket công khai nhận thêm JPEG |
 | `teacher-reading-new-rehearsal.cjs` | PASS 13/13 (27/12/2026, Linux, PGlite) | Migration `20261227171802_teacher_reading_new.sql` (đã áp staging 27/12): giảng viên tạo bài đọc mới, bỏ nháp chưa gửi, Owner xóa hẳn bài chưa từng hiện |
 | `teacher-tracking-rehearsal.cjs` | PASS |  |
 

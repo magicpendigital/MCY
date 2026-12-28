@@ -11,6 +11,7 @@ import { handleTeacherProfile } from "./teacherProfile.ts";
 import { handleTeacherCertificates } from "./teacherCertificates.ts";
 import { handleTeacherCertificatesPublic } from "./teacherCertificatesPublic.ts";
 import { handleTeacherPortraits } from "./teacherPortraits.ts";
+import { handleReadingImages } from "./readingImages.ts";
 import { handleLiveStaff } from "./liveClasses.ts";
 import { handleLiveProposalsStaff } from "./liveProposals.ts";
 import { handleNotificationsStaff } from "./notifications.ts";
@@ -48,7 +49,7 @@ export type OwnerControlPlaneClients = {
         }>;
         copy?(from: string, to: string, options?: { destinationBucket?: string }): PromiseLike<{ data: unknown; error: { message?: string; statusCode?: string | number } | null }>;
         upload?(path: string, body: string, options: { contentType: string; cacheControl: string; upsert: boolean }): PromiseLike<{ data: unknown; error: { message?: string; statusCode?: string | number } | null }>;
-        download?(path: string): PromiseLike<{ data: { text(): Promise<string> } | null; error: { message?: string; statusCode?: string | number } | null }>;
+        download?(path: string): PromiseLike<{ data: { text(): Promise<string>; arrayBuffer?(): Promise<ArrayBuffer> } | null; error: { message?: string; statusCode?: string | number } | null }>;
         remove?(paths: string[]): PromiseLike<{ data: unknown; error: { message?: string; statusCode?: string | number } | null }>;
         // Private teacher files (wave B): a one-time signed upload URL and the metadata Storage recorded for an uploaded file.
         createSignedUploadUrl?(path: string): PromiseLike<{ data: { signedUrl: string; token: string; path: string } | null; error: { message?: string; statusCode?: string | number } | null }>;
@@ -152,6 +153,10 @@ export function createOwnerControlPlaneHandler(dependencies: OwnerControlPlaneDe
 
       const portraits = await handleTeacherPortraits(payload, identity.user.id, server);
       if (portraits) return reply(portraits);
+
+      // Pictures inside a teacher's reading lesson (board BD-6): reserve, finish, list and open; the actor is re-checked in the RPCs.
+      const readingImages = await handleReadingImages(payload, identity.user.id, server);
+      if (readingImages) return reply(readingImages);
 
       // LC0 live classes (migration 20261203141401, applied to staging 3/12; DB switch off): Owner and the cohort's teacher; off unless
       // MCY_LIVE_CLASSES_ENABLED is "true"; roles, the DB switch and quotas are re-checked inside the RPCs.

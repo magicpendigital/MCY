@@ -1,6 +1,7 @@
 import type { OwnerControlPlaneDependencies } from "./ownerControlPlane.ts";
 import { reviewChecks } from "./contentReviewContract.ts";
 import { authorableKinds, readingEditProblem, validDisplayConfig, validPayload, validNewReadingUnit, contentByteLimit, hasLinkOrTag, newReadingBytes, storedBytes } from "./contentWorkspaceContract.ts";
+import { readingImageLimits, resolvedImages, teacherImageEntries, validReadingImages, withImages, withoutTeacherImages, imageEntry, type ReadingImageInput } from "./readingImageContract.ts";
 import { readingUnitCandidates } from "./readingUnitCandidates.ts";
 import { videoCatalogItems } from "./videoCatalogCandidates.ts";
 import { publishSnapshotConverging, republishSnapshot, type SnapshotSource } from "./contentPublication.ts";
@@ -15,7 +16,7 @@ const actions = ["list_content", "read_content", "save_content", "submit_content
 const allowedKeys: Record<string, string[]> = {
   list_content: ["action"],
   read_content: ["action", "itemId", "seq"],
-  save_content: ["action", "itemId", "kind", "title", "payload", "expectedSeq"],
+  save_content: ["action", "itemId", "kind", "title", "payload", "expectedSeq", "images"],
   submit_content: ["action", "itemId", "expectedSeq"],
   review_content: ["action", "itemId", "seq", "expectedRevision", "decision", "qualification", "reviewBasis", "rightsBasis", "checklist"],
   import_catalog: ["action"],
@@ -163,21 +164,54 @@ export async function handleContentWorkspace(payload: Record<string, unknown>, a
 
   if (action === "save_content") {
     const kind = payload.kind;
+    // A reading lesson may carry pictures (board BD-6). The request names only the pictures wanted; the server builds their media
+    // entries from the database. Whatever media entries the request holds for pictures are ignored and rebuilt, so the payload is
+    // checked and size-limited without them.
+    const wantsImages = payload.images !== undefined;
+    const bare = kind === "reading_unit" && plain(payload.payload) ? withoutTeacherImages(payload.payload) : payload.payload;
     if (typeof kind !== "string" || !authorableKinds.includes(kind as never) || typeof payload.title !== "string" || payload.title.trim().length < 1 || payload.title.length > 200
       || !natural(payload.expectedSeq, 0)
       || (payload.itemId !== undefined && payload.itemId !== null && (typeof payload.itemId !== "string" || !itemId.test(payload.itemId)))
-      || !validPayload(kind, payload.payload) || JSON.stringify(payload.payload).length > 20000
-      || storedBytes(payload.payload) > contentByteLimit || (kind === "reading_unit" && hasLinkOrTag(String(payload.title)))) return { status: 400, body: { error: "invalid_content" } };
+      || (wantsImages && (kind !== "reading_unit" || !validReadingImages(payload.images)))
+      || !validPayload(kind, bare) || JSON.stringify(bare).length > 20000
+      || storedBytes(bare) > contentByteLimit || (kind === "reading_unit" && hasLinkOrTag(String(payload.title)))) return { status: 400, body: { error: "invalid_content" } };
     // A reading unit is only ever edited here (the import or create_reading_unit makes it). A new version may change the text and the
-    // steps' order and number; identity, language, the media list and the existing steps' media stay as the previous version had them.
+    // steps' order and number; identity, language, the library media list and the existing steps' library media stay as the previous
+    // version had them. Pictures a teacher added are not library media: they are carried over or replaced as the request says.
+    let toSave: unknown = payload.payload;
     if (kind === "reading_unit") {
       if (typeof payload.itemId !== "string") return { status: 400, body: { error: "invalid_content" } };
+      const steps = (Array.isArray((bare as Record<string, unknown>).steps) ? (bare as Record<string, unknown>).steps as unknown[] : []).map(s => (plain(s) ? s.id : null));
+      if (wantsImages && (payload.images as ReadingImageInput[]).some(i => !steps.includes(i.stepId))) return { status: 400, body: { error: "invalid_content" } };
       const { data: previous, error: previousError } = await server.rpc("mcy_content_read_version", { p_actor_id: actor, p_item_id: payload.itemId, p_seq: null });
       if (previousError || !plain(previous)) return failure(previousError);
-      if (!plain(previous.payload) || readingEditProblem(previous.payload, payload.payload as Record<string, unknown>)) return { status: 400, body: { error: "invalid_content" } };
+      if (!plain(previous.payload) || readingEditProblem(withoutTeacherImages(previous.payload), bare as Record<string, unknown>)) return { status: 400, body: { error: "invalid_content" } };
+      let entries: Record<string, unknown>[];
+      if (wantsImages) {
+        const wanted = payload.images as ReadingImageInput[];
+        if (wanted.length > readingImageLimits.perLesson) return { status: 400, body: { error: "invalid_content" } };
+        entries = [];
+        if (wanted.length) {
+          const { data: found, error: foundError } = await server.rpc("mcy_reading_images_resolve", { p_actor_id: actor, p_item_id: payload.itemId, p_ids: wanted.map(i => i.imageId) });
+          if (foundError) return failure(foundError);
+          const files = resolvedImages(found);
+          if (!files) return failure(null);
+          for (const input of wanted) {
+            const file = files.find(f => f.id === input.imageId);
+            // A picture must be uploaded, finished and the author's own, on this lesson; otherwise the whole save is refused.
+            if (!file) return { status: 400, body: { error: "image_not_ready" } };
+            entries.push(imageEntry(input, file));
+          }
+        }
+      } else {
+        // No picture list in the request: the pictures of the last version stay, those of a removed step go.
+        entries = teacherImageEntries(previous.payload).filter(e => steps.includes(e.stepId));
+      }
+      toSave = withImages(bare as Record<string, unknown>, entries);
+      if (storedBytes(toSave) > contentByteLimit) return { status: 400, body: { error: "content_too_large" } };
     }
     const { data, error } = await server.rpc("mcy_content_save_version", {
-      p_actor_id: actor, p_item_id: payload.itemId ?? null, p_kind: kind, p_title: payload.title.trim(), p_payload: payload.payload, p_expected_seq: payload.expectedSeq,
+      p_actor_id: actor, p_item_id: payload.itemId ?? null, p_kind: kind, p_title: payload.title.trim(), p_payload: toSave, p_expected_seq: payload.expectedSeq,
     });
     return error || !plain(data) ? failure(error) : { status: 200, body: { receipt: data, published: false } };
   }

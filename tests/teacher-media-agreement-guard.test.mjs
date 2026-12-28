@@ -47,7 +47,7 @@ test("the migration's guard: service role only, security definer, empty search_p
 test("which actions are guarded, and for whom", () => {
   for (const action of ["save_draft", "save_content", "submit_content", "profile_save", "profile_submit", "profile_save_send",
     "portrait_begin", "portrait_finish", "certificate_begin", "certificate_finish", "certificate_redacted_begin",
-    "certificate_redacted_finish", "live_session_save", "live_proposal_save", "create_reading_unit"]) {
+    "certificate_redacted_finish", "live_session_save", "live_proposal_save", "create_reading_unit", "reading_image_begin", "reading_image_finish"]) {
     assert.deepEqual(mediaAgreementTarget(action, { teacherId: OTHER_ID, itemId: "t-x" }), SELF, `${action}: always the caller, never a body id`);
   }
   assert.deepEqual(mediaAgreementTarget("certificate_public_set", { show: true }), SELF);

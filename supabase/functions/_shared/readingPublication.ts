@@ -7,7 +7,9 @@ export const PREVIEW_BUCKET = "reading-preview";
 export const PUBLISHED_BUCKET = "reading-published";
 export const MANIFEST_PATH = "manifest.json";
 
-export type PublishedImage = { sha256: string; width: number; height: number; alt: string; caption?: string };
+// A library picture is a webp named by its content hash and is always AI-made. A teacher's own picture (ext "jpg") is named by a random
+// 64-hex name, and carries its kind so the learner app shows the AI label only for a picture made with AI.
+export type PublishedImage = { sha256: string; width: number; height: number; alt: string; caption?: string; ext?: "jpg"; kind?: "photo" | "drawing" | "ai" };
 export type PublishedStep = { id: string; order: number; title: string; body: string; detail?: string; alternative?: string; stopCue?: string; images: PublishedImage[] };
 export type PublishedUnit = {
   v: 1; id: string; version: string; title: string; locale: string; intro?: string; audience?: string;
@@ -15,7 +17,7 @@ export type PublishedUnit = {
 };
 // A reading unit as published: the registry shape plus the database version number (absent or 0 for a registry-only unit).
 export type PublishableUnit = ReadingUnitCandidate & { seq?: number };
-export type ManifestUnit = { id: string; version: string; title: string; steps: number; images: "complete" | "none" | "partial"; imageHashes: string[]; path: string };
+export type ManifestUnit = { id: string; version: string; title: string; steps: number; images: "complete" | "none" | "partial"; imageHashes: string[]; imageFiles?: string[]; path: string };
 export type Manifest = { v: 1; generatedAt: string; units: ManifestUnit[] };
 
 export type HoldReason = "superseded" | "not_approved" | "switch_off" | "needs_images" | "copy_pass" | "media_unverified" | "media_copy_failed" | "upload_failed";
@@ -29,7 +31,10 @@ export type PublicationSnapshot = {
 
 const sha = /^[a-f0-9]{64}$/;
 export const unitPath = (id: string, version: string) => `units/${id}/${version}.json`;
-export const imagePath = (hash: string) => `${hash}.webp`;
+export const imagePath = (hash: string, ext: "webp" | "jpg" = "webp") => `${hash}.${ext}`;
+const imageFile = /^[a-f0-9]{64}\.(webp|jpg)$/;
+const teacherPrivatePath = /^reading-images\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/;
+export const TEACHER_BUCKET = "teacher-private";
 
 // Internal editorial wording that must never reach a learner. A unit containing any of it is held back until its
 // text is rewritten and re-approved; this is a guard, not a substitute for the editorial pass.
@@ -49,8 +54,17 @@ export function learnerCaption(caption: unknown): string | undefined {
   return text && !internalWording.test(text) ? `${text}.` : undefined;
 }
 
+// A picture a teacher added to their own lesson: the server built its entry from the database (readingImageContract.ts). The teacher
+// confirmed the right to use it and said what it is; only such an entry may be published as a jpg.
+const teacherKinds = ["photo", "drawing", "ai"];
+const teacherPicture = (media: ReadingUnitMedia | undefined): boolean => {
+  const m = media as (ReadingUnitMedia & { imageId?: unknown; kind?: unknown; rights?: unknown; synthetic?: unknown; path?: unknown }) | undefined;
+  return Boolean(m && typeof m.imageId === "string" && m.mime === "image/jpeg" && m.rights === "teacher_confirmed" && teacherKinds.includes(m.kind as string)
+    && (m.kind === "ai") === (m.synthetic === true) && typeof m.path === "string" && teacherPrivatePath.test(m.path));
+};
+
 const usableImage = (media: ReadingUnitMedia | undefined): media is ReadingUnitMedia & { sha256: string; width: number; height: number; alt: string } =>
-  Boolean(media && media.status === "draft_present" && typeof media.sha256 === "string" && sha.test(media.sha256) && media.mime === "image/webp"
+  Boolean(media && media.status === "draft_present" && typeof media.sha256 === "string" && sha.test(media.sha256) && (media.mime === "image/webp" || (media.mime === "image/jpeg" && teacherPicture(media)))
     && Number.isInteger(media.width) && Number(media.width) > 0 && Number.isInteger(media.height) && Number(media.height) > 0
     && typeof media.alt === "string" && media.alt.trim().length >= 10);
 
@@ -76,9 +90,11 @@ export function projectUnit(candidate: ReadingUnitCandidate): Projection {
       const item = media.get(id);
       if (!item || item.status !== "draft_present") continue;
       // Only synthetic, correctly described, webp images with a verified hash are ever delivered.
-      if (!usableImage(item) || !aiDisclosed(item)) return { ok: false, reason: "media_unverified" };
+      if (!usableImage(item) || !(teacherPicture(item) || aiDisclosed(item))) return { ok: false, reason: "media_unverified" };
       const caption = learnerCaption(item.caption);
-      images.push({ sha256: item.sha256, width: Number(item.width), height: Number(item.height), alt: item.alt.trim(), ...(caption ? { caption } : {}) });
+      const own = teacherPicture(item);
+      images.push({ sha256: item.sha256, width: Number(item.width), height: Number(item.height), alt: item.alt.trim(), ...(caption ? { caption } : {}),
+        ...(own ? { ext: "jpg" as const, kind: (item as unknown as { kind: "photo" | "drawing" | "ai" }).kind } : {}) });
     }
     steps.push({
       id: step.id, order: step.order, title: step.title, body: step.body,
@@ -128,7 +144,8 @@ export function buildManifest(shown: Array<{ candidate: ReadingUnitCandidate; un
     v: 1, generatedAt: now.toISOString(),
     units: shown.map(({ candidate, unit }) => {
       const hashes = [...new Set(unit.steps.flatMap(s => s.images.map(i => i.sha256)))];
-      return { id: candidate.id, version: candidate.version, title: candidate.title, steps: unit.steps.length, images: imageCoverage(candidate).state, imageHashes: hashes, path: unitPath(candidate.id, candidate.version) };
+      const files = [...new Set(unit.steps.flatMap(s => s.images.map(i => imagePath(i.sha256, i.ext ?? "webp"))))];
+      return { id: candidate.id, version: candidate.version, title: candidate.title, steps: unit.steps.length, images: imageCoverage(candidate).state, imageHashes: hashes, imageFiles: files, path: unitPath(candidate.id, candidate.version) };
     }),
   };
 }
@@ -157,6 +174,7 @@ export async function syncPublication(storage: PublicationStorage | undefined, c
   if (!storage) return { ok: false, error: "storage_unavailable" };
   const published = storage.from(PUBLISHED_BUCKET);
   const preview = storage.from(PREVIEW_BUCKET);
+  const teacher = storage.from(TEACHER_BUCKET);
   if (!published.upload || !published.download || !published.remove || !preview.copy) return { ok: false, error: "storage_unavailable" };
 
   const held: Array<{ id: string; reason: HoldReason | "ok" }> = [];
@@ -171,9 +189,20 @@ export async function syncPublication(storage: PublicationStorage | undefined, c
     const unit = result.projection.unit;
     let failed: HoldReason | null = null;
     try {
-      for (const hash of new Set(unit.steps.flatMap(s => s.images.map(i => i.sha256)))) {
-        const { error } = await preview.copy(imagePath(hash), imagePath(hash), { destinationBucket: PUBLISHED_BUCKET });
-        if (error && !alreadyThere(error)) { failed = "media_copy_failed"; break; }
+      // Library pictures come from the preview bucket under their hash; a teacher's own picture comes from its private file under its
+      // random public name. A picture whose private file is missing or whose entry is malformed holds the whole lesson back.
+      const privateFiles = new Map(candidate.unit.media.filter(m => (m as { imageId?: unknown }).imageId !== undefined).map(m => [m.sha256, (m as { path?: unknown }).path]));
+      const wanted = new Map(unit.steps.flatMap(s => s.images.map(i => [imagePath(i.sha256, i.ext ?? "webp"), i] as const)));
+      for (const [file, image] of wanted) {
+        if (image.ext === "jpg") {
+          const source = privateFiles.get(image.sha256);
+          if (typeof source !== "string" || !teacherPrivatePath.test(source) || !teacher.copy) { failed = "media_copy_failed"; break; }
+          const { error } = await teacher.copy(source, file, { destinationBucket: PUBLISHED_BUCKET });
+          if (error && !alreadyThere(error)) { failed = "media_copy_failed"; break; }
+        } else {
+          const { error } = await preview.copy(file, file, { destinationBucket: PUBLISHED_BUCKET });
+          if (error && !alreadyThere(error)) { failed = "media_copy_failed"; break; }
+        }
       }
       if (!failed) {
         const { error } = await published.upload(unitPath(candidate.id, candidate.version), JSON.stringify(unit), { contentType: "application/json", cacheControl: "300", upsert: true });
@@ -200,10 +229,13 @@ export async function syncPublication(storage: PublicationStorage | undefined, c
   // Remove what the old manifest listed and the new one no longer needs. Best effort: leftovers are never referenced.
   if (previousReadable && previous) {
     const keepUnits = new Set(manifest.units.map(u => u.path));
-    const keepImages = new Set(manifest.units.flatMap(u => u.imageHashes));
+    const keepImages = new Set(manifest.units.flatMap(u => u.imageFiles ?? u.imageHashes.map(h => imagePath(h))));
+    // The file names the old manifest listed (an older manifest listed hashes only: those are webp files).
+    const oldFiles = (u: ManifestUnit): string[] => Array.isArray(u.imageFiles) ? u.imageFiles.filter(f => typeof f === "string" && imageFile.test(f))
+      : Array.isArray(u.imageHashes) ? u.imageHashes.filter(h => typeof h === "string" && sha.test(h)).map(h => imagePath(h)) : [];
     const stale = previous.units.flatMap(u => [
       ...(typeof u.path === "string" && /^units\/[a-z0-9-]+\/[a-f0-9]{64}\.json$/.test(u.path) && !keepUnits.has(u.path) ? [u.path] : []),
-      ...(Array.isArray(u.imageHashes) ? u.imageHashes.filter(h => typeof h === "string" && sha.test(h) && !keepImages.has(h)).map(imagePath) : []),
+      ...oldFiles(u).filter(f => !keepImages.has(f)),
     ]);
     if (stale.length) { try { await published.remove([...new Set(stale)]); } catch { /* unreferenced leftovers are harmless */ } }
   }

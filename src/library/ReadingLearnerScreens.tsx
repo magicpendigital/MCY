@@ -73,7 +73,9 @@ export function ReadingLibraryScreen({ onOpened }: { onOpened: () => void }) {
 function Figure({ image }: { image: PublishedImage }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const url = readingImageUrl(image.sha256);
+  const url = readingImageUrl(image.sha256, image.ext ?? "webp");
+  // The AI label stays for every library picture and for a teacher's picture made with AI; a photo or drawing carries only its caption.
+  const isAi = image.kind === undefined || image.kind === "ai";
   return <figure className="mcy-rl-figure">
     {url && !failed
       ? <img key={attempt} src={url} alt={image.alt} width={image.width} height={image.height} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />
@@ -81,7 +83,8 @@ function Figure({ image }: { image: PublishedImage }) {
         <strong>Chưa tải được hình</strong><span>{image.alt}</span>
         <button type="button" className="mcy-rl-retry" onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>Tải lại hình</button>
       </div>}
-    <figcaption><span className="mcy-rl-ai">HÌNH AI</span><span>{image.caption ? `${image.caption} ` : ""}Chỉ để minh hoạ.</span></figcaption>
+    {isAi ? <figcaption><span className="mcy-rl-ai">HÌNH AI</span><span>{image.caption ? `${image.caption} ` : ""}Chỉ để minh hoạ.</span></figcaption>
+      : image.caption ? <figcaption><span>{image.caption}</span></figcaption> : null}
   </figure>;
 }
 
