@@ -19,7 +19,8 @@ Người tìm kiếm và trợ lý AI đọc được 4 trang chữ thật (gi�
 - Hiện trạng: sau PR 50; tệp đang dở của người khác: không; hành vi phải giữ: ứng dụng, trang bài đọc, các địa chỉ đang công khai, APK không đổi.
 
 ## 4. Cố ý không đụng
-- Runtime được bảo vệ, `src/`, `android/`, `ios/`: trang chỉ có ở bản dựng web.
+- Runtime được bảo vệ, `android/`, `ios/`: trang chỉ có ở bản dựng web. Trong `src/` chỉ đổi hai câu chữ dưới đây.
+- Thêm theo lệnh Owner 29/12 (“Sửa 2 câu sai cùng kiểu ở mục Khám phá và Chương trình 7 ngày”): `discover.courseNote` và `programme.end.honest` (`src/i18n/`), lấy đúng chữ đã sửa trên trang web (bản tiếng Anh dịch theo), kèm hai bài kiểm trình duyệt đang giữ câu cũ.
 - `public/sitemap.xml` và `robots.txt` trong kho: script chỉ thêm vào bản dựng trong `dist/`.
 - Nút mở thẳng “ngày 1” trong ứng dụng: Owner duyệt làm sau.
 
@@ -29,7 +30,7 @@ Người tìm kiếm và trợ lý AI đọc được 4 trang chữ thật (gi�
 | `/gioi-thieu`, `/7-ngay-lam-quen`, `/an-toan-khi-tap`, `/tro-giup` | Trang tĩnh mới | Khách, máy tìm kiếm, trợ lý AI | `tests/public-pages.test.mjs`, bản xem thử |
 | Lệnh dựng web Vercel | Thêm một bước; đọc danh mục công khai để đối chiếu số phút | Web đang chạy: một trang lỗi chỉ bị bỏ, không làm hỏng bản dựng | test dựng không mạng |
 | `/bai-doc` | Không đổi chữ hay kiểu; chỉ xuất hằng số | Người đọc bài | `tests/reading-web.test.mjs` |
-| APK, iOS | Không đổi | — | bước dựng trang không nằm trong `npm run build` |
+| APK, iOS | Trang mới không vào; hai câu chữ trong ứng dụng đổi ở lần phát hành sau | Người học ở Khám phá và cuối ngày chương trình | `tests/learner-ux.spec.ts`, `tests/programme.spec.ts` |
 
 ## 6. Bảo mật
 - Chỉ đọc tệp trong kho và `manifest.json` công khai; không khóa bí mật, không biểu mẫu, không cookie, không đo lường, không thư viện mới.
@@ -61,15 +62,15 @@ Người tìm kiếm và trợ lý AI đọc được 4 trang chữ thật (gi�
 - Chưa đo tốc độ, trình đọc màn hình và iOS 15 trên máy thật.
 - Chỉ sửa kiểu (màu, cỡ chữ) không làm mất duyệt; sửa chữ, liên kết, khung trang hay dữ liệu cho máy tìm kiếm thì mất.
 - Tên giảng viên một chữ không được máy chặn; Owner đọc chữ trước khi duyệt.
-- Rà độc lập (R3, 29/12): sửa 7 chỗ chữ mâu thuẫn với ứng dụng (chờ Owner xác nhận, vì khác bản vẽ đã duyệt), mã duyệt tính trên trang đã dựng, lỗi dựng trang không chặn đăng ứng dụng.
+- Rà độc lập (R3, 29/12): sửa 7 chỗ chữ mâu thuẫn với ứng dụng (Owner xác nhận 29/12: “Xác nhận 7 chỗ chữ”), mã duyệt tính trên trang đã dựng, lỗi dựng trang không chặn đăng ứng dụng.
 
 ## 12. Cần duyệt
-- Đẩy nhánh và mở PR nháp: theo yêu cầu làm nốt việc trong đợt (29/12). Gộp: cần lệnh Owner.
+- Đẩy nhánh và mở PR nháp: theo yêu cầu làm nốt việc trong đợt (29/12). Gộp: Owner yêu cầu 29/12 (“Merge PR 51, push”).
 - Duyệt đăng từng trang: chỉ Owner.
 
 ## Progress
 - [x] 1
 - [x] 2
 - [x] 3
-- [ ] 4
+- [x] 4
 - [ ] 5
