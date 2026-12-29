@@ -137,6 +137,11 @@ test("vercel.json keeps the public addresses: the sign-in, tap and reading-page 
     { source: "/bai-doc", destination: "/api/bai-doc" },
     { source: "/bai-doc/:id", destination: "/api/bai-doc?id=:id" },
     { source: "/sitemap-bai-doc.xml", destination: "/api/bai-doc?view=sitemap" },
+    // Introduction pages, written by scripts/build-public-pages.mjs only once the Owner approves them (tests/public-pages.test.mjs).
+    { source: "/gioi-thieu", destination: "/gioi-thieu.html" },
+    { source: "/7-ngay-lam-quen", destination: "/7-ngay-lam-quen.html" },
+    { source: "/an-toan-khi-tap", destination: "/an-toan-khi-tap.html" },
+    { source: "/tro-giup", destination: "/tro-giup.html" },
   ]);
   for (const key of ["cleanUrls", "trailingSlash", "redirects", "routes"]) assert.equal(vercel[key], undefined, key);
 });

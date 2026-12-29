@@ -1,0 +1,144 @@
+{
+  "path": "/7-ngay-lam-quen",
+  "crumb": "7 ngày làm quen",
+  "kicker": "CHƯƠNG TRÌNH",
+  "title": "7 ngày làm quen yoga tại nhà · Một chút yoga",
+  "description": "Chương trình bảy ngày cho người mới: mỗi ngày hai video yoga ngắn, tập theo nhịp của bạn.",
+  "h1": "7 ngày làm quen yoga: mỗi ngày hai bài ngắn",
+  "blocks": [
+    {
+      "p": "Chương trình bảy ngày trong ứng dụng Một chút yoga, cho người muốn bắt đầu nhẹ nhàng. Mỗi ngày có hai video ngắn, cộng lại khoảng 1 đến 2 phút. Không cần tài khoản, hiện không mất phí.",
+      "ifMinutesDiffer": "Chương trình bảy ngày trong ứng dụng Một chút yoga, cho người muốn bắt đầu nhẹ nhàng. Mỗi ngày có hai video ngắn. Không cần tài khoản, hiện không mất phí."
+    },
+    {
+      "facts": [
+        [
+          "Số ngày",
+          "7"
+        ],
+        [
+          "Mỗi ngày",
+          "2 bài, khoảng 1–2 phút",
+          "2 bài ngắn"
+        ],
+        [
+          "Giá",
+          "Miễn phí"
+        ],
+        [
+          "Tài khoản",
+          "Không cần"
+        ],
+        [
+          "Tiến độ",
+          "Ghi trên máy của bạn"
+        ],
+        [
+          "Cập nhật",
+          "{approved}"
+        ]
+      ]
+    },
+    {
+      "h2": "Bảy ngày gồm gì"
+    },
+    {
+      "days": {
+        "head": [
+          "Ngày",
+          "Nội dung",
+          "Thời lượng"
+        ],
+        "rows": [
+          [
+            1,
+            "Cổ và vai",
+            "2"
+          ],
+          [
+            2,
+            "Lưng",
+            "1"
+          ],
+          [
+            3,
+            "Hông và chân",
+            "1,5"
+          ],
+          [
+            4,
+            "Toàn thân",
+            "1,5"
+          ],
+          [
+            5,
+            "Cổ và vai, bài khác",
+            "1"
+          ],
+          [
+            6,
+            "Lưng, bài khác",
+            "1,5"
+          ],
+          [
+            7,
+            "Toàn thân, nhẹ nhàng khép lại",
+            "2"
+          ]
+        ]
+      }
+    },
+    {
+      "h2": "Tập theo cách của bạn"
+    },
+    {
+      "p": "Bạn tập ngày nào cũng được, theo thứ tự nào cũng được. Nghỉ vài ngày không mất gì, không có “chuỗi” để giữ."
+    },
+    {
+      "h2": "“Đã tập” nghĩa là gì"
+    },
+    {
+      "p": "“Đã tập” được ghi trên máy này khi trình phát báo đã xem xong cả hai bài; nếu trình phát không báo được, ứng dụng dựa vào nút “Bài tiếp” hay “Xong chuỗi” bạn bấm. Không phải bạn đã khá hơn."
+    },
+    {
+      "p": "Tiến độ ghi trên máy này. Đổi máy hoặc xóa dữ liệu trình duyệt thì tiến độ này mất."
+    },
+    {
+      "h2": "Chuẩn bị"
+    },
+    {
+      "ul": [
+        "Một chỗ đủ thoáng, sàn không trơn.",
+        "Bảy ngày này chọn bài không dùng vòng, gạch tập hay tường."
+      ]
+    },
+    {
+      "stop": [
+        "Trước khi bắt đầu",
+        "Gợi ý theo vùng, chưa phải chỉ định. Bạn dừng bất cứ lúc nào. Đau, tê, choáng hoặc khó thở: dừng ngay."
+      ]
+    },
+    {
+      "button": "Mở ứng dụng Một chút yoga"
+    },
+    {
+      "soft": "Trong mục Khám phá, chọn “Bắt đầu ngày 1”."
+    },
+    {
+      "links": [
+        [
+          "/gioi-thieu",
+          "Một chút yoga là gì"
+        ],
+        [
+          "/an-toan-khi-tap",
+          "Khi nào không tập, khi nào dừng"
+        ],
+        [
+          "/tro-giup",
+          "Trợ giúp"
+        ]
+      ]
+    }
+  ]
+}

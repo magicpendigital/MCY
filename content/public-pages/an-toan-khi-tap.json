@@ -1,0 +1,84 @@
+{
+  "path": "/an-toan-khi-tap",
+  "crumb": "An toàn khi tập",
+  "kicker": "AN TOÀN",
+  "title": "An toàn khi tập yoga tại nhà · Một chút yoga",
+  "description": "Khi nào không nên tập, khi nào dừng ngay, khi nào hỏi người có chuyên môn y tế.",
+  "h1": "Tập yoga tại nhà an toàn: khi nào không tập, khi nào dừng",
+  "blocks": [
+    {
+      "p": "Trang này gom các lưu ý an toàn trong ứng dụng Một chút yoga. Hãy đọc trước buổi tập đầu tiên. Đây không phải lời khuyên y tế cho riêng bạn."
+    },
+    {
+      "stop": [
+        "Dừng ngay",
+        "Dừng ngay nếu đau tăng, tê, choáng hoặc khó thở; không cố vượt qua cơn đau. Nếu bạn đang gặp nguy hiểm ngay, hãy gọi 115 hoặc nhờ người thân bên cạnh."
+      ]
+    },
+    {
+      "h2": "Không tập khi"
+    },
+    {
+      "ul": [
+        "Đang đau cấp tính",
+        "Mới bị chấn thương",
+        "Đang sốt",
+        "Chóng mặt",
+        "Thấy không khỏe"
+      ]
+    },
+    {
+      "h2": "Hỏi người có chuyên môn trước khi tập nếu"
+    },
+    {
+      "ul": [
+        "Bạn có bệnh tim mạch hoặc huyết áp bất thường",
+        "Loãng xương, bệnh cột sống hoặc khớp",
+        "Đang mang thai hoặc mới phẫu thuật"
+      ]
+    },
+    {
+      "h2": "Tư thế cần thận trọng"
+    },
+    {
+      "p": "Các tư thế ngả sau, chống tay, quỳ gối hoặc đầu thấp hơn tim có thể không phù hợp khi đau cổ, cổ tay, lưng, gối, hoặc khi huyết áp, mắt hay tai trong có vấn đề."
+    },
+    {
+      "p": "Chuỗi cần giữ thăng bằng và đổi tư thế liên tục: không nên tập khi mệt, thiếu ngủ, choáng hoặc chưa quen các tư thế đơn."
+    },
+    {
+      "h2": "Trong lúc tập"
+    },
+    {
+      "p": "Chỉ tập trong biên độ thoải mái. Bạn tự chọn nhịp và có thể tạm dừng video bất cứ lúc nào. Nếu cơn đau kéo dài hoặc nặng lên, hãy gặp nhân viên y tế."
+    },
+    {
+      "h2": "Nút trong ứng dụng"
+    },
+    {
+      "p": "“Tôi đang đau hoặc khó chịu” có ở màn Hôm nay, chương trình 7 ngày và khi tập chuỗi bài. Bấm vào để dừng và đọc hướng dẫn."
+    },
+    {
+      "soft": "Video không thay thế khám bệnh hay hướng dẫn trực tiếp của người có chuyên môn."
+    },
+    {
+      "button": "Mở ứng dụng Một chút yoga"
+    },
+    {
+      "links": [
+        [
+          "/gioi-thieu",
+          "Một chút yoga là gì"
+        ],
+        [
+          "/7-ngay-lam-quen",
+          "7 ngày làm quen"
+        ],
+        [
+          "/tro-giup",
+          "Trợ giúp"
+        ]
+      ]
+    }
+  ]
+}

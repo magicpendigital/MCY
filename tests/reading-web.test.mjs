@@ -151,7 +151,7 @@ test("a text-only lesson says so; dates are Vietnam time", () => {
 test("configuration: the function is public on purpose, robots names the sitemap, the fonts are copied on the web build only", () => {
   assert.match(read("supabase/config.toml"), /^\[functions\.reading-web\]\s*\nverify_jwt = false$/m);
   assert.match(read("public/robots.txt"), /^Sitemap: https:\/\/motchutyoga\.magicpendigital\.com\/sitemap-bai-doc\.xml$/m);
-  assert.equal(JSON.parse(read("vercel.json")).buildCommand, "npm run build && node scripts/copy-web-page-fonts.mjs");
+  assert.equal(JSON.parse(read("vercel.json")).buildCommand, "npm run build && node scripts/copy-web-page-fonts.mjs && node scripts/build-public-pages.mjs");
   assert.doesNotMatch(JSON.parse(read("package.json")).scripts.build, /copy-web-page-fonts/);
   // The function reads only public data: no service key, no session, no cookie.
   assert.doesNotMatch(read("api/bai-doc.js") + read("api/_lib/readingWebPage.js"), /SERVICE_ROLE|service_role|authorization|cookie:|localStorage/i);

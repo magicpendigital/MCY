@@ -1,0 +1,80 @@
+{
+  "path": "/tro-giup",
+  "crumb": "Trợ giúp",
+  "kicker": "TRỢ GIÚP",
+  "title": "Trợ giúp và câu hỏi thường gặp · Một chút yoga",
+  "description": "Cách tập, tạm dừng video, ghi nhận cảm nhận, tài khoản và xóa dữ liệu trong Một chút yoga.",
+  "h1": "Trợ giúp: câu hỏi thường gặp",
+  "blocks": [
+    {
+      "p": "Trả lời ngắn cho các câu hỏi hay gặp về cách tập, tài khoản và dữ liệu trong ứng dụng Một chút yoga."
+    },
+    {
+      "qa": [
+        "Có mất phí không?",
+        "Hiện không. Bạn xem và tập các bài video mà không phải trả tiền."
+      ]
+    },
+    {
+      "qa": [
+        "Có cần tạo tài khoản không?",
+        "Không cần để tập. Không có tài khoản, ghi nhận chỉ lưu trên máy này và vẫn xem lại được trong Hành trình. Tạo tài khoản khi bạn muốn lưu check-in vào tài khoản."
+      ]
+    },
+    {
+      "qa": [
+        "Muốn dừng giữa buổi thì làm sao?",
+        "Dùng nút tạm dừng trong trình phát video, hoặc quay lại để chọn bài khác. Nếu một chuyển động không phù hợp với bạn, hãy dừng lại."
+      ]
+    },
+    {
+      "qa": [
+        "Check-in ghi những gì?",
+        "Điều bạn tự cảm nhận ở thời điểm đó. Chạm vào vùng trên hình hoặc chọn tên vùng trong danh sách; vùng có hai bên chọn được trái, phải hoặc cả hai. Vùng chưa chọn không được hiểu thành một phản hồi."
+      ]
+    },
+    {
+      "qa": [
+        "Xem và xóa một bản ghi thế nào?",
+        "Mở Hành trình, chọn một ngày rồi chọn bản ghi. Để xóa, mở bản ghi và chọn xóa; ứng dụng hỏi xác nhận trước khi xóa. Để xóa hết ghi nhận trên máy, dùng nút “Xóa mọi ghi nhận trên máy này” trong Hành trình."
+      ]
+    },
+    {
+      "qa": [
+        "Video lấy từ đâu?",
+        "Video hướng dẫn từ kênh Một chút yoga trên YouTube. Ảnh xem trước tải từ YouTube khi bài học hiện ra; trình phát chỉ tải khi bạn nhấn Phát. YouTube xử lý dữ liệu theo chính sách quyền riêng tư của Google."
+      ]
+    },
+    {
+      "qa": [
+        "Xóa tài khoản và dữ liệu thế nào?",
+        "Đăng nhập, mở Cá nhân → Bảo mật tài khoản → Xóa tài khoản và dữ liệu. Không đăng nhập được thì xem trang Xóa tài khoản."
+      ]
+    },
+    {
+      "qa": [
+        "Cần hỗ trợ thêm?",
+        "Viết tới {email}."
+      ]
+    },
+    {
+      "button": "Mở ứng dụng Một chút yoga"
+    },
+    {
+      "links": [
+        [
+          "/gioi-thieu",
+          "Một chút yoga là gì"
+        ],
+        [
+          "/7-ngay-lam-quen",
+          "7 ngày làm quen"
+        ],
+        [
+          "/an-toan-khi-tap",
+          "Khi nào không tập, khi nào dừng"
+        ]
+      ]
+    }
+  ]
+}
