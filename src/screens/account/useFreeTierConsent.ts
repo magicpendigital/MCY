@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { newId } from "../../compat";
 import { clientChannel, getAccountBoundSupabaseClient } from "../../backend/supabase";
 import { saveAiFreeTierConsentEvent } from "../../backend/learnerData";
+import { AI_FREE_TIER_CONSENT_PURPOSE } from "../../../supabase/functions/_shared/aiFreeTierConsent";
+import { sendConsentInOrder, withConsentTimeLimit } from "../../backend/consentTimeLimit";
 import { useDemo } from "../../app/state";
 import { useLearnerContinuation } from "../../app/useLearnerContinuation";
 import { withFreeTierChoice } from "./aiFreeTier";
@@ -24,9 +25,10 @@ export function useFreeTierConsent() {
     setPending(true);
     const current = captureContinuation();
     try {
-      const client = await getAccountBoundSupabaseClient(userId);
-      if (!current()) return false;
-      await saveAiFreeTierConsentEvent(client, granted, newId(), clientChannel());
+      await withConsentTimeLimit(async expired => {
+        const client = await getAccountBoundSupabaseClient(userId);
+        await sendConsentInOrder(userId, AI_FREE_TIER_CONSENT_PURPOSE, granted, () => !expired() && current(), (choice, key) => saveAiFreeTierConsentEvent(client, choice, key, clientChannel()));
+      });
       if (!current()) return false;
       const now = new Date().toISOString();
       setState(previous => current(previous) && previous.aiFreeTier

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { persistConsentChoices } from "../src/backend/consentPersistence";
+import { sendConsentInOrder } from "../src/backend/consentTimeLimit";
 import {
   type ConsentPolicyVersions,
   type ConsentPurpose,
@@ -161,4 +162,28 @@ test("consent screen: two links above the agree button, no AI card, no 'nÄƒng lÆ
     expect(box!.height).toBeGreaterThanOrEqual(44);
     expect(await row.evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(12);
   }
+});
+
+test("an unanswered grant is sent again, under its key, before a withdrawal; a failed resend sends nothing else", async () => {
+  const sent: { granted: boolean; key: string }[] = [];
+  let mode: "hang" | "fail" | "ok" = "hang";
+  const send = (granted: boolean, key: string) => {
+    sent.push({ granted, key });
+    if (mode === "hang") return new Promise<void>(() => undefined);
+    return mode === "fail" ? Promise.reject(new Error("offline")) : Promise.resolve();
+  };
+  const choose = (granted: boolean) => sendConsentInOrder("order-user", "marketing", granted, () => true, send);
+  void choose(true);
+  mode = "fail";
+  await expect(choose(false)).rejects.toThrow("offline");
+  mode = "ok";
+  await choose(false);
+  const [first] = sent;
+  expect(sent.slice(0, 3)).toEqual([first, first, first]);
+  expect(sent[3]).toMatchObject({ granted: false });
+  expect(sent[3].key).not.toBe(first.key);
+  expect(sent).toHaveLength(4);
+  // Nothing is left unanswered: the next choice is a single new event.
+  await choose(true);
+  expect(sent).toHaveLength(5);
 });

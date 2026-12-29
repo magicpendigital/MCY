@@ -5,6 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CONSENT_POLICY_VERSIONS, emptyConsentState, REQUIRED_CONSENT_POLICY_VERSIONS, type ConsentPurpose } from "../src/backend/learnerData";
 import { AI_CLIENT_ENABLED } from "../src/app/aiClientGate";
+import { CONSENT_SAVE_TIMEOUT_MS } from "../src/backend/consentTimeLimit";
 import { installLearner, learnerId, makeNotify, openProfile, origin } from "./support/notificationsFake";
 
 type Row = { granted: boolean; version: string };
@@ -333,4 +334,97 @@ test("onboarding shows a readable sentence when the profile cannot be saved", as
   await goOn(page);
   await page.getByRole("button", { name: "Để sau", exact: true }).click();
   await expect(page.locator(".mcy-form-error")).toHaveText("Chưa hoàn tất được thiết lập tài khoản.");
+});
+
+// A save that never answers: the button must come back, with a sentence, instead of waiting for ever.
+const hang = () => new Promise<void>(() => undefined);
+
+test("a consent save with no answer ends after the limit, and trying again sends the same keys", async ({ page }) => {
+  await page.clock.install();
+  await installLedger(page, {});
+  const keys: string[] = [];
+  let answering = false;
+  await page.route("**/rest/v1/rpc/record_my_consent", async route => {
+    keys.push(route.request().postDataJSON().p_idempotency_key);
+    if (!answering) return hang();
+    return route.fallback();
+  });
+  await openConsent(page);
+  await agree(page).click();
+  const button = page.locator(".mcy-consent-footer .mcy-action");
+  await button.click();
+  await expect.poll(() => keys.length).toBe(2);
+  await expect(button).toBeDisabled();
+  await page.clock.fastForward(CONSENT_SAVE_TIMEOUT_MS + 1000);
+  await expect(page.locator(".mcy-consent-footer-error")).toHaveText(generic);
+  await expect(button).toBeEnabled();
+  const first = keys.slice().sort();
+  answering = true;
+  await goOn(page);
+  expect(keys.slice(2, 4).sort()).toEqual(first);
+});
+
+test("a session read that hangs never turns into a late consent write", async ({ page }) => {
+  await page.clock.install();
+  const writes = await installLedger(page, {});
+  await openConsent(page);
+  await agree(page).click();
+  let release = () => undefined as void;
+  const gate = new Promise<void>(resolve => { release = () => resolve(); });
+  let reading = false;
+  await page.route("**/rest/v1/rpc/get_my_consent_state", async route => { reading = true; await gate; return route.fallback(); });
+  await page.locator(".mcy-consent-footer .mcy-action").click();
+  await expect.poll(() => reading).toBe(true);
+  await page.clock.fastForward(CONSENT_SAVE_TIMEOUT_MS + 1000);
+  await expect(page.locator(".mcy-consent-footer-error")).toHaveText(generic);
+  release();
+  await page.clock.fastForward(5000);
+  await page.waitForTimeout(500);
+  expect(writes).toEqual([]);
+});
+
+test("a settings switch whose save has no answer gives up after the limit", async ({ page }) => {
+  await page.clock.install();
+  await installLedger(page, current("terms", "privacy", "wellbeing_data", "marketing"));
+  await page.route("**/rest/v1/rpc/record_my_consent", hang);
+  await openPrivacy(page);
+  await page.locator(".mcy-toggle-row").filter({ hasText: "Tin nội dung và marketing" }).getByRole("button").click();
+  await expect(page.getByText("Đang lưu lựa chọn quyền…")).toBeVisible();
+  await page.clock.fastForward(CONSENT_SAVE_TIMEOUT_MS + 1000);
+  await expect(page.locator(".mcy-form-error")).toContainText("Chưa xác định lựa chọn quyền đã được lưu hay chưa.");
+  await expect(page.getByText("Đang lưu lựa chọn quyền…")).toHaveCount(0);
+});
+
+test("tapping again after an unanswered switch save sends the same event, not a new one", async ({ page }) => {
+  await page.clock.install();
+  await installLedger(page, current("terms", "privacy", "wellbeing_data", "marketing"));
+  const sent: string[] = [];
+  await page.route("**/rest/v1/rpc/record_my_consent", route => {
+    const body = route.request().postDataJSON();
+    sent.push(`${body.p_action} ${body.p_idempotency_key}`);
+    return sent.length === 1 ? hang() : route.fallback();
+  });
+  await openPrivacy(page);
+  const button = page.locator(".mcy-toggle-row").filter({ hasText: "Tin nội dung và marketing" }).getByRole("button");
+  await button.click();
+  await expect.poll(() => sent.length).toBe(1);
+  await page.clock.fastForward(CONSENT_SAVE_TIMEOUT_MS + 1000);
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  expect(sent).toEqual([sent[0], sent[0]]);
+});
+
+test("a failed profile save and a failed sign-out show a sentence, never the server's words", async ({ page }) => {
+  await installLedger(page, current("terms", "privacy", "wellbeing_data"));
+  await page.route("**/rest/v1/profiles*", route => route.request().method() === "GET" ? route.fallback() : route.fulfill({ status: 500, json: { message: "fictional_server_code" } }));
+  await openProfile(page);
+  await page.getByRole("button", { name: /^Thông tin cá nhân/ }).first().click();
+  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(page.locator(".mcy-form-error")).toHaveText("Chưa lưu được hồ sơ.");
+  await page.getByRole("button", { name: "Hủy", exact: true }).click();
+  await page.route("**/auth/v1/logout*", route => route.fulfill({ status: 500, json: { message: "fictional_server_code" } }));
+  await page.getByRole("button", { name: "Đăng xuất thiết bị này", exact: true }).click();
+  await page.getByTestId("sign-out-sheet").getByRole("button", { name: "Đăng xuất", exact: true }).click();
+  await expect(page.locator(".mcy-account-home .mcy-form-error")).toHaveText("Chưa đăng xuất được. Hãy thử lại.");
 });

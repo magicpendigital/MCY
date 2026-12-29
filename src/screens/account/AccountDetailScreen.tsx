@@ -1,12 +1,12 @@
 import { lazy, Suspense, useRef, useState } from "react";
 import { PersonIcon, ReaderIcon } from "@radix-ui/react-icons";
-import { newId } from "../../compat";
 import type { AppLocale } from "../../i18n";
 import { BottomSheet, KeyboardInput, MobileScroll, useFlow, useKeyboard } from "../../mobile";
 import { clientChannel, getAccountBoundSupabaseClient, getSupabaseClient } from "../../backend/supabase";
 import { checkNewPassword, PASSWORD_CHECK_MESSAGES, passwordChangeMessage } from "../../backend/passwordAuth";
 import { rememberAuthMethod } from "../auth/PasswordField";
 import { CONSENT_POLICY_VERSIONS, deleteMyAccount, saveConsentEvent, type ConsentPurpose } from "../../backend/learnerData";
+import { sendConsentInOrder, withConsentTimeLimit } from "../../backend/consentTimeLimit";
 import { rememberedPace } from "../../practice/feedbackMemory";
 import { clearPracticeLog } from "../../chut/practiceLog";
 import { clearAccountPractice, clearPracticeOutbox, deleteAccountPractice } from "../../chut/practiceSync";
@@ -132,9 +132,11 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       const policyVersion = CONSENT_POLICY_VERSIONS[purpose];
       const needsReacceptance = granted && state.consentPolicyVersions[purpose] !== policyVersion;
       if (state.userId && (state.consentBaseline[purpose] !== granted || needsReacceptance)) {
-        const client = await getAccountBoundSupabaseClient(expectedUserId!);
-        if (!current() || consentAccount.current !== expectedAccount) return;
-        await saveConsentEvent(client, purpose, granted, policyVersion, "settings", newId(), clientChannel());
+        await withConsentTimeLimit(async expired => {
+          const client = await getAccountBoundSupabaseClient(expectedUserId!);
+          await sendConsentInOrder(expectedUserId!, purpose, granted, () => !expired() && current() && consentAccount.current === expectedAccount,
+            (choice, key) => saveConsentEvent(client, purpose, choice, policyVersion, "settings", key, clientChannel()));
+        });
       }
       if (!current() || consentAccount.current !== expectedAccount) return;
       setState(previous => current(previous) && previous.userId === expectedUserId && previous.signedIn === expectedSignedIn ? { ...previous, ...patch, consentBaseline: { ...previous.consentBaseline, [purpose]: granted }, consentPolicyVersions: { ...previous.consentPolicyVersions, [purpose]: policyVersion } } : previous);
@@ -188,9 +190,10 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       setState(previous => current(previous) ? { ...previous, displayName: name.trim(), locale: editLocale } : previous);
       // Only the English preview shows the email language control that the longer message points to (D1-7 H).
       setError(state.userId ? emailLocaleSynced === false && editLocale === "en-US" ? "Hồ sơ đã lưu. Ngôn ngữ email chưa đồng bộ; bạn có thể chọn lại khi đăng nhập." : "Hồ sơ đã lưu vào tài khoản." : "Hồ sơ chỉ được giữ trong phiên khách.");
-    } catch (cause) {
+    } catch {
       if (!current()) return;
-      setError(cause instanceof Error ? `Chưa lưu được hồ sơ: ${cause.message}` : "Chưa lưu được hồ sơ.");
+      // The cause is a code or a server message, not something for the learner.
+      setError("Chưa lưu được hồ sơ.");
     }
   };
   const screen = (eyebrow: string, title: string, description: string, content: React.ReactNode) => <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-account-detail"><Eyebrow>{eyebrow}</Eyebrow><h1>{title}</h1><p className="mcy-lead">{description}</p>{consentPending && <p role="status">Đang lưu lựa chọn quyền…</p>}{content}<DemoNote>Hồ sơ và lựa chọn quyền được đồng bộ khi dịch vụ đã kết nối. Nếu một tính năng chưa sẵn sàng, ứng dụng sẽ thông báo rõ trước khi bạn sử dụng.</DemoNote></main></MobileScroll>;
