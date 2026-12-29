@@ -53,7 +53,7 @@ Người đã đồng ý bản cũ bị hỏi lại mà không biết vì sao (D
 - Bằng chứng là fixture trên trình duyệt; chưa thử với tài khoản thật, máy thật, TalkBack (CHƯA CHẠY).
 
 ## 12. Cần duyệt
-- Gộp PR của việc này vào `main` (Owner yêu cầu riêng).
+- Gộp [PR 53](https://github.com/magicpendigital/MCY/pull/53) vào `main`: Owner yêu cầu 29/12 ("Gộp PR 53").
 
 ## Progress
 - [x] 1
