@@ -79,6 +79,36 @@ test("record: optional choices that are already on stay on when the person only 
   expect(sorted(writes)).toEqual(required);
 });
 
+// D1-10, copy A: a returning account with an older required version is told which text changed; the write is the same as before.
+const older = { terms: "terms-review-0.1", privacy: "privacy-review-0.1" } as const;
+const firstVisitLine = "Email của bạn đã được xác minh.";
+const askAgain = "Bạn đọc lại rồi đồng ý để dùng tiếp tài khoản.";
+for (const [title, stale, changed] of [
+  ["both texts", ["terms", "privacy"], "Điều khoản sử dụng và chính sách quyền riêng tư"],
+  ["the privacy policy only", ["privacy"], "Chính sách quyền riêng tư"],
+  ["the terms only", ["terms"], "Điều khoản sử dụng"],
+] as const) test(`someone who agreed to an older version of ${title} is told what changed`, async ({ page }) => {
+  const ledger = current("terms", "privacy");
+  for (const purpose of stale) ledger[purpose] = { granted: true, version: older[purpose] };
+  const writes = await installLedger(page, ledger);
+  await openConsent(page);
+  await expect(page.getByTestId("consent-updated-notice")).toHaveText(`${changed} đã có bản mới. ${askAgain}`);
+  await expect(page.locator(".mcy-consent-card.required")).not.toContainText(firstVisitLine);
+  await agree(page).click();
+  await goOn(page);
+  expect(sorted(writes)).toEqual(required.filter(item => (stale as readonly string[]).includes(item.purpose)));
+});
+
+for (const [title, ledger] of [
+  ["a first visit", {}],
+  ["a withdrawn consent", { terms: { granted: false, version: older.terms }, privacy: { granted: false, version: older.privacy } }],
+] as const) test(`${title} keeps the first-visit sentence`, async ({ page }) => {
+  await installLedger(page, structuredClone(ledger) as Ledger);
+  await openConsent(page);
+  await expect(page.locator(".mcy-consent-card.required")).toContainText(firstVisitLine);
+  await expect(page.getByTestId("consent-updated-notice")).toHaveCount(0);
+});
+
 test("the consent screen links to both public texts above the agree button and shows no AI or news choice", async ({ page }) => {
   test.skip(AI_CLIENT_ENABLED, "checks the Release 1.0 state only");
   await installLedger(page, {});
