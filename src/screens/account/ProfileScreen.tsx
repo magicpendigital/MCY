@@ -72,9 +72,10 @@ export function ProfileScreen() {
       const client = await getSupabaseClient();
       if (!client) return;
       const { error: signOutError } = await client.auth.signOut({ scope: "local" });
-      if (signOutError) setError(signOutError.message);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Chưa đăng xuất được. Hãy thử lại.");
+      // The cause is a code or a server message, not something for the learner.
+      if (signOutError) setError("Chưa đăng xuất được. Hãy thử lại.");
+    } catch {
+      setError("Chưa đăng xuất được. Hãy thử lại.");
     } finally {
       setSigningOut(false);
     }

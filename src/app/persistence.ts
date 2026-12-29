@@ -6,6 +6,7 @@ import { clientChannel, getAccountBoundSupabaseClient, getSupabaseClient, syncAu
 import { learnerEmailLocaleToStore, normalizeEmailLocale, rememberEmailLocale } from "../backend/emailLocale";
 import { learnerSessionGeneration } from "../backend/learnerSession";
 import { persistConsentChoices } from "../backend/consentPersistence";
+import { withConsentTimeLimit } from "../backend/consentTimeLimit";
 import { bodyRegionCodes } from "../bodyRegions";
 import {
   isCurrentLearnerSession,
@@ -34,10 +35,13 @@ export async function persistConsentChanges(state: DemoState, source: "onboardin
   if (import.meta.env.DEV && !state.userId && new URLSearchParams(window.location.search).get("review-screen") === "consent") {
     return { consents: consentStateForDemo(state), policyVersions: state.consentPolicyVersions, matchesRequested: true, hasUnsettledWrites: false };
   }
-  if (!state.userId) throw new Error("account_changed");
+  const userId = state.userId;
+  if (!userId) throw new Error("account_changed");
   const generation = learnerSessionGeneration();
-  const client = await getAccountBoundSupabaseClient(state.userId);
-  return persistConsentChoices(client, state.userId, consentStateForDemo(state), source, retryKeys, clientChannel(), () => generation === learnerSessionGeneration());
+  return withConsentTimeLimit(async expired => {
+    const client = await getAccountBoundSupabaseClient(userId);
+    return persistConsentChoices(client, userId, consentStateForDemo(state), source, retryKeys, clientChannel(), () => !expired() && generation === learnerSessionGeneration());
+  });
 }
 export async function persistProfile(state: DemoState, displayName: string, bodyStyle: BodyStyle, locale: AppLocale = state.locale) {
   if (!state.userId) return;

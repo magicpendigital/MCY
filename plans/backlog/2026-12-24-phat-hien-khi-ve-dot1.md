@@ -22,8 +22,10 @@ Thấy khi đọc mã để vẽ; **chưa sửa, chưa thử trên máy**. Bản
 | Vuốt cạnh trái để quay lại báo lỗi `getBoundingClientRect is not a function` và không chạy (`src/mobile/FlowStack.tsx`, tệp runtime bảo vệ) | giả lập cảm ứng trên Chromium, chưa thử máy thật | cần Owner cho sửa runtime; khi sửa phải bỏ qua chạm bị huỷ để Back không chạy hai lần |
 | Màn đồng bộ và màn kết thúc chuỗi có thể báo "đã lưu trên máy" khi chưa có gì được xếp hàng | đọc mã | phiếu riêng |
 | Màn đồng ý và onboarding hiện nguyên mã lỗi (ví dụ `account_changed`) | đọc mã khi sửa | **đã sửa 29/12** |
-| Lần lưu đồng ý không có giới hạn chờ | đọc mã khi sửa | phiếu riêng |
-| Chi tiết tài khoản và Hồ sơ vẫn hiện nguyên mã lỗi khi lưu hỏng | đọc mã 29/12 | phiếu riêng |
+| Lần lưu đồng ý không có giới hạn chờ | đọc mã khi sửa | **đã sửa 29/12** (15 giây) |
+| Chi tiết tài khoản và Hồ sơ vẫn hiện nguyên mã lỗi khi lưu hỏng | đọc mã 29/12 | **đã sửa 29/12** |
+| Xóa bản ghi ở Hành trình và màn nhập mã đăng nhập vẫn hiện nguyên câu lỗi từ máy chủ (`JourneyScreen.tsx`, `AuthCodeScreen.tsx`) | đọc mã 29/12 | cần câu chữ riêng, phiếu riêng |
+| Lưu check-in đi kèm ở màn đồng ý và onboarding, và lưu hồ sơ, chưa có giới hạn chờ: mạng treo thì nút đứng | đọc mã 29/12 | phiếu riêng |
 | Email có thể vẫn đi bằng tiếng Anh với tài khoản đã lưu en-US (app Android/iOS; thư bảo mật); lời mời giảng viên có thể ghi đè vi-VN | đọc mã, chưa thử | rà cùng phần email |
 | Chân màn đồng ý phủ lên nội dung khi thông báo lỗi rất dài | kiểm trình duyệt | theo dõi |
 
