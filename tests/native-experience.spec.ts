@@ -356,9 +356,10 @@ test("a saved lesson with the teacher's pictures stays readable offline; each pi
   await expect(page.locator(".mcy-rl-offline")).toContainText("Đang mất mạng.");
   await footer(page).getByRole("button", { name: /Bắt đầu · bước 1/ }).click();
   await expect(page.locator(".mcy-rl-body")).toContainText(pictured.steps[0].body.slice(0, 20));
-  const missing = page.getByRole("img", { name: picture.alt });
-  await missing.scrollIntoViewIfNeeded();
-  await expect(missing).toContainText("Chưa tải được hình");
+  // Scroll the frame, not the picture: the <img> is swapped for the placeholder as soon as it fails.
+  const figure = current(page).locator(".mcy-rl-figure");
+  await figure.scrollIntoViewIfNeeded();
+  await expect(figure.getByRole("img", { name: picture.alt })).toContainText("Chưa tải được hình");
 });
 
 test("the installed app opens a guest's Hành trình with no server at all", async ({ page }) => {
