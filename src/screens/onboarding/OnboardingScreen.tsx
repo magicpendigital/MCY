@@ -56,9 +56,10 @@ export function OnboardingScreen() {
       }));
       const destination = discardDraft ? (isCheckinAuthReturn(state.authReturnTo) ? "discover" : "home") : normalizeAuthDestination(state.authReturnTo);
       finishAtAuthDestination(flow, routes, destination);
-    } catch (cause) {
+    } catch {
       if (!current()) return;
-      setError(cause instanceof Error ? cause.message : "Chưa hoàn tất được thiết lập tài khoản.");
+      // The causes here are codes and server messages, not text for the learner.
+      setError("Chưa hoàn tất được thiết lập tài khoản.");
     } finally {
       setSaving(false);
     }

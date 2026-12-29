@@ -28,7 +28,7 @@ Ký hiệu trạng thái: ✅ có và còn đúng theo mã · 🟡 có nhưng ph
 | Mục | Yêu cầu (đối chiếu Console) | Hiện có | TT | Ai | Việc còn lại |
 |---|---|---|---|---|---|
 | Tên ứng dụng | ≤ 30 ký tự | "Một chút yoga" (13 ký tự), cũng là `appName` trong `capacitor.config.ts` | ✅ | O | Không thêm khẩu hiệu vào tên (quy tắc thương hiệu) |
-| Mô tả ngắn | ≤ 80 ký tự | Bản 25/10 (65 ký tự) | 🟡 | C → O | Chọn bản ở mục 2.1 |
+| Mô tả ngắn | ≤ 80 ký tự | Bản 25/10 (65 ký tự) | 🟡 | C → O | Dán bản D ở mục 2.1 (76 ký tự) |
 | Mô tả đầy đủ | ≤ 4.000 ký tự | Bản 25/10, thiếu chương trình 7 ngày, Gợi ý, chia sẻ | 🟡 | C → O | Dùng bản mục 2.2 |
 | Biểu tượng | PNG 512×512 | `.vercel/play-assets/icon-512.png` (không commit); nguồn `brand/assets/app-icon-*.svg` | 🟡 | O | Xác nhận còn là Khoảng mở; không chữ, không khẩu hiệu |
 | Ảnh đồ họa (feature graphic) | 1024×500, JPG hoặc PNG 24-bit không alpha | `feature-graphic-1024x500.png` (nền xanh rừng, mark, tên, khẩu hiệu, ảnh người do AI tạo) | 🟡 | O | Quyết Q4; không thêm giá, "mới", xếp hạng |
@@ -119,13 +119,15 @@ Quy tắc chữ cho mọi mục dưới đây: không nói chữa/điều trị/
 
 ### 2.1 Mô tả ngắn (≤ 80 ký tự; đã đếm ký tự)
 
-Chọn một:
+**Đang dùng: D (Owner duyệt 24/12/2026, mục 6 của [báo cáo UI/UX](../status/uiux-seo-review-2026-12-23/UIUX-REPORT.vi.md)), thay bản A đã chọn ngày 20/12:**
+
+- D (76): `Yoga nhẹ vài phút một lần. Miễn phí, không cần tài khoản, theo nhịp của bạn.`
+
+Các bản cũ, giữ để đối chiếu:
 
 - A (65): `Chọn một bài yoga nhẹ nhàng cho hôm nay, theo nhịp của riêng bạn.`
 - B (67): `Dừng một nhịp, nghe cơ thể và tập yoga nhẹ nhàng theo nhịp của bạn.`
 - C (68): `Mỗi ngày một chút: nghe cơ thể, chọn bài yoga nhẹ nhàng hợp với bạn.`
-
-Đề xuất A: nói được việc chính (chọn bài), không hứa kết quả, không từ y tế.
 
 Bản nháp — Owner duyệt trước khi dùng
 
@@ -378,7 +380,7 @@ Bản thử RC1. Mới: Hôm nay có gợi ý kèm lý do, chương trình 7 ng�
 
 ### 8.1 Mô tả đầy đủ — bản NHÁP thay thế cho khối ở 2.2 (Q1)
 
-Thay đổi so với 2.2: thêm đúng một gạch đầu dòng "Góp ý" (khớp Q2); phần còn lại giữ nguyên; không có chữ "AI", không có số bài, không có "giảng viên xác minh". Đã đếm bằng Node: **2.086 ký tự** (≤ 4.000); đếm bằng bộ đếm Console vẫn **CHƯA CHẠY**. Mô tả ngắn dùng bản A: `Chọn một bài yoga nhẹ nhàng cho hôm nay, theo nhịp của riêng bạn.` (65 ký tự). Bản nháp — Owner duyệt trước khi dùng.
+Thay đổi so với 2.2: thêm đúng một gạch đầu dòng "Góp ý" (khớp Q2); phần còn lại giữ nguyên; không có chữ "AI", không có số bài, không có "giảng viên xác minh". Đã đếm bằng Node: **2.086 ký tự** (≤ 4.000); đếm bằng bộ đếm Console vẫn **CHƯA CHẠY**. Mô tả ngắn dùng bản D ở mục 2.1 (Owner 24/12, thay bản A). Bản nháp — Owner duyệt trước khi dùng.
 
 ```
 Một chút yoga giúp bạn dừng lại một nhịp, lắng nghe cơ thể và chọn một bài yoga nhẹ nhàng cho hôm nay. Vạn chút an yên.

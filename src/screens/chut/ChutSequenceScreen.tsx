@@ -19,6 +19,7 @@ import { approxMinutes as minutesOf } from "../../chut/sequences";
 import { InviteButton } from "../../share/InviteButton";
 import { buildProgrammeDay } from "../../chut/programme";
 import { chutRunSource, trackMeasureOnce } from "../../measure/measure";
+import { countChutRun } from "./countRun";
 import { hapticDone } from "../../app/haptics";
 
 const COUNTDOWN_SECONDS = 3;
@@ -133,6 +134,19 @@ export function ChutSequenceScreen() {
     finishChutRun({ total: clips.length, watched, endedEarly, seconds: watchedClips.reduce((total, item) => total + item.seconds, 0) });
     if (!endedEarly) hapticDone();
     flow.replace(routes.chutEnd);
+  };
+  // "Đổi vùng" after at least one clip: the session is kept, as for ← and Back, and the learner still goes to the area
+  // choice without a question. With no clip finished nothing is recorded.
+  const changeRegion = () => {
+    if (finished.current) return;
+    finished.current = true;
+    player.current?.stop();
+    const watchedClips = clips.filter((_, position) => seen.current.has(position));
+    if (watchedClips.length) {
+      finishChutRun({ total: clips.length, watched: watchedClips.length, endedEarly: true, seconds: watchedClips.reduce((total, item) => total + item.seconds, 0) });
+      countChutRun(getChutRun(), state);
+    }
+    flow.pop();
   };
   const finishRef = useRef(finish);
   finishRef.current = finish;
@@ -320,7 +334,7 @@ export function ChutSequenceScreen() {
       </section>}
     </> : null}
     {!programmeDay && <div className="mcy-chut-sequence-links">
-      <button type="button" className="mcy-quiet-link" onClick={() => flow.pop()}>Đổi vùng</button>
+      <button type="button" className="mcy-quiet-link" onClick={changeRegion}>Đổi vùng</button>
       {!sequence.fallback && <InviteButton regionId={region.id} minutes={sequence.totalSeconds > 0 ? minutesOf(sequence.totalSeconds) : ""} className="mcy-quiet-link" />}
     </div>}
     <BottomSheet open={whyOpen} onOpenChange={setWhyOpen} title={msg(state.locale, "chut.why.title")} snap={0.72}>
