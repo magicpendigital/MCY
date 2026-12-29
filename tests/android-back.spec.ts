@@ -199,6 +199,27 @@ test("on the web the header arrow keeps the session once a clip is finished", as
   await expect.poll(async () => (await sessions(page)).map(entry => entry.watched)).toEqual([1]);
 });
 
+test("Đổi vùng keeps the session once a clip is finished, asks nothing and goes back to the area choice", async ({ page }) => {
+  await enter(page);
+  await openSequence(page);
+  await play(page);
+  await endClip(page);
+  await expect(page.getByTestId("chut-countdown")).toBeVisible();
+  await current(page).getByRole("button", { name: "Đổi vùng" }).click();
+  await expect(current(page).getByTestId("chut-card")).toBeVisible();
+  await expect(page.getByTestId("chut-end")).toHaveCount(0);
+  expect((await sessions(page)).map(entry => entry.watched)).toEqual([1]);
+});
+
+test("Đổi vùng before any clip is finished records nothing", async ({ page }) => {
+  await enter(page);
+  await openSequence(page);
+  await play(page);
+  await current(page).getByRole("button", { name: "Đổi vùng" }).click();
+  await expect(current(page).getByTestId("chut-card")).toBeVisible();
+  expect(await sessions(page)).toEqual([]);
+});
+
 test("on the web the header arrow still just leaves when no clip is finished", async ({ page }) => {
   await enter(page);
   await openSequence(page);

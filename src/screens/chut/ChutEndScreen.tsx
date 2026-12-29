@@ -10,13 +10,13 @@ import { showsGuestJournal } from "../../app/predicates";
 import { hasStoredAuthSession } from "../../backend/supabase";
 import type { Outcome } from "../../app/model";
 import { approxMinutes, CHUT_REGIONS, chutRegion } from "../../chut/sequences";
-import { claimChutSessionCount, startChutRun, useChutRun } from "../../chut/chutRun";
-import { localDay, recordPractice, suggestNextRegion, type PracticeEntry } from "../../chut/practiceLog";
+import { startChutRun, useChutRun } from "../../chut/chutRun";
+import { countChutRun, recordedRuns } from "./countRun";
+import { localDay, suggestNextRegion } from "../../chut/practiceLog";
 import { chutAccountEntry, outcomeCode, practiceSyncStatus } from "../../chut/practiceSync";
 import { practiceSyncEligible, sendPracticeRows, usePracticeSyncVersion } from "../../chut/usePracticeSync";
 import { formatMessage, msg } from "../../i18n";
 import { BrandMark } from "../../app/ui/Brand";
-import { newId } from "../../compat";
 import { answerText, useChutCatalogSummaries } from "./ChutCard";
 import { usePracticeWeek, WeekBlock } from "./PracticeWeek";
 import { SHARE_CARDS_ENABLED, ShareSheet, type ShareData } from "../../share/ShareSheet";
@@ -24,12 +24,10 @@ import { InviteButton, makeInviteLink } from "../../share/InviteButton";
 import { recordProgrammeDay } from "../../chut/useProgramme";
 import { PROGRAMME_CLIPS_PER_DAY } from "../../chut/programme";
 import { ProgrammeEndBlock, type ProgrammeOutcome } from "../programme/ProgrammeParts";
-import { chutRunSource, trackMeasure } from "../../measure/measure";
-import { inviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, recordSession, updateChutMemory } from "../../chut/chutMemory";
+import { trackMeasure } from "../../measure/measure";
+import { inviteEligible, inviteShownInThisRun, loadChutMemory, markInviteShownInThisRun, recordInviteShown, updateChutMemory } from "../../chut/chutMemory";
 
 type EndChoice = Exclude<Outcome, null> | "skip";
-// X3: the practice row recorded for each run, so the answer given afterwards is saved under the same id.
-const recordedRuns = new Map<number, { entry: PracticeEntry; recordedAt: string }>();
 // 7-day programme: the day this run finished (both clips watched), kept per run so a re-render of the screen still shows it.
 const programmeOutcomes = new Map<number, ProgrammeOutcome>();
 const CHOICES: { value: EndChoice; label: string }[] = [
@@ -63,11 +61,9 @@ export function ChutEndScreen() {
 
   const practice = usePracticeWeek();
   const { full: summaries, lengths } = useChutCatalogSummaries();
-  // Count this session once, the first time the end screen is shown for this run. A sequence with at least one clip
-  // watched also goes to the device practice log (no area for a signed-in learner without the feedback consent).
+  // Count this session once, the first time the end screen is shown for this run (countRun.ts).
   useEffect(() => {
-    if (!claimChutSessionCount()) return;
-    updateChutMemory(recordSession);
+    if (!countChutRun(run, state)) return;
     const finished = run?.result;
     // 7-day programme: a day counts only when both of its clips were watched to the end; a stopped day records nothing.
     if (run?.programmeDay && finished && finished.total >= PROGRAMME_CLIPS_PER_DAY && finished.watched >= finished.total && !finished.endedEarly) {
@@ -75,17 +71,6 @@ export function ChutEndScreen() {
       programmeOutcomes.set(run.id, outcome);
       setProgrammeOutcome(outcome);
       if (outcome.first) trackMeasure("programme_day_done", { day: run.programmeDay });
-    }
-    if (run && finished && finished.watched >= 1) {
-      const areasAllowed = !state.signedIn || state.saveFeedbackConsent;
-      // CL1: a short version (rule R2) is marked on this device only; the account row never carries it.
-      const entry: PracticeEntry = { id: newId(), day: localDay(), regionId: areasAllowed ? run.regionId : null, watched: finished.watched, total: Math.max(finished.total, finished.watched), seconds: Math.max(0, Math.round(finished.seconds)), ...(run.short ? { short: true as const } : {}) };
-      const recordedAt = new Date().toISOString();
-      recordPractice(entry);
-      trackMeasure("lesson_complete", { source: chutRunSource(run) });
-      recordedRuns.set(run.id, { entry, recordedAt });
-      // X3: signed in with the wellbeing-data consent, the session goes to the account now; the answer follows.
-      if (practiceSyncEligible(state)) sendPracticeRows(state.userId, [chutAccountEntry(entry, null, recordedAt)]);
     }
   }, [run?.id]);
 

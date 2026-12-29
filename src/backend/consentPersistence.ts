@@ -7,15 +7,17 @@ const VERSION_AWARE_PURPOSES: ConsentPurpose[] = ["notifications"];
 const effectiveConsent = (purpose: ConsentPurpose, consents: ConsentState, versions: ConsentPolicyVersions) =>
   VERSION_AWARE_PURPOSES.indexOf(purpose) >= 0 ? hasCurrentConsentForPurpose(purpose, consents, versions) : consents[purpose];
 
+/** The one failure here whose message is written for the learner; every other one is a code and is not shown. */
+export const CONSENT_READBACK_ERROR = "Chưa đối chiếu được quyền dữ liệu đã lưu. Hãy thử lại.";
 export async function persistConsentChoices(
   client: LearnerClient, userId: string, next: ConsentState, source: 'onboarding' | 'settings', retryKeys: Map<string,string>, channelValue: 'web' | 'ios' | 'android', current: () => boolean,
 ): Promise<{consents: ConsentState; policyVersions: ConsentPolicyVersions; matchesRequested: boolean; hasUnsettledWrites: boolean}> {
   if (!current()) throw Error('account_changed');
   const read = async () => {
     const [consentRead, versionRead] = await Promise.all([client.rpc("get_my_consent_state"), client.rpc("get_my_consent_policy_versions")]);
-    if (consentRead.error || versionRead.error) throw new Error("Chưa đối chiếu được quyền dữ liệu đã lưu. Hãy thử lại.");
+    if (consentRead.error || versionRead.error) throw new Error(CONSENT_READBACK_ERROR);
     const consents = consentRead.data as ConsentState | null;
-    if (!consents || (Object.keys(emptyConsentState) as ConsentPurpose[]).some(p => typeof consents[p] !== "boolean")) throw new Error("Chưa đối chiếu được quyền dữ liệu đã lưu. Hãy thử lại.");
+    if (!consents || (Object.keys(emptyConsentState) as ConsentPurpose[]).some(p => typeof consents[p] !== "boolean")) throw new Error(CONSENT_READBACK_ERROR);
     return { consents, policyVersions: (versionRead.data as ConsentPolicyVersions) ?? {} };
   };
   // A lost response does not prove rollback. A user-triggered retry acknowledges

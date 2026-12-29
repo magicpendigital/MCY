@@ -267,3 +267,40 @@ test("Nhắc tập shows the same news purpose only while it is on, with its sav
   await openReminders();
   await expect(row).toHaveCount(0);
 });
+
+// A failed save must not show the internal code ("account_changed") or a server message; the app's own sentences stay.
+const generic = "Chưa lưu được lựa chọn. Bạn thử lại sau nhé.";
+
+test("a failed save shows a readable sentence, never the internal code", async ({ page }) => {
+  await installLedger(page, {});
+  await openConsent(page);
+  await agree(page).click();
+  // The stored session stops being usable between opening the screen and saving: the client throws "account_changed".
+  await page.evaluate(() => {
+    const key = "sb-mcy-playwright-auth-token";
+    const session = JSON.parse(localStorage.getItem(key)!);
+    session.user.email_confirmed_at = null;
+    localStorage.setItem(key, JSON.stringify(session));
+  });
+  await page.locator(".mcy-consent-footer .mcy-action").click();
+  await expect(page.locator(".mcy-consent-footer-error")).toHaveText(generic);
+});
+
+test("a failed read before saving keeps its own sentence", async ({ page }) => {
+  await installLedger(page, {});
+  await openConsent(page);
+  await agree(page).click();
+  await page.route("**/rest/v1/rpc/get_my_consent_state", route => route.fulfill({ status: 500, json: { message: "fictional" } }));
+  await page.locator(".mcy-consent-footer .mcy-action").click();
+  await expect(page.locator(".mcy-consent-footer-error")).toHaveText("Chưa lưu được lựa chọn: Chưa đối chiếu được quyền dữ liệu đã lưu. Hãy thử lại.");
+});
+
+test("onboarding shows a readable sentence when the profile cannot be saved", async ({ page }) => {
+  await installLedger(page, {});
+  await page.route("**/rest/v1/profiles*", route => route.request().method() === "GET" ? route.fulfill({ json: [] }) : route.fulfill({ status: 500, json: { message: "account_changed" } }));
+  await openConsent(page);
+  await agree(page).click();
+  await goOn(page);
+  await page.getByRole("button", { name: "Để sau", exact: true }).click();
+  await expect(page.locator(".mcy-form-error")).toHaveText("Chưa hoàn tất được thiết lập tài khoản.");
+});

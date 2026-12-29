@@ -8,6 +8,8 @@ import { persistConsentChanges, persistCurrentCheckin } from "../../app/persiste
 import { finishAtAuthDestination, useRoutes } from "../../app/navigation";
 import { Action } from "../../app/ui/controls";
 import { consentSwitchesFromSaved } from "../../backend/learnerData";
+import { CONSENT_READBACK_ERROR } from "../../backend/consentPersistence";
+import { msg } from "../../i18n";
 
 export function ConsentFooter() {
   const flow = useFlow();
@@ -54,13 +56,14 @@ export function ConsentFooter() {
       } else flow.replace(routes.onboarding);
     } catch (cause) {
       if (!current()) return;
-      setError(cause instanceof Error ? cause.message : "Chưa lưu được lựa chọn của bạn.");
+      // Codes such as "account_changed" and server messages are not for the learner: the sentence the app already uses.
+      setError(cause instanceof Error && cause.message === CONSENT_READBACK_ERROR ? cause.message : msg(state.locale, "chut.consent.error"));
     } finally {
       setSaving(false);
     }
   };
   return <div className="mcy-flow-footer mcy-consent-footer">
-    {error && <div className="mcy-consent-footer-error" role="alert">Chưa lưu được lựa chọn: {error}</div>}
+    {error && <div className="mcy-consent-footer-error" role="alert">{error === msg(state.locale, "chut.consent.error") ? error : `Chưa lưu được lựa chọn: ${error}`}</div>}
     <Action disabled={!state.termsAccepted || !state.privacyAccepted || saving} onClick={() => { void continueNext(); }}>{saving ? "Đang lưu lựa chọn…" : hasTransferDraft ? state.saveFeedbackConsent ? "Xác nhận chuyển nháp" : "Tiếp tục với nháp trong phiên" : "Tiếp tục"}</Action>
     {hasTransferDraft && <button className="mcy-quiet-link" disabled={!state.termsAccepted || !state.privacyAccepted || saving} onClick={() => { void continueNext(true); }}>Bỏ nháp</button>}
   </div>;

@@ -12,16 +12,18 @@ Thấy khi đọc mã để vẽ; **chưa sửa, chưa thử trên máy**. Bản
 | Dòng ghi chú ở màn phản hồi nói "chưa đồng bộ vào tài khoản", có thể sai với người đã cho phép | chưa | cùng U1 |
 | Khi bật kho bài cho Chút, danh sách Lưng cố định bị thay; nhãn bài chưa có ô dụng cụ | chưa | trước khi bật kho |
 | `PLAN.md` có hai dòng trái nhau về số bài đã gắn nhãn Chút | chưa | rà khi cập nhật PLAN |
-| Ảnh xem trước link mời `/tap/*` dùng dấu khác "Khoảng mở" | chưa | D1-0 câu H4 |
+| Ảnh xem trước link mời `/tap/*` dùng dấu khác "Khoảng mở" | có | **đã sửa 29/12** (D1-0 H4) |
 
 ## Thấy khi rà mã đợt 1 (24/12), chưa sửa
 
 | Phát hiện | Cách thấy | Đi đâu |
 |---|---|---|
-| "Đổi vùng" giữa chuỗi vẫn bỏ buổi đã xong ít nhất một bài (`ChutSequenceScreen.tsx`) | đọc mã | đợt 2 |
+| "Đổi vùng" giữa chuỗi vẫn bỏ buổi đã xong ít nhất một bài (`ChutSequenceScreen.tsx`) | đọc mã | **đã sửa 29/12** (ghi buổi, không hỏi thêm) |
 | Vuốt cạnh trái để quay lại báo lỗi `getBoundingClientRect is not a function` và không chạy (`src/mobile/FlowStack.tsx`, tệp runtime bảo vệ) | giả lập cảm ứng trên Chromium, chưa thử máy thật | cần Owner cho sửa runtime; khi sửa phải bỏ qua chạm bị huỷ để Back không chạy hai lần |
 | Màn đồng bộ và màn kết thúc chuỗi có thể báo "đã lưu trên máy" khi chưa có gì được xếp hàng | đọc mã | phiếu riêng |
-| Màn đồng ý và onboarding hiện nguyên mã lỗi (ví dụ `account_changed`) và lần lưu không có giới hạn chờ | đọc mã khi sửa | đợt 2 |
+| Màn đồng ý và onboarding hiện nguyên mã lỗi (ví dụ `account_changed`) | đọc mã khi sửa | **đã sửa 29/12** |
+| Lần lưu đồng ý không có giới hạn chờ | đọc mã khi sửa | phiếu riêng |
+| Chi tiết tài khoản và Hồ sơ vẫn hiện nguyên mã lỗi khi lưu hỏng | đọc mã 29/12 | phiếu riêng |
 | Email có thể vẫn đi bằng tiếng Anh với tài khoản đã lưu en-US (app Android/iOS; thư bảo mật); lời mời giảng viên có thể ghi đè vi-VN | đọc mã, chưa thử | rà cùng phần email |
 | Chân màn đồng ý phủ lên nội dung khi thông báo lỗi rất dài | kiểm trình duyệt | theo dõi |
 
