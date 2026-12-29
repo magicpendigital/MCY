@@ -111,7 +111,7 @@ test("a guest starts day 1 from Khám phá, watches both clips, and Hôm nay the
   // Until the learner has answered (or skipped) the reflection, only the record and the honesty note show: no next day, no invite.
   await expect(block.getByTestId("programme-next-day")).toHaveCount(0);
   await expect(end.getByTestId("programme-invite")).toHaveCount(0);
-  await expect(block).toContainText("“Đã tập” chỉ có nghĩa là bạn đã xem hết cả hai bài của ngày đó trên máy này. Không phải bạn đã khá hơn.");
+  await expect(block).toContainText("“Đã tập” được ghi trên máy này khi trình phát báo đã xem xong cả hai bài; nếu trình phát không báo được, ứng dụng dựa vào nút “Bài tiếp” hay “Xong chuỗi” bạn bấm. Không phải bạn đã khá hơn.");
   // The reflection question is Chút's own, unchanged.
   await expect(end.getByRole("heading", { name: "Thấy thế nào sau buổi này? Bạn ghi lại hay bỏ qua đều được." })).toBeVisible();
   await expect(end.locator(".mcy-chut-choice")).toHaveText(["Dễ chịu hơn", "Như cũ", "Khó chịu hơn", "Chưa rõ", /^Bỏ qua/]);
@@ -317,6 +317,6 @@ test("after “Khó chịu hơn” the programme offers no next day and no invit
   await expect(block.getByRole("heading", { name: "Đã ghi ngày 1." })).toBeVisible();
   await expect(block.getByTestId("programme-next-day")).toHaveCount(0);
   await expect(end.getByTestId("programme-invite")).toHaveCount(0);
-  await expect(block).toContainText("“Đã tập” chỉ có nghĩa là bạn đã xem hết cả hai bài của ngày đó trên máy này.");
+  await expect(block).toContainText("“Đã tập” được ghi trên máy này khi trình phát báo đã xem xong cả hai bài;");
   expect(JSON.parse((await stored(page))!).done).toEqual({ 1: day(0) });
 });

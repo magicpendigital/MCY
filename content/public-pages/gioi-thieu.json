@@ -1,0 +1,93 @@
+{
+  "path": "/gioi-thieu",
+  "crumb": "Giới thiệu",
+  "kicker": "GIỚI THIỆU",
+  "title": "Một chút yoga là gì? Dành cho ai",
+  "description": "Ứng dụng tiếng Việt với các bài yoga video ngắn để tập tại nhà. Không cần tài khoản để tập.",
+  "h1": "Một chút yoga là gì? Dành cho ai",
+  "blocks": [
+    {
+      "p": "Một chút yoga là ứng dụng tiếng Việt giúp bạn tập yoga tại nhà bằng những video ngắn. Bạn mở bằng trình duyệt là tập được ngay, không cần tài khoản, và hiện không mất phí."
+    },
+    {
+      "facts": [
+        [
+          "Giá",
+          "Miễn phí"
+        ],
+        [
+          "Tài khoản",
+          "Không cần để tập"
+        ],
+        [
+          "Ngôn ngữ",
+          "Tiếng Việt"
+        ],
+        [
+          "Tập ở đâu",
+          "Tại nhà, trên điện thoại hoặc máy tính"
+        ],
+        [
+          "Đơn vị chịu trách nhiệm",
+          "Magicpen Digital"
+        ],
+        [
+          "Cập nhật",
+          "{approved}"
+        ]
+      ]
+    },
+    {
+      "h2": "Bạn làm được gì"
+    },
+    {
+      "ul": [
+        "Chọn một vùng (cổ và vai, lưng, hông và chân, toàn thân) và tập một chuỗi vài phút.",
+        "Theo chương trình 7 ngày làm quen, mỗi ngày hai bài ngắn.",
+        "Xem các khóa video của giảng viên trong mục Khám phá.",
+        "Ghi lại cảm nhận của chính bạn sau buổi tập và xem lại trong Hành trình. Không có tài khoản thì ghi nhận chỉ nằm trên máy này."
+      ]
+    },
+    {
+      "h2": "Dành cho ai"
+    },
+    {
+      "p": "Người mới muốn thử yoga mà chưa biết bắt đầu từ đâu. Người ngồi nhiều, muốn vài phút nghỉ giữa giờ làm. Người bận, chỉ có một quãng ngắn trong ngày. Bạn tự chọn biên độ và nhịp, dừng lúc nào cũng được."
+    },
+    {
+      "h2": "Không dành để làm gì"
+    },
+    {
+      "p": "Ứng dụng không chẩn đoán, không điều trị và không thay thế bác sĩ. Nếu bạn đang đau, có chấn thương, mang thai hoặc có bệnh lý, hãy hỏi người có chuyên môn y tế trước khi tập."
+    },
+    {
+      "h2": "Cách bắt đầu"
+    },
+    {
+      "ol": [
+        "Mở ứng dụng và chọn “Trải nghiệm thử”.",
+        "Ở Hôm nay, chọn một vùng trên thẻ Chút trợ lý, hoặc mở “7 ngày làm quen” trong Khám phá.",
+        "Nhấn Phát. Ảnh xem trước tải từ YouTube khi bài học hiện ra; trình phát chỉ tải khi bạn nhấn Phát."
+      ]
+    },
+    {
+      "button": "Mở ứng dụng Một chút yoga"
+    },
+    {
+      "links": [
+        [
+          "/7-ngay-lam-quen",
+          "7 ngày làm quen"
+        ],
+        [
+          "/an-toan-khi-tap",
+          "Khi nào không tập, khi nào dừng"
+        ],
+        [
+          "/tro-giup",
+          "Trợ giúp"
+        ]
+      ]
+    }
+  ]
+}

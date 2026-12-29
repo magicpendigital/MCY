@@ -525,7 +525,7 @@ test("free-course screens load only when a learner opens their routes", async ({
   await expect(firstCourseCard).toContainText("14 bài học");   // PL-05: the bundled fallback holds 15 clips, 14 in this group
   await expect(firstCourseCard).toContainText("Miễn phí");
   await expect(firstCourseCard).toContainText("Xem danh sách bài");
-  await expect(page.locator(".mcy-course-section .mcy-info-note")).toContainText("Video chỉ kết nối với YouTube khi bạn nhấn Phát");
+  await expect(page.locator(".mcy-course-section .mcy-info-note")).toContainText("trình phát chỉ tải khi bạn nhấn Phát");
 
   await firstCourseCard.click();
   await expect(page.getByRole("heading", { name: "Một chút chuyển động nhẹ" })).toBeVisible();

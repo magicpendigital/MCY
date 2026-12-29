@@ -1,12 +1,16 @@
 {
-  "buildCommand": "npm run build && node scripts/copy-web-page-fonts.mjs",
+  "buildCommand": "npm run build && node scripts/copy-web-page-fonts.mjs && node scripts/build-public-pages.mjs",
   "outputDirectory": "dist/client",
   "rewrites": [
     { "source": "/auth/callback", "destination": "/" },
     { "source": "/tap/:topic", "destination": "/tap/:topic.html" },
     { "source": "/bai-doc", "destination": "/api/bai-doc" },
     { "source": "/bai-doc/:id", "destination": "/api/bai-doc?id=:id" },
-    { "source": "/sitemap-bai-doc.xml", "destination": "/api/bai-doc?view=sitemap" }
+    { "source": "/sitemap-bai-doc.xml", "destination": "/api/bai-doc?view=sitemap" },
+    { "source": "/gioi-thieu", "destination": "/gioi-thieu.html" },
+    { "source": "/7-ngay-lam-quen", "destination": "/7-ngay-lam-quen.html" },
+    { "source": "/an-toan-khi-tap", "destination": "/an-toan-khi-tap.html" },
+    { "source": "/tro-giup", "destination": "/tro-giup.html" }
   ],
   "headers": [
     {

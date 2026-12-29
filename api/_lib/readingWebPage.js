@@ -5,8 +5,8 @@ export const ORIGIN = "https://motchutyoga.magicpendigital.com";
 const AI_SOURCE = "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia";
 const SITE = "Một chút yoga";
 
-const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const ld = data => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
+export const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export const ld = data => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
 const list = value => Array.isArray(value) ? value.filter(item => typeof item === "string" && item.trim()) : [];
 
 export function viDate(iso) {
@@ -18,15 +18,15 @@ export function viDate(iso) {
   return `${two(local.getUTCDate())}/${two(local.getUTCMonth() + 1)}/${local.getUTCFullYear()}`;
 }
 
-const MARK = size => `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"><path d="M67 19C53 12 36 15 25 26C13 38 12 56 21 70C29 82 44 87 58 82"/><circle cx="74" cy="34" r="3.5" fill="currentColor" stroke="none"/></g></svg>`;
-const ARROW = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+export const MARK = size => `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"><path d="M67 19C53 12 36 15 25 26C13 38 12 56 21 70C29 82 44 87 58 82"/><circle cx="74" cy="34" r="3.5" fill="currentColor" stroke="none"/></g></svg>`;
+export const ARROW = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 
 const face = (weight, subset, range) => `@font-face{font-family:"Source Serif 4";font-style:normal;font-weight:${weight};font-display:swap;src:url(/fonts/source-serif-4-${subset}-${weight}-normal.woff2) format("woff2");unicode-range:${range}}`;
 const VIETNAMESE = "U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB";
 const LATIN = "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD";
 const FONTS = [400, 600].map(weight => face(weight, "vietnamese", VIETNAMESE) + face(weight, "latin", LATIN)).join("");
 
-const STYLE = `${FONTS}
+export const STYLE = `${FONTS}
 :root{color-scheme:light}*{box-sizing:border-box}
 body{margin:0;background:#fffcf7;color:#283d31;font:400 16px/1.55 Roboto,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%;overflow-wrap:break-word}
 .wrap{max-width:720px;margin:0 auto;padding:0 20px 28px}
