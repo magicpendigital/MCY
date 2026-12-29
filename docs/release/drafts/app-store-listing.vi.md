@@ -62,11 +62,13 @@ Bật **Sign-in required**, điền tài khoản thử (email + mật khẩu do 
 ```
 The app is in Vietnamese. No account is needed for the main flow: on the first screen tap "Trải nghiệm thử" (try as guest).
 To sign in with the demo account: tap "Đăng nhập", choose "Mật khẩu" (password), enter the credentials above.
-Account deletion is inside the app: Cá nhân (Profile) > Bảo mật tài khoản (Account security) > Xóa tài khoản (Delete account).
+Account deletion is inside the app: Cá nhân (Profile) > Xóa tài khoản và dữ liệu (Delete account and data), tap the button of the same name, type XOA to confirm, then tap "Xóa vĩnh viễn" (Delete permanently).
 Lesson videos are our own YouTube channel, shown in an embedded player; they need a network connection.
-Native features: practice reminders set by the user (local notifications), offline reading of recently opened articles, system text size, haptics, share sheet and saving a share card to Photos.
+Native features: practice reminders set by the user (local notifications), offline reading of recently opened articles, system text size, haptics, the iOS share sheet (which can save a share card to Photos) and downloading a share card to the Files app.
 This is a general wellness app. It does not diagnose or treat any condition. No ads, no in-app purchases.
 ```
+
+Người duyệt có thể xóa luôn tài khoản thử khi kiểm chức năng xóa: sau mỗi đợt xét, kiểm tài khoản còn không.
 
 ## 5. Câu cần bạn trả lời
 1. **Ảnh cửa hàng có người không?** Thỏa thuận giảng viên 0.2 phần B cho dùng hình trên trang cửa hàng ứng dụng. Nếu giảng viên có hình **đã đồng ý phần B trong app** thì chụp như app đang hiện. Chưa thì chỉ chụp màn không có người (7 ngày làm quen, Check-in, Hành trình, Chia sẻ). Đề xuất: kiểm giảng viên đã đồng ý phần B chưa rồi chọn.

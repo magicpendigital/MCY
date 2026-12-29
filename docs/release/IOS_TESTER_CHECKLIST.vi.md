@@ -36,9 +36,9 @@ Cài app **TestFlight** từ App Store, mở thư mời, bấm **Cài đặt**.
 | B9 | Cài đặt iPhone → Màn hình & Độ sáng → Cỡ chữ: kéo lớn, quay lại app; xem Hôm nay, check-in, một bài học, Cá nhân. Xong kéo về như cũ | chữ to hơn, không bị cắt hay đè lên nhau | |
 | B10 | **Cá nhân → Nhắc tập**: bật, chọn giờ cách hiện tại 2–3 phút, cho phép thông báo, khóa máy chờ | có thông báo đúng giờ; bấm vào thì mở app. Xong thì tắt | |
 | B11 | Mở một bài đọc, rồi bật Chế độ máy bay, đóng app, mở lại, mở bài đó | đọc được chữ. Xong tắt Chế độ máy bay | |
-| B12 | Tạo thẻ chia sẻ, thêm ảnh bằng **Chụp ảnh**, rồi **Lưu ảnh** | iPhone hỏi quyền; app không bị tắt ngang; ảnh có trong thư viện | |
+| B12 | Sau khi xong một chuỗi bài, mở thẻ chia sẻ, thêm ảnh bằng **Chụp ảnh**. Bấm **Tải ảnh**, rồi mở app **Tệp** → Trên iPhone → Một chút yoga → MotChutYoga. Quay lại, bấm **Chia sẻ** → **Lưu hình ảnh** | iPhone hỏi quyền; app không bị tắt ngang; ảnh có trong Tệp sau bước một và trong Ảnh sau bước hai | |
 | B13 | Nhìn mép trên và mép dưới ở mọi màn đã mở | không nút hay chữ nào bị tai thỏ, Dynamic Island hay vạch ngang ở đáy che | |
-| B14 | Chỉ khi bạn dùng tài khoản thử, không còn cần: **Cá nhân → Bảo mật tài khoản → Xóa tài khoản** | xóa được ngay trong app | |
+| B14 | Chỉ khi bạn dùng tài khoản thử, không còn cần: **Cá nhân → Xóa tài khoản và dữ liệu**, bấm nút cùng tên, gõ **XÓA**, bấm **Xóa vĩnh viễn** | xóa được ngay trong app | |
 
 ## Gửi lại gì
 Kiểu máy, phiên bản iOS, bảng kết quả (chụp ảnh cũng được), ảnh hoặc video những chỗ lỗi. Gửi cho người đã mời bạn. Trước khi gửi ảnh, che email nếu có.
