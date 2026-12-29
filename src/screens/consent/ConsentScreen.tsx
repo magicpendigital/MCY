@@ -6,7 +6,7 @@ import { isCheckinAuthReturn } from "../../app/predicates";
 import { AI_CLIENT_ENABLED } from "../../app/aiClientGate";
 import { DemoNote, Eyebrow } from "../../app/ui/controls";
 import { PUBLIC_POLICY_PAGES, publicPolicyVersionLine } from "./publicPolicyPages";
-import { consentCardVisibility } from "./consentCards";
+import { consentCardVisibility, updatedPolicyNotice } from "./consentCards";
 import { checkinCanSave } from "../checkin/checkinSave";
 
 export function ConsentScreen() {
@@ -18,6 +18,7 @@ export function ConsentScreen() {
     if (key === "marketingConsent") update({ marketingConsent: !state.marketingConsent });
   };
   const requiredAccepted = state.termsAccepted && state.privacyAccepted;
+  const updatedNotice = updatedPolicyNotice(state.consentBaseline, state.consentPolicyVersions);
   // PL-03 / design board D1-6 (Owner-approved 24/12): see consentCards.ts for which optional cards show and why.
   // Once a card has been shown (the person has it on) it stays for this visit, so withdrawing does not make it vanish under the finger.
   const shown = useRef({ ai: false, marketing: false });
@@ -34,7 +35,9 @@ export function ConsentScreen() {
     <Eyebrow>QUYỀN VÀ ĐIỀU KHOẢN</Eyebrow><h1>Bạn chọn dữ liệu nào được dùng.</h1>
     <p className="mcy-lead">Mỗi mục đích là một lựa chọn riêng.</p>
     {state.locale === "en-US" && <div className="mcy-locale-note" role="note">This consent screen is shown in Vietnamese. Consent evidence records the language displayed as vi-VN.</div>}
-    <section className="mcy-consent-card required"><span className="mcy-tag">CẦN ĐỂ TIẾP TỤC TRONG APP</span><strong>Điều khoản dịch vụ và thông báo quyền riêng tư</strong><p>Email của bạn đã được xác minh. Đồng ý để tiếp tục sử dụng tài khoản; lựa chọn và phiên bản được ghi thành sự kiện.</p>
+    <section className="mcy-consent-card required"><span className="mcy-tag">CẦN ĐỂ TIẾP TỤC TRONG APP</span><strong>Điều khoản dịch vụ và thông báo quyền riêng tư</strong>{updatedNotice
+        ? <p data-testid="consent-updated-notice">{updatedNotice}</p>
+        : <p>Email của bạn đã được xác minh. Đồng ý để tiếp tục sử dụng tài khoản; lựa chọn và phiên bản được ghi thành sự kiện.</p>}
       <ul className="mcy-consent-links" data-testid="consent-policy-links">{PUBLIC_POLICY_PAGES.map(page => <li key={page.key}><a href={page.href} target="_blank" rel="noopener noreferrer" data-policy={page.key}><span><u>{page.label}</u><small>{publicPolicyVersionLine(page)}</small></span><ExternalLinkIcon aria-hidden="true" /></a></li>)}</ul>
       <button aria-pressed={requiredAccepted} onClick={() => { update({ termsAccepted: !requiredAccepted, privacyAccepted: !requiredAccepted }); }}><i>{requiredAccepted ? "✓" : ""}</i>{requiredAccepted ? "Đã đồng ý" : "Tôi đã đọc và đồng ý điều khoản sử dụng và chính sách quyền riêng tư."}</button></section>
     {purposes.map(([key, title, description, value]) => <section className="mcy-consent-card" key={key}><strong>{title}</strong><p>{description}</p><button disabled={key === "teacherShareConsent" && !value} aria-pressed={value} onClick={() => togglePurpose(key)}><i>{value ? "✓" : ""}</i>{key === "teacherShareConsent" && !value ? "Chưa có lớp được kết nối" : value && key !== "saveFeedbackConsent" ? "Rút đồng ý" : value ? "Cho phép" : "Không cho phép"}</button></section>)}
