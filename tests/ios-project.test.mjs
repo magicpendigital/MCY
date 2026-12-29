@@ -45,6 +45,17 @@ test("every Capacitor plugin in package.json is linked into the iOS package", ()
   assert.doesNotMatch(swift, /\\/, "Package.swift paths must use forward slashes (cap sync on Windows)");
 });
 
+test("the simulator workflow rehearses the TestFlight gate and device archive", () => {
+  const simulator = read(".github/workflows/ios-simulator.yml"), testflight = read(".github/workflows/ios-testflight.yml");
+  for (const workflow of [simulator, testflight]) {
+    for (const command of ["npm run check:ios15", "node scripts/check-legal-placeholders.mjs", "npx cap sync ios", "bash scripts/ios-archive.sh "]) {
+      assert.ok(workflow.includes(command), `missing: ${command}`);
+    }
+  }
+  // The build number stays the run number, as the release ledger records it.
+  assert.match(testflight, /<key>manageAppVersionAndBuildNumber<\/key><false\/>/);
+});
+
 test("the CI probe page is never part of the app", () => {
   assert.doesNotMatch(read("index.html"), /ios-probe/);
   assert.doesNotMatch(read("capacitor.config.ts"), /ios-probe/);
