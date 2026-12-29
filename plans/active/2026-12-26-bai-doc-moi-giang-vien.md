@@ -148,4 +148,4 @@ Chưa sửa (nhỏ): sau khi bỏ nháp, số bản được dùng lại, nên m
 - [x] 4 PR B: bảng hình và đường tải lên (mã viết 28/12, diễn tập 11/11; migration `20261228100409` đã áp lên staging 28/12 theo lệnh Owner, đọc lại: 18 hàm khớp mã trong máy, RLS bật, không vai nào đọc được bảng, số bài không đổi (87 bài, 154 bản); 28/12 Owner triển khai 4 hàm Edge, PR 45 gộp `cbe552c`, công tắc đã bật 10:46 UTC; CHƯA CHẠY: tải hình thật bằng tài khoản giảng viên)
 - [x] 5 PR B: màn thêm hình, Owner duyệt hình, nhãn AI, dọn mồ côi (rà độc lập 28/12, đã sửa 7 lỗi; kiểm với máy chủ giả)
 - [ ] 6 Đo thật
-- [ ] 7 Áp, triển khai, gộp theo lệnh Owner
+- [x] 7 Áp, triển khai, gộp theo lệnh Owner (PR A 27/12, PR B 28/12)

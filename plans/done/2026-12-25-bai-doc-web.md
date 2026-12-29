@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Trang bài đọc trên web (`/bai-doc`)
 
-Trạng thái: Owner duyệt 25/12 (“Duyệt theo đề xuất”), mã đã viết; **chưa áp migration, chưa triển khai Edge, chưa gộp**. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md).
+Trạng thái: Owner duyệt 25/12 (“Duyệt theo đề xuất”), **xong 26/12**: migration đã áp, Edge đã triển khai, PR 32 đã gộp (`d9231bb`); bước 5 làm theo phiếu riêng. Chuyển `plans/done/` ngày 29/12 theo yêu cầu Owner; việc còn lại (rà mục giảng viên trong `public/privacy.html` trước bài đầu tiên lên web) ghi ở PLAN.md mục 3. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md).
 
 ## 1. Mục tiêu
 Owner 24/12: đưa bài đọc lên web, giảng viên soạn đứng tên. Owner 25/12: "Vẽ trang bài đọc web". Người đọc đến từ tìm kiếm hoặc trợ lý AI đọc được bài ngay, biết ai soạn và khi nào dừng, rồi mở ứng dụng nếu muốn. Đây là phần bài đọc của S4, S5, S8 trong [kế hoạch SEO](../../docs/status/uiux-seo-review-2026-12-23/IMPLEMENTATION-PLAN.vi.md).
@@ -93,4 +93,4 @@ Trước bài đầu tiên lên web: rà mục giảng viên trong `public/priva
 - [x] 2 (25/12)
 - [x] 3 (25/12, chưa áp)
 - [x] 4 (25/12)
-- [ ] 5
+- [x] 5 (làm theo phiếu [Bài đọc mới](../active/2026-12-26-bai-doc-moi-giang-vien.md), đã đưa vào dùng 27–28/12)
