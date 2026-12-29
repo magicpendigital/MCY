@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
-import { newId } from "../../compat";
 import { clientChannel, getAccountBoundSupabaseClient } from "../../backend/supabase";
 import { saveAiFreeTextConsentEvent } from "../../backend/learnerData";
+import { sendConsentInOrder, withConsentTimeLimit } from "../../backend/consentTimeLimit";
 import { useDemo } from "../../app/state";
 import type { DemoState } from "../../app/model";
 import { useLearnerContinuation } from "../../app/useLearnerContinuation";
@@ -36,9 +36,10 @@ export function useChutTextConsent() {
     setPending(true);
     const current = captureContinuation();
     try {
-      const client = await getAccountBoundSupabaseClient(userId);
-      if (!current()) return false;
-      await saveAiFreeTextConsentEvent(client, granted, newId(), clientChannel());
+      await withConsentTimeLimit(async expired => {
+        const client = await getAccountBoundSupabaseClient(userId);
+        await sendConsentInOrder(userId, AI_FREE_TEXT_CONSENT_PURPOSE, granted, () => !expired() && current(), (choice, key) => saveAiFreeTextConsentEvent(client, choice, key, clientChannel()));
+      });
       if (!current()) return false;
       const at = new Date().toISOString();
       setState(previous => current(previous)
