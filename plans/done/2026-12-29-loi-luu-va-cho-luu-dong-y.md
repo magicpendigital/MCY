@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Ẩn mã lỗi khi lưu hỏng và đặt giới hạn chờ cho lần lưu đồng ý
 
-Trạng thái: đã duyệt (29/12). Lập trước khi sửa code; đây cũng là phiếu tiếp nhận. Kiểm bằng `npm run check:plan plans/active/2026-12-29-loi-luu-va-cho-luu-dong-y.md`.
+Trạng thái: xong (29/12; Owner: "Gộp PR 54"). Lập trước khi sửa code; đây cũng là phiếu tiếp nhận. Kiểm bằng `npm run check:plan plans/done/2026-12-29-loi-luu-va-cho-luu-dong-y.md`.
 
 ## 1. Mục tiêu
 Owner 29/12: "Sửa hai lỗi đó" — (1) lưu hồ sơ hoặc đăng xuất hỏng thì màn hiện nguyên mã lỗi; (2) lưu đồng ý không có giới hạn chờ, mạng treo thì nút đứng mãi.
