@@ -336,3 +336,46 @@ test("a list read before a lesson was replaced still opens the new version", asy
   await expect(page.getByRole("heading", { level: 1, name: replaced.title })).toBeVisible();
   expect(await kept(page)).toEqual([keyOf(replaced)]);
 });
+
+test("a saved lesson with the teacher's pictures stays readable offline; each picture says it did not load", async ({ page }) => {
+  const picture = { sha256: "d".repeat(64), width: 800, height: 600, alt: "Người tập nằm sấp, khuỷu tay gần sườn", ai: false };
+  const pictured = { ...first, steps: first.steps.map((step, index) => index === 0 ? { ...step, images: [], uploads: [picture] } : step) };
+  const state: Network = { online: true, listed: [pictured] };
+  await network(page, state);
+  await openDiscover(page);
+  await lessonRow(page, pictured).click();
+  await expect(page.getByRole("heading", { level: 1, name: pictured.title })).toBeVisible();
+  // The shelf holds what names the picture, never the picture file.
+  const saved = await page.evaluate(() => localStorage.getItem("mcy.readingOffline.v1") ?? "");
+  expect(saved).toContain(picture.sha256);
+  expect(saved).not.toContain("data:image");
+
+  state.online = false;
+  await openDiscover(page);
+  await lessonRow(page, pictured).click();
+  await expect(page.locator(".mcy-rl-offline")).toContainText("Đang mất mạng.");
+  await footer(page).getByRole("button", { name: /Bắt đầu · bước 1/ }).click();
+  await expect(page.locator(".mcy-rl-body")).toContainText(pictured.steps[0].body.slice(0, 20));
+  const missing = page.getByRole("img", { name: picture.alt });
+  await missing.scrollIntoViewIfNeeded();
+  await expect(missing).toContainText("Chưa tải được hình");
+});
+
+test("the installed app opens a guest's Hành trình with no server at all", async ({ page }) => {
+  await installedApp(page, "android");
+  await page.addInitScript(() => {
+    const entry = { id: "guest-offline-entry", date: "2026-12-28", time: "08:30", kind: "Ghi riêng", status: "uncertain", observations: [] };
+    if (!localStorage.getItem("mcy.guest.journal.v1")) localStorage.setItem("mcy.guest.journal.v1", JSON.stringify({ version: 1, entries: [entry] }));
+    Object.defineProperty(Navigator.prototype, "onLine", { get: () => false });
+  });
+  // The app's own files come from the dev server, standing in for the files inside the installed app; nothing else answers.
+  await page.route(url => !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname), route => route.abort("internetdisconnected"));
+  await page.goto("/?mode=web");
+  await startAsGuest(page);
+  await page.getByRole("button", { name: /Hành trình/ }).click();
+  await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible({ timeout: 30_000 });
+  // The entry's own day may not be today: "latest" brings it up.
+  await page.getByRole("button", { name: "Đến gần nhất", exact: true }).click();
+  await expect(current(page)).toContainText("CHỈ LƯU TRÊN MÁY NÀY");
+  await expect(current(page)).toContainText("28/12/2026 · 08:30 · Ghi riêng");
+});
