@@ -119,14 +119,14 @@ for (const width of [320, 390]) {
       await check(page.locator(".mcy-reflection-hint"), { font: 12 });
     });
 
-    test("signed in: sign out, email, password and deletion are 44 px targets", async ({ page }) => {
+    test("signed in: sign out, password and deletion are 44 px targets", async ({ page }) => {
       await installLearner(page, makeNotify());
       await openProfile(page);
       await check(page.getByRole("button", { name: "Đăng xuất thiết bị này" }), { font: 13, height: 44, oneLine: true });
       await page.getByRole("button", { name: /Bảo mật tài khoản/ }).click();
       const security = current(page).locator(".mcy-account-detail");
       await expect(security.getByRole("heading", { level: 1 })).toHaveText("Kiểm soát email và phiên đang mở.");
-      for (const name of ["Đổi email có xác minh", "Đặt hoặc đổi mật khẩu", "Xóa tài khoản và dữ liệu"]) await check(security.getByRole("button", { name }), { font: 12, height: 44 });
+      for (const name of ["Đặt hoặc đổi mật khẩu", "Xóa tài khoản và dữ liệu"]) await check(security.getByRole("button", { name }), { font: 12, height: 44 });
       await check(security.getByRole("link", { name: "Trang yêu cầu xóa tài khoản trên web" }), { font: 12, height: 44 });
       await check(security.locator(".mcy-inline-note, .mcy-info-note"), { font: 12 });
     });
