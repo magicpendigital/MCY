@@ -231,3 +231,36 @@ test('a failed email language sync is still mentioned in the English preview, wh
   await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('Hồ sơ đã lưu. Ngôn ngữ email chưa đồng bộ; bạn có thể chọn lại khi đăng nhập.');
 });
+
+// The provider's own wording (English, internal codes) is never shown: it only picks one of the app's sentences.
+test('a refused or broken sign-in request shows the app\'s sentence, never the provider\'s words', async ({ page }) => {
+  await page.route('https://*.supabase.co/**', route => route.abort());
+  await page.route(`${origin}/**`, route => route.fulfill({ json: {} }));
+  let reply: { status: number; json: object } = { status: 422, json: { error_code: 'signup_disabled', msg: 'fictional_provider_text' } };
+  await page.route(`${origin}/auth/v1/otp**`, route => route.fulfill(reply));
+  await page.route(`${origin}/auth/v1/verify`, route => route.fulfill({ json: { access_token: 'fictional-code-token', refresh_token: 'fictional-refresh', token_type: 'bearer', expires_in: 3600, user: { id: '99999999-9999-4999-8999-999999999999', email: 'fixture@example.test', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, identities: [], created_at: '2026-01-01T00:00:00Z' } } }));
+  // Keeping the new session fails: the client throws this instead of returning it.
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.endsWith('-auth-token')) throw new Error('fictional_storage_text');
+      setItem.call(this, key, value);
+    };
+  });
+  await page.goto('/?mode=web');
+  await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+  await page.getByLabel('Địa chỉ email').fill('fixture@example.test');
+  await page.getByRole('button', { name: 'Gửi mã xác minh', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Chưa gửi được email xác minh. Hãy thử lại sau.');
+  reply = { status: 200, json: {} };
+  await page.getByRole('button', { name: 'Gửi mã xác minh', exact: true }).click();
+  await page.getByLabel('Mã xác minh').fill('12345678');
+  await page.getByRole('button', { name: 'Xác minh email', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Chưa xác minh được mã. Hãy thử lại.');
+  reply = { status: 422, json: { error_code: 'signup_disabled', msg: 'fictional_provider_text' } };
+  await page.getByRole('button', { name: 'Gửi lại email', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Chưa gửi lại được email xác minh.');
+  reply = { status: 429, json: { error_code: 'over_email_send_rate_limit', msg: 'For security purposes, you can only request this after 42 seconds.' } };
+  await page.getByRole('button', { name: 'Gửi lại email', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Có quá nhiều yêu cầu đăng nhập. Hãy chờ một lúc trước khi thử lại; chưa có email mới được gửi.');
+});

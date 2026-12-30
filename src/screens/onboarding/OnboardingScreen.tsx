@@ -5,6 +5,7 @@ import { isCheckinAuthReturn, normalizeAuthDestination } from "../../app/predica
 import { checkinCanSave } from "../checkin/checkinSave";
 import { useLearnerContinuation } from "../../app/useLearnerContinuation";
 import { persistCurrentCheckin, persistProfile } from "../../app/persistence";
+import { CHECKIN_SAVE_TIMEOUT_MS } from "../../app/checkinRecord";
 import { finishAtAuthDestination, useRoutes } from "../../app/navigation";
 import { BodyStylePicker } from "../../app/body/BodyStylePicker";
 import { Action, DemoNote, Eyebrow } from "../../app/ui/controls";
@@ -39,7 +40,7 @@ export function OnboardingScreen() {
       await persistProfile(nextState, displayName, nextState.bodyStyle, nextState.locale);
       if (!current()) return;
       if (!discardDraft && isCheckinAuthReturn(nextState.authReturnTo) && nextState.saveFeedbackConsent && checkinCanSave(nextState)) {
-        await persistCurrentCheckin({ ...nextState, displayName, onboardingComplete: true }, setState, "practice_preparation", current);
+        await persistCurrentCheckin({ ...nextState, displayName, onboardingComplete: true }, setState, "practice_preparation", current, CHECKIN_SAVE_TIMEOUT_MS);
       }
       if (!current()) return;
       setState(previous => !current(previous) ? previous : ({ ...previous,

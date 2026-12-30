@@ -417,6 +417,25 @@ test("signed in: the same choices are saved again after the record was deleted i
   expect(saves).toHaveLength(2);
 });
 
+test("signed in: a record that cannot be deleted says so without the server's words", async ({ page }) => {
+  await signIn(page, true);
+  let answer: { status: number; json: unknown } = { status: 500, json: { message: "fictional_server_text" } };
+  await page.route("https://mcy-playwright.invalid/**/delete_my_checkin", route => route.fulfill(answer));
+  await openCheckin(page);
+  await chooseStatus(page, "Mệt");
+  await lessons(page);
+  await expect(notice(page)).toHaveText("Đã lưu vào tài khoản.");
+  await nav(page, "Hành trình");
+  await current(page).locator(".mcy-snapshot-card .mcy-delete-link").click();
+  const remove = page.getByRole("button", { name: "Xóa bản ghi", exact: true });
+  await remove.click();
+  await expect(page.locator(".mcy-form-error")).toHaveText("Chưa xóa được bản ghi.");
+  // The app's own sentence for a record the account does not have stays.
+  answer = { status: 200, json: false };
+  await remove.click();
+  await expect(page.locator(".mcy-form-error")).toHaveText("Không tìm thấy bản ghi thuộc tài khoản này.");
+});
+
 test("signed in without consent: nothing is written and nothing claims it was", async ({ page }) => {
   const saves = await signIn(page, false);
   await openCheckin(page);

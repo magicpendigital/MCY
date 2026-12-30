@@ -7,6 +7,7 @@ import { learnerEmailLocaleToStore, normalizeEmailLocale, rememberEmailLocale } 
 import { learnerSessionGeneration } from "../backend/learnerSession";
 import { persistConsentChoices } from "../backend/consentPersistence";
 import { withConsentTimeLimit } from "../backend/consentTimeLimit";
+import { PROFILE_SAVE_TIMEOUT_MS } from "../backend/profileTimeLimit";
 import { bodyRegionCodes } from "../bodyRegions";
 import {
   isCurrentLearnerSession,
@@ -43,25 +44,42 @@ export async function persistConsentChanges(state: DemoState, source: "onboardin
     return persistConsentChoices(client, userId, consentStateForDemo(state), source, retryKeys, clientChannel(), () => !expired() && generation === learnerSessionGeneration());
   });
 }
+/** A save that never answers ends like any failed one: the request is cancelled and none is started afterwards. */
 export async function persistProfile(state: DemoState, displayName: string, bodyStyle: BodyStyle, locale: AppLocale = state.locale) {
-  if (!state.userId) return;
+  const userId = state.userId;
+  if (!userId) return;
   const generation = learnerSessionGeneration();
-  const shared = await getSupabaseClient();
-  if (!shared) return;
-  const { data: auth } = await shared.auth.getSession();
-  if (auth.session?.user.id !== state.userId) throw new Error("account_changed");
-  const session = auth.session;
-  const client = await getAccountBoundSupabaseClient(state.userId);
-  if (generation !== learnerSessionGeneration()) return false;
-  const { error } = await client.from("profiles").upsert({
-    user_id: state.userId,
-    display_name: displayName.trim() || null,
-    locale,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Ho_Chi_Minh",
-    body_display_preference: bodyStyle,
-  }, { onConflict: "user_id" });
-  if (error) throw new Error(error.message);
-  if (generation !== learnerSessionGeneration()) return false;
+  const deadline = new AbortController();
+  // The session to carry on with, false when the learner changed meanwhile, undefined without a backend.
+  const write = async () => {
+    const shared = await getSupabaseClient();
+    if (!shared) return;
+    const { data: auth } = await shared.auth.getSession();
+    if (auth.session?.user.id !== userId) throw new Error("account_changed");
+    const client = await getAccountBoundSupabaseClient(userId);
+    if (deadline.signal.aborted || generation !== learnerSessionGeneration()) return false;
+    const { error } = await client.from("profiles").upsert({
+      user_id: userId,
+      display_name: displayName.trim() || null,
+      locale,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Ho_Chi_Minh",
+      body_display_preference: bodyStyle,
+    }, { onConflict: "user_id" }).abortSignal(deadline.signal);
+    if (error) throw new Error(error.message);
+    return generation === learnerSessionGeneration() ? auth.session : false;
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { deadline.abort(); reject(new Error("profile_save_timeout")); }, PROFILE_SAVE_TIMEOUT_MS);
+  });
+  let session: Awaited<ReturnType<typeof write>>;
+  try {
+    // The race also covers a session refresh that hangs before anything can be sent.
+    session = await Promise.race([write(), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!session) return session;
   // On the web a language picked in this form, or the English preview, is a visible choice. Everywhere else the
   // choice already stored (account and device) stays, and only an account without one is filled in.
   const native = Capacitor.isNativePlatform(), accountLocale = session.user.user_metadata?.locale;

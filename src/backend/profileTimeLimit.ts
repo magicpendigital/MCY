@@ -1,0 +1,1 @@
+export const PROFILE_SAVE_TIMEOUT_MS = 15_000;
