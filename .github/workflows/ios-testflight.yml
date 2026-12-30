@@ -41,18 +41,20 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 1.0.0"; exit 1; }
           test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo "Missing VITE_SUPABASE_* variables"; exit 1; }
-          test -n "$ASC_KEY_ID" && test -n "$APPLE_TEAM_ID" || { echo "Missing Apple secrets"; exit 1; }
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+            [[ -n "${!name}" ]] || { echo "Missing secret $name"; exit 1; }
+          done
       - run: npm ci
       # Same release gate as web and Android: runtime lock, production build, iOS 15 checks, bundle secret scan.
       - run: npm run check:ios15
       - run: node scripts/check-legal-placeholders.mjs
       - run: npx cap sync ios
-      # Draft review media is only used by the web workspaces, which cannot open in the app (same as the Android build).
-      - run: rm -rf ios/App/App/public/assets/practice
       - name: Archive and upload
         env:
           VERSION: ${{ inputs.version }}
@@ -65,13 +67,9 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           (umask 077 && printf '%s\n' "$ASC_KEY_P8" > "$KEY")
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
-          # Archive unsigned: automatic signing at this step wants a development profile, which needs a registered
-          # iPhone (the team has none) and adds a new certificate on every fresh runner. The export step below signs
-          # for the App Store in Apple's cloud. The app has no entitlements file to lose.
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            CODE_SIGNING_ALLOWED=NO -quiet archive
+          # Unsigned archive (the same script the simulator workflow rehearses). The export step below signs for the
+          # App Store in Apple's cloud.
+          bash scripts/ios-archive.sh "$VERSION" "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/App.xcarchive" "$APPLE_TEAM_ID"
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <plist version="1.0"><dict>
@@ -79,6 +77,7 @@ jobs:
             <key>destination</key><string>upload</string>
             <key>teamID</key><string>$APPLE_TEAM_ID</string>
             <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
           PLIST
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \

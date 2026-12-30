@@ -22,6 +22,14 @@ test("the share card photo has camera and photo-library reasons, so iOS does not
   assert.ok(value("NSPhotoLibraryAddUsageDescription")?.length > 10);
 });
 
+test("a downloaded share card can be found in the Files app", () => {
+  // saveImage() writes it to Documents and says it is saved; without these keys iOS shows that folder to nobody.
+  assert.equal(value("UIFileSharingEnabled"), "true");
+  assert.equal(value("LSSupportsOpeningDocumentsInPlace"), "true");
+  // Everything in Documents becomes visible to the person, so only the share card may be written there.
+  assert.equal(read("src/share/shareActions.ts").match(/Directory\.Documents/g).length, 1);
+});
+
 test("the privacy manifest is bundled and declares no tracking", () => {
   const manifest = read("ios/App/App/PrivacyInfo.xcprivacy");
   assert.match(manifest, /<key>NSPrivacyTracking<\/key>\s*<false\/>/);
@@ -43,6 +51,17 @@ test("every Capacitor plugin in package.json is linked into the iOS package", ()
     assert.ok(swift.includes(`node_modules/${name}"`), `${name} is missing from Package.swift: run npx cap sync ios`);
   }
   assert.doesNotMatch(swift, /\\/, "Package.swift paths must use forward slashes (cap sync on Windows)");
+});
+
+test("the simulator workflow rehearses the TestFlight gate and device archive", () => {
+  const simulator = read(".github/workflows/ios-simulator.yml"), testflight = read(".github/workflows/ios-testflight.yml");
+  for (const workflow of [simulator, testflight]) {
+    for (const command of ["npm run check:ios15", "node scripts/check-legal-placeholders.mjs", "npx cap sync ios", "bash scripts/ios-archive.sh "]) {
+      assert.ok(workflow.includes(command), `missing: ${command}`);
+    }
+  }
+  // The build number stays the run number, as the release ledger records it.
+  assert.match(testflight, /<key>manageAppVersionAndBuildNumber<\/key><false\/>/);
 });
 
 test("the CI probe page is never part of the app", () => {
