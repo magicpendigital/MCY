@@ -264,3 +264,22 @@ test('a refused or broken sign-in request shows the app\'s sentence, never the p
   await page.getByRole('button', { name: 'Gửi lại email', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('Có quá nhiều yêu cầu đăng nhập. Hãy chờ một lúc trước khi thử lại; chưa có email mới được gửi.');
 });
+
+// Signing in never creates an account: the sentence offers the way to one without saying whether this email has one.
+test('a sign-in code that cannot be sent points to account creation, and a rate limit says so in plain words', async ({ page }) => {
+  await page.route('https://*.supabase.co/**', route => route.abort());
+  await page.route(`${origin}/**`, route => route.fulfill({ json: {} }));
+  let reply: { status: number; json: object } = { status: 422, json: { error_code: 'otp_disabled', msg: 'Signups not allowed for otp' } };
+  await page.route(`${origin}/auth/v1/otp**`, route => route.fulfill(reply));
+  await page.goto('/?mode=web');
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await page.getByLabel('Địa chỉ email').fill('fixture@example.test');
+  await page.getByRole('button', { name: 'Gửi mã', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Chưa gửi được mã. Nếu bạn chưa có tài khoản, hãy quay lại và chọn “Tạo tài khoản”. Nếu đã có, thử lại sau nhé.');
+  reply = { status: 429, json: { error_code: 'over_email_send_rate_limit', msg: 'email rate limit exceeded' } };
+  await page.getByRole('button', { name: 'Gửi mã', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Hệ thống đang tạm giới hạn gửi email. Bạn dùng email mới nhất đã nhận, hoặc chờ một lúc rồi thử lại nhé.');
+  // The way the sentence names is there.
+  await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Tạo tài khoản', exact: true })).toBeVisible();
+});
