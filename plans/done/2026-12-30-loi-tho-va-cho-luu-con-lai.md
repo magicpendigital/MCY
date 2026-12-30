@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Hết câu lỗi thô và nút đứng ở chỗ còn lại
 
-Trạng thái: đã duyệt (30/12). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-30-loi-tho-va-cho-luu-con-lai.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: xong (30/12). Gộp vào `main` qua PR 56 theo lệnh Owner “Gộp PR 56”. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-12-30-loi-tho-va-cho-luu-con-lai.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner (chat, 30/12): “Sửa nốt hai lỗi cùng kiểu đã ghi vào backlog.” Hai dòng ở [backlog](../backlog/2026-12-24-phat-hien-khi-ve-dot1.md): (a) xóa bản ghi ở Hành trình và màn nhập mã đăng nhập hiện nguyên câu lỗi từ máy chủ; (b) lưu check-in đi kèm ở màn đồng ý và onboarding, và lưu hồ sơ, không có giới hạn chờ nên mạng treo thì nút đứng.
@@ -64,9 +64,9 @@ Xét: không đổi giao diện/điều hướng/ngôn ngữ, schema, vai trò, 
 - Tài khoản thật, máy thật, iOS 15 thật: CHƯA CHẠY.
 
 ## 12. Cần duyệt
-- Gộp PR vào `main` (web theo `main` đổi ngay): cần Owner yêu cầu.
+- Gộp PR vào `main` (web theo `main` đổi ngay): Owner yêu cầu ngày 30/12 (“Gộp PR 56”).
 
 ## Progress
 - [x] 1
 - [x] 2
-- [x] 3 (test, cổng, rà độc lập xong; PR nháp chờ Owner cho gộp)
+- [x] 3 (test, cổng, rà độc lập xong; PR 56, Owner cho gộp 30/12)
