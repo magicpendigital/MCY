@@ -5,6 +5,7 @@ import { isCheckinAuthReturn, normalizeAuthDestination } from "../../app/predica
 import { checkinCanSave } from "../checkin/checkinSave";
 import { useLearnerContinuation } from "../../app/useLearnerContinuation";
 import { persistConsentChanges, persistCurrentCheckin } from "../../app/persistence";
+import { CHECKIN_SAVE_TIMEOUT_MS } from "../../app/checkinRecord";
 import { finishAtAuthDestination, useRoutes } from "../../app/navigation";
 import { Action } from "../../app/ui/controls";
 import { consentSwitchesFromSaved } from "../../backend/learnerData";
@@ -48,7 +49,7 @@ export function ConsentFooter() {
       if (!saved.matchesRequested) { setError("Quyền dữ liệu đã thay đổi. Kiểm tra và chọn lại trước khi tiếp tục."); return; }
       if (state.onboardingComplete) {
         if (!discardDraft && isCheckinAuthReturn(state.authReturnTo) && state.saveFeedbackConsent && checkinCanSave(state)) {
-          await persistCurrentCheckin({ ...state, consentBaseline: saved.consents, consentPolicyVersions: saved.policyVersions, privacyAccepted: true }, setState, "practice_preparation", current);
+          await persistCurrentCheckin({ ...state, consentBaseline: saved.consents, consentPolicyVersions: saved.policyVersions, privacyAccepted: true }, setState, "practice_preparation", current, CHECKIN_SAVE_TIMEOUT_MS);
         }
         if (!current()) return;
         const destination = discardDraft ? (isCheckinAuthReturn(state.authReturnTo) ? "discover" : "home") : normalizeAuthDestination(state.authReturnTo);

@@ -187,9 +187,9 @@ export default function JourneyScreen({
     try {
       if (selected.remoteId) {
         const client = await getSupabaseClient();
-        if (!client) throw new Error("Backend chưa kết nối.");
+        if (!client) { setDeleteError("Backend chưa kết nối."); return; }
         const deleted = await deleteLearnerCheckin(client, selected.remoteId);
-        if (!deleted) throw new Error("Không tìm thấy bản ghi thuộc tài khoản này.");
+        if (!deleted) { setDeleteError("Không tìm thấy bản ghi thuộc tài khoản này."); return; }
         setState(previous => ({ ...previous, remoteCheckins: previous.remoteCheckins.filter(item => item.remoteId !== selected.remoteId) }));
       } else {
         setState(previous => ({
@@ -200,8 +200,9 @@ export default function JourneyScreen({
       }
       setSelectedId(null);
       setDeletePending(false);
-    } catch (cause) {
-      setDeleteError(cause instanceof Error ? cause.message : "Chưa xóa được bản ghi.");
+    } catch {
+      // Whatever was thrown is the server's or the network's wording, not text for the learner.
+      setDeleteError("Chưa xóa được bản ghi.");
     } finally {
       setDeleting(false);
     }
