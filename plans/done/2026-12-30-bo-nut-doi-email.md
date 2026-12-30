@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Bỏ nút “Đổi email có xác minh”
 
-Trạng thái: đã duyệt (30/12). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-30-bo-nut-doi-email.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: xong (30/12; Owner: “Gộp PR 58 khi CI xanh”). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-12-30-bo-nut-doi-email.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Owner (chat, 30/12): “Bỏ nút đổi email”. Nút ở Cá nhân → Bảo mật tài khoản không dùng được: bấm vào bị đẩy ngược lại ngay, và màn nó mở chỉ gửi mã đăng nhập, không đổi email.
@@ -57,4 +57,4 @@ Không đụng dữ liệu, API, đồng ý, AI, CSS; iOS 15 không đổi.
 
 ## Progress
 - [x] 1
-- [ ] 2
+- [x] 2 (PR 58)
