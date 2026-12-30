@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Ba câu báo lỗi ở đăng nhập và màn đồng ý
 
-Trạng thái: đã duyệt (30/12). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2026-12-30-ba-cau-bao-loi.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: xong (30/12; Owner: “Gộp PR 57 khi CI xanh”). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/done/2026-12-30-ba-cau-bao-loi.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Ba dòng “cần Owner duyệt câu” ở [backlog](../backlog/2026-12-24-phat-hien-khi-ve-dot1.md). Agent soạn câu trong chat, Owner trả lời “Duyệt 3 câu chữ.” (chat, 30/12). Câu đã duyệt:
@@ -64,5 +64,5 @@ Không đụng dữ liệu, API, vai trò, AI, CSS. Không dùng API mới nên 
 - Gộp PR vào `main` (web theo `main` đổi ngay): cần Owner yêu cầu.
 
 ## Progress
-- [ ] 1
-- [ ] 2
+- [x] 1
+- [x] 2 (PR 57)
