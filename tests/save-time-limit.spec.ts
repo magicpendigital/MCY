@@ -132,8 +132,15 @@ test("the check-in that goes with consent gives up after the limit, and trying a
   await button.click();
   await expect.poll(() => saves.length).toBe(1);
   await expect(button).toBeDisabled();
-  await expect(page.locator(".mcy-consent-footer-error")).toHaveText("Chưa lưu được lựa chọn. Bạn thử lại sau nhé.", { timeout: CHECKIN_SAVE_TIMEOUT_MS + 4000 });
+  await expect(page.locator(".mcy-consent-footer-error")).toHaveText("Lựa chọn của bạn đã lưu, nhưng check-in thì chưa. Bạn bấm “Xác nhận chuyển nháp” để thử lại nhé.", { timeout: CHECKIN_SAVE_TIMEOUT_MS + 4000 });
   await expect(button).toBeEnabled();
+  await expect(button).toHaveText("Xác nhận chuyển nháp"); // the button the sentence names
+  // Switching check-in saving off changes that button, so the sentence goes with it.
+  const save = current(page).locator(".mcy-consent-card", { hasText: "Lưu check-in cơ thể" }).getByRole("button");
+  await save.click();
+  await expect(button).toHaveText("Tiếp tục với nháp trong phiên");
+  await expect(page.locator(".mcy-consent-footer-error")).toHaveCount(0);
+  await save.click();
   state.answering = true;
   await button.click();
   await expect(page.locator(".mcy-consent-footer")).toHaveCount(0);

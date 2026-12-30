@@ -19,7 +19,7 @@ export function authErrorMessage(cause: unknown, fallback: string) {
   const error = cause && typeof cause === "object" ? cause as { message?: unknown; code?: unknown; status?: unknown } : {};
   const message = typeof error.message === "string" ? error.message : "";
   if (/rate.?limit|too many requests|over_email_send_rate_limit/i.test(message)) {
-    return "Dịch vụ email đang tạm giới hạn yêu cầu. Hãy dùng email mới nhất đã gửi và tránh bấm gửi lại liên tục. Nếu liên kết hết hạn, chờ giới hạn hồi hoặc cấu hình SMTP riêng để tiếp tục kiểm thử.";
+    return "Hệ thống đang tạm giới hạn gửi email. Bạn dùng email mới nhất đã nhận, hoặc chờ một lúc rồi thử lại nhé.";
   }
   // Refusals whose text does not say "rate limit" ("you can only request this after 42 seconds").
   if (error.code === "over_email_send_rate_limit" || error.code === "over_request_rate_limit" || error.status === 429) {

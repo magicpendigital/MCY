@@ -29,10 +29,11 @@ Thấy khi đọc mã để vẽ; **chưa sửa, chưa thử trên máy**. Bản
 | Email có thể vẫn đi bằng tiếng Anh với tài khoản đã lưu en-US (app Android/iOS; thư bảo mật); lời mời giảng viên có thể ghi đè vi-VN | đọc mã, chưa thử | rà cùng phần email |
 | Chân màn đồng ý phủ lên nội dung khi thông báo lỗi rất dài | kiểm trình duyệt | theo dõi |
 | Xóa bản ghi, gửi mã và xác minh mã đăng nhập chưa có giới hạn chờ | rà khi sửa 30/12 | phiếu riêng |
-| Màn đồng ý: chỉ check-in đi kèm hỏng mà câu báo là “Chưa lưu được lựa chọn…” dù đồng ý đã lưu | rà độc lập 30/12 | cần Owner duyệt câu |
-| Đăng nhập bằng email chưa có tài khoản chỉ thấy câu chung “Chưa gửi được email xác minh…”, bấm lại không giúp được | rà độc lập 30/12 | cần Owner duyệt câu gợi ý |
-| Câu báo giới hạn gửi email nói “cấu hình SMTP riêng để tiếp tục kiểm thử” với người học (`src/app/auth.ts`) | rà 30/12 | cần Owner duyệt câu |
+| Màn đồng ý: chỉ check-in đi kèm hỏng mà câu báo là “Chưa lưu được lựa chọn…” dù đồng ý đã lưu | rà độc lập 30/12 | **đã sửa 30/12** (câu Owner duyệt; chưa gộp `main`) |
+| Đăng nhập bằng email chưa có tài khoản chỉ thấy câu chung “Chưa gửi được email xác minh…”, bấm lại không giúp được | rà độc lập 30/12 | **đã sửa 30/12** (câu Owner duyệt; chưa gộp `main`) |
+| Câu báo giới hạn gửi email nói “cấu hình SMTP riêng để tiếp tục kiểm thử” với người học (`src/app/auth.ts`) | rà 30/12 | **đã sửa 30/12** (câu Owner duyệt; chưa gộp `main`) |
 | Sau buổi tập, lỗi bắt đầu lưu có thể hiện mã `account_changed` / `backend_unavailable` (`src/practice/PracticeFlowScreen.tsx`) | rà độc lập 30/12 | phiếu riêng |
+| Nút “Đổi email có xác minh” (Cá nhân → Bảo mật) bật ngược về Bảo mật ngay, vì `AuthSessionRouter` coi màn nhập email là màn đăng nhập (`src/Prototype.tsx`); màn đó cũng chỉ gửi mã đăng nhập, không đổi email | chạy thử trên trình duyệt 30/12 | phiếu riêng, cần Owner quyết: làm đổi email thật hay bỏ nút |
 
 ## Thấy khi kiểm web thật sau khi gộp PR 16 (24/12, chưa sửa)
 

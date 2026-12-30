@@ -60,6 +60,9 @@ export function AuthEmailScreen() {
     if (!backendConfigured) { setError("Backend chưa được cấu hình cho môi trường này."); return; }
     setSending(true);
     setError("");
+    // Signing in never creates an account, so say what to do if there is none, without saying whether there is.
+    // Someone signed in (changing email) has no "Tạo tài khoản" to go back to.
+    const notSent = state.authMode === "login" && !state.signedIn ? "Chưa gửi được mã. Nếu bạn chưa có tài khoản, hãy quay lại và chọn “Tạo tài khoản”. Nếu đã có, thử lại sau nhé." : "Chưa gửi được email xác minh. Hãy thử lại sau.";
     try {
       const native = Capacitor.isNativePlatform();
       if (native) window.localStorage.setItem(NATIVE_AUTH_PENDING_KEY, String(Date.now()));
@@ -71,7 +74,7 @@ export function AuthEmailScreen() {
       });
       if (authError) {
         if (native) window.localStorage.removeItem(NATIVE_AUTH_PENDING_KEY);
-        setError(authErrorMessage(authError, "Chưa gửi được email xác minh. Hãy thử lại sau."));
+        setError(authErrorMessage(authError, notSent));
         return;
       }
       if (state.authMode === "login") rememberAuthMethod("code");
@@ -79,7 +82,7 @@ export function AuthEmailScreen() {
       flow.replace(routes.authCode);
     } catch (cause) {
       if (Capacitor.isNativePlatform()) window.localStorage.removeItem(NATIVE_AUTH_PENDING_KEY);
-      setError(authErrorMessage(cause, "Chưa gửi được email xác minh. Hãy thử lại sau."));
+      setError(authErrorMessage(cause, notSent));
     } finally {
       setSending(false);
     }
