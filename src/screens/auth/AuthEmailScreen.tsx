@@ -61,7 +61,7 @@ export function AuthEmailScreen() {
     setSending(true);
     setError("");
     // Signing in never creates an account, so say what to do if there is none, without saying whether there is.
-    // Someone signed in (changing email) has no "Tạo tài khoản" to go back to.
+    // Someone already signed in has no "Tạo tài khoản" to go back to.
     const notSent = state.authMode === "login" && !state.signedIn ? "Chưa gửi được mã. Nếu bạn chưa có tài khoản, hãy quay lại và chọn “Tạo tài khoản”. Nếu đã có, thử lại sau nhé." : "Chưa gửi được email xác minh. Hãy thử lại sau.";
     try {
       const native = Capacitor.isNativePlatform();

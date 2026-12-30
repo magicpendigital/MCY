@@ -95,7 +95,7 @@ export function ProfileScreen() {
       <ReminderRow onOpen={() => flow.push(routes.reminder)} />
       <AccountRow title={state.aiCapability === "ready" ? "AI và điều được nhớ" : "Điều được nhớ"} detail={feedback ? "Có phản hồi để xem nguồn và cách rút lại" : "Chưa có thông tin được nhớ"} onClick={() => flow.push(routes.memory)} />
       <AccountRow title="Quyền riêng tư và đồng ý" detail="Mỗi mục đích, phiên bản và cách thay đổi" onClick={() => flow.push(routes.privacy)} />
-      <AccountRow title="Bảo mật tài khoản" detail="Email, phiên đăng nhập và xác minh lại" onClick={() => flow.push(routes.security)} />
+      <AccountRow title="Bảo mật tài khoản" detail="Email và phiên đăng nhập" onClick={() => flow.push(routes.security)} />
     </div>
     {classCount + liveCount > 0 && <div className="mcy-account-group"><span className="mcy-section-label">LỚP VÀ NHẬN XÉT</span>
       <AccountRow title="Lớp của tôi" detail={liveCount > 0 ? msg(state.locale, "lc.profile.detail").replace("{count}", String(classCount + liveCount)) : `${classCount} lớp · nhận xét giảng viên đã gửi cho bạn`} onClick={() => flow.push(routes.myClasses)} />

@@ -33,7 +33,7 @@ Thấy khi đọc mã để vẽ; **chưa sửa, chưa thử trên máy**. Bản
 | Đăng nhập bằng email chưa có tài khoản chỉ thấy câu chung “Chưa gửi được email xác minh…”, bấm lại không giúp được | rà độc lập 30/12 | **đã sửa 30/12** (câu Owner duyệt, PR 57) |
 | Câu báo giới hạn gửi email nói “cấu hình SMTP riêng để tiếp tục kiểm thử” với người học (`src/app/auth.ts`) | rà 30/12 | **đã sửa 30/12** (câu Owner duyệt, PR 57) |
 | Sau buổi tập, lỗi bắt đầu lưu có thể hiện mã `account_changed` / `backend_unavailable` (`src/practice/PracticeFlowScreen.tsx`) | rà độc lập 30/12 | phiếu riêng |
-| Nút “Đổi email có xác minh” (Cá nhân → Bảo mật) bật ngược về Bảo mật ngay, vì `AuthSessionRouter` coi màn nhập email là màn đăng nhập (`src/Prototype.tsx`); màn đó cũng chỉ gửi mã đăng nhập, không đổi email | chạy thử trên trình duyệt 30/12 | phiếu riêng, cần Owner quyết: làm đổi email thật hay bỏ nút |
+| Nút “Đổi email có xác minh” (Cá nhân → Bảo mật) bật ngược về Bảo mật ngay, vì `AuthSessionRouter` coi màn nhập email là màn đăng nhập (`src/Prototype.tsx`); màn đó cũng chỉ gửi mã đăng nhập, không đổi email | chạy thử trên trình duyệt 30/12 | **đã bỏ nút 30/12** (Owner quyết, PR 58) |
 
 ## Thấy khi kiểm web thật sau khi gộp PR 16 (24/12, chưa sửa)
 

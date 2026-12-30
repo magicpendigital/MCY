@@ -104,6 +104,9 @@ test("a signed-in learner validates and sets a password", async ({ page }) => {
   test.setTimeout(90_000);
   const fixture = await backend(page, { stored: true });
   await openSecurity(page);
+  // The email is shown but cannot be changed here: the app has no working way to change it.
+  await expect(page.getByText("· đã xác minh")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Đổi email/ })).toHaveCount(0);
   const save = page.getByRole("button", { name: "Lưu mật khẩu" });
   await page.getByLabel("Mật khẩu mới", { exact: true }).fill("short");
   await page.getByLabel("Nhập lại mật khẩu mới").fill("short");

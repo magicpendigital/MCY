@@ -1,63 +1,83 @@
-# iOS: từ tài khoản Apple đến TestFlight, khi không có máy Mac
+# iOS: từ tài khoản Apple đến TestFlight và App Store, khi không có máy Mac
 
-Soạn 25/12/2026. Kế hoạch: [UI/UX Android và iOS](../../plans/active/2026-12-25-ios-android-uiux.md). Quyết định của Owner 25/12: tài khoản **cá nhân**; không có Mac và không có iPhone iOS 16+; bản 1.0 **chỉ iPhone**.
+Soạn 25/12/2026, sửa 30/12/2026. Kế hoạch: [UI/UX Android và iOS](../../plans/active/2026-12-25-ios-android-uiux.md) và [phiếu G1/G4](../../plans/active/2026-12-30-ios-g1-g4.md). Quyết định của Owner 25/12: tài khoản **cá nhân**; không có Mac; bản 1.0 **chỉ iPhone**.
 
-**Chưa bước nào dưới đây đã chạy với tài khoản thật.** Quy trình `ios-testflight.yml` chưa chạy lần nào. Tên nút và trường trên trang Apple có thể khác: làm theo màn hình thật, gửi ảnh chụp nếu vướng.
+**Hiện ở đâu (30/12):** Apple **chưa duyệt** tài khoản; đã có người dùng iPhone iOS 16+ nhận thử nhưng **chưa thử**; quy trình `ios-testflight.yml` **chưa chạy lần nào**. Tên nút trên trang Apple và GitHub có thể khác: làm theo màn hình thật, gửi ảnh chụp nếu vướng.
 
 ## 0. Ba điều cần biết
 - Tài khoản cá nhân: App Store hiện **tên pháp lý của bạn** làm người bán, không phải "Magicpen Digital". Muốn đổi sang tổ chức (cần D-U-N-S) thì hỏi Apple Developer Support **trước khi phát hành**.
-- Không có iPhone iOS 16+: bản chạy trên giả lập (GitHub) chỉ cho thấy app mở được và giao diện. Trước khi nộp App Store cần **ít nhất một người thử có iPhone iOS 16+** (mời qua TestFlight). iPhone 7 Plus iOS 15.8 không cài được TestFlight.
-- Không bao giờ gửi khóa, mật khẩu hay mã xác minh vào chat. Bạn tự dán vào ô bí mật của GitHub.
+- iPhone 7 Plus (iOS 15.8) không cài được TestFlight. Việc thử bản cài cần người có iPhone iOS 16 trở lên.
+- **Không bao giờ gửi** khóa, mật khẩu, mã xác minh hay ảnh giấy tờ vào chat. Bạn tự dán vào ô bí mật của GitHub hoặc trang của Apple.
 
-## 1. Sau khi Apple duyệt (Owner làm, khoảng 30 phút)
-1. Đăng nhập App Store Connect, chấp nhận thỏa thuận nếu được hỏi.
-2. Tạo app: nền tảng iOS, tên **Một chút yoga**, ngôn ngữ chính tiếng Việt, mã gói `com.magicpendigital.motchutyoga` (phải đăng ký mã này ở trang Identifiers trước), SKU tùy ý.
-3. Users and Access → Integrations → App Store Connect API: xin quyền truy cập API nếu được hỏi, rồi tạo **khóa nhóm** (Team key). Vai trò: Admin (trang Apple đã đọc không nói vai trò tối thiểu để ký bằng đám mây). Tải tệp `.p8` **một lần duy nhất**, giữ trong thư mục riêng tư cùng khóa tải lên Android.
-4. Ghi lại: Key ID, Issuer ID, Team ID (trang Membership).
+## 1. Làm ngay, không cần chờ Apple
 
-## 2. Cài đặt trên GitHub (Owner làm)
-Repository → Settings → Environments → New environment `ios-release` → bật **Required reviewers** (chính bạn) và chỉ cho nhánh `main`.
-
-| Loại | Tên | Nội dung |
+| # | Việc | Thời lượng |
 |---|---|---|
-| Secret của environment | `ASC_KEY_ID` | Key ID |
-| Secret | `ASC_ISSUER_ID` | Issuer ID |
-| Secret | `ASC_KEY_P8` | toàn bộ chữ trong tệp `.p8` |
-| Secret | `APPLE_TEAM_ID` | Team ID |
-| Variable của environment | `VITE_SUPABASE_URL` | cùng giá trị với Vercel |
-| Variable | `VITE_SUPABASE_PUBLISHABLE_KEY` | khóa **công khai** (publishable), không phải service role |
+| 1 | Gửi người thử **phần A** của [danh sách kiểm](IOS_TESTER_CHECKLIST.vi.md) (thử bằng Safari, không cần cài gì) | 5 phút |
+| 2 | Đọc và duyệt [chữ quyền riêng tư cho iOS](drafts/privacy-ios-draft.vi.md) | 10 phút |
+| 3 | Đọc và sửa [bộ chữ App Store](drafts/app-store-listing.vi.md), trả lời các câu hỏi ở cuối tệp đó | 20 phút |
+| 4 | Tạo môi trường `ios-release` trên GitHub và hai biến công khai (mục 3, bước 1 và 3) | 10 phút |
+| 5 | Xem trạng thái đăng ký Apple: đăng nhập [developer.apple.com/account](https://developer.apple.com/account) và đọc email từ Apple (cả thư rác). Nếu Apple hỏi giấy tờ, làm trực tiếp trên trang của Apple. Quá một tuần (khoảng 1/1/2027) vẫn chờ: liên hệ qua [developer.apple.com/contact](https://developer.apple.com/contact/), mục về đăng ký thành viên | 5 phút |
 
-## 3. Đẩy bản lên TestFlight
-Video trong app iOS phát qua `https://motchutyoga.magicpendigital.com/player.html`: trang này phải đã lên mạng (đã gộp `main` và Vercel dựng xong) trước khi người thử mở bản cài.
-Actions → **MCY iOS TestFlight** → Run workflow (nhánh `main`), nhập phiên bản (ví dụ `1.0.0`) → duyệt environment. Số bản dựng tự tăng theo số lần chạy. Ghi một dòng vào [RELEASE_LEDGER](RELEASE_LEDGER.md).
+## 2. Khi Apple duyệt xong (khoảng 30 phút)
+1. Đăng nhập [App Store Connect](https://appstoreconnect.apple.com), chấp nhận thỏa thuận nếu được hỏi.
+2. Đăng ký mã gói: trang developer.apple.com → **Certificates, Identifiers & Profiles** → **Identifiers** → dấu **+** → **App IDs** → **App** → Description `Mot chut yoga`, Bundle ID kiểu **Explicit**: `com.magicpendigital.motchutyoga` → không bật thêm quyền nào → Register.
+3. App Store Connect → **Apps** → dấu **+** → **New App**: Platform iOS; Name **Một chút yoga** (nếu tên đã có người dùng, báo lại); Primary Language tiếng Việt; chọn mã gói vừa đăng ký; SKU `mcy-ios`; User Access: Full Access.
+4. **Users and Access → Integrations → App Store Connect API**: bấm xin quyền truy cập nếu được hỏi, rồi tạo **Team Key**, tên `github-testflight`, vai trò **Admin** (Apple không ghi rõ vai trò tối thiểu để ký bằng đám mây; dùng Admin để khỏi vướng). Bấm **Download** tải tệp `.p8`: **chỉ tải được một lần**. Cất cùng chỗ riêng tư với khóa tải lên Android, không để trong thư mục dự án.
+5. Ghi lại ba mã: **Key ID**, **Issuer ID** (cùng trang), **Team ID** (developer.apple.com/account → Membership details).
 
-Quy trình này **chưa chạy lần nào**. Bước đóng gói cố ý không ký (ký lúc đó đòi phải đăng ký một iPhone); việc ký cho App Store diễn ra ở bước đẩy, trên máy chủ chứng chỉ của Apple. Lần đầu có thể lỗi ở bước đẩy; gửi nhật ký của bước đó (không chứa khóa).
+## 3. Cài đặt trên GitHub (chỉ bạn làm)
+1. Mở repository → **Settings** → **Environments** → **New environment**, tên đúng `ios-release`. Bật **Required reviewers** (chọn chính bạn). Ở **Deployment branches and tags** chọn "Selected branches and tags" và thêm `main`. Làm bước này **trước khi** nhập bí mật.
+2. Trong môi trường đó, **Add environment secret** bốn lần (sau khi có ở mục 2):
 
-Sau khi bản xử lý xong: trả lời câu hỏi **mã hóa xuất khẩu** (app chỉ dùng HTTPS thông thường; bạn là người khai) → thêm người thử nội bộ (chính bạn, không cài được nếu chưa có iPhone) → nhóm người thử ngoài cần **Beta App Review** và ghi chú đăng nhập như [tài khoản người duyệt](REVIEWER_ACCOUNT.vi.md).
-
-## 4. Người thử cần kiểm gì (ghi PASS/FAIL, bản iOS, kiểu máy)
-1. Biểu tượng và màn khởi động đúng dấu Khoảng mở.
-2. **Phát một video bài học** (mở "Cổ và vai" rồi bấm Phát); xoay ngang khi xem.
-3. Đăng nhập bằng mã email hoặc liên kết, quay lại đúng app.
-4. Vuốt từ mép trái để lùi; cuộn Khám phá có mượt như Safari không.
-5. Bàn phím không che ô nhập; ở thẻ chia sẻ, thêm ảnh bằng "Chụp ảnh" rồi "Lưu ảnh" (app không được tắt).
-
-## 5. Trang App Store (bản nháp, Owner duyệt trước khi dùng)
-| Trường | Nháp |
+| Tên | Dán gì |
 |---|---|
-| Tên | Một chút yoga |
-| Phụ đề (≤ 30) | Vạn chút an yên |
-| Mô tả | dùng bản 8.1 của [hồ sơ Play](PLAY_LISTING_PRODUCTION_1_0.vi.md), sửa "Google Play" nếu có |
-| Từ khóa (≤ 100) | `yoga,giãn cơ,thư giãn,tập tại nhà,người mới,bài tập nhẹ` |
-| Danh mục | Sức khỏe và thể dục |
-| Độ tuổi | mục 7 bên dưới |
-| Quyền riêng tư (URL) | `https://motchutyoga.magicpendigital.com/privacy.html` |
-| Nhãn quyền riêng tư | mục 6 bên dưới |
-| Ảnh chụp | iPhone màn lớn; kích thước đọc trên App Store Connect lúc tải |
+| `ASC_KEY_ID` | Key ID |
+| `ASC_ISSUER_ID` | Issuer ID |
+| `ASC_KEY_P8` | mở tệp `.p8` bằng Notepad, chép **toàn bộ**, kể cả dòng BEGIN và END |
+| `APPLE_TEAM_ID` | Team ID |
 
-Rủi ro bị từ chối đã nêu trong kế hoạch: quy định 4.2 (app phải hơn một trang web đóng gói) và 1.4.1 (tên bài mang lời y tế).
+3. **Add environment variable** hai lần (làm được ngay):
 
-## 6. Nhãn quyền riêng tư của Apple (nháp, Owner tự khai)
+| Tên | Giá trị |
+|---|---|
+| `VITE_SUPABASE_URL` | cùng giá trị với Vercel |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | khóa **công khai** (publishable), tuyệt đối không phải service role |
+
+Khi chuyển repo sang riêng tư: kiểm lại môi trường còn Required reviewers không (tùy gói GitHub, chưa kiểm) và số phút máy macOS được dùng.
+
+## 4. Đẩy bản lên TestFlight
+Chỉ làm khi bạn đã nói "đẩy TestFlight" trong phiên làm việc, hoặc tự bấm.
+1. Trang video `https://motchutyoga.magicpendigital.com/player.html` đã lên mạng (đã kiểm 28/12); mở thẳng thì trắng là đúng.
+2. GitHub → **Actions** → **MCY iOS TestFlight** → **Run workflow**, nhánh `main`, phiên bản `1.0.0` → **Review deployments** → duyệt `ios-release`.
+3. Chạy xong (dấu xanh): ghi một dòng vào [RELEASE_LEDGER](RELEASE_LEDGER.md). Số bản dựng là số lần chạy.
+4. Đỏ: gửi **ảnh phần lỗi** của bước đỏ (không chứa khóa; GitHub tự che bí mật). Lần đầu có thể lỗi ở bước ký và tải lên, vì bước đó chỉ thử được bằng tài khoản thật. Các bước trước đó được diễn tập trong quy trình **MCY iOS simulator**.
+5. App Store Connect → app → **TestFlight**: chờ bản xử lý xong (Apple gửi email). Nếu có dấu "Missing Compliance", trả lời câu **mã hóa xuất khẩu**: bạn là người khai. Theo mã, app chỉ dùng HTTPS và chức năng mã hóa có sẵn của iOS. Trả lời xong lần đầu, báo lại câu trả lời để agent ghi vào app, lần sau khỏi hỏi.
+
+## 5. Mời người thử
+Có hai cách:
+
+| | Người thử **ngoài** (đề xuất) | Người thử **nội bộ** |
+|---|---|---|
+| Người đó nhận gì | thư mời TestFlight, không vào được tài khoản của bạn | được thêm làm người dùng App Store Connect (thấy một phần tài khoản) |
+| Apple xét trước | có thể, nhất là bản đầu (Beta App Review) | trang Apple đã đọc không yêu cầu |
+| Hợp khi | người quen bình thường | người rất tin và cần thử gấp |
+
+Người thử ngoài: TestFlight → **External Testing** → dấu **+** tạo nhóm → thêm email người thử → thêm bản dựng → điền "Test Information" (chữ có ở mục 3 của [bộ chữ App Store](drafts/app-store-listing.vi.md)) → **Submit for Review**. Người thử cài app **TestFlight** từ App Store rồi bấm liên kết trong thư. Mỗi bản thử được 90 ngày.
+
+Sau đó gửi họ **phần B** của [danh sách kiểm](IOS_TESTER_CHECKLIST.vi.md).
+
+**Cổng dừng (G1):** video không phát trên iPhone thật thì **không nộp App Store**. Gửi lại mô tả và ảnh chụp; agent tìm cách phát khác rồi mới làm tiếp. Trong lúc đó app vẫn có lối "Mở trên YouTube".
+
+## 6. Trang App Store và nộp duyệt
+Chỉ nộp sau khi phần B đạt và bạn ra lệnh. Chữ, ảnh chụp, ghi chú cho người duyệt: [bộ chữ App Store](drafts/app-store-listing.vi.md). Trước khi nộp cần thêm:
+- `privacy.html` có iOS đã lên mạng.
+- Tài khoản thử cho người duyệt (email + mật khẩu), tạo như [hướng dẫn cho Play](REVIEWER_ACCOUNT.vi.md), bạn tự nhập mật khẩu vào App Store Connect.
+- Nhãn quyền riêng tư (mục 7) và độ tuổi (mục 8).
+
+Rủi ro bị từ chối: quy định 4.2 (app phải hơn một trang web đóng gói) và 1.4.1 (tên bài mang lời y tế).
+
+## 7. Nhãn quyền riêng tư của Apple (nháp, Owner tự khai)
 Đối chiếu mã ngày 28/12 với [định nghĩa của Apple](https://developer.apple.com/app-store/app-privacy-details/). Câu đầu: **Có thu thập dữ liệu**. **Không theo dõi (Tracking)** ở mọi dòng.
 
 | Loại dữ liệu trên biểu mẫu | Gắn với người dùng | Mục đích | Từ đâu |
@@ -73,7 +93,7 @@ Rủi ro bị từ chối đã nêu trong kế hoạch: quy định 4.2 (app ph�
 
 Đo lường đang **tắt ở máy chủ**; vẫn khai, vì bật máy chủ không cần phát hành lại app. Ảnh chọn cho thẻ chia sẻ không rời máy nên không khai. Không thu thập vị trí, danh bạ, quảng cáo.
 
-Nhắc tập (giờ, ngày) và bản lưu 5 bài đọc (G2/G3, 28/12) chỉ nằm trên máy, không gửi đi: **không thêm nhãn**. Lời nhắc là thông báo cục bộ, không phải push; `Info.plist` không cần câu xin quyền mới (iOS hỏi quyền thông báo bằng hộp của hệ thống) và `PrivacyInfo.xcprivacy` không đổi (mã iOS của hai plugin mới không dùng API cần khai lý do).
+Nhắc tập (giờ, ngày) và bản lưu 5 bài đọc chỉ nằm trên máy, không gửi đi: **không thêm nhãn**. Lời nhắc là thông báo cục bộ, không phải push; `Info.plist` không cần câu xin quyền mới và `PrivacyInfo.xcprivacy` không đổi.
 
 **Bạn cần quyết trước khi bấm lưu** (đề xuất của tôi ở cuối mỗi dòng):
 1. Hình minh họa cơ thể đã chọn, lưu trong hồ sơ: khai thêm "Other Data Types", gắn với người dùng? Đề xuất: khai.
@@ -82,7 +102,7 @@ Nhắc tập (giờ, ngày) và bản lưu 5 bài đọc (G2/G3, 28/12) chỉ n�
 
 Nếu chọn khai thêm mục 1 hoặc 2, sửa `ios/App/App/PrivacyInfo.xcprivacy` cho khớp.
 
-## 7. Bảng hỏi độ tuổi (nháp, Owner tự khai)
+## 8. Bảng hỏi độ tuổi (nháp, Owner tự khai)
 Các mức hiện hành: 4+, 9+, 13+, 16+, 18+ ([định nghĩa](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/)). Phần này lấy từ bản tóm tắt trang Apple, nên đọc lại chữ trên biểu mẫu khi khai.
 
 | Câu hỏi | Trả lời đề xuất |
