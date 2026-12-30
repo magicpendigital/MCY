@@ -43,8 +43,8 @@ export function AuthCodeScreen() {
       else rememberAuthMethod("code");
       update({ authCode: "", authPasswordStep: offerPassword, signedIn: true, userId: data.user.id, accountEmail: data.user.email ?? state.accountEmail, backendStatus: "loading", backendError: "" });
       window.dispatchEvent(new Event(AUTH_SIGN_IN_EVENT));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Chưa xác minh được mã. Hãy thử lại.");
+    } catch {
+      setError("Chưa xác minh được mã. Hãy thử lại.");
     } finally {
       setVerifying(false);
     }

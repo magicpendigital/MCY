@@ -5,11 +5,14 @@ import { isCheckinAuthReturn, normalizeAuthDestination } from "../../app/predica
 import { checkinCanSave } from "../checkin/checkinSave";
 import { useLearnerContinuation } from "../../app/useLearnerContinuation";
 import { persistConsentChanges, persistCurrentCheckin } from "../../app/persistence";
+import { CHECKIN_SAVE_TIMEOUT_MS } from "../../app/checkinRecord";
 import { finishAtAuthDestination, useRoutes } from "../../app/navigation";
 import { Action } from "../../app/ui/controls";
 import { consentSwitchesFromSaved } from "../../backend/learnerData";
 import { CONSENT_READBACK_ERROR } from "../../backend/consentPersistence";
 import { msg } from "../../i18n";
+
+const CHECKIN_NOT_SAVED = "Lựa chọn của bạn đã lưu, nhưng check-in thì chưa. Bạn bấm “Xác nhận chuyển nháp” để thử lại nhé.";
 
 export function ConsentFooter() {
   const flow = useFlow();
@@ -48,7 +51,13 @@ export function ConsentFooter() {
       if (!saved.matchesRequested) { setError("Quyền dữ liệu đã thay đổi. Kiểm tra và chọn lại trước khi tiếp tục."); return; }
       if (state.onboardingComplete) {
         if (!discardDraft && isCheckinAuthReturn(state.authReturnTo) && state.saveFeedbackConsent && checkinCanSave(state)) {
-          await persistCurrentCheckin({ ...state, consentBaseline: saved.consents, consentPolicyVersions: saved.policyVersions, privacyAccepted: true }, setState, "practice_preparation", current);
+          try {
+            await persistCurrentCheckin({ ...state, consentBaseline: saved.consents, consentPolicyVersions: saved.policyVersions, privacyAccepted: true }, setState, "practice_preparation", current, CHECKIN_SAVE_TIMEOUT_MS);
+          } catch {
+            // The choices are stored by now; only the check-in that goes with them is not.
+            if (current()) setError(CHECKIN_NOT_SAVED);
+            return;
+          }
         }
         if (!current()) return;
         const destination = discardDraft ? (isCheckinAuthReturn(state.authReturnTo) ? "discover" : "home") : normalizeAuthDestination(state.authReturnTo);
@@ -62,8 +71,10 @@ export function ConsentFooter() {
       setSaving(false);
     }
   };
+  // With check-in saving switched off the button is no longer the one that sentence names.
+  const shown = error === CHECKIN_NOT_SAVED && !state.saveFeedbackConsent ? "" : error;
   return <div className="mcy-flow-footer mcy-consent-footer">
-    {error && <div className="mcy-consent-footer-error" role="alert">{error === msg(state.locale, "chut.consent.error") ? error : `Chưa lưu được lựa chọn: ${error}`}</div>}
+    {shown && <div className="mcy-consent-footer-error" role="alert">{shown === CHECKIN_NOT_SAVED || shown === msg(state.locale, "chut.consent.error") ? shown : `Chưa lưu được lựa chọn: ${shown}`}</div>}
     <Action disabled={!state.termsAccepted || !state.privacyAccepted || saving} onClick={() => { void continueNext(); }}>{saving ? "Đang lưu lựa chọn…" : hasTransferDraft ? state.saveFeedbackConsent ? "Xác nhận chuyển nháp" : "Tiếp tục với nháp trong phiên" : "Tiếp tục"}</Action>
     {hasTransferDraft && <button className="mcy-quiet-link" disabled={!state.termsAccepted || !state.privacyAccepted || saving} onClick={() => { void continueNext(true); }}>Bỏ nháp</button>}
   </div>;
