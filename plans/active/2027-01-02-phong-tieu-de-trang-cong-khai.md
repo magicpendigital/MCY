@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — tiêu đề tiếng Việt trên trang công khai
 
-Trạng thái: đã duyệt (02/01/2027), code xong, chưa đẩy. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2027-01-02-phong-tieu-de-trang-cong-khai.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: đã duyệt (02/01/2027), code xong, đã mở PR, chưa gộp. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2027-01-02-phong-tieu-de-trang-cong-khai.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Tiêu đề các trang công khai hiện đủ dấu. Thấy 02/01/2027 trên web thật (Windows): "quyền", "cần" bị rời dấu huyền. Đã tái hiện 02/01 bằng Edge trên bản dựng: `privacy.html`, `terms.html`, `delete-account.html`, `404.html` khai `"Source Serif 4"` nhưng không nạp phông nào, nên rơi về Georgia (thiếu nhiều chữ có hai dấu) và một phần về Times New Roman. Bốn trang giới thiệu đã nạp phông từ `/fonts/` và hiện đúng.
@@ -62,7 +62,7 @@ Tiêu đề các trang công khai hiện đủ dấu. Thấy 02/01/2027 trên we
 
 ## 12. Cần duyệt
 - Owner đã duyệt 02/01/2027 trong chat: "Duyệt, dùng Source Serif 4, lấy main mới rồi sửa đi."
-- Đẩy nhánh và mở PR: chỉ khi Owner yêu cầu.
+- Đẩy nhánh và mở PR: Owner yêu cầu 02/01/2027. Gộp: chờ lệnh Owner.
 
 ## Progress
 - [x] 1
