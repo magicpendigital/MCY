@@ -270,3 +270,32 @@ test("a staff account that has not passed two-step verification is told so, not 
   await expect(page.getByRole("link", { name: "Mở trang xác minh" })).toHaveAttribute("href", "/?workspace=owner");
   expect(fixture.unexpected).toEqual([]);
 });
+
+test("retrying from the list while still offline keeps the classes", async ({ page }) => {
+  let fail = false;
+  const fixture = await backend(page, (_body, route) => fail ? reply(route, 503, { error: "live_unavailable" }) : reply(route, 200, { result: overview() }));
+  await openGroupClass(page);
+  await page.locator(".mcy-mc-back").click();
+  fail = true;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("alert")).toContainText("Chưa tải được danh sách");
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Chưa tải được danh sách");
+  await expect(page.getByText("Hơi thở và lưng nhẹ buổi tối")).toBeVisible();
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("an open class that has expired by the next read closes back to the list", async ({ page }) => {
+  let expired = false;
+  const fixture = await backend(page, (_body, route) => {
+    const data = overview();
+    if (expired) Object.assign(data.entitlements[0], { state: "expired", valid_until: minutes(-60), cohort: null });
+    return reply(route, 200, { result: data });
+  });
+  await openGroupClass(page);
+  expired = true;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.locator(".mcy-mc-back")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(fixture.unexpected).toEqual([]);
+});

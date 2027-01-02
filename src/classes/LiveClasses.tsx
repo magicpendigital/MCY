@@ -75,12 +75,10 @@ const sessionLabel = (session: LiveSession, pt: boolean): MessageKey =>
       : session.status === "rescheduled" ? "lc.session.rescheduled"
         : pt ? "lc.session.booked" : "lc.session.scheduled";
 
-function JoinBlock({ userId, session, window, now, version }: { userId: string; session: LiveSession; window: LiveWindow; now: number; version: number }) {
+function JoinBlock({ userId, session, window, now }: { userId: string; session: LiveSession; window: LiveWindow; now: number }) {
   const t = useLiveText();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<JoinResult | null>(null);
-  // A fresh read of the schedule (`version`) drops a link asked for earlier: the teacher may have replaced it.
-  useEffect(() => { setResult(null); setBusy(false); }, [session.id, version]);
   const phase = joinPhase(session, window, now);
   useEffect(() => { if (phase !== "open") setResult(null); }, [phase]);
   const noteId = `mcy-lc-join-note-${session.id}`;
@@ -151,7 +149,8 @@ export function LiveClassDetail({ userId, entitlement, window, version = 0, onBa
       <span>{progressLine(entitlement, t)}</span>
       <span className="mcy-lc-meter" aria-hidden="true">{cohort.sessions.filter(session => session.status !== "cancelled").map(session => <i key={session.id} data-used={session.status === "held" ? "true" : "false"} />)}</span>
     </div>}
-    {next && <JoinBlock userId={userId} session={next} window={window} now={now} version={version} />}
+    {/* A fresh read of the schedule (`version`) starts the block again: a link asked for earlier, or still on its way, is dropped. */}
+    {next && <JoinBlock key={`${next.id}:${version}`} userId={userId} session={next} window={window} now={now} />}
     {entitlement.state === "scheduled" && <p className="mcy-lc-note">{t("lc.join.notStarted")}</p>}
     {cohort.sessions.length === 0
       ? <p className="mcy-inline-note" role="status">{t("lc.schedule.empty")}</p>

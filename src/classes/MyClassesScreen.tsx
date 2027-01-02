@@ -81,6 +81,15 @@ export default function MyClassesScreen({ userId, active = true }: { userId: str
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [active, refreshLive]);
 
+  // With a schedule already on screen, retrying must not blank it: only what failed is read again.
+  const retry = () => {
+    if (live?.status !== "ok") { setAttempt(value => value + 1); return; }
+    refreshLive();
+    if (list?.status !== "unavailable") return;
+    const actor = userId;
+    setList(null);
+    void readClassList(actor, true).then(result => { if (account.current === actor) setList(result); });
+  };
   const toTop = () => main.current?.closest(".mobile-page")?.querySelector<HTMLElement>(".mobile-scroll")?.scrollTo({ top: 0 });
   const openLive = (choice: LiveEntitlement | null) => { setLiveSelectedId(choice?.id ?? null); toTop(); };
   const open = useCallback((choice: { enrollment: ClassEnrollment; index: number } | null) => {
@@ -95,8 +104,8 @@ export default function MyClassesScreen({ userId, active = true }: { userId: str
   const liveItems = live?.status === "ok" ? visibleLiveEntitlements(live.entitlements) : [];
   const liveWindow = live?.status === "ok" ? live.window : null;
   const hasLive = liveItems.length > 0;
-  // Always the freshly read right; one that is no longer listed (revoked) closes back to the list.
-  const liveSelected = liveSelectedId ? liveItems.find(item => item.id === liveSelectedId) ?? null : null;
+  // Always the freshly read right; one that is revoked or has expired (no class attached) closes back to the list.
+  const liveSelected = liveSelectedId ? liveItems.find(item => item.id === liveSelectedId && item.cohort) ?? null : null;
   const loaded = list !== null && live !== null;
   const failed = list?.status === "unavailable" || live?.status === "unavailable" || stale;
   const hasFeedback = list?.status === "allowed" && list.enrollments.length > 0;
@@ -123,7 +132,7 @@ export default function MyClassesScreen({ userId, active = true }: { userId: str
       <h1>{hasLive ? t("lc.title") : "Nhận xét từ giảng viên"}</h1>
       {!hasLive && <p className="mcy-lead">Chỉ hiện những nhận xét giảng viên đã gửi cho bạn.</p>}
       {!loaded && <p className="mcy-inline-note" role="status">Đang tải danh sách…</p>}
-      {loaded && failed && <div className="mcy-form-error" role="alert">Chưa tải được danh sách. Hãy kiểm tra kết nối.<button className="mcy-quiet-link" onClick={() => setAttempt(value => value + 1)}>Thử lại</button></div>}
+      {loaded && failed && <div className="mcy-form-error" role="alert">Chưa tải được danh sách. Hãy kiểm tra kết nối.<button className="mcy-quiet-link" onClick={retry}>Thử lại</button></div>}
       {hasLive && liveWindow && <>
         <span className="mcy-section-label">{t("lc.section.live")}</span>
         <div className="mcy-mc-list">{liveItems.map(item => <LiveClassCard key={item.id} entitlement={item} window={liveWindow} now={now} onOpen={() => openLive(item)} />)}</div>
