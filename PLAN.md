@@ -45,7 +45,7 @@ Thời lượng là ước tính; "Từ" = ngày bắt đầu chờ. **Nguồn**
 | 10e | Backend B1 – Dashboard: Claude đã đọc được (chỉ đọc, 18/12) gói Free, 1 project, 8 Edge; còn lại Owner xem theo hướng dẫn trong báo cáo ngày 18/12: Supabase Billing (nâng Pro? (Owner 19/12: hoãn tới ≥ 1000 người dùng/ngày)), Auth, Vercel Settings, Play Console | 30 p | 18/12 | P:backend-b1-cutover §17 |
 | **B. Thử và duyệt trên Preview (workspace Owner/giảng viên): Owner báo đã thực hiện 18/12, xem mục 4** | | | | |
 | **C. Chút, lớp online, người duyệt** | | | | |
-| 30 | Chút và lớp online: trả lời 7 câu mục 12 của kế hoạch 2/1 (bật kho bài, trạng thái công tắc, lịch lớp) | 20 p | 2/1 | P:chut-va-lop-truc-tuyen-van-hanh |
+| 30 | Chút và lớp online (duyệt 2/1): bật kho bài; tắt AI, đề xuất lớp, lớp trực tuyến; duyệt bản vẽ "mã tài khoản"; sửa và chốt chữ lớp nháp | 30 p | 2/1 | P:chut-va-lop-truc-tuyen-van-hanh |
 | 21 | Phiếu từ dừng (Owner chọn theo đề xuất 18/12): Owner **tự điền mục 4 "Khai báo người duyệt"** (gợi ý trong đề xuất) và chuyển phiếu cho người duyệt A trước **27/12**; trả lời "Bỏ" nghĩa là nút nào; Claude lập kế hoạch riêng thêm 2 cụm đau ngực/ngất | 30 p | 18/12 | S:CHUT_STOP_LIST_PROPOSAL_2026-12-18 |
 | 24 | Lớp online (Owner chọn theo đề xuất 18/12, phương án C: chuẩn bị trong 14 ngày chờ, bật Mức 1 sau M1): việc Owner trước ngày bật: gói Zoom/Meet và giảng viên cho đợt thử, ký chữ pháp lý lớp từng mục, tạo địa chỉ gửi Resend, Owner Day riêng ~2 giờ; công tắc DB thực tế đang **bật** (đọc 2/1, xem #30) | 60 p | 18/12 | P:live-classes-to-end-users |
 | **E. iOS (mới 25/12)** | | | | |

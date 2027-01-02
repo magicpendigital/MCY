@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — Đưa Chút và lớp trực tuyến vào vận hành (rà soát 2/1/2027)
 
-Trạng thái: chờ duyệt. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2027-01-02-chut-va-lop-truc-tuyen-van-hanh.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: **đã duyệt 2/1/2027** (Owner: "Duyệt theo đề xuất"; mục 12 theo đề xuất, riêng câu 7 đồng ý lại vẫn là quyết định pháp lý của Owner). Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2027-01-02-chut-va-lop-truc-tuyen-van-hanh.md`. Khi xong, cập nhật `PLAN.md`.
 
 Tài liệu này cập nhật [kế hoạch lớp 18/12](2026-12-18-live-classes-to-end-users.md) (kiểm kê đầy đủ G1–G21 vẫn ở đó) và [việc Chút tồn đọng 15/12](2026-12-15-chut-remaining-tasks.md). Chỗ nào khác nhau thì theo tài liệu này sau khi Owner duyệt.
 
@@ -138,7 +138,7 @@ Thao tác ra ngoài (bật/tắt công tắc, áp migration, deploy, đăng tran
 ## Progress
 - [x] 1 Rà soát mã, kế hoạch, staging chỉ-đọc (2/1/2027)
 - [x] 2 Lập kế hoạch này
-- [ ] 3 Owner trả lời mục 12
-- [ ] 4 P0–P2
-- [ ] 5 P3–P5
+- [x] 3 Owner trả lời mục 12 (2/1: theo đề xuất)
+- [ ] 4 P0–P2: P2 xong trong mã (`e1e97565`, chưa triển khai); P0, P1 chờ Owner bấm công tắc
+- [ ] 5 P3–P5: đọc lại lịch lớp và câu hai bước xong (`e1e97565`); bản vá LC1a (`ab3f9e76`, **chưa áp**, diễn tập 27/27); màn "mã tài khoản" chờ Owner duyệt bản vẽ; [chữ lớp nháp](../../docs/release/LIVE_CLASS_COPY_DRAFT.vi.md) và [quy trình](../../docs/release/LIVE_CLASS_RUNBOOK.vi.md) chờ Owner; chữ Q10 chưa vào mã; P5 chưa làm
 - [ ] 6 P6–P7
