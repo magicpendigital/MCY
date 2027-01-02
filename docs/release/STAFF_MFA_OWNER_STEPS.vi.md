@@ -1,6 +1,6 @@
 # Xác minh 2 bước cho nhân sự — các bước của Owner
 
-Tài liệu vận hành cho gói B10 ([kế hoạch](../../plans/active/2026-12-19-staff-mfa.md), [bản vẽ](../../plans/active/2026-12-19-staff-mfa-design.html), Owner duyệt 19/12/2026 cùng 6 mặc định). Agent **không** tự đổi cài đặt Supabase/Auth, không áp migration, không deploy: mọi bước dưới đây do Owner làm hoặc ra lệnh riêng cho từng bước. Không dán khóa máy chủ, mã 6 số, khóa thiết lập hay mã QR vào chat, tài liệu hay commit.
+Tài liệu vận hành cho gói B10 ([kế hoạch](../../plans/done/2026-12-19-staff-mfa.md), [bản vẽ](../../plans/done/2026-12-19-staff-mfa-design.html), Owner duyệt 19/12/2026 cùng 6 mặc định). Agent **không** tự đổi cài đặt Supabase/Auth, không áp migration, không deploy: mọi bước dưới đây do Owner làm hoặc ra lệnh riêng cho từng bước. Không dán khóa máy chủ, mã 6 số, khóa thiết lập hay mã QR vào chat, tài liệu hay commit.
 
 ## 0. Trước khi bắt đầu
 - Mã phải đã gộp vào `main` và được Owner cho áp lên **staging** theo skill `mcy-supabase-rollout`: migration `supabase/migrations/20261223171903_staff_mfa.sql`, rồi deploy lại ba hàm Edge `owner-control-plane`, `teacher-control-plane`, `teacher-collaboration` (chúng dùng chung `_shared/staffMfaGuard.ts`). Không `supabase db push`.
