@@ -1,7 +1,7 @@
 <!-- plan-template v1 -->
 # Kế hoạch — tiêu đề tiếng Việt trên trang công khai
 
-Trạng thái: chờ duyệt. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2027-01-02-phong-tieu-de-trang-cong-khai.md`. Khi xong, cập nhật `PLAN.md`.
+Trạng thái: đã duyệt (02/01/2027), code xong, chưa đẩy. Lập **trước khi sửa code**; đây cũng là phiếu tiếp nhận (intake) theo [TASK_LIFECYCLE](../../docs/quality/TASK_LIFECYCLE.md). Kiểm bằng `npm run check:plan plans/active/2027-01-02-phong-tieu-de-trang-cong-khai.md`. Khi xong, cập nhật `PLAN.md`.
 
 ## 1. Mục tiêu
 Tiêu đề các trang công khai hiện đủ dấu. Thấy 02/01/2027 trên web thật (Windows): "quyền", "cần" bị rời dấu huyền. Đã tái hiện 02/01 bằng Edge trên bản dựng: `privacy.html`, `terms.html`, `delete-account.html`, `404.html` khai `"Source Serif 4"` nhưng không nạp phông nào, nên rơi về Georgia (thiếu nhiều chữ có hai dấu) và một phần về Times New Roman. Bốn trang giới thiệu đã nạp phông từ `/fonts/` và hiện đúng.
@@ -15,7 +15,7 @@ Tiêu đề các trang công khai hiện đủ dấu. Thấy 02/01/2027 trên we
 ## 3. Phạm vi sửa
 - `public/privacy.html`, `public/terms.html`, `public/delete-account.html`, `public/404.html`: chỉ khối `<style>` (thêm `@font-face`, bỏ Georgia khỏi phông dự phòng).
 - `api/_lib/readingWebPage.js`: chỉ bỏ Georgia khỏi phông dự phòng trong `STYLE`.
-- Kiểm thử mới `tests/public-page-fonts.test.mjs`, thêm vào `scripts/run-suite.mjs`; `PLAN.md`.
+- Kiểm thử mới `tests/public-page-fonts.test.mjs`, thêm vào lệnh `test:public-pages` trong `package.json`; xoá ghi chú backlog `2027-01-02-chu-tieu-de-trang-phap-ly.md`; `PLAN.md`.
 - Mức rủi ro cao nhất: R1 theo [review matrix](../../.claude/skills/mcy-change-review/references/review-matrix.md), vì chỉ đổi kiểu chữ trang tĩnh, không đụng dữ liệu, quyền hay luồng.
 - Thiết kế (cổng [mcy-design-gate](../../.claude/skills/mcy-design-gate/SKILL.md)): miễn bản vẽ vì đưa về đúng phông thương hiệu trang đã khai, không đổi bố cục hay luồng. Phông nhìn thấy có đổi nên chờ Owner duyệt ảnh trước/sau (gửi 02/01/2027).
 - Hiện trạng: commit 254cae66, không có tệp dở của người khác trong worktree; nhánh `claude/ios-privacy-copy` đang sửa chữ trong `privacy.html` và `delete-account.html` (dòng khác, ngoài khối `<style>`).
@@ -61,10 +61,10 @@ Tiêu đề các trang công khai hiện đủ dấu. Thấy 02/01/2027 trên we
 - Phông rộng hơn Georgia một chút nên vài tiêu đề xuống dòng khác trên điện thoại hẹp.
 
 ## 12. Cần duyệt
-- Owner duyệt đổi phông tiêu đề (ảnh trước/sau).
+- Owner đã duyệt 02/01/2027 trong chat: "Duyệt, dùng Source Serif 4, lấy main mới rồi sửa đi."
 - Đẩy nhánh và mở PR: chỉ khi Owner yêu cầu.
 
 ## Progress
 - [x] 1
-- [ ] 2
-- [ ] 3
+- [x] 2
+- [x] 3 — trên `main` mới (`8076e49c`, sau PR 61): `test:unit`, `check:ios15`, `test:sites` PASS; Playwright `web-not-found`, `account-deletion`, `consent-policy`, `consent-screen` 51/51 PASS (Edge); Edge đo tiêu đề bốn trang dùng Source Serif 4, bỏ `/fonts/` thì dùng Times New Roman; ngoài khối `<style>` không đổi.
