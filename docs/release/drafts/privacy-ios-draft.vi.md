@@ -1,6 +1,6 @@
-# Đề xuất: thêm iOS vào chính sách quyền riêng tư (CHỜ OWNER DUYỆT)
+# Thêm iOS vào chính sách quyền riêng tư (Owner đã duyệt 02/01/2027)
 
-Soạn 30/12/2026 từ mã ở `main` `f374cfb5`. **Chưa áp vào trang nào**: `public/privacy.html` và `public/delete-account.html` lên mạng ngay khi gộp `main`. Đây là chữ rà soát, không phải ý kiến pháp lý.
+Soạn 30/12/2026 từ mã ở `main` `f374cfb5`. Owner trả lời **"Duyệt cả"** ngày 02/01/2027 (đủ 5 mục); đã áp vào `public/privacy.html` và `public/delete-account.html`, hai trang này lên mạng khi gộp `main`. Đây là chữ rà soát, không phải ý kiến pháp lý.
 
 ## `public/privacy.html`
 
@@ -20,5 +20,3 @@ Dòng dưới tiêu đề: "Dành cho người dùng ứng dụng web và Androi
 - **Có cần phiên bản 0.9 và hỏi đồng ý lại không?** Đề xuất: **giữ 0.8**, đổi ngày (như lần thêm câu ngày 28/12), vì người đang dùng web và Android không bị thu thêm gì. Nếu bạn muốn 0.9 thì cần kế hoạch riêng (migration, mã, hỏi lại mọi người).
 - **Khi áp**, sửa cùng lúc ngày `updated` ở `src/screens/consent/publicPolicyPages.ts` (màn đồng ý hiện ngày này; `tests/consent-policy.spec.ts` so hai nơi), rồi chạy `test:legal-pages` và spec đó.
 - `terms.html` không nhắc nền tảng nào: không cần sửa.
-
-**Trả lời một trong ba:** "Duyệt cả" · "Duyệt 1–4" (bỏ dòng Apple) · hoặc câu bạn muốn sửa.

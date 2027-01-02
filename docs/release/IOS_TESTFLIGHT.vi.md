@@ -14,7 +14,7 @@ Soạn 25/12/2026, sửa 30/12/2026. Kế hoạch: [UI/UX Android và iOS](../..
 | # | Việc | Thời lượng |
 |---|---|---|
 | 1 | Gửi người thử **phần A** của [danh sách kiểm](IOS_TESTER_CHECKLIST.vi.md) (thử bằng Safari, không cần cài gì) | 5 phút |
-| 2 | Đọc và duyệt [chữ quyền riêng tư cho iOS](drafts/privacy-ios-draft.vi.md) | 10 phút |
+| 2 | [Chữ quyền riêng tư cho iOS](drafts/privacy-ios-draft.vi.md): **bạn đã duyệt ngày 02/01/2027**; lên web khi gộp `main` | không còn việc |
 | 3 | Đọc và sửa [bộ chữ App Store](drafts/app-store-listing.vi.md), trả lời các câu hỏi ở cuối tệp đó | 20 phút |
 | 4 | Tạo môi trường `ios-release` trên GitHub và hai biến công khai (mục 3, bước 1 và 3) | 10 phút |
 | 5 | Xem trạng thái đăng ký Apple: đăng nhập [developer.apple.com/account](https://developer.apple.com/account) và đọc email từ Apple (cả thư rác). Nếu Apple hỏi giấy tờ, làm trực tiếp trên trang của Apple. Quá một tuần (khoảng 1/1/2027) vẫn chờ: liên hệ qua [developer.apple.com/contact](https://developer.apple.com/contact/), mục về đăng ký thành viên | 5 phút |

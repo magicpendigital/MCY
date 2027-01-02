@@ -16,7 +16,7 @@ const deletion = read("delete-account.html");
 const deletionText = text(deletion);
 
 test("privacy.html is version 0.8 and links to the terms", () => {
-  assert.match(privacy, /Phiên bản 0\.8 · cập nhật \d{1,2}\/\d{1,2}\/2026/);
+  assert.match(privacy, /Phiên bản 0\.8 · cập nhật \d{1,2}\/\d{1,2}\/20\d{2}/);
   assert.match(privacy, /href="\/terms\.html"/);
 });
 
