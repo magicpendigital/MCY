@@ -1,4 +1,4 @@
-// B10 staff MFA (plan plans/active/2026-12-19-staff-mfa.md): the Edge aal2 gate (supabase/functions/_shared/staffMfaGuard.ts) and
+// B10 staff MFA (plan plans/done/2026-12-19-staff-mfa.md): the Edge aal2 gate (supabase/functions/_shared/staffMfaGuard.ts) and
 // its wiring into owner-control-plane, teacher-control-plane and teacher-collaboration. Fixtures only: no network, no real token.
 // A real Supabase Auth session (aal2 after a real TOTP verify, revocation timing) is NOT proven here (CHƯA CHẠY until staging).
 import assert from 'node:assert/strict';
