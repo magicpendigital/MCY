@@ -8,9 +8,11 @@ import { rememberAuthMethod } from "../auth/PasswordField";
 import { CONSENT_POLICY_VERSIONS, deleteMyAccount, saveConsentEvent, type ConsentPurpose } from "../../backend/learnerData";
 import { sendConsentInOrder, withConsentTimeLimit } from "../../backend/consentTimeLimit";
 import { rememberedPace } from "../../practice/feedbackMemory";
+import { clearChutMemory } from "../../chut/chutMemory";
 import { clearPracticeLog } from "../../chut/practiceLog";
 import { clearAccountPractice, clearPracticeOutbox, deleteAccountPractice } from "../../chut/practiceSync";
 import { practiceStorage } from "../../chut/usePracticeSync";
+import { restartProgramme } from "../../chut/useProgramme";
 import { deleteAccountData, forgetAccountSync } from "../../sync/accountSync";
 import { getSavedScope, setSavedLessons, setSavedScope } from "../../courses/lessonMemory";
 import { sendLearnerPractice } from "../../backend/learnerPractice";
@@ -165,8 +167,11 @@ export function AccountDetailScreen({ panel }: { panel: AccountPanel }) {
       setDeleteWord("");
       const shared = await getSupabaseClient();
       await shared?.auth.signOut({ scope: "local" });
-      // The device practice log (Tuần này, Lần trước) goes with the account, so the next person on this phone starts empty.
+      // The device practice log (Tuần này, Lần trước), the 7-day progress and the Chút card's counters go with the account, so the
+      // next person on this phone starts empty.
       clearPracticeLog();
+      restartProgramme();
+      clearChutMemory();
       clearPracticeOutbox(expectedUserId, practiceStorage());
       clearAccountPractice();
       forgetAccountSync(expectedUserId, practiceStorage());

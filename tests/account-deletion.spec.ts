@@ -53,6 +53,10 @@ async function openSecurity(page: Page) {
 test("a signed-in learner confirms by typing XÓA and the account is deleted", async ({ page }) => {
   const fixture = await backend(page, { status: 204 });
   await openSecurity(page);
+  await page.evaluate(() => {
+    localStorage.setItem("mcy.program7.v1", JSON.stringify({ v: 1, startedDay: "2026-12-20", done: { 1: "2026-12-20" } }));
+    localStorage.setItem("mcy.chut.v1", JSON.stringify({ version: 1, sessions: 4, invitesShown: 2, nextInviteAt: 7, autoAdvance: false }));
+  });
   await page.getByRole("button", { name: "Xóa tài khoản và dữ liệu" }).click();
   const confirm = page.getByRole("button", { name: "Xóa vĩnh viễn" });
   await expect(confirm).toBeDisabled();
@@ -65,6 +69,8 @@ test("a signed-in learner confirms by typing XÓA and the account is deleted", a
   await expect(page.getByRole("status")).toContainText("Đã xóa tài khoản và dữ liệu của bạn");
   expect(fixture.deletes).toEqual([{ p_confirmation: "DELETE_MY_ACCOUNT" }]);
   await expect(page.getByRole("button", { name: "Xóa tài khoản và dữ liệu" })).toHaveCount(0);
+  // The 7-day progress and the Chút card's counters go with the account.
+  await expect.poll(() => page.evaluate(() => [localStorage.getItem("mcy.program7.v1"), JSON.parse(localStorage.getItem("mcy.chut.v1") ?? "{}").sessions])).toEqual([null, 0]);
   expect(fixture.unexpected).toEqual([]);
 });
 

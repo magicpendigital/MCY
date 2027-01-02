@@ -290,7 +290,9 @@ export function ChutSequenceScreen() {
   const pauseNote = autoAdvance && !apiUnavailable && clips.length > 1 ? `${msg(state.locale, "chut.pauseNote")} ` : "";
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-chut-page" data-testid="chut-sequence">
     {run?.invited && <p className="mcy-chut-invited" role="note" data-testid="chut-invited">Bạn được rủ tập một chút. Không cần tài khoản.</p>}
-    {sequence.fallback && <p className="mcy-chut-fallback" role="note" data-testid="chut-fallback">{programmeDay ? msg(state.locale, "programme.sequence.fallback") : "Mình chưa có bài khớp với lựa chọn này. Đây là vài bài nhẹ nhàng chung."}</p>}
+    {sequence.fallback && clip && <p className="mcy-chut-fallback" role="note" data-testid="chut-fallback">{programmeDay ? msg(state.locale, "programme.sequence.fallback") : "Mình chưa có bài khớp với lựa chọn này. Đây là vài bài nhẹ nhàng chung."}</p>}
+    {/* No clip at all (the catalogue holds none of them): never promise "a few gentle clips" above an empty screen. */}
+    {!clip && <p className="mcy-chut-fallback" role="status" data-testid="chut-empty">Mình chưa mở được bài nào lúc này.{/* NHÁP */}</p>}
     {programmeDay && !sequence.fallback && programmeRepeated && <p className="mcy-chut-fallback" role="note" data-testid="programme-repeated">{msg(state.locale, "programme.sequence.repeated")}</p>}
     {clip ? <>
       <div ref={frameHolder} className={`mcy-chut-video mcy-chut-video-${(started && frameClip ? frameClip : clip).lesson.orientation}`} data-testid="chut-video">

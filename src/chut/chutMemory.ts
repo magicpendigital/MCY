@@ -97,6 +97,11 @@ export function updateChutMemory(change: (memory: ChutMemory) => ChutMemory, sto
   return next;
 }
 
+/** Account deletion: the card forgets its counters and its switch, so the next person on this device starts fresh. */
+export function clearChutMemory(storage: StorageLike | null = defaultStorage()): boolean {
+  return saveChutMemory({ ...DEFAULT_CHUT_MEMORY }, storage);
+}
+
 export function inviteShownInThisRun(): boolean { return inviteShownThisRun; }
 export function markInviteShownInThisRun() { inviteShownThisRun = true; }
 

@@ -8,6 +8,7 @@ import { msg, type MessageKey } from "../i18n";
 import type { JoinResult, LiveEntitlement, LiveSession, LiveWindow } from "../backend/liveClassesClient";
 import { clockVN, dayMonthVN, joinPhase, nextSession, opensAtIso, sessionCounts, sessionTimeInline, sessionTimeVN } from "./liveView";
 import { readMeetingLink } from "./liveApi";
+import { CLASS_TWO_STEP_TEXT } from "./ClassTwoStepNotice";
 
 type Text = (key: MessageKey, values?: Record<string, string | number>) => string;
 export function useLiveText(): Text {
@@ -74,11 +75,12 @@ const sessionLabel = (session: LiveSession, pt: boolean): MessageKey =>
       : session.status === "rescheduled" ? "lc.session.rescheduled"
         : pt ? "lc.session.booked" : "lc.session.scheduled";
 
-function JoinBlock({ userId, session, window, now }: { userId: string; session: LiveSession; window: LiveWindow; now: number }) {
+function JoinBlock({ userId, session, window, now, version }: { userId: string; session: LiveSession; window: LiveWindow; now: number; version: number }) {
   const t = useLiveText();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<JoinResult | null>(null);
-  useEffect(() => { setResult(null); setBusy(false); }, [session.id]);
+  // A fresh read of the schedule (`version`) drops a link asked for earlier: the teacher may have replaced it.
+  useEffect(() => { setResult(null); setBusy(false); }, [session.id, version]);
   const phase = joinPhase(session, window, now);
   useEffect(() => { if (phase !== "open") setResult(null); }, [phase]);
   const noteId = `mcy-lc-join-note-${session.id}`;
@@ -108,7 +110,7 @@ function JoinBlock({ userId, session, window, now }: { userId: string; session: 
     const sessionId = session.id;
     void readMeetingLink(userId, sessionId).then(answer => { setResult(answer); setBusy(false); });
   };
-  const message: string | null = !result ? null
+  const message: string | null = !result || result.kind === "two_step" ? null
     : result.kind === "not_open" ? t("lc.join.notOpen", { time: clockVN(result.opensAt ?? opensAtIso(session, window)) })
       : result.kind === "ended" ? t("lc.join.ended")
         : result.kind === "missing" ? t("lc.join.missing")
@@ -119,11 +121,12 @@ function JoinBlock({ userId, session, window, now }: { userId: string; session: 
                   : t("lc.join.network");
   return <div className="mcy-lc-join">
     <button type="button" className="mcy-action" disabled={busy} aria-busy={busy || undefined} onClick={ask}>{busy ? t("lc.join.loading") : t("lc.join")}</button>
-    {message ? <p className="mcy-lc-note" data-tone="alert" role="alert">{message}</p> : windowNote}
+    {result?.kind === "two_step" ? <div className="mcy-mc-mfa" role="alert" data-testid="lc-two-step"><p>{CLASS_TWO_STEP_TEXT}</p><a className="mcy-action" href="/?workspace=owner">Mở trang xác minh</a></div>
+      : message ? <p className="mcy-lc-note" data-tone="alert" role="alert">{message}</p> : windowNote}
   </div>;
 }
 
-export function LiveClassDetail({ userId, entitlement, window, onBack }: { userId: string; entitlement: LiveEntitlement; window: LiveWindow; onBack: () => void }) {
+export function LiveClassDetail({ userId, entitlement, window, version = 0, onBack }: { userId: string; entitlement: LiveEntitlement; window: LiveWindow; version?: number; onBack: () => void }) {
   const t = useLiveText();
   const now = useNow();
   const cohort = entitlement.cohort;
@@ -148,7 +151,7 @@ export function LiveClassDetail({ userId, entitlement, window, onBack }: { userI
       <span>{progressLine(entitlement, t)}</span>
       <span className="mcy-lc-meter" aria-hidden="true">{cohort.sessions.filter(session => session.status !== "cancelled").map(session => <i key={session.id} data-used={session.status === "held" ? "true" : "false"} />)}</span>
     </div>}
-    {next && <JoinBlock userId={userId} session={next} window={window} now={now} />}
+    {next && <JoinBlock userId={userId} session={next} window={window} now={now} version={version} />}
     {entitlement.state === "scheduled" && <p className="mcy-lc-note">{t("lc.join.notStarted")}</p>}
     {cohort.sessions.length === 0
       ? <p className="mcy-inline-note" role="status">{t("lc.schedule.empty")}</p>

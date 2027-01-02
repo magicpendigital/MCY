@@ -5,7 +5,7 @@ import {
   approxMinutes, buildChutSequence, chipSummary, CHUT_FALLBACK_CLIPS, CHUT_REGIONS, chutRegion, clipSeconds, remainingLabel,
 } from "../src/chut/sequences.ts";
 import {
-  CHUT_INVITE_FIRST_SESSION, CHUT_INVITE_MAX, CHUT_INVITE_WAIT_SESSIONS, CHUT_MEMORY_KEY, DEFAULT_CHUT_MEMORY, checkinInviteEligible, inviteEligible, loadChutMemory,
+  CHUT_INVITE_FIRST_SESSION, CHUT_INVITE_MAX, CHUT_INVITE_WAIT_SESSIONS, CHUT_MEMORY_KEY, DEFAULT_CHUT_MEMORY, checkinInviteEligible, clearChutMemory, inviteEligible, loadChutMemory,
   parseChutMemory, recordInviteShown, recordSession, resetChutMemoryForRun, saveChutMemory, serializeChutMemory, updateChutMemory, withAutoAdvance,
 } from "../src/chut/chutMemory.ts";
 
@@ -170,4 +170,14 @@ test("X0: the invite after a device check-in save shares the Chút caps", () => 
   assert.equal(memory.invitesShown, CHUT_INVITE_MAX);
   assert.equal(checkinInviteEligible(memory, false), false, "never more than M in total");
   assert.equal(inviteEligible(memory, false), false);
+});
+
+test("account deletion resets the card's memory in storage and for this run", () => {
+  resetChutMemoryForRun();
+  const storage = memoryStorage({ [CHUT_MEMORY_KEY]: serializeChutMemory({ version: 1, sessions: 4, invitesShown: 2, nextInviteAt: 7, autoAdvance: false }) });
+  assert.equal(loadChutMemory(storage).sessions, 4);
+  assert.equal(clearChutMemory(storage), true);
+  assert.deepEqual(loadChutMemory(storage), DEFAULT_CHUT_MEMORY);
+  assert.deepEqual(parseChutMemory(storage.data.get(CHUT_MEMORY_KEY)), DEFAULT_CHUT_MEMORY);
+  resetChutMemoryForRun();
 });

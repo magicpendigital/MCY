@@ -226,3 +226,47 @@ test("a failed overview shows nothing new on Cá nhân and is asked again on the
   expect(fixture.actions().filter(action => action === "live_my_entitlements")).toHaveLength(2);
   expect(fixture.unexpected).toEqual([]);
 });
+
+test("the schedule is read again when the learner comes back, and a link asked for earlier is dropped", async ({ page }) => {
+  let moved = false;
+  const fixture = await backend(page, (body, route) => {
+    if (body.action === "live_meeting_link") return reply(route, 200, { result: link(G2) });
+    const data = overview();
+    if (moved) data.entitlements[0].cohort!.sessions[2].status = "cancelled";
+    return reply(route, 200, { result: data });
+  });
+  await openGroupClass(page);
+  await page.getByRole("button", { name: "Vào phòng học", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Mở phòng học" })).toBeVisible();
+  const third = page.locator(".mcy-lc-sessions li").nth(2);
+  await expect(third).not.toHaveAttribute("data-status", "cancelled");
+  moved = true;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(third).toHaveAttribute("data-status", "cancelled");
+  await expect(page.getByRole("link", { name: "Mở phòng học" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Vào phòng học", exact: true })).toBeVisible();
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("a refresh that fails keeps the class on screen and says so", async ({ page }) => {
+  let fail = false;
+  const fixture = await backend(page, (_body, route) => fail ? reply(route, 503, { error: "live_unavailable" }) : reply(route, 200, { result: overview() }));
+  await openGroupClass(page);
+  fail = true;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("alert")).toContainText("Chưa tải được danh sách");
+  await expect(page.getByRole("heading", { level: 1, name: "Hơi thở và lưng nhẹ buổi tối" })).toBeVisible();
+  fail = false;
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("a staff account that has not passed two-step verification is told so, not that the class is gone", async ({ page }) => {
+  const fixture = await backend(page, (body, route) => body.action === "live_meeting_link" ? reply(route, 403, { error: "mfa_required" }) : reply(route, 200, { result: overview() }));
+  await openGroupClass(page);
+  await page.getByRole("button", { name: "Vào phòng học", exact: true }).click();
+  await expect(page.getByTestId("lc-two-step")).toContainText("xác minh hai bước");
+  await expect(page.getByRole("link", { name: "Mở trang xác minh" })).toHaveAttribute("href", "/?workspace=owner");
+  expect(fixture.unexpected).toEqual([]);
+});
