@@ -55,9 +55,10 @@ test("with fewer than three labelled lessons the area keeps its fixed list and s
   await openBack(page);
   const screen = current(page).getByTestId("chut-sequence");
   await expect(screen.getByTestId("chut-pool-why-link")).toHaveCount(0);
-  // This fictional snapshot has none of the fixed list's lessons either, so the area shows the approved "no matching lessons" note,
-  // exactly as it does today; the point here is that two labelled lessons never form a pool.
-  await expect(screen.getByTestId("chut-fallback")).toBeVisible();
+  // This fictional snapshot has none of the fixed list's lessons either, so nothing can play: the screen says so and does not
+  // promise "a few gentle clips" (plan 2/1/2027, P2). The point here is that two labelled lessons never form a pool.
+  await expect(screen.getByTestId("chut-empty")).toBeVisible();
+  await expect(screen.getByTestId("chut-fallback")).toHaveCount(0);
   await expect(screen.getByText("Chút chọn các bài hợp vùng bạn vừa chọn")).toHaveCount(0);
 });
 
