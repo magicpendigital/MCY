@@ -30,7 +30,7 @@ export const STYLE = `${FONTS}
 :root{color-scheme:light}*{box-sizing:border-box}
 body{margin:0;background:#fffcf7;color:#283d31;font:400 16px/1.55 Roboto,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%;overflow-wrap:break-word}
 .wrap{max-width:720px;margin:0 auto;padding:0 20px 28px}
-.serif,h1,h2,.brand,.card b{font-family:"Source Serif 4",Georgia,"Times New Roman",serif}
+.serif,h1,h2,.brand,.card b{font-family:"Source Serif 4","Times New Roman",serif}
 a{color:#8e4b35;text-underline-offset:3px}a:focus-visible{outline:3px solid #283d31;outline-offset:3px;border-radius:6px}
 header{display:flex;align-items:center;justify-content:space-between;max-width:1060px;margin:0 auto;padding:6px 20px;border-bottom:1px solid #e2e4db}
 .brand{display:flex;align-items:center;min-height:44px;color:#283d31;font-size:18px;text-decoration:none}.brand svg{margin-right:8px;flex:none}
@@ -50,7 +50,7 @@ figure{margin:4px 0 14px}figure img{display:block;width:100%;height:auto;border-
 figcaption{margin-top:6px;color:#56665a;font-size:13px}figcaption .ai{margin-right:8px;color:#283d31}
 section{margin-top:14px;padding-top:14px;border-top:1px solid #e2e4db}
 ul{margin:0 0 12px;padding-left:20px}
-.text .body{font-family:"Source Serif 4",Georgia,"Times New Roman",serif;font-size:18px}
+.text .body{font-family:"Source Serif 4","Times New Roman",serif;font-size:18px}
 h3{margin:0 0 4px;font-size:16px;font-weight:700}
 .btn{display:flex;align-items:center;justify-content:center;min-height:52px;margin-top:12px;border-radius:26px;background:#8e4b35;color:#fffcf7;font-size:15px;font-weight:700;text-decoration:none}
 .btn svg{margin-left:8px;flex:none}
