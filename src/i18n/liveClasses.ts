@@ -60,6 +60,11 @@ export const viLiveClasses = {
   "lc.join.notStarted": "Nút vào phòng mở khi quyền học bắt đầu.",
   // DRAFT: the Cá nhân row when the account has live classes.
   "lc.profile.detail": "{count} lớp · lịch học và nhận xét",
+  "lc.code.title": "Mã tài khoản",
+  "lc.code.hint": "Gửi mã này cho MCY để được ghi danh lớp.",
+  "lc.code.copy": "Chép mã",
+  "lc.code.copied": "Đã chép mã",
+  "lc.code.failed": "Chưa chép được. Hãy nhấn giữ vào mã để chọn và chép.",
 } as const;
 
 export const enLiveClasses: Record<keyof typeof viLiveClasses, string> = {
@@ -111,4 +116,9 @@ export const enLiveClasses: Record<keyof typeof viLiveClasses, string> = {
   "lc.join.network": "Could not get the link. Check your connection and tap again.",
   "lc.join.notStarted": "The join button opens when your access starts.",
   "lc.profile.detail": "{count} classes · schedule and feedback",
+  "lc.code.title": "Account code",
+  "lc.code.hint": "Send this code to MCY to be enrolled in a class.",
+  "lc.code.copy": "Copy code",
+  "lc.code.copied": "Code copied",
+  "lc.code.failed": "Could not copy. Press and hold the code to select and copy it.",
 };

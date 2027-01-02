@@ -33,7 +33,7 @@ Mục 4 (bên xử lý): phòng họp Zoom hoặc Google Meet do giảng viên m
 > Cách tham gia: 1) tạo tài khoản tại {địa chỉ web}; 2) gửi cho mình mã tài khoản trong Cá nhân; 3) trước giờ học 15 phút, mở Cá nhân, chọn "Lớp của tôi", bấm "Vào phòng học".
 > Quyền riêng tư và điều khoản: {hai link}. Cần giúp, trả lời thư này.
 
-Câu 2 chỉ dùng được sau khi màn "mã tài khoản" được duyệt và làm xong.
+Câu 2 chỉ đúng khi bản web có thẻ "Mã tài khoản" đã được đưa lên và công tắc lớp trực tuyến đang bật (tắt thì thẻ không hiện).
 
 ## 4. Xóa tài khoản giảng viên (Q10)
 

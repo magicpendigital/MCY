@@ -140,5 +140,5 @@ Thao tác ra ngoài (bật/tắt công tắc, áp migration, deploy, đăng tran
 - [x] 2 Lập kế hoạch này
 - [x] 3 Owner trả lời mục 12 (2/1: theo đề xuất)
 - [ ] 4 P0–P2: P2 xong trong mã (`e1e97565`, chưa triển khai); P0, P1 chờ Owner bấm công tắc
-- [ ] 5 P3–P5: đọc lại lịch lớp và câu hai bước xong (`e1e97565`); bản vá LC1a (`ab3f9e76`, **chưa áp**, diễn tập 27/27); màn "mã tài khoản" chờ Owner duyệt bản vẽ; [chữ lớp nháp](../../docs/release/LIVE_CLASS_COPY_DRAFT.vi.md) và [quy trình](../../docs/release/LIVE_CLASS_RUNBOOK.vi.md) chờ Owner; chữ Q10 chưa vào mã; P5 chưa làm
+- [ ] 5 P3–P5: đọc lại lịch lớp và câu hai bước xong (`e1e97565`); bản vá LC1a (`ab3f9e76`, **chưa áp**, diễn tập 27/27); màn "mã tài khoản": Owner chọn **Phương án B** (2/1, bản vẽ trong chat: thẻ ở Cá nhân, nhóm "Lớp và nhận xét"), đã code, chưa triển khai; rà: chỉ người đăng nhập trên web khi lớp đang bật, không thêm lượt gọi máy chủ, mã không phải mật khẩu; [chữ lớp nháp](../../docs/release/LIVE_CLASS_COPY_DRAFT.vi.md) và [quy trình](../../docs/release/LIVE_CLASS_RUNBOOK.vi.md) chờ Owner; chữ Q10 chưa vào mã; P5 chưa làm
 - [ ] 6 P6–P7

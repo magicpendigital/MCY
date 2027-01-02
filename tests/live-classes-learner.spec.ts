@@ -106,6 +106,7 @@ test("with the live switch off, or the function closed, nothing new appears and 
     await expect(page.getByRole("button", { name: /Bảo mật tài khoản/ })).toBeVisible();
     await expect.poll(() => fixture.actions().sort()).toEqual(["live_my_entitlements", "workspace"]);
     await expect(page.getByRole("button", { name: /Lớp của tôi/ })).toHaveCount(0);
+    await expect(page.getByTestId("account-code-card")).toHaveCount(0);
     expect(fixture.calls.find(call => call.action === "live_my_entitlements")?.payload).toEqual({});
     expect(fixture.unexpected).toEqual([]);
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -297,5 +298,37 @@ test("an open class that has expired by the next read closes back to the list", 
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.locator(".mcy-mc-back")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("with classes switched on, Cá nhân shows the account code and copies it", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(test.info().project.use.baseURL!).origin });
+  const data = overview();
+  data.entitlements = [];
+  const fixture = await backend(page, (_body, route) => reply(route, 200, { result: data }));
+  await openProfile(page);
+  const card = page.getByTestId("account-code-card");
+  await expect(card.locator("code")).toHaveText(A);
+  await expect(card).toContainText("Gửi mã này cho MCY để được ghi danh lớp.");
+  await expect(page.getByRole("button", { name: /Lớp của tôi/ })).toHaveCount(0);
+  await card.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/account-code-card.png" });
+  await card.getByRole("button", { name: "Chép mã", exact: true }).click();
+  await expect(card.getByRole("button", { name: "Đã chép mã" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(A);
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("when the browser refuses to copy, the code stays selectable and the screen says how", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("denied")) } });
+    document.execCommand = () => false;
+  });
+  const fixture = await backend(page, (_body, route) => reply(route, 200, { result: overview() }));
+  await openProfile(page);
+  const card = page.getByTestId("account-code-card");
+  await card.getByRole("button", { name: "Chép mã", exact: true }).click();
+  await expect(card.getByRole("alert")).toContainText("nhấn giữ vào mã");
+  expect(await card.locator("code").evaluate(element => getComputedStyle(element).userSelect)).toBe("text");
   expect(fixture.unexpected).toEqual([]);
 });
