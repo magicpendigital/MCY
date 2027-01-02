@@ -24,12 +24,16 @@ function FeedbackCard({ item }: { item: ClassFeedback }) {
 // Learners only see feedback a teacher has sent. This screen never creates anything.
 // LC0 (web only): online classes the server confirms for this account come first (board "Lớp của tôi", stop 6); with the feature
 // off, for other accounts and in the Android/iOS apps the screen stays exactly as before.
-export default function MyClassesScreen({ userId }: { userId: string; active?: boolean }) {
+export default function MyClassesScreen({ userId, active = true }: { userId: string; active?: boolean }) {
   const t = useLiveText();
   const now = useNow();
   const [list, setList] = useState<ClassList | null>(null);
   const [live, setLive] = useState<LiveOverviewRead | null>(() => liveClassesOnThisDevice() ? null : { status: "off" });
-  const [liveSelected, setLiveSelected] = useState<LiveEntitlement | null>(null);
+  const [liveSelectedId, setLiveSelectedId] = useState<string | null>(null);
+  // The latest background refresh of the schedule failed: what is shown may be old.
+  const [stale, setStale] = useState(false);
+  const [version, setVersion] = useState(0);
+  const liveRequest = useRef(0);
   const [selected, setSelected] = useState<{ enrollment: ClassEnrollment; index: number } | null>(null);
   const [detail, setDetail] = useState<FeedbackRead | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -37,20 +41,57 @@ export default function MyClassesScreen({ userId }: { userId: string; active?: b
   const account = useRef(userId);
   account.current = userId;
 
+  // The schedule is asked for again each time: a moved or cancelled session must show without reloading the app. A refresh that
+  // fails keeps what is on screen and says so. Only the newest request may answer.
+  const answerFor = useCallback((actor: string) => {
+    const request = ++liveRequest.current;
+    return (result: LiveOverviewRead) => {
+      if (account.current !== actor || liveRequest.current !== request) return;
+      const failedNow = result.status === "unavailable";
+      setStale(failedNow);
+      setLive(previous => failedNow && previous?.status === "ok" ? previous : result);
+      if (!failedNow) setVersion(value => value + 1);
+    };
+  }, []);
+  const refreshLive = useCallback(() => {
+    if (liveClassesOnThisDevice()) void readLiveClasses(userId, true).then(answerFor(userId));
+  }, [userId, answerFor]);
+
   useEffect(() => {
     let current = true;
     setList(null);
     void readClassList(userId, attempt > 0).then(result => { if (current && account.current === userId) setList(result); });
     if (liveClassesOnThisDevice()) {
       setLive(null);
-      void readLiveClasses(userId, attempt > 0).then(result => { if (current && account.current === userId) setLive(result); });
+      void readLiveClasses(userId, true).then(answerFor(userId));
     }
     return () => { current = false; };
-  }, [userId, attempt]);
-  useEffect(() => { setLiveSelected(null); }, [userId]);
+  }, [userId, attempt, answerFor]);
+  useEffect(() => { setLiveSelectedId(null); }, [userId]);
+  // Coming back to this screen (from another one) or to the app (from the meeting tab, another app).
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current) refreshLive();
+    wasActive.current = active;
+  }, [active, refreshLive]);
+  useEffect(() => {
+    if (!active) return;
+    const onVisible = () => { if (document.visibilityState === "visible") refreshLive(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [active, refreshLive]);
 
+  // With a schedule already on screen, retrying must not blank it: only what failed is read again.
+  const retry = () => {
+    if (live?.status !== "ok") { setAttempt(value => value + 1); return; }
+    refreshLive();
+    if (list?.status !== "unavailable") return;
+    const actor = userId;
+    setList(null);
+    void readClassList(actor, true).then(result => { if (account.current === actor) setList(result); });
+  };
   const toTop = () => main.current?.closest(".mobile-page")?.querySelector<HTMLElement>(".mobile-scroll")?.scrollTo({ top: 0 });
-  const openLive = (choice: LiveEntitlement | null) => { setLiveSelected(choice); toTop(); };
+  const openLive = (choice: LiveEntitlement | null) => { setLiveSelectedId(choice?.id ?? null); toTop(); };
   const open = useCallback((choice: { enrollment: ClassEnrollment; index: number } | null) => {
     setSelected(choice);
     setDetail(null);
@@ -63,12 +104,17 @@ export default function MyClassesScreen({ userId }: { userId: string; active?: b
   const liveItems = live?.status === "ok" ? visibleLiveEntitlements(live.entitlements) : [];
   const liveWindow = live?.status === "ok" ? live.window : null;
   const hasLive = liveItems.length > 0;
+  // Always the freshly read right; one that is revoked or has expired (no class attached) closes back to the list.
+  const liveSelected = liveSelectedId ? liveItems.find(item => item.id === liveSelectedId && item.cohort) ?? null : null;
   const loaded = list !== null && live !== null;
-  const failed = list?.status === "unavailable" || live?.status === "unavailable";
+  const failed = list?.status === "unavailable" || live?.status === "unavailable" || stale;
   const hasFeedback = list?.status === "allowed" && list.enrollments.length > 0;
 
   return <MobileScroll className="mcy-scroll"><main className="mcy-page mcy-mc-page" ref={main}>
-    {liveSelected && liveWindow ? <LiveClassDetail userId={userId} entitlement={liveSelected} window={liveWindow} onBack={() => openLive(null)} />
+    {liveSelected && liveWindow ? <>
+      {stale && <div className="mcy-form-error" role="alert">Chưa tải được danh sách. Hãy kiểm tra kết nối.<button className="mcy-quiet-link" onClick={refreshLive}>Thử lại</button></div>}
+      <LiveClassDetail userId={userId} entitlement={liveSelected} window={liveWindow} version={version} onBack={() => openLive(null)} />
+    </>
       : selected ? <>
       <button className="mcy-mc-back" onClick={() => open(null)}>← Tất cả lớp</button>
       <div className="mcy-eyebrow">NHẬN XÉT TỪ GIẢNG VIÊN</div>
@@ -86,7 +132,7 @@ export default function MyClassesScreen({ userId }: { userId: string; active?: b
       <h1>{hasLive ? t("lc.title") : "Nhận xét từ giảng viên"}</h1>
       {!hasLive && <p className="mcy-lead">Chỉ hiện những nhận xét giảng viên đã gửi cho bạn.</p>}
       {!loaded && <p className="mcy-inline-note" role="status">Đang tải danh sách…</p>}
-      {loaded && failed && <div className="mcy-form-error" role="alert">Chưa tải được danh sách. Hãy kiểm tra kết nối.<button className="mcy-quiet-link" onClick={() => setAttempt(value => value + 1)}>Thử lại</button></div>}
+      {loaded && failed && <div className="mcy-form-error" role="alert">Chưa tải được danh sách. Hãy kiểm tra kết nối.<button className="mcy-quiet-link" onClick={retry}>Thử lại</button></div>}
       {hasLive && liveWindow && <>
         <span className="mcy-section-label">{t("lc.section.live")}</span>
         <div className="mcy-mc-list">{liveItems.map(item => <LiveClassCard key={item.id} entitlement={item} window={liveWindow} now={now} onOpen={() => openLive(item)} />)}</div>

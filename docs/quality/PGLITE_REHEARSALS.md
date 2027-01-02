@@ -40,7 +40,7 @@ Các tệp `tests/*-rehearsal.cjs` dựng chuỗi migration của staging trong 
 | `entitlements-cohorts-rehearsal.cjs` | PASS |  |
 | `feedback-rehearsal.cjs` | PASS |  |
 | `glute-region-rehearsal.cjs` | PASS |  |
-| `lc1a-notifications-rehearsal.cjs` | PASS |  |
+| `lc1a-notifications-rehearsal.cjs` | PASS 27/27 (2/1/2027, Windows, PGlite 0.6.3) | Thêm migration vá `20270102090000_lc1a_low_findings.sql` (**chưa áp staging**): giảng viên được báo khi lớp tạo cho mình, "còn 1 buổi" tự hủy khi tăng số buổi, lượt dọn bỏ qua dòng đang khóa. Bỏ migration vá thì 6 test đỏ. Không chứng minh được đồng thời. |
 | `lc2-teacher-proposals-rehearsal.cjs` | PASS |  |
 | `lc3d-content-rehearsal.cjs` | PASS |  |
 | `learner-sync-rehearsal.cjs` | PASS |  |

@@ -93,8 +93,9 @@ test("an enrolled learner opens a class and sees only sent feedback, newest revi
   await expect(page.locator(".mcy-mc-page").getByRole("button", { name: /gửi|đăng ký|tham gia|trả lời/i })).toHaveCount(0);
 
   expect(fixture.calls.filter(call => call.action !== "live_my_entitlements")).toEqual([{ action: "workspace", payload: {} }, { action: "read_feedback", payload: { enrollment_id: E1 } }]);
-  // The live overview is asked once (Cá nhân) and kept; no meeting link is ever asked here.
-  expect(fixture.calls.filter(call => call.action === "live_my_entitlements")).toEqual([{ action: "live_my_entitlements", payload: {} }]);
+  // The live overview is asked by Cá nhân and once more when "Lớp của tôi" opens (a moved session must show); no meeting link is
+  // ever asked here.
+  expect(fixture.calls.filter(call => call.action === "live_my_entitlements")).toEqual([{ action: "live_my_entitlements", payload: {} }, { action: "live_my_entitlements", payload: {} }]);
   expect(fixture.unexpected).toEqual([]);
 });
 

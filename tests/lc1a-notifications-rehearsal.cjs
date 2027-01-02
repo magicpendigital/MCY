@@ -29,6 +29,8 @@ const aiChain = [aiChainFirst, '20261205111355_ai_providers_and_budget.sql', '20
 const applied = ['20261208172747_early_access_programs.sql', '20261208172917_user_feedback.sql', '20261209015848_owner_contact_copy_audit.sql',
   '20261210014754_early_access_leaver_contact_hidden.sql', '20261210014845_owner_contact_copy_log_viewer.sql'];
 const candidate = '20261210105531_lc1a_notifications.sql';
+// Forward fix of three low findings (local draft, 2/1/2027), applied on top of the candidate.
+const fix = '20270102090000_lc1a_low_findings.sql';
 
 const id = n => `1c1a0000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // Owner, cohort teacher, other teacher, teacher whose role ended, learners A..D, banned account, unknown id.
@@ -46,7 +48,7 @@ const roles = ['anon', 'authenticated', 'service_role'];
 const q = (d, sql, args) => one(d, sql, args).then(r => r.v);
 const refused = (fn, code, message) => assert.rejects(fn, e => e.code === code && (!message || e.message === message), `${code} ${message ?? ''}`);
 const at = hours => new Date(Date.now() + hours * 3600e3).toISOString();
-let db, before0, after0, keyN = 0;
+let db, before0, after0, after1, keyN = 0;
 const key = () => `lc1a-fixture-key-${String(++keyN).padStart(6, '0')}`;
 const admin = async f => { await db.exec('reset role;'); try { return await f(); } finally { await db.exec('set role service_role;'); } };
 
@@ -118,6 +120,8 @@ before(async () => {
   before0 = await aclSnapshot(db);
   await db.exec(read(candidate));
   after0 = await aclSnapshot(db);
+  await db.exec(read(fix));
+  after1 = await aclSnapshot(db);
   const people = [[O, 'owner'], [T, 'teacher'], [U, 'other.teacher'], [E, 'ended'], [A, 'learner.a'], [B, 'learner.b'], [C, 'learner.c'], [D, 'learner.d']];
   for (const [u, n] of people) await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())`, [u, `${n}.fictional@example.test`]);
   await db.query(`insert into auth.users(id,email,email_confirmed_at,banned_until) values($1,'banned.fictional@example.test',now(),now()+interval '30 days')`, [X]);
@@ -434,8 +438,8 @@ test('PT 1-1: access ending (7 days, then the 1-day mark), one session left, use
   assert.deepEqual(ofKind(b, 'class.pt_left').map(i => i.payload.remaining).sort(), [0, 1]);
   // 1d needs sessions left: with none left the next read keeps the existing items and creates no 7d one.
   assert.deepEqual(ofKind(b, 'class.access_ending').map(i => i.payload.window), ['1d']);
-  // The teacher U hears about B joining their PT cohort; the Owner hears nothing (the session has a link).
-  assert.deepEqual(kinds(await list(U, 'staff')), ['teach.learner_joined']);
+  // The teacher U hears that the PT cohort was created for them and that B joined; the Owner hears nothing (the session has a link).
+  assert.deepEqual(kinds(await list(U, 'staff')), ['teach.changed_by_owner', 'teach.learner_joined']);
   // Anchored to the event: the keys carry the grant time (one left) and the held time (used up); repeated reads add nothing.
   const ptKeys = (await stored(B)).filter(r => r.kind === 'class.pt_left').map(r => r.dedupe_key).sort();
   assert.equal(ptKeys.length, 2);
@@ -494,17 +498,22 @@ test('daily limit: past the cap items are folded and counted per day; the Owner 
   const c2 = await list(C);
   assert.equal(c2.items.length, 3);
   assert.equal(c2.folded[0].count, 2);
-  // The teacher U is under the same cap: 1 (PT) + 5 joins today, cap 10: all shown.
-  assert.equal(ofKind(await list(U, 'staff'), 'teach.learner_joined').length, 6);
+  // The teacher U is under the same cap: 6 classes created for them (prio 1, shown first) and 6 joins (PT + 5), cap 10: 4 joins
+  // shown, 2 folded.
+  const uPage = await list(U, 'staff');
+  assert.equal(ofKind(uPage, 'teach.changed_by_owner').length, 6);
+  assert.equal(ofKind(uPage, 'teach.learner_joined').length, 4);
+  assert.equal(uPage.folded.reduce((sum, day) => sum + day.count, 0), 2);
 });
 
 test('cohort changes: a new teacher is told only from the hand-over on; learners see the teacher change; cancelled cohort', async () => {
+  await nSetNow({ on: true, cap: 50 });
   const rev = await admin(() => q(db, 'select revision as v from private.mcy_live_cohorts where id = $1', [fx.G]));
   await cohortSave(O, { id: fx.G, title: 'Lớp sáng thứ Hai', teacher: U, rev });
   const a = await list(A);
   assert.deepEqual(ofKind(a, 'class.cohort_changed').map(i => i.payload), [{ change: 'teacher' }]);
   const u = await list(U, 'staff');
-  assert.deepEqual(ofKind(u, 'teach.changed_by_owner').map(i => i.payload), [{ change: 'assigned' }]);
+  assert.deepEqual(ofKind(u, 'teach.changed_by_owner').filter(i => i.cohort_id === fx.G).map(i => i.payload), [{ change: 'assigned' }]);
   assert.equal(ofKind(u, 'teach.learner_joined').filter(i => i.cohort_id === fx.G).length, 0, 'no "joined" for learners enrolled before the hand-over');
   const t = await list(T, 'staff');
   assert.deepEqual(ofKind(t, 'teach.changed_by_owner').map(i => i.payload.change).sort(), ['cancelled', 'moved', 'unassigned']);
@@ -512,7 +521,8 @@ test('cohort changes: a new teacher is told only from the hand-over on; learners
   const rev2 = await admin(() => q(db, 'select revision as v from private.mcy_live_cohorts where id = $1', [fx.K[0]]));
   await cohortSave(O, { id: fx.K[0], title: 'Lớp chiều 1', teacher: U, status: 'cancelled', rev: rev2 });
   assert.deepEqual(ofKind(await list(C), 'class.cohort_changed').map(i => i.payload), [{ change: 'cancelled' }]);
-  assert.deepEqual(ofKind(await list(U, 'staff'), 'teach.changed_by_owner').map(i => i.payload.change).sort(), ['assigned', 'cohort_cancelled']);
+  assert.deepEqual(ofKind(await list(U, 'staff'), 'teach.changed_by_owner').filter(i => i.cohort_id === fx.K[0]).map(i => i.payload.change).sort(),
+    ['assigned', 'cohort_cancelled']);
 });
 
 test('PT 1-1 with two paid sessions: one left, then used up, one item each; an extra held session tells nothing', async () => {
@@ -705,4 +715,45 @@ test('pagination: (created_at, id) keyset, newest first, no gap, no duplicate', 
     } while (cursor && guard < 50);
     assert.deepEqual(seen, all.map(i => i.id), `page size ${size}`);
   }
+});
+
+test('fix: a cohort created for a teacher tells that teacher once; not the Owner who made it, not another teacher', async () => {
+  await nSetNow({ on: true, cap: 50 });
+  const k = (await cohortSave(O, { title: 'Lớp mới tạo hư cấu', teacher: T })).id;
+  const mine = async user => ofKind(await list(user, 'staff'), 'teach.changed_by_owner').filter(i => i.cohort_id === k).map(i => i.payload);
+  assert.deepEqual(await mine(T), [{ change: 'assigned' }]);
+  assert.deepEqual(await mine(T), [{ change: 'assigned' }], 'once');
+  assert.deepEqual(await mine(U), []);
+  assert.deepEqual(await mine(O), []);
+});
+
+test('fix: raising the paid sessions cancels "one left"; lowering them again does not bring it back', async () => {
+  const paid = async (pt, n) => {
+    const rev = await admin(() => q(db, 'select revision as v from private.mcy_live_cohorts where id = $1', [pt]));
+    await cohortSave(O, { id: pt, kind: 'pt_1_1', title: 'PT 1-1 vá', teacher: T, paid: n, rev });
+  };
+  const pt = (await cohortSave(O, { kind: 'pt_1_1', title: 'PT 1-1 vá', teacher: T, paid: 1 })).id;
+  const ent = await grant(O, { user: C, ref: pt, until: at(24 * 30) });
+  await consentEvent(C, 'notifications', 'granted', V2);
+  const left = async () => ofKind(await list(C), 'class.pt_left').filter(i => i.subject_id === ent.id).map(i => i.payload);
+  assert.deepEqual(await left(), [{ remaining: 1 }]);
+  assert.deepEqual(await left(), [{ remaining: 1 }], 'a second read keeps it');
+  await paid(pt, 3);
+  assert.deepEqual(await left(), [], 'three left: the item is no longer true');
+  await paid(pt, 1);
+  assert.deepEqual(await left(), [], 'same anchor, same key: not told again');
+});
+
+test('fix: the sweep skips locked rows; privileges are as before; a second apply is refused by the drift guard', async () => {
+  const def = await admin(() => q(db, "select pg_get_functiondef('public.mcy_notify_purge_expired(integer)'::regprocedure) as v"));
+  assert.match(def, /for update skip locked/);
+  // A function row is "acl|definer|config|md5(body)": everything but the body must be unchanged, and only two bodies may differ.
+  const rights = snap => Object.fromEntries(Object.entries(snap).map(([k, v]) => [k, k.startsWith('fn:') ? v.slice(0, v.lastIndexOf('|')) : v]));
+  assert.deepEqual(rights(after1), rights(after0), 'no grant, definer or search_path change');
+  assert.deepEqual(Object.keys(after0).filter(k => after0[k] !== after1[k]).map(k => k.replace(/\(.*$/, '')).sort(),
+    ['fn:private.mcy_notify_materialise', 'fn:public.mcy_notify_purge_expired']);
+  await db.exec('reset role;');
+  try {
+    await assert.rejects(db.exec(read(fix)), e => e.code === '55000' && /drift in private\.mcy_notify_materialise/.test(e.message));
+  } finally { await db.exec('set role service_role;'); }
 });

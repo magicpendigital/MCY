@@ -7,6 +7,7 @@ import { msg } from "../../i18n";
 import { useRoutes } from "../../app/navigation";
 import { DemoNote, Eyebrow } from "../../app/ui/controls";
 import { AccountRow } from "../../app/ui/AccountRow";
+import { AccountCodeCard } from "../../classes/AccountCodeCard";
 import { ClassTwoStepNotice } from "../../classes/ClassTwoStepNotice";
 import { EarlyAccessProfileRow } from "../../earlyAccess/EarlyAccessEntry";
 import { FeedbackProfileRow } from "../../feedback/FeedbackEntry";
@@ -53,14 +54,19 @@ export function ProfileScreen() {
   // LC0 (web only, board "Lớp của tôi"): online classes the server confirms for this account also open "Lớp của tôi". Off, guest
   // and the Android/iOS apps make no call and show nothing new.
   const [liveCount, setLiveCount] = useState(0);
+  // The server answered that online classes are on for this account: show the code the Owner enrols by.
+  const [liveOn, setLiveOn] = useState(false);
   useEffect(() => {
     setLiveCount(0);
+    setLiveOn(false);
     if (!backendConfigured || !previewUserId) return;
     let current = true;
     void import("../../classes/liveApi").then(async ({ liveClassesOnThisDevice, readLiveClasses }) => {
       if (!liveClassesOnThisDevice()) return;
       const [result, { visibleLiveEntitlements }] = await Promise.all([readLiveClasses(previewUserId), import("../../classes/liveView")]);
-      if (current) setLiveCount(result.status === "ok" ? visibleLiveEntitlements(result.entitlements).length : 0);
+      if (!current) return;
+      setLiveCount(result.status === "ok" ? visibleLiveEntitlements(result.entitlements).length : 0);
+      setLiveOn(result.status === "ok");
     }).catch(() => undefined);
     return () => { current = false; };
   }, [previewUserId]);
@@ -97,10 +103,11 @@ export function ProfileScreen() {
       <AccountRow title="Quyền riêng tư và đồng ý" detail="Mỗi mục đích, phiên bản và cách thay đổi" onClick={() => flow.push(routes.privacy)} />
       <AccountRow title="Bảo mật tài khoản" detail="Email và phiên đăng nhập" onClick={() => flow.push(routes.security)} />
     </div>
-    {classCount + liveCount > 0 && <div className="mcy-account-group"><span className="mcy-section-label">LỚP VÀ NHẬN XÉT</span>
-      <AccountRow title="Lớp của tôi" detail={liveCount > 0 ? msg(state.locale, "lc.profile.detail").replace("{count}", String(classCount + liveCount)) : `${classCount} lớp · nhận xét giảng viên đã gửi cho bạn`} onClick={() => flow.push(routes.myClasses)} />
+    {(classCount + liveCount > 0 || classMfa || liveOn) && <div className="mcy-account-group"><span className="mcy-section-label">LỚP VÀ NHẬN XÉT</span>
+      {classCount + liveCount > 0 && <AccountRow title="Lớp của tôi" detail={liveCount > 0 ? msg(state.locale, "lc.profile.detail").replace("{count}", String(classCount + liveCount)) : `${classCount} lớp · nhận xét giảng viên đã gửi cho bạn`} onClick={() => flow.push(routes.myClasses)} />}
+      {classMfa && <ClassTwoStepNotice />}
+      {liveOn && previewUserId && <AccountCodeCard key={previewUserId} code={previewUserId} />}
     </div>}
-    {classMfa && <div className="mcy-account-group"><span className="mcy-section-label">LỚP VÀ NHẬN XÉT</span><ClassTwoStepNotice /></div>}
     {previewUnits > 0 && <div className="mcy-account-group"><span className="mcy-section-label">DÀNH CHO BIÊN TẬP</span>
       <AccountRow title="Xem trước nội dung" detail={`${previewUnits} bài đọc có hình · chỉ Owner hoặc người được giao thấy`} onClick={() => flow.push(routes.readingPreview)} />
       <AccountRow title="Hiển thị cho học viên" detail="Bật hoặc tắt từng bài đã duyệt · mặc định tắt" onClick={() => flow.push(routes.readingPublish)} />

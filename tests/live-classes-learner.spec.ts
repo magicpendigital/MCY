@@ -106,6 +106,7 @@ test("with the live switch off, or the function closed, nothing new appears and 
     await expect(page.getByRole("button", { name: /Bảo mật tài khoản/ })).toBeVisible();
     await expect.poll(() => fixture.actions().sort()).toEqual(["live_my_entitlements", "workspace"]);
     await expect(page.getByRole("button", { name: /Lớp của tôi/ })).toHaveCount(0);
+    await expect(page.getByTestId("account-code-card")).toHaveCount(0);
     expect(fixture.calls.find(call => call.action === "live_my_entitlements")?.payload).toEqual({});
     expect(fixture.unexpected).toEqual([]);
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -224,5 +225,110 @@ test("a failed overview shows nothing new on Cá nhân and is asked again on the
   await footer.getByRole("button", { name: "Cá nhân", exact: true }).click();
   await expect(page.getByRole("button", { name: /Lớp của tôi/ })).toContainText("3 lớp");
   expect(fixture.actions().filter(action => action === "live_my_entitlements")).toHaveLength(2);
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("the schedule is read again when the learner comes back, and a link asked for earlier is dropped", async ({ page }) => {
+  let moved = false;
+  const fixture = await backend(page, (body, route) => {
+    if (body.action === "live_meeting_link") return reply(route, 200, { result: link(G2) });
+    const data = overview();
+    if (moved) data.entitlements[0].cohort!.sessions[2].status = "cancelled";
+    return reply(route, 200, { result: data });
+  });
+  await openGroupClass(page);
+  await page.getByRole("button", { name: "Vào phòng học", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Mở phòng học" })).toBeVisible();
+  const third = page.locator(".mcy-lc-sessions li").nth(2);
+  await expect(third).not.toHaveAttribute("data-status", "cancelled");
+  moved = true;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(third).toHaveAttribute("data-status", "cancelled");
+  await expect(page.getByRole("link", { name: "Mở phòng học" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Vào phòng học", exact: true })).toBeVisible();
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("a refresh that fails keeps the class on screen and says so", async ({ page }) => {
+  let fail = false;
+  const fixture = await backend(page, (_body, route) => fail ? reply(route, 503, { error: "live_unavailable" }) : reply(route, 200, { result: overview() }));
+  await openGroupClass(page);
+  fail = true;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("alert")).toContainText("Chưa tải được danh sách");
+  await expect(page.getByRole("heading", { level: 1, name: "Hơi thở và lưng nhẹ buổi tối" })).toBeVisible();
+  fail = false;
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("a staff account that has not passed two-step verification is told so, not that the class is gone", async ({ page }) => {
+  const fixture = await backend(page, (body, route) => body.action === "live_meeting_link" ? reply(route, 403, { error: "mfa_required" }) : reply(route, 200, { result: overview() }));
+  await openGroupClass(page);
+  await page.getByRole("button", { name: "Vào phòng học", exact: true }).click();
+  await expect(page.getByTestId("lc-two-step")).toContainText("xác minh hai bước");
+  await expect(page.getByRole("link", { name: "Mở trang xác minh" })).toHaveAttribute("href", "/?workspace=owner");
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("retrying from the list while still offline keeps the classes", async ({ page }) => {
+  let fail = false;
+  const fixture = await backend(page, (_body, route) => fail ? reply(route, 503, { error: "live_unavailable" }) : reply(route, 200, { result: overview() }));
+  await openGroupClass(page);
+  await page.locator(".mcy-mc-back").click();
+  fail = true;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("alert")).toContainText("Chưa tải được danh sách");
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Chưa tải được danh sách");
+  await expect(page.getByText("Hơi thở và lưng nhẹ buổi tối")).toBeVisible();
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("an open class that has expired by the next read closes back to the list", async ({ page }) => {
+  let expired = false;
+  const fixture = await backend(page, (_body, route) => {
+    const data = overview();
+    if (expired) Object.assign(data.entitlements[0], { state: "expired", valid_until: minutes(-60), cohort: null });
+    return reply(route, 200, { result: data });
+  });
+  await openGroupClass(page);
+  expired = true;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.locator(".mcy-mc-back")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("with classes switched on, Cá nhân shows the account code and copies it", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(test.info().project.use.baseURL!).origin });
+  const data = overview();
+  data.entitlements = [];
+  const fixture = await backend(page, (_body, route) => reply(route, 200, { result: data }));
+  await openProfile(page);
+  const card = page.getByTestId("account-code-card");
+  await expect(card.locator("code")).toHaveText(A);
+  await expect(card).toContainText("Gửi mã này cho MCY để được ghi danh lớp.");
+  await expect(page.getByRole("button", { name: /Lớp của tôi/ })).toHaveCount(0);
+  await card.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/account-code-card.png" });
+  await card.getByRole("button", { name: "Chép mã", exact: true }).click();
+  await expect(card.getByRole("button", { name: "Đã chép mã" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(A);
+  expect(fixture.unexpected).toEqual([]);
+});
+
+test("when the browser refuses to copy, the code stays selectable and the screen says how", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("denied")) } });
+    document.execCommand = () => false;
+  });
+  const fixture = await backend(page, (_body, route) => reply(route, 200, { result: overview() }));
+  await openProfile(page);
+  const card = page.getByTestId("account-code-card");
+  await card.getByRole("button", { name: "Chép mã", exact: true }).click();
+  await expect(card.getByRole("alert")).toContainText("nhấn giữ vào mã");
+  expect(await card.locator("code").evaluate(element => getComputedStyle(element).userSelect)).toBe("text");
   expect(fixture.unexpected).toEqual([]);
 });

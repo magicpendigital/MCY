@@ -47,6 +47,7 @@ export type JoinResult =
   | { kind: "ended" }
   | { kind: "missing" }
   | { kind: "not_allowed" }
+  | { kind: "two_step" }
   | { kind: "off" }
   | { kind: "rate_limited" }
   | { kind: "signed_out" }
@@ -197,6 +198,8 @@ export async function requestMeetingLink(invoke: LiveInvoke, sessionId: string):
   if (status === 429) return { kind: "rate_limited" };
   if (status === 401) return { kind: "signed_out" };
   if (status === 404 || code === "feature_disabled") return { kind: "off" };
+  // A staff account (Owner, teacher) asking before its two-step verification: not "no right to this class".
+  if (status === 403 && (code === "mfa_required" || code === "mfa_enrollment_required")) return { kind: "two_step" };
   if (status === 403) return { kind: "not_allowed" };
   return { kind: "network" };
 }

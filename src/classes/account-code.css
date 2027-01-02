@@ -1,0 +1,7 @@
+/* The account code card on Cá nhân (online classes). The scroll area turns text selection off; the code turns it back on. */
+.mcy-account-code { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 16px; border: 1px solid var(--mcy-border); border-radius: 18px; background: var(--mcy-paper); color: var(--mcy-ink); }
+.mcy-account-code strong { font-size: 15px; }
+.mcy-account-code p { margin: 0; font-size: 13px; line-height: 1.5; }
+.mcy-account-code code { display: block; padding: 10px 12px; border: 1px solid var(--mcy-border); border-radius: 10px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; word-break: break-all; -webkit-user-select: text; user-select: text; }
+.mcy-account-code .mcy-account-code-failed { color: var(--mcy-clay); }
+.mcy-account-code .mcy-action.secondary { border-color: var(--mcy-ink); background: var(--mcy-ink); color: var(--mcy-paper); }
